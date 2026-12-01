@@ -13,7 +13,7 @@ struct SetupSheet: View {
     @State private var confirmDisconnect = false
     @State private var linkError: String?
 
-    private enum Screen: Equatable { case consent, steps, connected, oauth }
+    private enum Screen: Equatable { case consent, steps, connected, oauth, plugin, signInFirst }
 
     /// Pages fade in with a short rise and fade out in place.
     private static let pageTransition = AnyTransition.asymmetric(
@@ -24,6 +24,8 @@ struct SetupSheet: View {
         if model.isSetUp(provider) && link == nil { return .connected }
         // App Review 5.1.2(i): nothing is shared with an AI company before the person allows it here.
         if !consented { return .consent }
+        // Assistants that list KROK themselves (the ChatGPT plugin) find the data through the Apple Account.
+        if provider.pluginURL != nil { return model.appleAccountLinked ? .plugin : .signInFirst }
         if model.appleAccountLinked { return .oauth }
         // Private-link setup needs a link, which the consent button creates.
         if link == nil { return .consent }
@@ -35,7 +37,7 @@ struct SetupSheet: View {
         case .consent: return Copy.Sheet.consentTitle(provider.name)
         case .steps: return Copy.Sheet.connectTitle(provider.name)
         case .connected: return Copy.Sheet.connectedTitle(provider.name)
-        case .oauth: return Copy.Sheet.connectTitle(provider.name)
+        case .oauth, .plugin, .signInFirst: return Copy.Sheet.connectTitle(provider.name)
         }
     }
 
@@ -47,6 +49,8 @@ struct SetupSheet: View {
             case .steps: stepsView.transition(Self.pageTransition)
             case .connected: connectedView.transition(Self.pageTransition)
             case .oauth: oauthView.transition(Self.pageTransition)
+            case .plugin: pluginView.transition(Self.pageTransition)
+            case .signInFirst: signInFirstView.transition(Self.pageTransition)
             }
         }
         .motion(Motion.smooth, value: screen)
@@ -137,9 +141,10 @@ struct SetupSheet: View {
         }
     }
 
-    /// Records the consent, then continues: Apple-linked accounts go to the OAuth steps; others get a private link.
+    /// Records the consent, then continues: Apple-linked accounts and plugin assistants go to their sign-in steps;
+    /// others get a private link.
     private func allow() {
-        if model.appleAccountLinked {
+        if model.appleAccountLinked || provider.pluginURL != nil {
             model.recordAIConsent(provider)
             consented = true
             return
@@ -243,16 +248,15 @@ struct SetupSheet: View {
     // MARK: Sign in with Apple (public connector)
 
     private var oauthView: some View {
-        let chatGPT = provider.id == "chatgpt"
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     OAuthStep(number: 1, title: Copy.Sheet.oauthCopyTitle, detail: nil, isLast: false) {
                         linkCard
                     }
-                    OAuthStep(number: 2, title: Copy.Sheet.oauthOpenTitle(chatGPT: chatGPT), detail: Copy.Sheet.oauthOpenDetail(chatGPT: chatGPT), isLast: false) {
+                    OAuthStep(number: 2, title: Copy.Sheet.oauthOpenTitle, detail: Copy.Sheet.oauthOpenDetail, isLast: false) {
                         VStack(alignment: .leading, spacing: 12) {
-                            choiceHint(chatGPT: chatGPT)
+                            choiceHint
                             Button {
                                 webPage = WebPage(url: provider.oauthURL)
                             } label: {
@@ -263,8 +267,8 @@ struct SetupSheet: View {
                             .accessibilityIdentifier("openWebsite")
                         }
                     }
-                    OAuthStep(number: 3, title: Copy.Sheet.oauthFormTitle, detail: Copy.Sheet.oauthFormDetail(chatGPT: chatGPT), isLast: false) {
-                        formCard(chatGPT: chatGPT)
+                    OAuthStep(number: 3, title: Copy.Sheet.oauthFormTitle, detail: Copy.Sheet.oauthFormDetail, isLast: false) {
+                        formCard
                     }
                     OAuthStep(number: 4, title: Copy.Sheet.oauthSignInTitle, detail: model.isReviewDemo ? Copy.Review.oauthDetail : Copy.Sheet.oauthSignInDetail, isLast: true) {
                         EmptyView()
@@ -281,27 +285,19 @@ struct SetupSheet: View {
     }
 
     /// What to tap on the assistant's own page. Outlined, so it reads as a label and not as one of our buttons.
-    private func choiceHint(chatGPT: Bool) -> some View {
+    private var choiceHint: some View {
         FlowLayout(spacing: 6) {
-            if chatGPT {
-                Image(systemName: "plus")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 32, height: 32)
-                    .overlay(Circle().strokeBorder(Theme.track, lineWidth: 1))
-            } else {
-                Label("Add", systemImage: "plus")
-                    .smallText()
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.track, lineWidth: 1))
-            }
+            Label("Add", systemImage: "plus")
+                .smallText()
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.track, lineWidth: 1))
             Image(systemName: "arrow.right")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Theme.muted)
                 .frame(height: 32)
-            Text(Copy.Sheet.oauthChoice(chatGPT: chatGPT))
+            Text(Copy.Sheet.oauthChoice)
                 .smallText()
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 12)
@@ -309,16 +305,15 @@ struct SetupSheet: View {
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.track, lineWidth: 1))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Copy.Sheet.oauthChoice(chatGPT: chatGPT))
+        .accessibilityLabel(Copy.Sheet.oauthChoice)
     }
 
     /// The values to type into the assistant's form.
-    private func formCard(chatGPT: Bool) -> some View {
-        var rows = [
+    private var formCard: some View {
+        let rows = [
             (Copy.Sheet.oauthName, Copy.Sheet.oauthAppName),
-            (Copy.Sheet.oauthLinkField(chatGPT: chatGPT), Copy.Sheet.oauthYourLink),
+            (Copy.Sheet.oauthLinkField, Copy.Sheet.oauthYourLink),
         ]
-        if chatGPT { rows.append((Copy.Sheet.oauthAuthField, Copy.Sheet.oauthAuthValue)) }
         return VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: 12) {
@@ -333,6 +328,86 @@ struct SetupSheet: View {
             }
         }
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    // MARK: Plugin (the assistant lists KROK itself)
+
+    /// Open the listing, connect, sign in with Apple. The sheet closes once the assistant starts using KROK.
+    private var pluginView: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    OAuthStep(number: 1, title: Copy.Sheet.pluginOpenTitle(provider.name), detail: nil, isLast: false) {
+                        Button(action: openPlugin) {
+                            Label(Copy.Sheet.pluginOpenButton(provider.name), systemImage: "arrow.up.right")
+                                .labelStyle(TrailingIconLabelStyle())
+                        }
+                        .buttonStyle(StepActionStyle(filled: true))
+                        .accessibilityIdentifier("openPlugin")
+                    }
+                    OAuthStep(number: 2, title: Copy.Sheet.pluginConnectTitle, detail: Copy.Sheet.pluginConnectDetail, isLast: false) {
+                        EmptyView()
+                    }
+                    OAuthStep(number: 3, title: Copy.Sheet.oauthSignInTitle, detail: model.isReviewDemo ? Copy.Review.oauthDetail : Copy.Sheet.oauthSignInDetail, isLast: true) {
+                        EmptyView()
+                    }
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 16)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            waitingRow
+                .padding(.bottom, 16)
+        }
+        .closesWhenSetUp(provider: provider) { dismiss() }
+    }
+
+    /// The assistant's own app when it is installed and claims the link; otherwise the in-app browser, so KROK
+    /// never hands the person over to Safari.
+    private func openPlugin() {
+        guard let url = provider.pluginURL else { return }
+        Task { @MainActor in
+            let opened = await UIApplication.shared.open(url, options: [.universalLinksOnly: true])
+            if !opened { webPage = WebPage(url: url) }
+        }
+    }
+
+    /// For accounts made before Sign in with Apple was required. Once linked, the sheet moves on to the plugin steps.
+    private var signInFirstView: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(Copy.Sheet.pluginSignInTitle)
+                        .bodyText(.semibold)
+                        .foregroundStyle(Theme.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(Copy.Sheet.pluginSignInBody(provider.name))
+                        .bodyText()
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 24)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            VStack(spacing: 12) {
+                if let linkError {
+                    Label(linkError, systemImage: "exclamationmark.triangle.fill")
+                        .smallText()
+                        .foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("signInError")
+                }
+                AppleSignInButton()
+            }
+            .padding(.vertical, 16)
+        }
+        // The app-level alert sits underneath this sheet, so show a failed sign-in here instead.
+        .onChange(of: model.errorMessage) { _, message in
+            guard let message else { return }
+            linkError = message
+            model.errorMessage = nil
+        }
     }
 
     /// The KROK server link and its Copy button in one card (the middle of a long link is shortened).

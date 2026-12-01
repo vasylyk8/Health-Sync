@@ -157,23 +157,25 @@ enum Copy {
         }
         static func authorizeTitle(_ name: String) -> String { "Authorize KROK in \(name)" }
         static let oauthCopyTitle = "Copy your KROK link"
-        static func oauthOpenTitle(chatGPT: Bool) -> String { chatGPT ? "Open ChatGPT’s plugins" : "Open Claude’s connectors" }
-        static func oauthOpenDetail(chatGPT: Bool) -> String {
-            chatGPT ? "At the top right, tap “+”, then choose:" : "At the top right, tap “+ Add”, then choose:"
-        }
-        static func oauthChoice(chatGPT: Bool) -> String { chatGPT ? "Create custom MCP server" : "Add custom connector" }
+        static let oauthOpenTitle = "Open Claude’s connectors"
+        static let oauthOpenDetail = "At the top right, tap “+ Add”, then choose:"
+        static let oauthChoice = "Add custom connector"
         static let oauthFormTitle = "Fill in the form"
-        static func oauthFormDetail(chatGPT: Bool) -> String {
-            chatGPT ? "Keep “Server URL” selected under Connection. Then tap Create." : "Then tap Add."
-        }
+        static let oauthFormDetail = "Then tap Add."
         static let oauthName = "Name"
         static let oauthAppName = "KROK"
-        static func oauthLinkField(chatGPT: Bool) -> String { chatGPT ? "Server URL" : "Connection" }
+        static let oauthLinkField = "Connection"
         static let oauthYourLink = "Your KROK link"
-        static let oauthAuthField = "Authentication"
-        static let oauthAuthValue = "OAuth"
         static let oauthSignInTitle = "Sign in with Apple"
         static let oauthSignInDetail = "Use the same Apple Account, then tap Allow access."
+        static let pluginSignInTitle = "Sign in with Apple first"
+        static func pluginSignInBody(_ name: String) -> String {
+            "\(name) finds your data through your Apple Account. Sign in here, then use the same Apple Account in \(name)."
+        }
+        static func pluginOpenTitle(_ name: String) -> String { "Open KROK in \(name)" }
+        static func pluginOpenButton(_ name: String) -> String { "Open in \(name)" }
+        static let pluginConnectTitle = "Tap Connect"
+        static let pluginConnectDetail = "On the KROK page, tap Connect."
         static let copy = "Copy"
         static func connectedTitle(_ name: String) -> String { "\(name) is connected" }
         static func connectedLead(_ name: String) -> String { "\(name) can read the Apple Health data you chose to share." }
