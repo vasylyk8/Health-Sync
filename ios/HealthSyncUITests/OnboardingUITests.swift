@@ -161,7 +161,9 @@ final class OnboardingUITests: XCTestCase {
         app.buttons["reviewSignIn"].tap()
         XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10), "review sign-in reaches Home")
         app.buttons["moreMenu"].tap()
-        XCTAssertTrue(app.buttons["Exit review mode"].firstMatch.waitForExistence(timeout: 5), "review mode offers Exit")
+        // The menu animates in and its items can take a while to reach the accessibility tree on a busy CI machine.
+        let exit = app.buttons.matching(NSPredicate(format: "identifier == 'exitReview' OR label == 'Exit review mode'")).firstMatch
+        XCTAssertTrue(exit.waitForExistence(timeout: 15), "review mode offers Exit. Screen: \(app.debugDescription)")
         XCTAssertFalse(app.buttons["Delete All My Data"].exists, "review mode offers no deletion")
     }
 
