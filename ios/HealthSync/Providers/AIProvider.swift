@@ -23,6 +23,9 @@ struct AIProvider: Identifiable, Hashable {
     /// A requirement or tip shown above the steps.
     let notice: String?
     let steps: [Step]
+    /// The assistant's own listing of KROK. When set, setup sends people there (signed in with Apple) instead of
+    /// walking them through a custom connector.
+    var pluginURL: URL? = nil
 
     static let claude = AIProvider(
         id: "claude", name: "Claude", company: "Anthropic",
@@ -39,14 +42,11 @@ struct AIProvider: Identifiable, Hashable {
     static let chatgpt = AIProvider(
         id: "chatgpt", name: "ChatGPT", company: "OpenAI",
         privacyURL: URL(string: "https://openai.com/policies/privacy-policy/")!,
-        setupURL: URL(string: "https://chatgpt.com/#settings/Connectors")!, websiteLabel: "chatgpt.com",
+        setupURL: URL(string: "https://chatgpt.com/plugins")!, websiteLabel: "chatgpt.com",
         oauthURL: URL(string: "https://chatgpt.com/plugins")!, oauthLabel: "chatgpt.com/plugins",
-        notice: "Requires ChatGPT Plus, Pro or Business.",
-        steps: [
-            Step(title: "Copy your private link", detail: "This link lets ChatGPT read your Health data. Keep it private.", chips: []),
-            Step(title: "Open ChatGPT’s settings", detail: "Sign in if asked. In Apps & Connectors, open Advanced settings and turn on Developer mode.", chips: []),
-            Step(title: "Create the connector", detail: "Tap Create, name it KROK, paste your link, choose “No authentication”, then save.", chips: ["KROK", "https://…/mcp/…", "No authentication"]),
-        ])
+        notice: nil,
+        steps: [],
+        pluginURL: URL(string: "https://chatgpt.com/plugins/plugin_asdk_app_6ac03feaa2808191afca23329e9721fd")!)
 
     static let all: [AIProvider] = [.claude, .chatgpt]
 }

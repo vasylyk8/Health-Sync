@@ -78,6 +78,40 @@ final class OnboardingUITests: XCTestCase {
         snapshot("05-Apple-OAuth-Setup")
     }
 
+    func testChatGPTSendsAnAppleAccountToThePlugin() {
+        let app = launch(["-onboarded", "-appleLinked", "-noAutoSetUp"])
+        XCTAssertTrue(app.buttons["provider.chatgpt"].waitForExistence(timeout: 10))
+        // The account state loads a moment after launch: reopen until the sheet shows the linked view.
+        var plugin = false
+        for _ in 0..<10 where !plugin {
+            app.buttons["provider.chatgpt"].tap()
+            if app.buttons["consentContinue"].waitForExistence(timeout: 3) {
+                XCTAssertTrue(app.staticTexts["consentRecipient"].label.contains("OpenAI"), "the consent names the company")
+                app.buttons["consentContinue"].tap()
+            }
+            plugin = app.buttons["openPlugin"].waitForExistence(timeout: 3)
+            if !plugin {
+                if app.buttons["Close"].waitForExistence(timeout: 2) { app.buttons["Close"].tap() }
+                _ = app.buttons["provider.chatgpt"].waitForExistence(timeout: 2)
+            }
+        }
+        XCTAssertTrue(plugin, "a linked account is sent to the ChatGPT plugin")
+        XCTAssertFalse(app.buttons["copyOAuthURL"].exists, "no custom connector steps for ChatGPT")
+        XCTAssertFalse(app.buttons["copyLink"].exists, "no private link for ChatGPT")
+        snapshot("07-ChatGPT-Plugin")
+    }
+
+    func testChatGPTAsksAnAccountWithoutAppleToSignInFirst() {
+        let app = launch(["-onboarded", "-noAutoSetUp"])
+        XCTAssertTrue(app.buttons["provider.chatgpt"].waitForExistence(timeout: 10))
+        app.buttons["provider.chatgpt"].tap()
+        if app.buttons["consentContinue"].waitForExistence(timeout: 10) { app.buttons["consentContinue"].tap() }
+        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 10), "Sign in with Apple comes before the plugin")
+        XCTAssertFalse(app.buttons["copyLink"].exists, "no private link for ChatGPT")
+        XCTAssertFalse(app.buttons["openPlugin"].exists, "the plugin needs the Apple Account first")
+        snapshot("08-ChatGPT-Sign-In-First")
+    }
+
     func testAccountPageFollowsHealthAndIsRequired() {
         let app = launch()
         XCTAssertTrue(app.buttons["connectHealth"].waitForExistence(timeout: 5))
