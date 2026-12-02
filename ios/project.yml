@@ -53,6 +53,8 @@ targets:
       path: HealthSync/Info.plist
       properties:
         CFBundleDisplayName: KROK
+        # XcodeGen writes "1.0" unless told otherwise; App Store Connect reads this, not MARKETING_VERSION.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
