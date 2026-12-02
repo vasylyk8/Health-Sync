@@ -142,6 +142,8 @@ actor SyncEngine {
     private var statusPending: [String: Date] = [:]
     private var stepErrors: [Error] = []
     private var lastUploadMs: Int?
+    /// Upload files sent since `takeUploadCounts()` was last called (analytics: phone-side half of the uploads check).
+    private var uploadedSinceReport = 0
     /// Set when an upload fails (offline, server down): the whole run stops instead of trying the rest.
     private var uploadFailed = false
     /// Outbox entries being uploaded by a raw-data upload task (a flush skips them, so nothing is sent twice).
@@ -174,6 +176,14 @@ actor SyncEngine {
     }
 
     /// Writes the totals to disk (when the app goes to the background).
+    /// Upload files sent since the last call, and upload files still waiting on the phone. Counts only.
+    func takeUploadCounts() -> (uploaded: Int, pending: Int) {
+        let uploaded = uploadedSinceReport
+        uploadedSinceReport = 0
+        let pending = outbox.pending().reduce(0) { $0 + max(0, $1.batchIds.count - $1.uploaded.count) }
+        return (uploaded, pending)
+    }
+
     func flushStats() {
         stats.flush()
     }
@@ -984,6 +994,7 @@ actor SyncEngine {
             } else {
                 lastUploadMs = r.ms
                 try outbox.markUploaded(&entry, batchId: r.id)
+                uploadedSinceReport += 1
             }
         }
         if let failure { throw failure }

@@ -154,10 +154,33 @@ final class AppModel: ObservableObject {
         if estimator.estimate != estimate { estimate = estimator.estimate }
     }
 
-    /// Analytics is deliberately fail-open and never delays a product action.
-    private func reportProductEvent(_ name: String, outcome: String? = nil, durationMs: Int? = nil) {
-        let backend = self.backend, version = appVersion
-        Task { try? await backend.recordProductEvent(name: name, appVersion: version, outcome: outcome, durationMs: durationMs) }
+    /// Analytics is deliberately fail-open and never delays a product action. Events are queued on the phone and sent
+    /// in order; one that cannot be sent now (offline, the app closes) is sent on a later open or sync.
+    private func reportProductEvent(_ name: String, outcome: String? = nil, durationMs: Int? = nil, uploadedBatches: Int? = nil, pendingBatches: Int? = nil) {
+        productEvents.append(ProductEventPayload(id: UUID().uuidString.lowercased(), name: name, appVersion: appVersion, channel: BuildChannel.current,
+                                                 outcome: outcome, durationMs: durationMs, uploadedBatches: uploadedBatches, pendingBatches: pendingBatches, createdAt: Date()))
+        flushProductEvents()
+    }
+
+    private var productEvents: ProductEventQueue { ProductEventQueue(defaults: defaults) }
+    private var flushingProductEvents = false
+
+    private func flushProductEvents() {
+        guard !flushingProductEvents else { return }
+        flushingProductEvents = true
+        let backend = self.backend, queue = productEvents
+        Task {
+            defer { flushingProductEvents = false }
+            while let event = queue.load().first {
+                do {
+                    try await backend.recordProductEvent(event, queuedMs: queue.queuedMs(event))
+                    queue.remove(id: event.id)
+                } catch {
+                    queue.noteFailedAttempt(id: event.id)
+                    return
+                }
+            }
+        }
     }
 
     /// Saves the running totals (called when the app goes to the background).
@@ -505,6 +528,8 @@ final class AppModel: ObservableObject {
             await refreshStatus()
             await applyDefaultCategoriesIfNeeded()
             // A background wake-up may be using the engine for a moment; wait for it instead of skipping the sync.
+            // Only this sync's uploads are reported with its outcome (background runs report nothing).
+            _ = await engine.takeUploadCounts()
             var outcome = try await engine.run()
             var waits = 0
             while outcome == .alreadyRunning && waits < 6 {
@@ -515,7 +540,8 @@ final class AppModel: ObservableObject {
             await refreshStatus()
             syncIssue = nil
             let duration = Int(max(0, (ProcessInfo.processInfo.systemUptime - syncStarted) * 1_000))
-            reportProductEvent("sync_finished", outcome: "success", durationMs: min(duration, 3_600_000))
+            let uploads = await engine.takeUploadCounts()
+            reportProductEvent("sync_finished", outcome: "success", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending)
             scheduleBackgroundSyncIfNeeded()
             switch outcome {
             case .finished: return "complete"
@@ -532,7 +558,8 @@ final class AppModel: ObservableObject {
                 ? "You're offline. KROK will sync again when you're connected."
                 : "Sync paused. Pull down to try again."
             let duration = Int(max(0, (ProcessInfo.processInfo.systemUptime - syncStarted) * 1_000))
-            reportProductEvent("sync_finished", outcome: offline ? "offline" : "error", durationMs: min(duration, 3_600_000))
+            let uploads = await engine.takeUploadCounts()
+            reportProductEvent("sync_finished", outcome: offline ? "offline" : "error", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending)
             return "incomplete (\(offline ? "offline" : "error \((error as NSError).domain) \((error as NSError).code)"))"
         }
     }

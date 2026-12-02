@@ -23,7 +23,7 @@ import { KrokOAuth } from './auth/oauth.js';
 import { FirestoreOAuthStore } from './auth/oauth-store.js';
 import { createOAuthRouter } from './auth/oauth-router.js';
 import { AnalyticsEventError, recordProductEvent as recordAnalyticsEvent } from './analytics/events.js';
-import { rebuildAnalyticsRollups } from './analytics/rollup.js';
+import { ALERT_CHECKS, HOURLY_WINDOW_DAYS, ROLLUP_WINDOW_DAYS, rebuildAnalyticsRollups } from './analytics/rollup.js';
 import { handleAnalyticsMcp } from './analytics/mcp.js';
 
 // Values written to functions/.env by the deploy workflow (see scripts/tasks/deploy.sh).
@@ -131,7 +131,8 @@ const callableOpts = { enforceAppCheck: ENFORCE_APP_CHECK, memory: '256MiB' as c
 
 export const registerDevice = onCall(callableOpts, wrap((req) => account.registerDevice(deps().db, uidOf(req), (req.data as { tz?: unknown })?.tz)));
 
-export const recordProductEvent = onCall(callableOpts, wrap((req) => recordAnalyticsEvent(deps().db, uidOf(req), req.data)));
+export const recordProductEvent = onCall(callableOpts, wrap((req) => recordAnalyticsEvent(deps().db, uidOf(req), req.data, Date.now(),
+  { apple: (req.auth?.token.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider === 'apple.com' })));
 
 export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
@@ -232,12 +233,27 @@ export const compactFragmented = onSchedule({ schedule: 'every 6 hours', timeZon
   log.info('compaction run', { job: 'compactFragmented', count: n });
 });
 
-/** Once a day: the stats are for the operator only and each run re-reads recent logs, so an hourly run cost ~24x more for no benefit. */
-export const rollupProductAnalytics = onSchedule({ schedule: 'every day 03:07', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
-  const result = await rebuildAnalyticsRollups(deps().db);
-  log.info('analytics rollup', { job: 'rollupProductAnalytics', count: result.days, records: result.access + result.events });
+/**
+ * Hourly: today and yesterday are rewritten so usage numbers are at most an hour old (a few thousand reads).
+ * At 03:07 UTC the last 40 days are rewritten (retention cohorts mature, funnel steps of older installs progress)
+ * and yesterday's checks are reported: a problem that means lost data or a broken promise raises an alert.
+ */
+export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
+  const now = Date.now();
+  const daily = new Date(now).getUTCHours() === 3;
+  try {
+    const result = await rebuildAnalyticsRollups(deps().db, now, daily ? ROLLUP_WINDOW_DAYS : HOURLY_WINDOW_DAYS);
+    log.info('analytics rollup', { job: 'rollupProductAnalytics', count: result.days, records: result.access + result.events + result.batches });
+    if (daily) {
+      const yesterday = result.rollups.at(-2), today = result.rollups.at(-1);
+      const problems = new Set([...(yesterday?.checks ?? []), ...(today?.stored ? (today.checks ?? []).filter((c) => c === 'past_deletion_date') : [])]);
+      for (const check of problems) if (ALERT_CHECKS.has(check)) log.warn('analytics problem', { job: 'rollupProductAnalytics', check, date: yesterday?.date });
+    }
+  } catch (err) {
+    log.error('analytics problem', { job: 'rollupProductAnalytics', check: 'rollup_failed', code: (err as { code?: string }).code ?? 'internal' });
+    throw err;
+  }
 });
-
 
 /** Authenticated request-local upload/ingestion/readback. Never writes production user data. */
 export const diagnosticProbe = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, memory: '2GiB', cpu: 1, concurrency: 2, maxInstances: 3, timeoutSeconds: 300 }, wrap(async req => {

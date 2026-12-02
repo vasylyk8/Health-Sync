@@ -7,7 +7,9 @@ final class StubBackend: Backend, @unchecked Sendable {
     private let productEventsQueue = DispatchQueue(label: "StubBackend.productEvents")
     private var productEventStorage: [ProductEvent] = []
     var productEvents: [ProductEvent] { productEventsQueue.sync { productEventStorage } }
+    var productEventError: Error?
     func recordProductEvent(name: String, appVersion: String, outcome: String?, durationMs: Int?) async throws {
+        if let productEventError { throw productEventError }
         productEventsQueue.sync {
             productEventStorage.append(ProductEvent(name: name, outcome: outcome, durationMs: durationMs))
         }
@@ -339,6 +341,25 @@ final class AppModelTests: XCTestCase {
         let sync = backend.productEvents.last { $0.name == "sync_finished" }
         XCTAssertEqual(sync?.outcome, "success")
         XCTAssertNotNil(sync?.durationMs)
+    }
+
+    func testProductEventsThatCannotBeSentAreQueuedAndSentLater() async throws {
+        let backend = StubBackend()
+        backend.productEventError = URLError(.notConnectedToInternet)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let defaults = UserDefaults(suiteName: "appmodel-\(UUID().uuidString)")!
+        let model = AppModel(backend: backend, source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(), defaults: defaults)
+        await model.connectHealth()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertTrue(backend.productEvents.isEmpty)
+        XCTAssertTrue(ProductEventQueue(defaults: defaults).load().contains { $0.name == "health_connect_started" }, "kept on the phone while offline")
+        backend.productEventError = nil
+        await model.syncNow()
+        try await Task.sleep(for: .milliseconds(200))
+        let names = backend.productEvents.map(\.name)
+        XCTAssertEqual(names.first, "health_connect_started", "queued events are sent first, in order")
+        XCTAssertTrue(names.contains("sync_finished"))
+        XCTAssertTrue(ProductEventQueue(defaults: defaults).load().isEmpty)
     }
 
     func testSigningInOnTheAccountPageFinishesOnboarding() async {

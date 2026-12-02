@@ -31,6 +31,9 @@ gcloud logging metrics describe hs_errors >/dev/null 2>&1 || gcloud logging metr
   --description="Health Sync server errors" --log-filter='resource.type="cloud_run_revision" AND severity>=ERROR'
 gcloud logging metrics describe hs_batch_rejected >/dev/null 2>&1 || gcloud logging metrics create hs_batch_rejected \
   --description="Rejected upload batches" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="batch rejected"'
+# The analytics job reports lost records, missing uploads, accounts past the deletion date, impossible numbers or its own failure.
+gcloud logging metrics describe hs_analytics_problem >/dev/null 2>&1 || gcloud logging metrics create hs_analytics_problem \
+  --description="Analytics found lost data, a broken promise or could not run" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="analytics problem"'
 
 policy() { # name json
   if ! gcloud alpha monitoring policies list --format='value(displayName)' | grep -qFx "$1"; then
@@ -63,4 +66,5 @@ log_policy() { # display metric threshold
 }
 log_policy "Server errors" hs_errors 10
 log_policy "Uploads being rejected" hs_batch_rejected 20
+log_policy "Analytics numbers need attention" hs_analytics_problem 0
 echo "Monitoring configured (alerts → ${ALERT_EMAIL})"

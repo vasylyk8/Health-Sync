@@ -43,6 +43,8 @@ protocol Backend: Uploader {
     func signInReviewer(email: String, password: String) async throws
     /// Product telemetry only. The server accepts a strict event/property allowlist and no Health values.
     func recordProductEvent(name: String, appVersion: String, outcome: String?, durationMs: Int?) async throws
+    /// A queued event with its id (the server records a resent event once) and how long it waited on the phone.
+    func recordProductEvent(_ event: ProductEventPayload, queuedMs: Int) async throws
 }
 
 extension Backend {
@@ -52,6 +54,9 @@ extension Backend {
     func revokeAppleAuthorization(_ authorizationCode: String) async throws { throw BackendError.notConfigured }
     func signInReviewer(email: String, password: String) async throws { throw BackendError.notConfigured }
     func recordProductEvent(name: String, appVersion: String, outcome: String? = nil, durationMs: Int? = nil) async throws {}
+    func recordProductEvent(_ event: ProductEventPayload, queuedMs: Int) async throws {
+        try await recordProductEvent(name: event.name, appVersion: event.appVersion, outcome: event.outcome, durationMs: event.durationMs)
+    }
 }
 
 enum BackendError: LocalizedError {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { randomUUID } from 'node:crypto';
-import { effectiveUserPatch, emptyManifest, emptyWorkoutData, type WorkoutDataDoc, type BatchState, type BlobStore, type FileRef, type MetaStore, type TypeManifest, type UserDoc } from '../../src/store/types.js';
+import { effectiveUserPatch, emptyManifest, emptyWorkoutData, type WorkoutDataDoc, type BatchState, type BatchCounts, type BlobStore, type FileRef, type MetaStore, type TypeManifest, type UserDoc } from '../../src/store/types.js';
 import { ingestObject } from '../../src/ingest/ingest.js';
 
 /** Blob store backed by a temp directory. */
@@ -39,6 +39,8 @@ export class MemoryMeta implements MetaStore {
   async listManifests(uid: string) { return [...this.manifests.entries()].filter(([k]) => k.startsWith(uid + '/')).map(([, v]) => structuredClone(v)); }
   async batchState(uid: string, batchId: string) { return this.batches.get(`${uid}/${batchId}`)?.state ?? null; }
   async markBatch(uid: string, batchId: string, state: BatchState, detail?: string) { this.batches.set(`${uid}/${batchId}`, { state, detail }); }
+  counts = new Map<string, BatchCounts>();
+  async noteBatchCounts(uid: string, batchId: string, counts: BatchCounts) { this.counts.set(`${uid}/${batchId}`, counts); }
   async publish({ uid, type, batchId, generation, mutate, userPatch }: Parameters<MetaStore['publish']>[0]) {
     const user = this.users.get(uid);
     if (!user || user.deleting || user.generation !== generation) return 'discarded' as const;

@@ -66,6 +66,21 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("recordProductEvent", payload)
     }
 
+    func recordProductEvent(_ event: ProductEventPayload, queuedMs: Int) async throws {
+        var payload: [String: Any] = ["name": event.name, "appVersion": event.appVersion, "channel": event.channel, "eventId": event.id, "queuedMs": queuedMs]
+        if let outcome = event.outcome { payload["outcome"] = outcome }
+        if let durationMs = event.durationMs { payload["durationMs"] = durationMs }
+        if let uploaded = event.uploadedBatches { payload["uploadedBatches"] = uploaded }
+        if let pending = event.pendingBatches { payload["pendingBatches"] = pending }
+        _ = try await call("recordProductEvent", payload)
+    }
+
+    /// Tells the server this install's throwaway account is switching to the account the Apple ID already owns, so the
+    /// install is never counted as a separate person. Best effort and before the switch (it must come from that account).
+    private func reportAccountRestored() async {
+        _ = try? await call("recordProductEvent", ["name": "account_restored", "channel": BuildChannel.current])
+    }
+
     func createLink(provider: String) async throws -> String {
         let data = try await call("createConnectorLink", ["provider": provider])
         guard let url = (data as? [String: Any])?["url"] as? String else { throw BackendError.badResponse }
@@ -129,6 +144,7 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
                 // data, which is uploaded again to the restored account. It is not matched by uid, because a retry
                 // after a deletion that finished (or a sign-out that raced) signs in as a new anonymous account.
                 // Delete it first (if that fails nothing has changed) and restore the account the Apple ID owns.
+                await reportAccountRestored()
                 _ = try await call("deleteAllData", [:])
                 // The credential Firebase hands back is the one that can still be used; the original may be spent.
                 _ = try await Auth.auth().signIn(with: updated ?? credential)
@@ -136,6 +152,7 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
                 guard let updated else { throw AppleSignInError.accountConflict }
                 let currentStatus = try await status()
                 guard allowExistingAccount, user.isAnonymous, currentStatus.typesWithData == 0 else { throw AppleSignInError.accountConflict }
+                await reportAccountRestored()
                 _ = try await Auth.auth().signIn(with: updated)
             }
         }
