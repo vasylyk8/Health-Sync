@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.0.0"
+    MARKETING_VERSION: "1.1.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ${APPLE_TEAM_ID}
     CODE_SIGN_STYLE: Automatic
@@ -53,6 +53,8 @@ targets:
       path: HealthSync/Info.plist
       properties:
         CFBundleDisplayName: KROK
+        # XcodeGen writes "1.0" unless told otherwise; App Store Connect reads this, not MARKETING_VERSION.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
