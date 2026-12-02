@@ -71,6 +71,8 @@ gcloud services enable bigquery.googleapis.com --quiet
 DEPLOYER="${GCP_DEPLOY_SA:-$(gcloud config get-value account 2>/dev/null)}"
 grant "serviceAccount:$DEPLOYER" roles/bigquery.user
 grant "serviceAccount:$DEPLOYER" roles/bigquery.dataViewer
+# cost-alert-test writes one test "cost problem" log line to prove the alert email arrives.
+grant "serviceAccount:$DEPLOYER" roles/logging.logWriter
 grant "serviceAccount:$RUNTIME" roles/bigquery.jobUser
 grant "serviceAccount:$RUNTIME" roles/bigquery.dataViewer
 BQ="https://bigquery.googleapis.com/bigquery/v2/projects/$P/datasets"
