@@ -5,7 +5,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { TOKEN_RE, hashToken, type RateLimiter } from '../auth/tokens.js';
 import { ANALYTICS_INSTRUCTIONS, METRIC_DEFINITIONS } from './contract.js';
-import { activationFunnel, AnalyticsQueryError, metricDefinition, reliability, retention, usageOverview } from './query.js';
+import { activationFunnel, AnalyticsQueryError, dataIntegrity, metricDefinition, reliability, retention, usageOverview } from './query.js';
 import { log } from '../log.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('UTC date, YYYY-MM-DD');
@@ -16,7 +16,7 @@ function result(value: unknown) {
 }
 
 function buildServer(db: Firestore): McpServer {
-  const server = new McpServer({ name: 'krok-analytics', version: '1.0.0' }, { instructions: ANALYTICS_INSTRUCTIONS });
+  const server = new McpServer({ name: 'krok-analytics', version: '2.0.0' }, { instructions: ANALYTICS_INSTRUCTIONS });
   const register = (name: string, title: string, description: string, inputSchema: z.ZodRawShape, run: (a: Record<string, unknown>) => Promise<unknown> | unknown) => {
     server.registerTool(name, { title, description, inputSchema, outputSchema: output,
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, _meta: { securitySchemes: [{ type: 'noauth' }] } },
@@ -30,15 +30,17 @@ function buildServer(db: Firestore): McpServer {
       }
     }) as never);
   };
-  register('usage_overview', 'Usage overview', 'Activated users, active user-days, successful and failed tool calls, success rate, and provider mix for up to 90 days.',
+  register('usage_overview', 'Usage overview', 'People (new, deleted, distinct active in the last 7 and 28 days, syncing), installs by channel, estimated questions, tool calls with success and complete-data rates, and provider mix for up to 90 days. Internal accounts are excluded.',
     { start_date: date, end_date: date }, (a) => usageOverview(db, String(a.start_date), String(a.end_date)));
-  register('activation_funnel', 'Activation funnel', 'First-open cohort progress through Health connection, Apple linking, first usable sync, assistant connection, and activation. Optional app-version cohort filter.',
+  register('activation_funnel', 'Activation funnel', 'Install cohort progress (by first-open day) through Health connection, Apple linking, first usable sync, assistant connection, and activation; installs that restored an existing account; installs by channel. Optional app-version cohort filter.',
     { start_date: date, end_date: date, app_version: z.string().max(32).optional() },
     (a) => activationFunnel(db, String(a.start_date), String(a.end_date), a.app_version as string | undefined));
   register('retention', 'W1 and W4 retention', 'Query retention for activation cohorts. Immature cohorts are excluded from denominators.',
     { start_date: date, end_date: date }, (a) => retention(db, String(a.start_date), String(a.end_date)));
   register('reliability', 'Sync and MCP reliability', 'Sync and MCP success rates and mean wall-clock duration. Contains no Health values or tool arguments.',
     { start_date: date, end_date: date, app_version: z.string().max(32).optional() }, (a) => reliability(db, String(a.start_date), String(a.end_date), a.app_version as string | undefined));
+  register('data_integrity', 'Data integrity', 'Whether the records phones sent were stored (per upload file and data type), files phones uploaded vs files the server processed, a snapshot of stored data (bytes, records received, accounts fully synced / catching up / not syncing, accounts past the deletion date), and problems found per day. Counts only; no Health values.',
+    { start_date: date, end_date: date }, (a) => dataIntegrity(db, String(a.start_date), String(a.end_date)));
   register('metric_definition', 'Define a metric', 'Exact numerator, denominator, and interpretation for one KROK product metric.',
     { name: z.enum(Object.keys(METRIC_DEFINITIONS) as [keyof typeof METRIC_DEFINITIONS, ...(keyof typeof METRIC_DEFINITIONS)[]]) },
     (a) => metricDefinition(a.name as keyof typeof METRIC_DEFINITIONS));

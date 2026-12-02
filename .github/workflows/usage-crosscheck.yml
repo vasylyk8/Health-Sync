@@ -1,0 +1,43 @@
+# Weekly: compares KROK's own usage numbers with Firebase Authentication and Apple's App Store / TestFlight counts.
+# A failed run (numbers disagree, or the analytics job is stale) emails the repository owner. Read-only; counts only.
+name: usage-crosscheck
+on:
+  schedule:
+    - cron: '23 7 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  crosscheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_GCP: ${{ secrets.GCP_WIF_PROVIDER != '' }}
+    steps:
+      - if: env.HAS_GCP != 'true'
+        run: echo "::notice::Google Cloud secrets not set yet. Skipping."
+      - if: env.HAS_GCP == 'true'
+        uses: actions/checkout@v4
+      - if: env.HAS_GCP == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+      - if: env.HAS_GCP == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+      - if: env.HAS_GCP == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: env.HAS_GCP == 'true'
+        name: Cross-check
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+          ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_VENDOR_NUMBER: ${{ secrets.ASC_VENDOR_NUMBER }}
+        run: scripts/tasks/usage-crosscheck.sh

@@ -1,6 +1,6 @@
 import { FieldPath, type Firestore } from 'firebase-admin/firestore';
 import { COMPACT_THRESHOLD } from '../ingest/ingest.js';
-import { effectiveUserPatch, emptyManifest, emptyWorkoutData, type WorkoutDataDoc, type BatchState, type BlobStore, type FileRef, type Interval, type MetaStore, type TypeManifest, type UserDoc } from './types.js';
+import { effectiveUserPatch, emptyManifest, emptyWorkoutData, type WorkoutDataDoc, type BatchState, type BatchCounts, type BlobStore, type FileRef, type Interval, type MetaStore, type TypeManifest, type UserDoc } from './types.js';
 
 /** Firestore document ids cannot contain '/'; HealthKit ids never do, but guard anyway. */
 const typeDocId = (type: string) => type.replace(/\//g, '_');
@@ -55,6 +55,10 @@ export class FirestoreMeta implements MetaStore {
       ? this.user(uid).collection('batches').doc(batchId)
       : this.db.collection('orphanBatches').doc(`${uid}_${batchId}`);
     await ref.set({ state, detail: detail ?? null, at: Date.now(), expireAt: new Date(Date.now() + 30 * 86_400_000) });
+  }
+
+  async noteBatchCounts(uid: string, batchId: string, counts: BatchCounts): Promise<void> {
+    await this.user(uid).collection('batches').doc(batchId).set({ counts }, { merge: true });
   }
 
   async publish(args: Parameters<MetaStore['publish']>[0]): ReturnType<MetaStore['publish']> {

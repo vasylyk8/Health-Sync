@@ -237,6 +237,8 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
       (async (args: Record<string, unknown>) => {
         const started = Date.now();
         let ok = false;
+        // Whether the tool said the data behind its answer was complete (never the data itself).
+        let complete: boolean | undefined;
         try {
           if (identity) {
             const required = [...toolScopes(tool.name), ...(tool.name === 'get_workout_route' && args?.include_full_route === true ? ['health:routes:full'] : [])];
@@ -256,6 +258,7 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
             throw new ToolError('too_large', 'The result is too large to return in full. Use a shorter range or a coarser period.');
           }
           ok = true;
+          complete = typeof (result as { complete?: unknown }).complete === 'boolean' ? (result as { complete: boolean }).complete : undefined;
           return { structuredContent: result, content: [{ type: 'text' as const, text }] };
         } catch (err) {
           const message = err instanceof ToolError ? err.message : 'Something went wrong reading the data. Try a smaller request.';
@@ -263,7 +266,7 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
           return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: err instanceof ToolError ? err.code : 'internal', message }) }] };
         } finally {
           log.info('tool call', { tool: tool.name, provider, ms: Date.now() - started, status: ok ? 'ok' : 'error' });
-          await deps.accessLog.record({ uid: q.uid, provider, tool: tool.name, ok, ms: Date.now() - started }).catch(() => undefined);
+          await deps.accessLog.record({ uid: q.uid, provider, tool: tool.name, ok, ms: Date.now() - started, ...(complete === undefined ? {} : { complete }) }).catch(() => undefined);
         }
       }) as never,
     );

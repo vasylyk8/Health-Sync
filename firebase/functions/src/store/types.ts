@@ -91,10 +91,30 @@ export interface UserDoc {
     activatedAt?: number;
     activationProvider?: string;
     appVersion?: string;
+    /** Build the account was first seen on: App Store, TestFlight (also App Review) or a development build. */
+    channel?: 'appstore' | 'testflight' | 'debug';
+    /** This install switched to an account the Apple ID already owned; it is an install, never a separate person. */
+    restoredAt?: number;
+    /** The operator's own or a test account: left out of every product number. Set by the analytics-internal task. */
+    internal?: boolean;
+    /** The account's contribution was added to the identifier-free analytics adjustments when its deletion began. */
+    archivedAt?: number;
   };
 }
 
 export type BatchState = 'published' | 'rejected' | 'discarded';
+
+/** Per-batch record check (users/{uid}/batches/{batchId}): no values, only the data type name and counts. */
+export interface BatchCounts {
+  type: string;
+  mode: string;
+  /** Records in the file the phone sent. */
+  sent: number;
+  /** Records the server stored. */
+  kept: number;
+  /** Records skipped as invalid (sent - kept). */
+  skipped: number;
+}
 
 /** One raw data stream (heart rate, route, ...) of a workout, as stored in Parquet. */
 export interface StreamInfo {
@@ -133,6 +153,8 @@ export interface MetaStore {
   /** Final state of a batch, or null if it has not been finished yet. */
   batchState(uid: string, batchId: string): Promise<BatchState | null>;
   markBatch(uid: string, batchId: string, state: BatchState, detail?: string): Promise<void>;
+  /** Adds the record check to a processed batch's state: records the phone sent vs records stored (counts only). */
+  noteBatchCounts(uid: string, batchId: string, counts: BatchCounts): Promise<void>;
   /**
    * In one transaction: if the user still exists with `generation`, is not being deleted and the
    * batch is not already published, applies `mutate` to the type manifest, marks the batch

@@ -92,7 +92,15 @@ export async function ingestObject(objectPath: string, deps: IngestDeps, opts: {
     await incoming.delete(objectPath).catch(() => undefined);
     return 'discarded';
   }
-  if (header.mode === 'workoutdata') return ingestStreams(uid, batchId, objectPath, parsed, user.generation, deps);
+  // Record check: what the phone sent against what was stored. Best effort; never fails or retries the ingestion.
+  const noteCounts = async (result: IngestOutcome): Promise<IngestOutcome> => {
+    if (result === 'published' && header.mode !== 'status') {
+      await meta.noteBatchCounts(uid, batchId, { type: header.type, mode: header.mode, sent: parsed.recordCount + parsed.skipped, kept: parsed.recordCount, skipped: parsed.skipped })
+        .catch((err: { code?: string }) => log.warn('batch record check not saved', { uid, batchId, code: err.code ?? 'internal' }));
+    }
+    return result;
+  };
+  if (header.mode === 'workoutdata') return noteCounts(await ingestStreams(uid, batchId, objectPath, parsed, user.generation, deps));
   if (header.mode === 'status') return ingestStatus(uid, batchId, objectPath, parsed, user.generation, deps);
   const type = header.type;
   const written: Record<string, FileRef> = {};
@@ -134,7 +142,7 @@ export async function ingestObject(objectPath: string, deps: IngestDeps, opts: {
   if (result === 'published' || result === 'duplicate') await finishPublishedEffects(deps, uid, parsed);
   await incoming.delete(objectPath).catch(() => undefined);
   log.info('batch processed', { uid, batchId, type, result, records: parsed.recordCount, mode: header.mode, readMs: header.perf?.readMs, uploadMs: header.perf?.uploadMs, note: header.perf?.note });
-  return result;
+  return noteCounts(result);
 }
 
 async function finishPublishedEffects(deps: IngestDeps, uid: string, parsed: ParsedBatch): Promise<void> {

@@ -5,6 +5,7 @@ import { generateToken, hashToken } from './auth/tokens.js';
 import { MAX_RACE_GOALS, type BlobStore, type MetaStore, type RaceGoal, type UserDoc } from './store/types.js';
 import { log } from './log.js';
 import { deleteProductEvents } from './analytics/events.js';
+import { analyticsContribution, writeContribution } from './analytics/archive.js';
 
 export class AccountError extends Error {
   constructor(readonly code: 'invalid-argument' | 'failed-precondition' | 'not-found', message: string) {
@@ -85,12 +86,20 @@ export async function disconnect(db: Firestore, uid: string, provider: Provider)
 export async function beginDeletion(db: Firestore, uid: string): Promise<void> {
   if (isReviewerUid(uid)) { log.info('deletion ignored for review account', { uid }); return; }
   const userRef = db.collection('users').doc(uid);
+  // The account's identifier-free share of recent product numbers, so they do not shift when its data is removed.
+  // Best effort: analytics must never block or fail a deletion.
+  const now = Date.now();
+  const contribution = await analyticsContribution(db, uid, now).catch((err: { code?: string }) => {
+    log.warn('analytics problem', { check: 'archive_failed', code: err.code ?? 'internal' });
+    return null;
+  });
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(userRef);
     if (!snap.exists) return;
     const user = snap.data() as UserDoc;
+    const archive = contribution && !user.deleting && user.analytics?.archivedAt === undefined ? writeContribution(db, tx, contribution, now) : {};
     for (const link of Object.values(user.links ?? {})) if (link) tx.delete(db.collection('tokens').doc(link.tokenHash));
-    tx.update(userRef, { deleting: true, generation: user.generation + 1, links: {}, connections: {} });
+    tx.update(userRef, { deleting: true, generation: user.generation + 1, links: {}, connections: {}, ...archive });
   });
   log.info('deletion started', { uid });
 }
@@ -117,6 +126,11 @@ export async function purgeUserData(deps: PurgeDeps, uid: string): Promise<void>
     await batch.commit();
   }
   await deleteProductEvents(db, uid);
+  // The private day sets (who was active on which day, for 7- and 28-day counts) must not keep the id.
+  for (const field of ['active', 'syncing', ...PROVIDERS.map((p) => `activeByProvider.${p}`)]) {
+    const sets = await db.collection('analyticsDaySets').where(field, 'array-contains', uid).get();
+    await Promise.all(sets.docs.map((d) => d.ref.update({ [field]: FieldValue.arrayRemove(uid) })));
+  }
   await deps.incoming.deletePrefix(`incoming/${uid}/`);
   await deps.data.deletePrefix(`data/${uid}/`);
   for (;;) {

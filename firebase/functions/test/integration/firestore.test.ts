@@ -173,6 +173,47 @@ describe('accounts', () => {
     expect(JSON.stringify(rollup)).not.toContain('analytics-user');
   });
 
+  it('dedupes queued events, backdates them by their queue delay and trusts the verified Apple sign-in', async () => {
+    const now = Date.UTC(2026, 11, 1, 12);
+    const eventId = '6f1c2d3e-0000-4000-8000-000000000001';
+    const queued = { name: 'sync_finished', outcome: 'offline', durationMs: 5, uploadedBatches: 0, pendingBatches: 3, eventId, queuedMs: 3_600_000, channel: 'appstore' };
+    expect(await recordProductEvent(db, 'queue-user', queued, now)).toEqual({ recorded: true });
+    expect(await recordProductEvent(db, 'queue-user', queued, now + 5_000)).toEqual({ recorded: false });
+    const events = await db.collection('productEvents').where('uid', '==', 'queue-user').get();
+    expect(events.size).toBe(1);
+    expect(events.docs[0]!.data()).toMatchObject({ at: now - 3_600_000, pendingBatches: 3, channel: 'appstore' });
+    await recordProductEvent(db, 'queue-user', { name: 'app_opened' }, now + 1, { apple: true });
+    expect((await db.doc('users/queue-user').get()).get('analytics')).toMatchObject({ channel: 'appstore', appleLinkedAt: now + 1, firstOpenedAt: now + 1 });
+    await recordProductEvent(db, 'orphan-install', { name: 'app_opened' }, now);
+    await recordProductEvent(db, 'orphan-install', { name: 'account_restored' }, now + 2);
+    expect((await db.doc('users/orphan-install').get()).get('analytics.restoredAt')).toBe(now + 2);
+  });
+
+  it('keeps recent numbers stable when an account is deleted and removes its id from the day sets', async () => {
+    const now = Date.now();
+    await registerDevice(db, 'stays', 'UTC');
+    await registerDevice(db, 'leaves', 'UTC');
+    for (const uid of ['stays', 'leaves']) {
+      await recordProductEvent(db, uid, { name: 'app_opened', channel: 'appstore' }, now - 3_600_000, { apple: true });
+      await recordProductEvent(db, uid, { name: 'sync_finished', outcome: 'success', durationMs: 10 }, now - 3_000_000);
+      await new FirestoreTokens(db).record({ uid, provider: 'claude', tool: 'get_workouts', ok: true, ms: 20, complete: true });
+    }
+    const before = (await rebuildAnalyticsRollups(db, now + 1_000, 2)).rollups.at(-1)!;
+    expect(before.people).toMatchObject({ active1d: 2, syncing7d: 2 });
+    expect((await db.collection('analyticsDaySets').where('active', 'array-contains', 'leaves').get()).size).toBe(1);
+    await beginDeletion(db, 'leaves');
+    expect((await db.doc('users/leaves').get()).get('analytics.archivedAt')).toBeTypeOf('number');
+    await purgeUserData({ db, incoming: new DirBlobs(), data: new DirBlobs(), deleteAuthUser: async () => undefined }, 'leaves');
+    expect((await db.collection('analyticsDaySets').where('active', 'array-contains', 'leaves').get()).size).toBe(0);
+    const after = (await rebuildAnalyticsRollups(db, now + 2_000, 2)).rollups.at(-1)!;
+    expect(after.people).toMatchObject({ active1d: 2, syncing7d: 2, deleted: 1 });
+    expect(after.usage).toMatchObject({ calls: before.usage.calls, completeCalls: before.usage.completeCalls });
+    expect(after.cohort.steps.first_opened).toBe(before.cohort.steps.first_opened);
+    // A second deletion attempt does not add the account again.
+    await beginDeletion(db, 'leaves');
+    expect((await rebuildAnalyticsRollups(db, now + 3_000, 2)).rollups.at(-1)!.people!.deleted).toBe(1);
+  });
+
   it('rotates links, revoking the old token', async () => {
     await registerDevice(db, 'u4', 'UTC');
     const a = await createConnectorLink(db, 'u4', 'claude', 'https://x.web.app/');
