@@ -110,7 +110,8 @@ export async function costOverview(db: Firestore, startDate: string, endDate: st
     activity: { real_calls: act('realCalls'), internal_calls: act('internalCalls'), real_uploads: act('realUploads'), internal_uploads: act('internalUploads') },
     notes: METHOD,
     data_notes: notes(rows, people),
-    billing_export_updated_at: st.exportFreshAsOf ? new Date(st.exportFreshAsOf).toISOString() : null,
+    billing_export_newest_row_exported_at: st.exportFreshAsOf ? new Date(st.exportFreshAsOf).toISOString() : null,
+    billing_export_last_changed_at: st.exportChangedAt ? new Date(st.exportChangedAt).toISOString() : null,
     data_fresh_as_of: new Date(Math.max(...rows.map((d) => d.generatedAt))).toISOString(),
   };
 }
