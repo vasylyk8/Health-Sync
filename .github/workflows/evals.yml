@@ -39,4 +39,8 @@ jobs:
           npm install --no-audit --no-fund
           TOKEN=$(gcloud secrets versions access latest --secret=synthetic-mcp-token --project "$P")
           echo "::add-mask::$TOKEN"
+          # Lets run.mjs record what this run cost (aiSpend) for the spending tracker.
+          GOOGLE_OAUTH_ACCESS_TOKEN=$(gcloud auth print-access-token)
+          echo "::add-mask::$GOOGLE_OAUTH_ACCESS_TOKEN"
+          export GOOGLE_OAUTH_ACCESS_TOKEN GCP_PROJECT_ID="$P"
           MCP_URL="https://$P.web.app/mcp/$TOKEN" node run.mjs

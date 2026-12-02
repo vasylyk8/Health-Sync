@@ -51,6 +51,9 @@ npm run build >/dev/null
 node scripts/bootstrap-analytics.mjs
 unset ANALYTICS_TOKEN
 
+step "Spending tracker (first cost numbers; never blocks a deploy)"
+GOOGLE_OAUTH_ACCESS_TOKEN=$(TOKEN) node scripts/cost-check.mjs || echo "::warning::cost check failed; the rollupCosts job retries every 6 hours"
+
 step "Live smoke test"
 "$ROOT/scripts/tasks/smoke.sh"
 

@@ -4,6 +4,7 @@
 import { evalCases } from '../synthetic/data.mjs';
 import { askClaude } from './claude.mjs';
 import { askOpenAI } from './openai.mjs';
+import { Meter, recordSpend } from './meter.mjs';
 
 const url = process.env.MCP_URL;
 if (!url) throw new Error('MCP_URL required');
@@ -21,6 +22,7 @@ const providers = [
 ];
 let failures = 0;
 const rows = [];
+const meter = new Meter();
 for (const [name, ask, enabled] of providers) {
   if (!enabled) {
     console.log(`skip ${name}: no API key`);
@@ -29,7 +31,7 @@ for (const [name, ask, enabled] of providers) {
   for (const c of evalCases()) {
     let ok = false, detail = '';
     try {
-      const r = await ask(c.q, url);
+      const r = await ask(c.q, url, { meter });
       ok = c.expect.every((e) => containsNumber(r.text, e));
       detail = `${(r.toolCalls ?? []).join(',')} → ${r.text.replace(/\s+/g, ' ').slice(0, 160)}`;
     } catch (err) {
@@ -51,7 +53,7 @@ if (analyticsUrl) {
     for (const c of analyticsCases) {
       let ok = false, detail = '';
       try {
-        const r = await ask(c.q, analyticsUrl, { name: 'krok-analytics', system: 'Use only the aggregate KROK Analytics tools. State periods, UTC timezone, denominators, freshness and small-sample limitations. Never claim access to a user or Health data.' });
+        const r = await ask(c.q, analyticsUrl, { name: 'krok-analytics', system: 'Use only the aggregate KROK Analytics tools. State periods, UTC timezone, denominators, freshness and small-sample limitations. Never claim access to a user or Health data.', meter });
         ok = (r.toolCalls ?? []).includes(c.tool) && r.text.length > 20;
         detail = `${(r.toolCalls ?? []).join(',')} → ${r.text.replace(/\s+/g, ' ').slice(0, 160)}`;
       } catch (err) { detail = `error: ${err.message}`; }
@@ -61,6 +63,15 @@ if (analyticsUrl) {
   }
 }
 console.log(rows.join('\n'));
+// What this run cost (estimated at list price), recorded for KROK's spending tracker. A failed write never fails the evals:
+// the tracker raises "ai_spend_missing" when no spend arrives for 9 days.
+console.log(meter.summary() || 'no AI calls metered');
+if (process.env.GCP_PROJECT_ID && process.env.GOOGLE_OAUTH_ACCESS_TOKEN && Object.keys(meter.totals).length) {
+  try {
+    const ids = await recordSpend(meter, { project: process.env.GCP_PROJECT_ID, token: process.env.GOOGLE_OAUTH_ACCESS_TOKEN, runId: process.env.GITHUB_RUN_ID ?? String(Date.now()) });
+    console.log(`recorded AI spend: ${ids.join(', ')}`);
+  } catch (err) { console.log(`::warning::could not record AI spend: ${err.message}`); }
+}
 const summary = `${rows.length - failures}/${rows.length} passed`;
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY) {

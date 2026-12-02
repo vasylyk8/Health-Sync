@@ -47,6 +47,7 @@ Screens at Apple/Google change occasionally. If a button has moved, look for the
    bash gcp-bootstrap.sh PROJECT_ID
    ```
    It takes about 5 minutes and ends with a box of 4 values. Copy them. If it prints **ERROR** or **WARNING**, send me the whole output.
+5. **Spending tracker (after the first deploy).** https://console.cloud.google.com/billing → your billing account → **Billing export** → **BigQuery export** tab → *Detailed usage cost* → **Edit settings** → project: this project, dataset: `billing_export` (the deploy creates it) → **Save**. Google starts filling it within a day; then Claude can answer spending questions through the KROK Analytics connector (docs/COSTS.md). The budget in step 3 stays as a backstop for Google Cloud alone.
 
 ## C. GitHub secrets
 
