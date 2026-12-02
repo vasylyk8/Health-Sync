@@ -1,6 +1,6 @@
 # KROK product analytics
 
-KROK's analytics is a private, aggregate-only MCP connector for the operator. There is no analytics dashboard. Claude calls six read-only tools over daily Firestore rollups in the existing Firebase project. (The app also still sends a few events to Google Analytics for Firebase; that is separate from these numbers.)
+KROK's analytics is a private, aggregate-only MCP connector for the operator. There is no analytics dashboard. Claude calls eight read-only tools over daily Firestore rollups in the existing Firebase project (six for product numbers, two for spending). (The app also still sends a few events to Google Analytics for Firebase; that is separate from these numbers.)
 
 ## Metric contract
 
@@ -72,9 +72,11 @@ Run the `analytics-internal` task (via `bootstrap`). It lists people by label (f
 - `retention`: mature W1/W4 cohorts.
 - `reliability`: sync and MCP outcomes and duration.
 - `data_integrity`: record check by data type, uploads check, stored-data snapshot and the problems found per day.
-- `metric_definition`: exact meaning and denominator.
+- `metric_definition`: exact meaning and denominator (product and cost metrics).
+- `cost_overview`: what KROK spent (Google Cloud plus the AI test APIs): month to date against the 100 USD budget with a month-end forecast, breakdowns by service, function and SKU, who caused it (real people, internal testing, overhead), cost per active person (all-in and variable), unit costs and a projection for 100 / 1,000 / 10,000 people. See docs/COSTS.md "How spending is tracked".
+- `cost_trend`: daily spend, change from the previous period, biggest increases and decreases, and spikes.
 
-All date ranges are UTC and limited to 90 days. Answers include freshness and data notes.
+All date ranges are UTC and limited to 90 days (400 days for the two cost tools). Answers include freshness and data notes.
 
 ## Private operator link
 

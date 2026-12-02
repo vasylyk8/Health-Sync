@@ -66,7 +66,7 @@ describe('KROK Analytics MCP', () => {
   it('is a separate aggregate-only read-only connector', async () => {
     const client = await connect();
     const tools = await client.listTools();
-    expect(tools.tools.map((t) => t.name).sort()).toEqual(['activation_funnel', 'data_integrity', 'metric_definition', 'reliability', 'retention', 'usage_overview']);
+    expect(tools.tools.map((t) => t.name).sort()).toEqual(['activation_funnel', 'cost_overview', 'cost_trend', 'data_integrity', 'metric_definition', 'reliability', 'retention', 'usage_overview']);
     expect(tools.tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
     expect(client.getInstructions()).toMatch(/aggregate product-usage/);
     expect(client.getInstructions()).toMatch(/never contains Apple Health values/);

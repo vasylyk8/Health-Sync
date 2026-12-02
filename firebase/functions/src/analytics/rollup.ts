@@ -59,7 +59,9 @@ export interface DailyRollup {
   retention: { activated: number; w1Eligible: number; w1Retained: number; w4Eligible: number; w4Retained: number };
   records?: { batches: number; published: number; rejected: number; discarded: number; sent: number; kept: number; skipped: number;
     lossByType: Record<string, { batches: number; skipped: number }>; rejectedReasons: Record<string, number>;
-    phoneUploaded: number; phoneReports: number; accountsWithPending: number };
+    phoneUploaded: number; phoneReports: number; accountsWithPending: number;
+    /** Upload files processed for internal accounts (the monitor, the operator, reviewers); used only to split costs. */
+    internalBatches?: number };
   stored?: StoredSnapshot;
   /** Problems found in this day's numbers (see ALERT_CHECKS). */
   checks?: string[];
@@ -105,7 +107,7 @@ function blank(date: string, generatedAt: number): DailyRollup {
     usage: { activeUsers: 0, calls: 0, successfulCalls: 0, failedCalls: 0, byProvider: {}, questions: 0, questionsAnswered: 0, questionsWithIncompleteData: 0, completeCalls: 0, incompleteCalls: 0, internalCalls: 0 },
     reliability: { syncAttempts: 0, syncSuccesses: 0, syncFailures: 0, syncDurationCount: 0, syncDurationSumMs: 0, syncDurationBuckets: blankBuckets(), mcpDurationCount: 0, mcpDurationSumMs: 0, mcpDurationBuckets: blankBuckets(), syncByAppVersion: {} },
     retention: { activated: 0, w1Eligible: 0, w1Retained: 0, w4Eligible: 0, w4Retained: 0 },
-    records: { batches: 0, published: 0, rejected: 0, discarded: 0, sent: 0, kept: 0, skipped: 0, lossByType: {}, rejectedReasons: {}, phoneUploaded: 0, phoneReports: 0, accountsWithPending: 0 },
+    records: { batches: 0, published: 0, rejected: 0, discarded: 0, sent: 0, kept: 0, skipped: 0, lossByType: {}, rejectedReasons: {}, phoneUploaded: 0, phoneReports: 0, accountsWithPending: 0, internalBatches: 0 },
     checks: [] };
 }
 
@@ -215,7 +217,8 @@ export function computeRollups(input: RollupInput, start: number, end: number, g
 
   // ---- Record check: what each processed upload file held vs what was stored --------------------
   for (const b of input.batches ?? []) {
-    if (!inRange(b.at) || !real(b.uid)) continue;
+    if (!inRange(b.at)) continue;
+    if (!real(b.uid)) { if (internal.has(b.uid)) days.get(dateKey(b.at))!.records!.internalBatches!++; continue; }
     const r = days.get(dateKey(b.at))!.records!;
     r.batches++;
     if (b.state === 'published') {

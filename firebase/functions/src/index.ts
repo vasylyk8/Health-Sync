@@ -1,5 +1,5 @@
 import { probeBatch, validateProbe, DiagnosticProbeError } from './diagnostics/probe.js';
-import { initializeApp } from 'firebase-admin/app';
+import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getFunctions } from 'firebase-admin/functions';
@@ -25,6 +25,8 @@ import { createOAuthRouter } from './auth/oauth-router.js';
 import { AnalyticsEventError, recordProductEvent as recordAnalyticsEvent } from './analytics/events.js';
 import { ALERT_CHECKS, HOURLY_WINDOW_DAYS, ROLLUP_WINDOW_DAYS, rebuildAnalyticsRollups } from './analytics/rollup.js';
 import { handleAnalyticsMcp } from './analytics/mcp.js';
+import { RestBigQuery } from './costs/bigquery.js';
+import { rebuildCostRollups } from './costs/rollup.js';
 
 // Values written to functions/.env by the deploy workflow (see scripts/tasks/deploy.sh).
 const INCOMING_BUCKET = defineString('INCOMING_BUCKET');
@@ -251,6 +253,25 @@ export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZo
     }
   } catch (err) {
     log.error('analytics problem', { job: 'rollupProductAnalytics', check: 'rollup_failed', code: (err as { code?: string }).code ?? 'internal' });
+    throw err;
+  }
+});
+
+/**
+ * Every 6 hours (after the analytics job): reads this project's rows from the Cloud Billing export (BigQuery) and the
+ * AI test spend written by the evals, rewrites the last 7 days of costRollups, and emails (via the "KROK spending needs
+ * attention" alert) budget thresholds, a month-end forecast over budget, spikes and a silent billing export, each once.
+ */
+export const rollupCosts = onSchedule({ schedule: '37 */6 * * *', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 300 }, async () => {
+  const project = process.env.GCLOUD_PROJECT ?? process.env.GCP_PROJECT ?? (JSON.parse(process.env.FIREBASE_CONFIG ?? '{}') as { projectId?: string }).projectId ?? '';
+  const credential = applicationDefault();
+  const bq = project ? new RestBigQuery(project, async () => (await credential.getAccessToken()).access_token) : null;
+  try {
+    const result = await rebuildCostRollups(deps().db, bq, project);
+    log.info('cost rollup', { job: 'rollupCosts', count: result.days, records: result.billing.rows, status: result.billing.connected ? 'connected' : result.billing.reason ?? 'not_connected' });
+    for (const p of result.newProblems) log.warn('cost problem', { job: 'rollupCosts', check: p.check, date: p.date ?? result.status.month });
+  } catch (err) {
+    log.error('cost problem', { job: 'rollupCosts', check: 'rollup_failed', code: (err as { code?: string }).code ?? 'internal' });
     throw err;
   }
 });

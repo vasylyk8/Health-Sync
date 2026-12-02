@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { TOKEN_RE, hashToken, type RateLimiter } from '../auth/tokens.js';
 import { ANALYTICS_INSTRUCTIONS, METRIC_DEFINITIONS } from './contract.js';
 import { activationFunnel, AnalyticsQueryError, dataIntegrity, metricDefinition, reliability, retention, usageOverview } from './query.js';
+import { costOverview, costTrend } from '../costs/query.js';
 import { log } from '../log.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('UTC date, YYYY-MM-DD');
@@ -41,7 +42,11 @@ function buildServer(db: Firestore): McpServer {
     { start_date: date, end_date: date, app_version: z.string().max(32).optional() }, (a) => reliability(db, String(a.start_date), String(a.end_date), a.app_version as string | undefined));
   register('data_integrity', 'Data integrity', 'Whether the records phones sent were stored (per upload file and data type), files phones uploaded vs files the server processed, a snapshot of stored data (bytes, records received, accounts fully synced / catching up / not syncing, accounts past the deletion date), and problems found per day. Counts only; no Health values.',
     { start_date: date, end_date: date }, (a) => dataIntegrity(db, String(a.start_date), String(a.end_date)));
-  register('metric_definition', 'Define a metric', 'Exact numerator, denominator, and interpretation for one KROK product metric.',
+  register('cost_overview', 'Spending and cost per person', 'What KROK spent (Google Cloud plus the AI test APIs) in a period of up to 400 days: month to date against the monthly budget with a month-end forecast, spend by service, function and SKU, who caused it (real people, internal testing, overhead), cost per active person, unit costs per assistant call, upload and GB stored, and a projection for 100 / 1,000 / 10,000 people. Aggregates only.',
+    { start_date: date, end_date: date }, (a) => costOverview(db, String(a.start_date), String(a.end_date)));
+  register('cost_trend', 'Spending trend', 'Daily spending for a period of up to 400 days, the change from the previous period of the same length, the biggest increases and decreases by service, function and SKU, and days flagged as spikes.',
+    { start_date: date, end_date: date }, (a) => costTrend(db, String(a.start_date), String(a.end_date)));
+  register('metric_definition', 'Define a metric', 'Exact numerator, denominator, and interpretation for one KROK product or cost metric.',
     { name: z.enum(Object.keys(METRIC_DEFINITIONS) as [keyof typeof METRIC_DEFINITIONS, ...(keyof typeof METRIC_DEFINITIONS)[]]) },
     (a) => metricDefinition(a.name as keyof typeof METRIC_DEFINITIONS));
   return server;

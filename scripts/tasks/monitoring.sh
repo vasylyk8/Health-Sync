@@ -67,4 +67,15 @@ log_policy() { # display metric threshold
 log_policy "Server errors" hs_errors 10
 log_policy "Uploads being rejected" hs_batch_rejected 20
 log_policy "Analytics numbers need attention" hs_analytics_problem 0
+# The cost job (rollupCosts) reports each budget threshold, an over-budget forecast, a spike, a silent billing export or
+# missing AI-spend metering once. No resource type in the metric filter, so the cost-check task's test line
+# (written from GitHub as a "global" log entry) proves the email path end to end.
+gcloud logging metrics describe hs_cost_problem >/dev/null 2>&1 || gcloud logging metrics create hs_cost_problem \
+  --description="Spending tracker: budget threshold, forecast over budget, spike, or the cost data stopped" --log-filter='jsonPayload.message="cost problem"'
+policy "KROK spending needs attention" "{\"displayName\":\"KROK spending needs attention\",\"combiner\":\"OR\",\"notificationChannels\":[\"$CHANNEL\"],
+  \"documentation\":{\"mimeType\":\"text/markdown\",\"content\":\"KROK's spending tracker found something: a budget threshold (50%, 80%, 100% of 100 USD this month), a month-end forecast over budget, a day that cost more than twice the usual, or the cost data stopped arriving. Ask Claude with the KROK Analytics connector: *What did KROK spend this month, are we on track, and what changed?*\"},
+  \"conditions\":[{\"displayName\":\"KROK spending needs attention\",\"conditionThreshold\":{
+    \"filter\":\"metric.type=\\\"logging.googleapis.com/user/hs_cost_problem\\\" AND resource.type=one_of(\\\"cloud_run_revision\\\",\\\"global\\\")\",
+    \"comparison\":\"COMPARISON_GT\",\"thresholdValue\":0,\"duration\":\"0s\",
+    \"aggregations\":[{\"alignmentPeriod\":\"600s\",\"perSeriesAligner\":\"ALIGN_SUM\",\"crossSeriesReducer\":\"REDUCE_SUM\"}]}}]}"
 echo "Monitoring configured (alerts → ${ALERT_EMAIL})"
