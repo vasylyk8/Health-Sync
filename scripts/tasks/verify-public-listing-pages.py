@@ -32,7 +32,8 @@ for path in ['/', '/support', '/privacy', '/mcp-docs', '/connect', '/terms', '/c
         assert 'https://apis.google.com' in script_sources, 'Firebase redirect helper blocked by deployed script policy'
     assert headers['x-content-type-options'] == 'nosniff'
     if path in ['/', '/connect', '/mcp-docs']:
-        assert 'data-krok-download="pending"' in html and 'App Store link coming soon' in html
+        assert 'data-krok-download="app-store"' in html and 'https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913' in html
+        assert 'App Store link coming soon' not in html
         assert 'iPhone' in html and 'Apple Health' in html
     if path == '/':
         assert 'Your Apple Health, meet your AI.' in html
