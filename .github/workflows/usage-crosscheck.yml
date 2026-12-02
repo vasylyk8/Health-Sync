@@ -39,5 +39,6 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          ASC_VENDOR_NUMBER: ${{ secrets.ASC_VENDOR_NUMBER }}
+          # Not a credential (useless without the API key); a repository secret of the same name overrides it.
+          ASC_VENDOR_NUMBER: ${{ secrets.ASC_VENDOR_NUMBER || '93577796' }}
         run: scripts/tasks/usage-crosscheck.sh

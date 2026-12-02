@@ -59,7 +59,7 @@ The rollup job runs every hour at minute 7 (UTC). Hourly runs rewrite today and 
 
 ## Weekly cross-check
 
-`.github/workflows/usage-crosscheck.yml` (Mondays, also on demand; task `usage-crosscheck`) compares KROK's numbers with Firebase Authentication (Apple-linked accounts vs people), TestFlight tester states (counts only) and the App Store daily sales reports (first-time downloads 1/1F/1T plus re-downloads 3/3F/3T vs KROK App Store installs). It fails, and GitHub emails the owner, when the analytics job is stale, a data-integrity alert fired that week, or KROK's App Store installs disagree with Apple's downloads beyond timing. The App Store comparison needs the `ASC_VENDOR_NUMBER` repository secret.
+`.github/workflows/usage-crosscheck.yml` (Mondays, also on demand; task `usage-crosscheck`) compares KROK's numbers with Firebase Authentication (Apple-linked accounts vs people), TestFlight tester states (counts only) and the App Store daily sales reports (first-time downloads 1/1F/1T plus re-downloads 3/3F/3T vs KROK App Store installs). It fails, and GitHub emails the owner, when the analytics job is stale, a data-integrity alert fired that week, or KROK's App Store installs disagree with Apple's downloads beyond timing. The App Store vendor number is set in the workflow (a repository secret `ASC_VENDOR_NUMBER` overrides it).
 
 ## Marking the operator's own accounts
 
