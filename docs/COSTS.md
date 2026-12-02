@@ -6,7 +6,7 @@ KROK is free, so the target is to stay under **100 USD a month** (Google Cloud p
 - **Google Cloud:** Cloud Billing's *Detailed usage cost* export goes to the BigQuery dataset `billing_export` (the owner turns it on once, docs/SETUP.md step B5). Only this project's rows are read; the billing account may pay for other projects.
 - **AI test APIs:** the weekly evals add up the tokens Claude and OpenAI report and price them with `scripts/evals/prices.json` (list prices; update it when a price or the eval model changes). Each run writes `aiSpend/{date}-{run}-{provider}`. No admin API keys are used. People's own Claude/ChatGPT use costs KROK nothing.
 - **Cost job:** `rollupCosts`, every 6 hours at :37 UTC.
-  - It rewrites the last 7 days of `costRollups/{UTC-date}`, and the whole previous month during days 1–5 of a month (Google revises rows for a few days; late credits).
+  - It rewrites the current and previous month of `costRollups/{UTC-date}` on every run (Google revises rows for a few days, adds late credits, and fills in history for several days after the export is turned on).
   - Each day holds: totals, spend by service, function and the top 15 SKUs, AI spend, and who caused it (real people, internal testing, overhead). It also holds that day's activity from `analyticsRollups`: real and internal assistant calls and uploads, active people and stored bytes.
 - **How cost is split:**
   - Functions that work for people (`ingest`, `compactFragmented`, `mcp`, `authorization`, the app's callables, `purgeUserTask`) and data at rest are *user-driven*. Scheduled jobs, the analytics connector, builds, scheduling, secrets, monitoring and the evals are *overhead*.

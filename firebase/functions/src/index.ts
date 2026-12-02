@@ -259,7 +259,7 @@ export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZo
 
 /**
  * Every 6 hours (after the analytics job): reads this project's rows from the Cloud Billing export (BigQuery) and the
- * AI test spend written by the evals, rewrites the last 7 days of costRollups, and emails (via the "KROK spending needs
+ * AI test spend written by the evals, rewrites this and last month of costRollups, and emails (via the "KROK spending needs
  * attention" alert) budget thresholds, a month-end forecast over budget, spikes and a silent billing export, each once.
  */
 export const rollupCosts = onSchedule({ schedule: '37 */6 * * *', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 300 }, async () => {

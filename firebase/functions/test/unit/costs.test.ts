@@ -191,7 +191,7 @@ describe('reading the billing export', () => {
 });
 
 describe('rebuildCostRollups', () => {
-  it('backfills on the first run, writes days with activity and sends each alert once', async () => {
+  it('rewrites this and last month, writes days with activity and sends each alert once', async () => {
     const db = new MemDb();
     const billingRows: BqRow[] = [];
     for (let t = Date.UTC(2026, 11, 1); t <= Date.UTC(2026, 11, 19); t += DAY) {
@@ -214,7 +214,7 @@ describe('rebuildCostRollups', () => {
     expect(db.col('costState').get('main')).toMatchObject({ exportSeenAt: NOW, exportFreshAsOf: NOW - 3_600_000, aiSpendSeenAt: NOW });
 
     const second = await rebuildCostRollups(db as never, bq, 'p', NOW + 6 * 3_600_000);
-    expect(second.from).toBe('2026-12-14');
+    expect(second.from).toBe('2026-11-01');
     expect(second.problems.map((p) => p.check)).toEqual(['budget_50']);
     expect(second.newProblems).toEqual([]);
   });
