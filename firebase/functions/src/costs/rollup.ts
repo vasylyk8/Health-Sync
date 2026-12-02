@@ -8,10 +8,11 @@ import {
 
 const DAY = 86_400_000;
 export const COST_ROLLUP_VERSION = 1;
-/** Days rewritten by every run: Google revises a day's billing rows for a few days after it. */
-export const COST_WINDOW_DAYS = 7;
-/** During the first days of a month the whole previous month is rewritten, so late credits and corrections land. */
-export const PREVIOUS_MONTH_REWRITE_DAYS = 5;
+/**
+ * Every run rewrites the current and the previous calendar month (at most 62 small documents): Google revises rows for
+ * days, adds late credits, and fills in history over several days after the export is turned on. Reading the export
+ * costs nothing measurable (a few MB, free tier).
+ */
 const TOP_SKUS = 15;
 
 const dateKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -264,17 +265,13 @@ export interface CostRebuildResult {
   newProblems: CostProblem[];
 }
 
-function windowStart(now: number, firstRun: boolean): number {
-  const today = Date.parse(`${dateKey(now)}T00:00:00.000Z`);
-  const prevMonth = monthStart(monthStart(now) - DAY);
-  if (firstRun || new Date(now).getUTCDate() <= PREVIOUS_MONTH_REWRITE_DAYS) return Math.min(prevMonth, today - (COST_WINDOW_DAYS - 1) * DAY);
-  return today - (COST_WINDOW_DAYS - 1) * DAY;
+function windowStart(now: number): number {
+  return monthStart(monthStart(now) - DAY);
 }
 
-/** Rewrites recent costRollups/{date} documents and works out which alerts are due. */
+/** Rewrites this and last month's costRollups/{date} documents and works out which alerts are due. */
 export async function rebuildCostRollups(db: Firestore, bq: BigQueryRunner | null, project: string, now = Date.now()): Promise<CostRebuildResult> {
-  const firstRun = (await db.collection('costRollups').limit(1).get()).empty;
-  const start = windowStart(now, firstRun);
+  const start = windowStart(now);
   const from = dateKey(start), to = dateKey(now);
   const [billing, aiSnap, analyticsSnap, stateSnap] = await Promise.all([
     bq ? readBilling(bq, project, from, to) : Promise.resolve<BillingRead>({ connected: false, reason: 'no_client', rows: [], freshAsOf: null }),
