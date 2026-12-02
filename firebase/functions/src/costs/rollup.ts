@@ -198,7 +198,11 @@ export function spikes(days: CostDay[]): { date: string; total: number; baseline
   return out;
 }
 
-export interface CostState { exportSeenAt?: number; exportFreshAsOf?: number | null; aiSpendSeenAt?: number; lastAiSpendAt?: number | null }
+/**
+ * exportFreshAsOf is Google's newest export_time. While Google fills in history after the export is turned on, that time
+ * is weeks old, so staleness is judged by exportChangedAt: our clock when exportFreshAsOf last moved.
+ */
+export interface CostState { exportSeenAt?: number; exportFreshAsOf?: number | null; exportChangedAt?: number; aiSpendSeenAt?: number; lastAiSpendAt?: number | null }
 export interface CostProblem { check: string; key: string; date?: string }
 
 /** Problems worth an email. Each has a key; the caller sends each key once (see costAlerts/{month}). */
@@ -210,7 +214,7 @@ export function costProblems(days: CostDay[], state: CostState, now: number): Co
   const settled = dateKey(now - SPIKE_SETTLE_DAYS * DAY);
   for (const s of spikes(days)) if (s.date <= settled && dayMs(settled) - dayMs(s.date) <= 3 * DAY) out.push({ check: 'daily_spike', key: `daily_spike_${s.date}`, date: s.date });
   // Only once the export has worked: before the owner turns it on, cost-check reports "not connected" instead.
-  if (state.exportSeenAt && (!state.exportFreshAsOf || now - state.exportFreshAsOf > EXPORT_STALE_MS)) out.push({ check: 'export_stale', key: `export_stale_${dateKey(now)}` });
+  if (state.exportSeenAt && (!state.exportChangedAt || now - state.exportChangedAt > EXPORT_STALE_MS)) out.push({ check: 'export_stale', key: `export_stale_${dateKey(now)}` });
   if (state.aiSpendSeenAt && (!state.lastAiSpendAt || now - state.lastAiSpendAt > AI_SPEND_STALE_DAYS * DAY)) out.push({ check: 'ai_spend_missing', key: `ai_spend_missing_${dateKey(monthStart(now)).slice(0, 7)}` });
   return out;
 }
@@ -299,6 +303,7 @@ export async function rebuildCostRollups(db: Firestore, bq: BigQueryRunner | nul
   const state: CostState = {
     exportSeenAt: prevState.exportSeenAt ?? (billing.rows.length ? now : undefined),
     exportFreshAsOf: billing.freshAsOf ?? prevState.exportFreshAsOf ?? null,
+    exportChangedAt: billing.freshAsOf && (billing.freshAsOf !== prevState.exportFreshAsOf || !prevState.exportChangedAt) ? now : prevState.exportChangedAt,
     aiSpendSeenAt: prevState.aiSpendSeenAt ?? (lastAi ? now : undefined),
     lastAiSpendAt: Math.max(lastAi ?? 0, prevState.lastAiSpendAt ?? 0) || null,
   };

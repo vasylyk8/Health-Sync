@@ -139,8 +139,10 @@ describe('budget, forecast and alerts', () => {
 
   it('reports a silent billing export or missing AI metering only after they have worked once', () => {
     expect(costProblems([], {}, NOW)).toEqual([]);
-    const stale = costProblems([], { exportSeenAt: NOW - 30 * DAY, exportFreshAsOf: NOW - 3 * DAY, aiSpendSeenAt: NOW - 30 * DAY, lastAiSpendAt: NOW - 10 * DAY }, NOW);
+    const stale = costProblems([], { exportSeenAt: NOW - 30 * DAY, exportFreshAsOf: NOW - 3 * DAY, exportChangedAt: NOW - 3 * DAY, aiSpendSeenAt: NOW - 30 * DAY, lastAiSpendAt: NOW - 10 * DAY }, NOW);
     expect(stale.map((p) => p.check)).toEqual(['export_stale', 'ai_spend_missing']);
+    // While Google fills in history, its export times are weeks old but still moving: not stale.
+    expect(costProblems([], { exportSeenAt: NOW - DAY, exportFreshAsOf: NOW - 18 * DAY, exportChangedAt: NOW - 3_600_000 }, NOW)).toEqual([]);
   });
 });
 
@@ -211,12 +213,16 @@ describe('rebuildCostRollups', () => {
     const d19 = db.col('costRollups').get('2026-12-19') as unknown as CostDay;
     expect(d19.activity).toMatchObject({ realCalls: 10, internalCalls: 30, people28d: 3 });
     expect(d19.allocation.internalTesting).toBeCloseTo(3 * 0.75);
-    expect(db.col('costState').get('main')).toMatchObject({ exportSeenAt: NOW, exportFreshAsOf: NOW - 3_600_000, aiSpendSeenAt: NOW });
+    expect(db.col('costState').get('main')).toMatchObject({ exportSeenAt: NOW, exportFreshAsOf: NOW - 3_600_000, exportChangedAt: NOW, aiSpendSeenAt: NOW });
 
     const second = await rebuildCostRollups(db as never, bq, 'p', NOW + 6 * 3_600_000);
     expect(second.from).toBe('2026-11-01');
     expect(second.problems.map((p) => p.check)).toEqual(['budget_50']);
     expect(second.newProblems).toEqual([]);
+    expect(db.col('costState').get('main')).toMatchObject({ exportChangedAt: NOW });
+    // Two days later with no new export rows, the tracker says it is blind.
+    const later = await rebuildCostRollups(db as never, bq, 'p', NOW + 2 * DAY + 3_600_000);
+    expect(later.newProblems.map((p) => p.check)).toContain('export_stale');
   });
 
   it('works before the billing export is connected', async () => {

@@ -17,7 +17,7 @@ export const SPIKE_MIN_EXTRA = 1;
 export const SPIKE_BASELINE_DAYS = 14;
 /** Google writes a day's billing rows over about a day; the spike rule looks at the last day this old or older. */
 export const SPIKE_SETTLE_DAYS = 2;
-/** The billing export normally updates several times a day. Silence for longer means the tracker is blind. */
+/** The billing export normally gets new rows several times a day. No new rows for longer (by our clock) means the tracker is blind. */
 export const EXPORT_STALE_MS = 48 * 3_600_000;
 /** The evals run weekly; no metered AI spend for longer means metering (or the evals) stopped. */
 export const AI_SPEND_STALE_DAYS = 9;
