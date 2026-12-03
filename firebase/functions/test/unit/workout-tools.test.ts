@@ -37,7 +37,7 @@ describe('get_workouts / get_workout', () => {
   });
 
   it('truncates to the requested limit instead of failing, and treats % in the activity filter literally', async () => {
-    for (const wid of ['55555555-5555-4555-8555-555555555555', '66666666-6666-4666-8666-666666666666']) await seedRun(env, { wid, withRaw: false });
+    for (const [i, wid] of ['55555555-5555-4555-8555-555555555555', '66666666-6666-4666-8666-666666666666'].entries()) await seedRun(env, { wid, withRaw: false, offsetMs: (i + 1) * 3_600_000 });
     const r = await getWorkouts(q(), { ...day, limit: 2 });
     expect(r.count).toBe(2);
     expect(r.truncated).toBe(true);
@@ -69,9 +69,35 @@ describe('get_workouts / get_workout', () => {
     expect(daily.same_day.restingHr).toBe(51);
   });
 
+  it('shows the same run recorded by a Garmin and an Apple Watch once, keeping the copy with raw data', async () => {
+    const copy = '77777777-7777-4777-8777-777777777777';
+    await seedRun(env, { wid: copy, withRaw: false, offsetMs: 40_000, src: 'Connect', bid: 'com.garmin.connect.mobile', dev: 'Forerunner 265', dist: 6050 });
+    const r = await getWorkouts(q(), day);
+    expect(r.count).toBe(1);
+    const [w] = r.workouts as Record<string, unknown>[];
+    expect(w).toMatchObject({ id: RUN, also_recorded_by: [{ id: copy, source: 'Garmin Forerunner 265', device: 'Forerunner 265' }] });
+    expect((r.notes as string[]).join(' ')).toContain('also_recorded_by');
+    const detail = await getWorkout(q(), { workout_id: copy });
+    expect((detail.workout as Record<string, unknown>).same_session_as).toBe(RUN);
+    expect((detail.workout as Record<string, unknown>).source).toBe('Garmin Forerunner 265');
+    expect((detail.notes as string[]).join(' ')).toContain(`another recording of workout ${RUN}`);
+    expect(((await getWorkout(q(), { workout_id: RUN })).workout as Record<string, unknown>).also_recorded_by).toHaveLength(1);
+  });
+
+  it('keeps overlapping runs that do not match closely, and flags them', async () => {
+    const partial = '88888888-8888-4888-8888-888888888888';
+    // Same start, but 5 km against 6 km: too different to be sure it is one recording. Both stay visible.
+    await seedRun(env, { wid: partial, withRaw: false, offsetMs: 0, src: 'Strava', bid: 'com.strava.stravaride', dist: 5000 });
+    const r = await getWorkouts(q(), day);
+    expect(r.count).toBe(2);
+    const ws = r.workouts as Record<string, unknown>[];
+    expect(ws.find((w) => w.id === RUN)?.possible_duplicate_of).toEqual([partial]);
+    expect(ws.find((w) => w.id === partial)?.possible_duplicate_of).toEqual([RUN]);
+  });
+
   it('reports summary-only workouts honestly', async () => {
     const other = '44444444-4444-4444-8444-444444444444';
-    await seedRun(env, { wid: other, withRaw: false });
+    await seedRun(env, { wid: other, withRaw: false, offsetMs: 3_600_000 });
     const list = (await getWorkouts(q(), day)).workouts as { id: string; raw_data: string }[];
     expect(list.find((w) => w.id === other)?.raw_data).toBe('none');
     const r = await getWorkout(q(), { workout_id: other });

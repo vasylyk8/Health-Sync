@@ -138,6 +138,19 @@ describe('training load', () => {
   });
 });
 
+describe('training load with duplicate recordings', () => {
+  it('counts a session recorded by two devices once', async () => {
+    const env = makeEnv(Date.UTC(2024, 5, 30, 12));
+    await seedWorkout(env, 'watch-run-aaaaaaaa', Date.UTC(2024, 5, 29, 7), 60, { hrAvg: 150, hrMax: 180 });
+    const single = await getTrainingLoad(deps(env), { end_date: '2024-06-29', days: 7, resting_hr: 55 });
+    await seedWorkout(env, 'garmin-run-aaaaaaa', Date.UTC(2024, 5, 29, 7, 1), 59, { hrAvg: 151, hrMax: 181 });
+    const both = await getTrainingLoad(deps(env), { end_date: '2024-06-29', days: 7, resting_hr: 55 });
+    expect((both.inputs as { workouts_by_basis: { trimp: number } }).workouts_by_basis.trimp).toBe(1);
+    expect(Math.abs((both.current as { load: number }).load - (single.current as { load: number }).load)).toBeLessThanOrEqual(2);
+    expect((both.notes as string[]).join(' ')).toContain('counted once');
+  });
+});
+
 describe('nutrition and profile (opt-in categories)', () => {
   const run = 'run-nutrition-aaaaaaaa';
   const t0 = Date.UTC(2024, 5, 20, 7, 0);

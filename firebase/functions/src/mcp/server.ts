@@ -63,7 +63,7 @@ const TOOLS: { name: string; title: string; description: string; input: z.ZodRaw
   {
     name: 'get_workouts',
     title: 'List workouts',
-    description: 'Workouts in a date range with Apple\'s summary: activity, start/end (local), duration (excluding pauses), active energy, distance, average and max heart rate, source and raw_data status. Optional activity filter, e.g. "running". Max 300.',
+    description: 'Workouts in a date range with Apple\'s summary: activity, start/end (local), duration (excluding pauses), active energy, distance, average and max heart rate, source and raw_data status. A session recorded by two devices or apps (e.g. an Apple Watch and a Garmin) is listed once, with the other recordings under also_recorded_by. Optional activity filter, e.g. "running". Max 300.',
     input: { start_date: dateField, end_date: dateField, timezone: tzField, activity: z.string().max(60).optional(), limit: z.number().int().min(1).max(300).optional() },
     run: (q, a) => getWorkouts(q, a as never),
   },

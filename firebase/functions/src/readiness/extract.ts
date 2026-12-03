@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { DAILY_TYPE, WORKOUT_TYPE } from '../ingest/batch.js';
+import { resolveWithRaw, toSessionWorkout } from '../query/sessions.js';
 import { bestEfforts, heartRateDrift, movingMs, splits, timeAtDistance, weightReadings, type DistSeries } from '../query/calc.js';
 import { rows } from '../query/common.js';
 import { isComplete, loadType, ToolError, type QueryDeps } from '../query/context.js';
@@ -12,7 +13,7 @@ import type { WorkoutRow } from '../query/lookup.js';
 import { calcContextFromRow, distanceOf, loadRoute, loadStream, loadWorkoutSummaries, rawStatus, type DistanceSource, type LoadedStream } from '../query/workouts.js';
 import type { TypeManifest, WorkoutDataDoc } from '../store/types.js';
 import type { ReadinessConfig } from './config.js';
-import { addDays, addMonths, cleanSplits, daysBetween, detectPriorMarathon, findDuplicateGroups, inWindow, mean, resolveMaxHr, runKm, runSummary, sd, windowStart } from './features.js';
+import { addDays, addMonths, cleanSplits, daysBetween, detectPriorMarathon, inWindow, mean, resolveMaxHr, runKm, runSummary, sd, windowStart } from './features.js';
 import type { EffortHr, PriorMarathon, ReadinessInputs, RunRaw, RunSummary } from './types.js';
 
 /** Data extraction for assess_race_readiness: reads run summaries cheaply, then raw streams only for a shortlist. */
@@ -214,32 +215,21 @@ export interface GatherArgs {
   clock?: () => number;
 }
 
-const richness = (doc: WorkoutDataDoc | null): number => {
-  if (!doc) return 0;
-  const useful = ['HeartRate', 'route', 'DistanceWalkingRunning'].filter((s) => doc.streams[s]).length;
-  return useful * 1e9 + Object.values(doc.streams).reduce((n, s) => n + s.points, 0);
-};
-
 /**
- * Running workouts of a local date range as summaries, with the same run recorded twice (a watch and a phone app) reduced to one:
- * the one with the richest raw streams is kept. Shared by the tool and the backtest.
+ * Running workouts of a local date range as summaries, with the same run recorded twice (a watch and a phone app) reduced to one
+ * by the shared session resolver (query/sessions.ts): the copy with the richest raw streams is kept. Shared by the tool and the backtest.
  */
 export async function loadRunSummaries(deps: QueryDeps, c: DuckDBConnection, dir: string, tz: string, start: string, end: string, cfg: ReadinessConfig, budget: { bytes: number } = { bytes: 0 }) {
   const loaded = await loadWorkoutSummaries(c, dir, deps, tz, start, end, { activity: 'running', budget });
   const notes: string[] = [];
   const rowsById = new Map(loaded.workouts.map((w) => [w.id, w]));
-  let runs = loaded.workouts.map(runSummary);
-  const dup = findDuplicateGroups(runs, cfg.detect.duplicateOverlapFraction);
-  if (dup.length) {
-    const drop = new Set<string>();
-    for (const group of dup) {
-      const docs = await Promise.all(group.map((r) => deps.meta.getWorkoutData(deps.uid, r.id)));
-      const scored = group.map((r, i) => ({ r, s: richness(docs[i] ?? null), km: runKm(r) }));
-      scored.sort((x, y) => y.s - x.s || y.km - x.km);
-      for (const x of scored.slice(1)) drop.add(x.r.id);
-    }
-    runs = runs.filter((r) => !drop.has(r.id));
-    notes.push(`${drop.size} overlapping duplicate workout(s) (the same run from two sources) were removed, keeping the one with the richest raw data.`);
+  const sessions = await resolveWithRaw(loaded.workouts.map(toSessionWorkout), (id) => deps.meta.getWorkoutData(deps.uid, id));
+  let runs = loaded.workouts.filter((w) => !sessions.copyOf.has(w.id)).map(runSummary);
+  if (sessions.copyOf.size) {
+    notes.push(`${sessions.copyOf.size} overlapping duplicate workout(s) (the same run from two sources) were removed, keeping the one with the richest raw data.`);
+  }
+  if (sessions.possible.size) {
+    notes.push(`${Math.ceil(sessions.possible.size / 2)} pair(s) of overlapping runs did not match closely enough to be treated as one recording; both are counted, so weekly volume may be slightly high.`);
   }
   runs = runs.filter((r) => r.distanceM !== null || r.movingSec !== null);
   if (runs.some((r) => r.indoor)) notes.push('Treadmill runs are included only where a distance stream exists and are treated as flat; their pace depends on the treadmill or watch calibration.');

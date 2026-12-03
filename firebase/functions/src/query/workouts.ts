@@ -13,6 +13,7 @@ import { lit, withDuck } from './duck.js';
 import { dailyMaps, enabledCategories } from './health.js';
 import { findWorkout, SELECT_W, toWorkoutRow, type WorkoutRow } from './lookup.js';
 import { readinessHint } from './race.js';
+import { recordingRef, resolveWithRaw, sourceLabel, SESSION_EDGE_MS, SESSION_NOTE, type Resolution, type SessionWorkout } from './sessions.js';
 
 const MAX_LIST = 300;
 const DAY_MS = 86_400_000;
@@ -154,12 +155,52 @@ export function summaryOf(w: WorkoutRow) {
     distance_km: dist !== null ? round(dist / 1000, 3) : null,
     avg_hr: round(num(x.hrAvg), 1),
     max_hr: round(num(x.hrMax), 1),
-    source: w.src,
+    source: sourceLabel(w),
   };
 }
 
 // ---------------------------------------------------------------------------------------------
 // get_workouts / get_workout
+
+/** Lightweight candidate rows (no events or metadata) for resolving sessions. */
+const SELECT_CANDIDATES = `SELECT id, s, e, src, bid, dev, TRY_CAST(json_extract(extra, '$.act') AS DOUBLE) AS act,
+  json_extract_string(extra, '$.actName') AS act_name, TRY_CAST(json_extract(extra, '$.dur') AS DOUBLE) AS dur,
+  TRY_CAST(json_extract(extra, '$.dist') AS DOUBLE) AS dist FROM w`;
+
+const pos = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null);
+
+export const toCandidate = (r: Record<string, unknown>): SessionWorkout => ({
+  id: String(r.id), s: Number(r.s), e: Number(r.e),
+  act: typeof r.act === 'number' && Number.isFinite(r.act) ? r.act : null,
+  actName: typeof r.act_name === 'string' ? r.act_name : null,
+  durSec: pos(r.dur), distM: pos(r.dist),
+  src: (r.src as string) ?? null, bid: (r.bid as string) ?? null, dev: (r.dev as string) ?? null,
+});
+
+const activityFilter = (activity: string) => `json_extract_string(extra, '$.actName') ILIKE ${lit('%' + activity.replace(/[\\%_]/g, '\\$&') + '%')} ESCAPE '\\'`;
+
+/**
+ * Sessions starting in [startUtc, endUtc): workouts recorded twice are resolved to one (see sessions.ts). The range is read
+ * with a small margin so copies straddling a boundary resolve the same way from either side; a session belongs to the range
+ * its primary starts in. Must run on table `w` already loaded for the range.
+ */
+export async function sessionsInRange(c: DuckDBConnection, deps: QueryDeps, startUtc: number, endUtc: number, activity?: string) {
+  const filters = [`s >= ${startUtc - SESSION_EDGE_MS} AND s < ${endUtc + SESSION_EDGE_MS}`, `k = 'w'`];
+  if (activity) filters.push(activityFilter(activity));
+  const candidates = (await rows(c, `${SELECT_CANDIDATES} WHERE ${filters.join(' AND ')} ORDER BY s`)).map(toCandidate);
+  const res = await resolveWithRaw(candidates, (id) => deps.meta.getWorkoutData(deps.uid, id));
+  const sessions = res.sessions.filter((x) => x.primary.s >= startUtc && x.primary.s < endUtc);
+  return { ...res, sessions };
+}
+
+/** Session fields shared by list and detail views. */
+export function sessionFields(res: Resolution, id: string) {
+  const sess = res.sessions.find((x) => x.primary.id === id);
+  return {
+    ...(sess?.others.length ? { also_recorded_by: sess.others.map(recordingRef) } : {}),
+    ...(res.possible.get(id)?.length ? { possible_duplicate_of: res.possible.get(id) } : {}),
+  };
+}
 
 export async function getWorkouts(deps: QueryDeps, args: { start_date: string; end_date: string; timezone?: string; activity?: string; limit?: number }): Promise<ToolResult> {
   const r = range(deps, args);
@@ -167,18 +208,19 @@ export async function getWorkouts(deps: QueryDeps, args: { start_date: string; e
   return withDuck(async (c, dir) => {
     const [startUtc, endUtc] = await localRangeToUtc(c, r.tz, r.start, r.end);
     const man = await loadType(c, dir, deps, WORKOUT_TYPE, roughUtcRange(r.start, r.end), 'w', { what: 'raw', budget: { bytes: 0 } });
-    const filters = [`s >= ${startUtc} AND s < ${endUtc}`, `k = 'w'`];
-    if (args.activity) filters.push(`json_extract_string(extra, '$.actName') ILIKE ${lit('%' + args.activity.replace(/[\\%_]/g, '\\$&') + '%')} ESCAPE '\\'`);
-    const out = await rows(c, `${SELECT_W(r.tz)} WHERE ${filters.join(' AND ')} ORDER BY s LIMIT ${cap + 1}`);
-    const truncated = out.length > cap;
-    if (truncated) out.length = cap;
-    // One read per listed workout (not one per workout the user has ever synced).
-    const docs = new Map((await Promise.all(out.map((row) => deps.meta.getWorkoutData(deps.uid, String(row.id))))).flatMap((d) => (d ? [[d.wid, d] as const] : [])));
-    const list = out.map((row) => {
-      const w = toWorkoutRow(row);
-      return { ...summaryOf(w), raw_data: rawStatus(docs.get(w.id) ?? null) };
+    const res = await sessionsInRange(c, deps, startUtc, endUtc, args.activity);
+    const truncated = res.sessions.length > cap;
+    const page = res.sessions.slice(0, cap);
+    const full = page.length ? await rows(c, `${SELECT_W(r.tz)} WHERE k = 'w' AND id IN (${page.map((x) => lit(x.primary.id)).join(', ')})`) : [];
+    const byId = new Map(full.map((row) => [String(row.id), toWorkoutRow(row)]));
+    // One read per listed workout (not one per workout the user has ever synced); grouped ones were read while resolving.
+    const docs = new Map(await Promise.all(page.map(async (x) => [x.primary.id, res.docs.has(x.primary.id) ? res.docs.get(x.primary.id)! : await deps.meta.getWorkoutData(deps.uid, x.primary.id)] as const)));
+    const list = page.flatMap((x) => {
+      const w = byId.get(x.primary.id);
+      return w ? [{ ...summaryOf(w), raw_data: rawStatus(docs.get(w.id) ?? null), ...sessionFields(res, w.id) }] : [];
     });
     const notes = ['duration_min excludes pauses. distance_km and avg_hr are null when the workout recorded none.', 'raw_data: complete = all raw streams synced; partial = still uploading; none = summary only.'];
+    if (res.copyOf.size || res.possible.size) notes.push(SESSION_NOTE);
     if (truncated) {
       notes.push(`More workouts match than the ${cap} shown (oldest first). To see the rest, call again starting after ${list[list.length - 1]!.start.slice(0, 10)}, or narrow the range or activity filter.`);
     }
@@ -213,16 +255,24 @@ export async function getWorkout(deps: QueryDeps, args: { workout_id: string; ti
     const eventCounts: Record<string, number> = {};
     for (const e of events) eventCounts[EVENT_NAMES[e.type] ?? `type_${e.type}`] = (eventCounts[EVENT_NAMES[e.type] ?? `type_${e.type}`] ?? 0) + 1;
     const complete = isComplete(man, row.s, row.e, deps.now());
+    // Other recordings of the same session (table w holds the months around this workout).
+    const near = (await rows(c, `${SELECT_CANDIDATES} WHERE k = 'w' AND s >= ${row.s - 6 * 3_600_000} AND s < ${row.e + 6 * 3_600_000} ORDER BY s`)).map(toCandidate);
+    const sessions = await resolveWithRaw(near, (id) => (id === row.id ? Promise.resolve(doc) : deps.meta.getWorkoutData(deps.uid, id)));
+    const primaryId = sessions.copyOf.get(row.id);
+    const sessionInfo = sessionFields(sessions, row.id);
     const notes = [
       'apple_summary comes from Apple Health as recorded by the source app or watch. Raw data is available through get_workout_series and get_workout_route; calculations through the workout_* tools.',
       'daily_context: "same_day" is the workout date; "previous_day" is the day before (e.g. last night\'s sleep is dated the morning it ends).',
     ];
+    if (primaryId) notes.push(`This is another recording of workout ${primaryId} (the same session from a second device or app). Totals and lists count ${primaryId}, not this one.`);
+    else if (Object.keys(sessionInfo).length) notes.push(SESSION_NOTE);
     if (rawStatus(doc) !== 'complete') notes.push(`Raw data for this workout is ${rawStatus(doc) === 'none' ? 'not synced yet' : 'still uploading'}. Summary values are available; raw analysis may be incomplete.`);
     return {
       ...envelope(deps, [[WORKOUT_TYPE, man], [DAILY_TYPE, dailyMan]], complete, notes),
       timezone: tz,
       workout: {
         ...summaryOf(row),
+        ...(primaryId ? { same_session_as: primaryId } : sessionInfo),
         source_bundle_id: row.bid,
         device: row.dev,
         paused_seconds: round(pauses.reduce((n, p) => n + (p.e - p.s), 0) / 1000, 1),

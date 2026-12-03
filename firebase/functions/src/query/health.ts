@@ -8,6 +8,7 @@ import { isComplete, loadType, localRangeToUtc, localTs, ToolError, validTz, typ
 import { lit, withDuck } from './duck.js';
 import { findWorkout, parseExtra } from './lookup.js';
 import { readinessHint } from './race.js';
+import { resolveWithRaw, SESSION_EDGE_MS, toSessionWorkout } from './sessions.js';
 
 const DAY_MS = 86_400_000;
 
@@ -356,7 +357,10 @@ export async function getTrainingLoad(deps: QueryDeps, args: LoadArgs): Promise<
     const first = new Date(Date.parse(end + 'T00:00:00Z') - (n + WARMUP) * DAY_MS).toISOString().slice(0, 10);
     const [a, b] = await localRangeToUtc(c, tz, first, end);
     const man = await loadType(c, dir, deps, WORKOUT_TYPE, [a - DAY_MS * 2, b], 'w', { what: 'raw', budget: { bytes: 0 } });
-    const ws = await rows(c, `SELECT strftime(${localTs('s', tz)}, '%Y-%m-%d') AS d, extra FROM w WHERE k = 'w' AND s >= ${a} AND s < ${b} ORDER BY s`);
+    const all = await rows(c, `SELECT id, s, e, src, bid, dev, extra, strftime(${localTs('s', tz)}, '%Y-%m-%d') AS d FROM w WHERE k = 'w' AND s >= ${a - SESSION_EDGE_MS} AND s < ${b + SESSION_EDGE_MS} ORDER BY s`);
+    // The same session recorded by two devices or apps counts once.
+    const sessions = await resolveWithRaw(all.map((x) => toSessionWorkout({ id: String(x.id), s: Number(x.s), e: Number(x.e), src: (x.src as string) ?? null, bid: (x.bid as string) ?? null, dev: (x.dev as string) ?? null, extra: parseExtra(x.extra), startLocal: '', endLocal: '' })), (id) => deps.meta.getWorkoutData(deps.uid, id));
+    const ws = all.filter((x) => !sessions.copyOf.has(String(x.id)) && Number(x.s) >= a && Number(x.s) < b);
     const { byDay } = await dailyMaps(c, dir, deps, cats, a - DAY_MS, b, first, end);
     const observedRest = mean([...byDay.values()].map((m) => m.restingHr).filter((x): x is number => typeof x === 'number'));
     const rest = args.resting_hr ?? observedRest ?? 60;
@@ -400,6 +404,7 @@ export async function getTrainingLoad(deps: QueryDeps, args: LoadArgs): Promise<
       ...envelope(deps, [[WORKOUT_TYPE, man]], isComplete(man, a, b, deps.now()), [
         'Load per workout is a heart-rate based training impulse (TRIMP) using resting and maximum heart rate; workouts without heart rate fall back to Apple\'s effort score x duration. CTL and ATL are 42-day and 7-day smoothed load estimates; TSB = CTL - ATL. They are not measurements of actual fitness, fatigue, injury risk or readiness to exercise. No training or treatment recommendation is supplied.',
         'Apple\'s own Training Load number is not readable by apps, so this is an independent estimate.',
+        ...(sessions.copyOf.size ? [`${sessions.copyOf.size} workout(s) recorded a second time by another device or app were counted once.`] : []),
         'Days without recorded workouts and workouts without usable heart rate or effort are assigned zero load in this model; this does not prove inactivity. Observed workout maximum heart rate is not necessarily physiological maximum heart rate. Without supplied or observed parameters, defaults are 190 bpm maximum and 60 bpm resting heart rate. The default TRIMP coefficient is 1.92; the explicit female formula uses 1.67. Sex is not inferred.',
         ...(hint ? [hint] : []),
       ]),

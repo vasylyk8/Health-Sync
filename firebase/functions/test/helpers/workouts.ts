@@ -10,14 +10,15 @@ export const M_PER_DEG = 111_194.93;
  * 6 km), heart rate 140 in the first half and 150 in the second, straight north with a 30 m hill
  * up (first 3 km) and down (last 3 km). Everything has hand-computable answers.
  */
-export async function seedRun(env: Env, opts: { wid?: string; withRaw?: boolean; gen?: number } = {}) {
+export async function seedRun(env: Env, opts: { wid?: string; withRaw?: boolean; gen?: number; offsetMs?: number; src?: string; bid?: string; dev?: string; dist?: number } = {}) {
   const wid = opts.wid ?? RUN;
+  const off = opts.offsetMs ?? 0;
   const gen = opts.gen ?? Date.UTC(2024, 5, 21);
   const clock = (movingS: number) => T0 + (movingS <= 900 ? movingS : movingS + 60) * 1000;
   await upload(env, { type: 'HKWorkoutTypeIdentifier', caughtUp: true }, [
     {
-      k: 'w', id: wid, s: T0, e: T0 + 1860_000, act: 37, actName: 'Running', dur: 1800, en: 310.5, dist: 6000, hrAvg: 145, hrMax: 162,
-      src: 'Apple Watch', bid: 'com.apple.health', dev: 'Watch7,1',
+      k: 'w', id: wid, s: T0 + off, e: T0 + off + 1860_000, act: 37, actName: 'Running', dur: 1800, en: 310.5, dist: opts.dist ?? 6000, hrAvg: 145, hrMax: 162,
+      src: opts.src ?? 'Apple Watch', bid: opts.bid ?? 'com.apple.health', dev: opts.dev ?? 'Watch7,1',
       ev: [{ t: T0 + 900_000, type: 1, dur: 60 }, { t: T0 + 960_000, type: 2, dur: 0 }, { t: T0, type: 7, dur: 300 }, { t: T0 + 300_000, type: 7, dur: 300 }, { t: T0 + 600_000, type: 3, dur: 100, md: { HKSwimmingStrokeStyle: 3 } }],
       plan: { id: 'P1', kind: 'custom', desc: 'CustomWorkout(blocks: 3)' },
       zones: { HeartRate: { src: 'system', u: 'count/min', z: [{ i: 0, sec: 600, min: 100, max: 120 }, { i: 1, sec: 1200, min: 120, max: 140 }] } },

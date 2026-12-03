@@ -132,6 +132,13 @@ The phone's upload ack only means **accepted**. "Synced" in the app and every to
 - **Apple's numbers first.** `get_workouts` / `get_workout` return Apple's own summary (duration excludes pauses, energy, distance, average and max heart rate, statistics, metadata).
 - **Raw data is never silently partial.** `raw_data` is `complete` only when `rawComplete`; tools say when raw data is still uploading. Series tools state how many points exist and how many are shown; downsampling averages per time bucket (mean/min/max); paging (`cursor`) returns every point exactly once.
 - **Calculations** (`workout_*`) run on the full raw data and use moving time (pauses from workout events removed): heart rate zones (gaps over 30 s are "unmeasured"), splits per km/mile, heart rate drift and decoupling, best efforts (sliding window), elevation (smoothed, 2 m threshold). Distance comes from Apple's distance stream when present, otherwise from the GPS route.
+- **One session, one count** (`query/sessions.ts`). The same session recorded twice, for example by an Apple Watch and a Garmin (whose Garmin Connect app writes a copy into Apple Health) or by a phone app, is shown and counted once in `get_workouts`, `get_training_load` and `assess_race_readiness`. Two workouts count as one session only when all of these hold:
+  - same sport (walking/hiking, cycling/hand cycling and the two strength types count as the same sport);
+  - starts within 3 min and ends within 5 min;
+  - durations within 15%;
+  - distances within 10% when both have one.
+
+  Every member of a group must match every other, so a group never chains through a third workout. The copy with the most complete raw data is kept (then the one with a distance, then the longer one), and the other copies are listed under `also_recorded_by`. Every copy still opens by id; `get_workout` on a hidden copy names the kept one in `same_session_as`. Same-sport workouts that overlap by more than half of the shorter one but don't match closely are both kept and flagged `possible_duplicate_of`, never silently dropped. Streams are never stitched across devices. Workouts the Garmin Connect app wrote (bundle id `com.garmin.*`) are labelled "Garmin", plus the watch model when the device field names one.
 - **Privacy default:** the first and last 300 m of a route are hidden unless `include_full_route` is set; routes too short to trim are refused without it.
 - **Timezone:** local dates use the `timezone` argument (default: the phone's timezone from the latest header).
 - **Completeness:** every response carries `coverage`, `complete` and `dataAsOf`; results larger than ~60 KB are refused with advice to narrow the request. Data older than 24 h adds a note asking the user to open KROK.
