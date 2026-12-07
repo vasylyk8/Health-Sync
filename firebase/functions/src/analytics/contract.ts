@@ -14,7 +14,33 @@ export const PRODUCT_EVENTS = [
   'sync_finished',
   /** Sent by the throwaway install account right before the app switches to the account the Apple ID already owns. */
   'account_restored',
+  /** Latest coarse device facts (iOS major version, region bucket). Overwrites the previous values; never stored as an event row. */
+  'device_reported',
+  /** A screen was shown (screen: SCREENS). */
+  'screen_viewed',
+  /** Answer on the "Help us build a better KROK" screen (answer: INSIGHTS_ANSWERS); the consent itself is recorded by setInsightsConsent. */
+  'insights_answered',
+  /** Answer to the notification pre-prompt and Apple's prompt (answer: NOTIFICATION_ANSWERS). */
+  'notifications_answered',
+  /** A KROK notification was tapped (type: NOTIFICATION_TYPES). */
+  'notification_opened',
+  /** Optional reason picked after disconnecting or deleting (reason: EXIT_REASONS); never free text. */
+  'exit_reason',
 ] as const;
+
+/** The single enum property each of these events carries, and its allowed values. */
+export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings'] as const;
+export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
+export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
+export const NOTIFICATION_TYPES = ['sync', 'workout', 'news'] as const;
+export const EXIT_REASONS = ['not_useful', 'privacy', 'too_hard', 'sync_problems', 'switching_app', 'other', 'skipped'] as const;
+export const ENUM_EVENTS: Partial<Record<ProductEventName, { field: 'screen' | 'answer' | 'type' | 'reason'; values: readonly string[] }>> = {
+  screen_viewed: { field: 'screen', values: SCREENS },
+  insights_answered: { field: 'answer', values: INSIGHTS_ANSWERS },
+  notifications_answered: { field: 'answer', values: NOTIFICATION_ANSWERS },
+  notification_opened: { field: 'type', values: NOTIFICATION_TYPES },
+  exit_reason: { field: 'reason', values: EXIT_REASONS },
+};
 
 export type ProductEventName = (typeof PRODUCT_EVENTS)[number];
 export type SyncOutcome = 'success' | 'error' | 'offline';
@@ -33,8 +59,29 @@ export interface ProductEvent {
   /** Upload files the phone sent during this sync, and files still waiting on the phone after it (counts only). */
   uploadedBatches?: number;
   pendingBatches?: number;
+  /** The one enum property of screen_viewed, insights_answered, notifications_answered, notification_opened, exit_reason. */
+  screen?: string;
+  answer?: string;
+  type?: string;
+  reason?: string;
   expireAt?: Date;
 }
+
+/** Coarse region buckets. The phone sends its locale's country code; only the bucket is ever stored. */
+export const REGION_BUCKETS = ['eu_eea', 'uk', 'north_america', 'other'] as const;
+export type RegionBucket = (typeof REGION_BUCKETS)[number];
+const EU_EEA = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO']);
+export function regionBucket(country: string): RegionBucket {
+  if (EU_EEA.has(country)) return 'eu_eea';
+  if (country === 'GB') return 'uk';
+  if (country === 'US' || country === 'CA') return 'north_america';
+  return 'other';
+}
+
+/** Versions of the "Help us build a better KROK" screen the server accepts a yes for (the newest first). */
+export const INSIGHTS_NOTICE_VERSIONS = ['2026-12'] as const;
+/** "Not now" is asked again once, this long after the first answer; never after a second "not now" or after turning it off. */
+export const INSIGHTS_REASK_MS = 30 * 86_400_000;
 
 export const MILESTONE_FIELD: Partial<Record<ProductEventName, string>> = {
   app_opened: 'firstOpenedAt',
@@ -98,3 +145,9 @@ Do not make causal claims from comparisons. With fewer than 50 people, say that 
 Days computed before the accuracy upgrade (see data_notes) used per-install counting and included test traffic; say so if a period includes them.
 Never claim that these tools can identify, inspect, or contact an individual user.
 Spending (cost_overview, cost_trend): state the currency, the period and that Google's billing data lags by up to a day. Say that AI test spend, internal testing and cost per person are estimates. With fewer than 50 active people, say that per-person figures and projections are rough because fixed costs dominate. Lead with month to date against the budget and the forecast.`;
+
+/** Instructions while "Help us build a better KROK" is switched on: the same rules, plus the opted-in tools. */
+export const INSIGHTS_INSTRUCTIONS = ANALYTICS_INSTRUCTIONS
+  .replace('it never contains Apple Health values or individual-user journeys.', 'it contains no Apple Health values except in the opted-in tools below.')
+  .replace('Never claim that these tools can identify, inspect, or contact an individual user.', `Never claim that these tools can identify or contact an individual user.
+Opted-in tools (audience_overview, user_list, user_detail) cover only people who said yes to "Help us build a better KROK". People are shown by a random label, never a name, email or account ID; do not try to work out who someone is. Use these records only to improve KROK's insights, never for marketing or to contact anyone. Every user_list and user_detail call is recorded. A null value means nothing was recorded, not zero.`);

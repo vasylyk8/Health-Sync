@@ -56,11 +56,26 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights)
         }
     }
 
     func batchExists(batchId: String) async throws -> Bool { true }
+
+    /// What the app last sent (unit tests read these).
+    private(set) var insightsAnswers: [String] = []
+    private(set) var pushSettings: [(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool)] = []
+    /// What `status()` reports for "Help us build a better KROK"; nil (an older server) by default, so UI tests never see it.
+    var insights: InsightsStatus?
+    func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {
+        lock.withLock {
+            insightsAnswers.append(answer)
+            if var i = insights { i.on = answer == "yes"; i.askAgain = false; insights = i }
+        }
+    }
+    func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {
+        lock.withLock { pushSettings.append((token, clearToken, sync, workout, news)) }
+    }
 
     func signOut() async {}
 

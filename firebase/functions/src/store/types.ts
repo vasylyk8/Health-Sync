@@ -78,6 +78,13 @@ export interface UserDoc {
   links: Partial<Record<string, { tokenHash: string; createdAt: number }>>;
   /** Optional expected finish times keyed by race id; at most MAX_RACE_GOALS. Deleted with the user doc. */
   raceGoals?: Record<string, RaceGoal>;
+  /**
+   * "Help us build a better KROK" consent. `label` is a random pseudonymous id (never the uid) used by the owner's
+   * analytics tools; the profile itself lives in users/{uid}/insights/profile and is deleted when this is turned off.
+   */
+  insights?: { on: boolean; at: number; noticeVersion?: string; label?: string; declines?: number; declinedAt?: number; withdrawnAt?: number };
+  /** Notification settings from the app. `token` is the FCM token; news needs its own opt-in (newsOptInAt). Deleted with the user doc. */
+  push?: { token?: string; sync: boolean; workout: boolean; news: boolean; updatedAt: number; newsOptInAt?: number; lastSyncAlertAt?: number; lastNewsAt?: number };
   oauthEpochs?: Partial<Record<string, number>>;
   oauthProfileId?: string;
   /** Product milestones only. Never contains Health values, free text, or external identity data. */
@@ -99,6 +106,8 @@ export interface UserDoc {
     internal?: boolean;
     /** The account's contribution was added to the identifier-free analytics adjustments when its deletion began. */
     archivedAt?: number;
+    /** Latest coarse device facts from device_reported (region bucket, iOS major version), overwritten each time. */
+    device?: { region?: string; osMajor?: number; updatedAt: number };
   };
 }
 

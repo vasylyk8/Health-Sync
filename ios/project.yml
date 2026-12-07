@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.1.0"
+    MARKETING_VERSION: "1.2.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ${APPLE_TEAM_ID}
     CODE_SIGN_STYLE: Automatic
@@ -39,7 +39,7 @@ targets:
       - package: Firebase
         product: FirebaseCrashlytics
       - package: Firebase
-        product: FirebaseAnalytics
+        product: FirebaseMessaging
       - sdk: HealthKit.framework
     entitlements:
       path: HealthSync/HealthSync.entitlements
@@ -49,6 +49,7 @@ targets:
         com.apple.developer.healthkit.access: []
         com.apple.developer.healthkit.background-delivery: true
         com.apple.developer.devicecheck.appattest-environment: production
+        aps-environment: production
     info:
       path: HealthSync/Info.plist
       properties:

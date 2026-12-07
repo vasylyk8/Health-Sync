@@ -42,16 +42,35 @@ With fewer than 50 people every answer says rates are anecdotal. Breakdowns of p
 
 The app endpoint accepts only: event name, app version, build channel (`appstore`, `testflight` — also App Review —, `debug`), sync outcome, coarse sync wall time, upload-file counts, a random event id and how long the event waited on the phone (relative milliseconds, at most 7 days). Unknown fields are rejected. The backend owns first-sync, assistant-connection, activation, MCP outcome, completeness and duration milestones.
 
+`device_reported` is the one exception to that list: it also accepts `region` (the phone locale's two-letter country code) and `osMajor` (iOS major version), and nothing else. The server keeps only a region bucket (`eu_eea`, `uk`, `north_america`, `other`), never the country, and stores the latest values on `users/{uid}.analytics.device` (overwritten; no event row, no history). No device model, Watch flag or identifier is accepted.
+
+Screen and prompt events each carry exactly one enum property and nothing else (lists in `analytics/contract.ts`): `screen_viewed` (`screen`), `insights_answered` (`answer`), `notifications_answered` (`answer`), `notification_opened` (`type`: sync, workout, news) and `exit_reason` (`reason`, a fixed list, asked after a disconnect or deletion has gone through; never free text). They are stored as event rows and expire after 90 days.
+
+MCP access logs also record a coarse question `topic` (`analytics/topics.ts`: workouts, sleep, heart, body, race and so on), worked out from the tool name and a few allowlisted argument values. The arguments themselves are never stored.
+
 The phone keeps unsent events in a small queue (at most 200, dropped after 6 days or 20 refused attempts) and sends them in order on the next open or sync; the event id makes a resend count once.
 
-Never collected by product analytics: Health values, workout counts or metadata, GPS, Health dates, source names, tool arguments, free text, connector URLs/tokens, email, Apple identifiers, or individual analytics profiles.
+Never collected by product analytics: Health values, workout counts or metadata, GPS, Health dates, source names, tool arguments, free text, connector URLs/tokens, email or Apple identifiers. The one exception is the opt-in insights profile below, built only for people who said yes.
+
+## Help us build a better KROK (opt-in insights)
+
+Switched off on the server (`INSIGHTS_ENABLED`, default false) until the lawyer signs off `docs/legal/INSIGHTS_CHANGES.md`. While it is off the app is never asked to show the screen, a yes is refused and the profile job and owner tools do nothing; turning it off is always accepted.
+
+- Consent: `setInsightsConsent` (`yes` with the notice version shown, `not_now`, `off`). Stored on `users/{uid}.insights` with a random 10-character `label`; every answer is logged in `users/{uid}/consents` (kept until account deletion). "Not now" is asked again once after 30 days; after a second "not now" or after turning it off, never again. `getStatus` returns `insights: { on, offered, askAgain }`.
+- Profile: the daily `buildInsightsProfiles` job (05:23 UTC) writes `users/{uid}/insights/profile` for consenting, non-internal, non-deleting people: age, sex, height; latest weight and body fat and weekly weight for 52 weeks; sessions, km and hours per sport per week (12 weeks) and 52-week totals (the same session from two sources counted once, the Watch wins); running pace and heart rate per week; sleep, resting HR, HRV, VO2 max and steps; source apps and device types from workouts (Apple's own sources named by device type, never the device's name); usage (sign-up, last active, assistants, questions per week, topics, app opens, app version, region bucket, iOS version). Missing values are null, never zero. Never included: cycle data, routes or streams, nutrition. Consent is re-checked in a transaction before each write.
+- Turning it off deletes the profile in the same transaction; deleting the account deletes the profile and consent log with the user.
 
 ## Storage and deletion
 
 - One-time milestones live on `users/{uid}.analytics` and are deleted with the account. App events and MCP access logs expire after 90 days.
 - `analyticsDaySets/{date}` lists which account ids were active or syncing that day, only to count distinct people over 7 and 28 days. It expires after 90 days and an account's id is removed from it when the account is deleted. It is never exposed by the analytics tools.
 - `analyticsRollups/{UTC-date}` contains counts and duration sums only—no UID or event rows.
+- `analyticsAccess` records each `user_list` and `user_detail` call (tool, labels, time; no health data) and expires after one year.
 - When an account deletion begins, its identifier-free share of the last 40 days of numbers is added to `analyticsAdjustments/{date}` (counts only) before its data is removed, so recent history does not shift. Older days are final and already include it. Deletions by the restore flow keep the install but are not counted as deleted people.
+
+## Notifications
+
+`setPushSettings` stores the phone's FCM token and three switches on `users/{uid}.push` (sync alerts, workout reminders, feature news; news needs its own unticked box and records `newsOptInAt`). The daily `syncStoppedAlerts` job (17:13 UTC) sends "KROK stopped syncing" to people with an assistant connected whose phone has not synced for 3 days, at most once a week. Feature news is sent with the `push-news` workflow (dry run by default) only to people with news switched on. Workout reminders are local notifications on the phone. Server sending is off until the APNs key is in Firebase and `PUSH_ENABLED` is on. Messages never contain Health values, sports or numbers.
 
 ## Schedule
 
@@ -72,6 +91,8 @@ Run the `analytics-internal` task (via `bootstrap`). It lists people by label (f
 - `retention`: mature W1/W4 cohorts.
 - `reliability`: sync and MCP outcomes and duration.
 - `data_integrity`: record check by data type, uploads check, stored-data snapshot and the problems found per day.
+- `usage_patterns`: for everyone, no individual rows: questions by topic, how often people ask, screens viewed, prompt answers, notification taps and exit reasons (up to 90 days, read live).
+- Only while `INSIGHTS_ENABLED` is on, and only for people who said yes: `audience_overview` (consent rate and aggregates), `user_list` (one row per person by label, with filters) and `user_detail` (one person's full profile by label). No account IDs are ever returned. Before switching insights on, rotate the link.
 - `metric_definition`: exact meaning and denominator (product and cost metrics).
 - `cost_overview`: what KROK spent (Google Cloud plus the AI test APIs): month to date against the 100 USD budget with a month-end forecast, breakdowns by service, function and SKU, who caused it (real people, internal testing, overhead), cost per active person (all-in and variable), unit costs and a projection for 100 / 1,000 / 10,000 people. See docs/COSTS.md "How spending is tracked".
 - `cost_trend`: daily spend, change from the previous period, biggest increases and decreases, and spikes.

@@ -22,6 +22,7 @@
     { "collectionGroup": "rateLimits", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "accessLog", "fieldPath": "expireAt", "ttl": true, "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }] },
     { "collectionGroup": "productEvents", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "analyticsAccess", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "batches", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "batches", "fieldPath": "at", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
     { "collectionGroup": "analyticsDaySets", "fieldPath": "expireAt", "ttl": true, "indexes": [] },

@@ -8,7 +8,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SMALL_SAMPLE = 50;
 
 export class AnalyticsQueryError extends Error {
-  constructor(readonly code: 'bad_request' | 'no_data', message: string) { super(message); }
+  constructor(readonly code: 'bad_request' | 'no_data' | 'not_found', message: string) { super(message); }
 }
 
 function range(startDate: string, endDate: string): { start: string; end: string; days: number } {
@@ -166,3 +166,4 @@ export async function dataIntegrity(db: Firestore, startDate: string, endDate: s
 }
 
 export function metricDefinition(name: MetricName) { return { metric: name, definition: METRIC_DEFINITIONS[name], timezone: 'UTC' }; }
+

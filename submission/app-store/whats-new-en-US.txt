@@ -1,1 +1,1 @@
-Connect ChatGPT in a few taps. KROK is now a ChatGPT app: tap ChatGPT in KROK, open KROK in ChatGPT, tap Connect and sign in with Apple. No Developer Mode needed.
+New Settings screen, notifications and a way to help shape KROK: get a nudge after a workout or if syncing stops, choose what you share in Settings, and optionally share your data to help us improve the insights KROK gives you.

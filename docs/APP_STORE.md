@@ -21,6 +21,9 @@ KROK lets users analyze their own Apple Health data with the AI assistant of the
 
 - Data is read-only and used only to provide this service to the user. It is not used for advertising, sold, or used for data mining. No data is shared until the user connects an assistant and consents to the named recipient. Apple-linked accounts use public OAuth with explicit read-only permissions; existing anonymous accounts can use a revocable private link.
 - The user can disconnect an assistant (access stops immediately) or delete all data (••• menu → Delete All My Data).
+- Optional "Help us build a better KROK" (asked once, equal "Not now", off in ••• menu → Settings): the user can share their Apple Health data with the KROK team to improve the insights KROK gives them (Guideline 5.1.3(i), improving health management, with permission). Never used for advertising or marketing, never sold; deleted when turned off.
+- Notifications: sync alerts and post-workout reminders the user switches on; feature news only with a separate, unticked opt-in (Guideline 4.5.4); each can be turned off in Settings. Notification text never contains health data.
+- These two features are switched on from the server after this build is approved.
 - Workouts (including their GPS routes), daily/hourly summaries of fitness and recovery metrics, and the enabled additional types are requested from Apple Health. Further groups of Apple Health data (nutrition and alcohol, menstrual cycle, profile) are requested on Apple Health's permission sheet, which lists each type; the user can deny any in Apple Health (there is no separate in-app switch), and each is used by specific features (for example nutrition before a workout, and recovery). The AI is instructed to describe data and trends only, with no diagnosis or medical advice. Clinical records, glucose, insulin, blood pressure, heart alerts, lung function, symptoms, mood, medications, sexual-health data and questionnaires are not read. Data is stored encrypted in the EU (Google Cloud, Belgium) and deleted automatically after a year of inactivity.
 - Onboarding is three screens: Welcome (Connect to Apple Health), an account page (Sign in with Apple, required) and the upload screen. Syncing begins as soon as Health access is granted, while the account page is shown.
 - **No Apple Account or Health data is needed to review.** Sign-in information is provided in App Review Information (test email and password). On the first screen tap "App Review sign-in", enter them, and Home opens with the sample account's data (Apple Health is not read in this mode; nothing is uploaded).
@@ -33,13 +36,12 @@ KROK lets users analyze their own Apple Health data with the AI assistant of the
 
 | Data type | Linked to user | Purposes |
 |---|---|---|
-| Health & Fitness → Health | Yes | App Functionality |
-| Health & Fitness → Fitness | Yes | App Functionality |
+| Health & Fitness → Health | Yes | App Functionality, Analytics (opt-in insights) |
+| Health & Fitness → Fitness | Yes | App Functionality, Analytics (opt-in insights) |
 | Location → Precise Location (workout GPS routes) | Yes | App Functionality |
-| Location → Coarse Location (Firebase Analytics, derived from IP) | No | Analytics |
 | Identifiers → User ID (KROK account ID) | Yes | App Functionality, Analytics |
-| Identifiers → Device ID (Firebase installation ID) | No | App Functionality, Analytics |
-| Usage Data → Product Interaction | Yes | Analytics |
+| Identifiers → Device ID (Firebase installation ID, push token) | Yes | App Functionality |
+| Usage Data → Product Interaction (screens, prompt answers, question topics) | Yes | Analytics |
 | Diagnostics → Crash Data | No | App Functionality, Analytics |
 | Diagnostics → Performance Data (sync and tool-call duration) | Yes | App Functionality, Analytics |
 | Diagnostics → Other Diagnostic Data | No | App Functionality, Analytics |

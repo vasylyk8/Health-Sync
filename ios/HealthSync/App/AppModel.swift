@@ -1,6 +1,8 @@
 import BackgroundTasks
+import HealthKit
 import SwiftUI
 import UIKit
+import UserNotifications
 
 /// App state and actions. Views stay dumb; everything testable lives here.
 @MainActor
@@ -65,6 +67,25 @@ final class AppModel: ObservableObject {
     @Published private(set) var enabledCategories: Set<String> = ["core"]
     private var started = false
     private var observing = false
+
+    /// The version of the "Help us build a better KROK" screen this app shows (the server refuses a yes for an unknown one).
+    static let insightsNoticeVersion = "2026-12"
+    static let crashReportsOffKey = "crashReportsOff"
+    static let pushTokenKey = "pushToken"
+    static let deviceReportedKey = "deviceReportedAt"
+    private static let uiTesting = ProcessInfo.processInfo.arguments.contains("-uiTesting")
+    /// "Help us build a better KROK" is on screen.
+    @Published var showInsightsAsk = false
+    /// The notification pre-prompt is on screen.
+    @Published var showNotificationsAsk = false
+    @Published var showSettings = false
+    @Published private(set) var notificationPrefs = NotificationPrefs()
+    @Published private(set) var notificationsAuthorized = false
+    @Published private(set) var crashReportsOn = true
+    private var insightsAskedThisLaunch = false
+    private var lastScreen: String?
+    /// The post-workout reminder reads Apple Health directly: off in UI tests, previews and benchmarks.
+    var workoutRemindersEnabled = false
     static let healthConnectedKey = "healthConnected"
     /// App Review mode: signed in as the dedicated reviewer account; Apple Health is never read and nothing is uploaded.
     static let reviewDemoKey = "reviewDemo"
@@ -130,6 +151,10 @@ final class AppModel: ObservableObject {
         config.appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         appVersion = config.appVersion
         engine = SyncEngine(source: source, uploader: backend, outbox: outbox, scope: scope, config: config, telemetry: telemetry, categories: { consent.enabled })
+        notificationPrefs = NotificationPrefs.load(defaults)
+        let crashOn = !defaults.bool(forKey: Self.crashReportsOffKey)
+        crashReportsOn = crashOn
+        telemetry.setCrashReporting(crashOn)
         if !defaults.bool(forKey: Self.healthConnectedKey) {
             phase = .welcome
         } else {
@@ -156,9 +181,11 @@ final class AppModel: ObservableObject {
 
     /// Analytics is deliberately fail-open and never delays a product action. Events are queued on the phone and sent
     /// in order; one that cannot be sent now (offline, the app closes) is sent on a later open or sync.
-    private func reportProductEvent(_ name: String, outcome: String? = nil, durationMs: Int? = nil, uploadedBatches: Int? = nil, pendingBatches: Int? = nil) {
+    private func reportProductEvent(_ name: String, outcome: String? = nil, durationMs: Int? = nil, uploadedBatches: Int? = nil, pendingBatches: Int? = nil,
+                                    extra: [String: String]? = nil, osMajor: Int? = nil) {
         productEvents.append(ProductEventPayload(id: UUID().uuidString.lowercased(), name: name, appVersion: appVersion, channel: BuildChannel.current,
-                                                 outcome: outcome, durationMs: durationMs, uploadedBatches: uploadedBatches, pendingBatches: pendingBatches, createdAt: Date()))
+                                                 outcome: outcome, durationMs: durationMs, uploadedBatches: uploadedBatches, pendingBatches: pendingBatches, createdAt: Date(),
+                                                 extra: extra, osMajor: osMajor))
         flushProductEvents()
     }
 
@@ -242,6 +269,8 @@ final class AppModel: ObservableObject {
             withMotion(Motion.smooth) { phase = .account }
             // The upload starts now, while the person is on the account page.
             start()
+            // "Help us build a better KROK" comes up over the account page, before Sign in with Apple (when the server offers it).
+            Task { await refreshStatus(); considerInsightsAsk() }
         } catch {
             let ns = error as NSError
             telemetry.nonFatal("connect.\(stage)", code: ns.code)
@@ -303,6 +332,8 @@ final class AppModel: ObservableObject {
         reportProductEvent("app_opened")
         guard phase != .welcome, !benchmarkRunning else { return }
         if isReviewDemo { Task { await refreshReviewDemo() }; return }
+        reportDeviceFactsIfDue()
+        if notificationPrefs.asked, !Self.uiTesting { Task { await refreshNotificationAuthorization() } }
         Task { await engine.onProgress { p in Task { @MainActor in self.progress = p } } }
         startObservers()
         syncTask = Task {
@@ -425,9 +456,13 @@ final class AppModel: ObservableObject {
         guard phase != .welcome, !isReviewDemo, !observing else { return }
         observing = true
         let engine = self.engine
+        let reminders = workoutRemindersEnabled
         source.observeWorkouts { done in
             Task {
                 try? await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(20))
+                if reminders {
+                    await WorkoutReminder.check(store: HKHealthStore(), defaults: .standard, assistant: UserDefaults.standard.string(forKey: WorkoutReminder.assistantKey))
+                }
                 done()
             }
         }
@@ -598,6 +633,9 @@ final class AppModel: ObservableObject {
     func refreshStatus() async {
         guard let s = try? await backend.status() else { return }
         status = s
+        // The workout reminder runs in background wake-ups without the model: it reads which assistant to name from here.
+        let names = providers.filter { s.setUp[$0.id] == true }.map(\.name)
+        defaults.set(names.count == 1 ? names[0] : (names.isEmpty ? nil : "your AI"), forKey: WorkoutReminder.assistantKey)
         // After a reinstall the phone has no choice yet: adopt what the server already holds.
         if !consent.hasChoice, let remote = s.categories {
             consent.set(Set(remote).intersection(Set(scope.categories.map(\.id))))
@@ -699,6 +737,7 @@ final class AppModel: ObservableObject {
             }
             try await backend.deleteAllData()
             telemetry.event("data_deleted")
+            clearLocalChoices()
             Keychain.removeAll()
             outbox.reset()
             outbox.deleteSavedProgress()
@@ -738,6 +777,9 @@ final class AppModel: ObservableObject {
         telemetry.event("signed_out")
         // Keep this account's sync progress: signing back in to it then only syncs what is new.
         if let account = try? await backend.signIn() { outbox.saveProgress(account: account) }
+        // This phone stops receiving the account's notifications.
+        if notificationPrefs.asked { try? await backend.setPushSettings(token: nil, clearToken: true, sync: false, workout: false, news: false) }
+        clearLocalChoices()
         Keychain.removeAll()
         outbox.reset()
         await engine.resetStats()
@@ -759,6 +801,151 @@ final class AppModel: ObservableObject {
         started = false
         busy = false
         withMotion(Motion.smooth) { phase = .welcome }
+    }
+
+    // MARK: Help us build a better KROK, notifications, settings
+
+    var insightsOffered: Bool { status.insights?.offered == true || status.insights?.on == true }
+    var insightsOn: Bool { status.insights?.on == true }
+
+    /// Home calls this after refreshing: at most one prompt, the insights screen first.
+    func considerPrompts() {
+        considerInsightsAsk()
+        considerNotificationsAsk()
+    }
+
+    /// Shows "Help us build a better KROK" when the server asks for it, once per launch ("Not now" is counted on the server).
+    func considerInsightsAsk() {
+        guard status.insights?.askAgain == true, !insightsAskedThisLaunch, !isReviewDemo, phase != .welcome, !showNotificationsAsk else { return }
+        insightsAskedThisLaunch = true
+        showInsightsAsk = true
+        reportScreen("insights")
+    }
+
+    func answerInsights(yes: Bool) async {
+        showInsightsAsk = false
+        reportProductEvent("insights_answered", extra: ["answer": yes ? "yes" : "not_now"])
+        do {
+            try await backend.setInsightsConsent(answer: yes ? "yes" : "not_now", noticeVersion: yes ? Self.insightsNoticeVersion : nil, appVersion: appVersion)
+        } catch {
+            if yes { errorMessage = friendly(error) }
+        }
+        await refreshStatus()
+    }
+
+    func noteInsightsDetailsOpened() {
+        reportProductEvent("insights_answered", extra: ["answer": "what_included"])
+    }
+
+    /// The Settings switch. Turning it off deletes the profile on the server at once.
+    func setInsights(on: Bool) async {
+        do {
+            try await backend.setInsightsConsent(answer: on ? "yes" : "off", noticeVersion: on ? Self.insightsNoticeVersion : nil, appVersion: appVersion)
+        } catch {
+            errorMessage = friendly(error)
+        }
+        await refreshStatus()
+    }
+
+    /// The notification pre-prompt: once, on Home, after an assistant is connected.
+    func considerNotificationsAsk() {
+        guard !Self.uiTesting, !isReviewDemo, phase == .home, !showInsightsAsk, !notificationPrefs.asked, providers.contains(where: { isSetUp($0) }) else { return }
+        showNotificationsAsk = true
+        reportScreen("notifications")
+    }
+
+    func answerNotifications(allow: Bool, news: Bool) async {
+        showNotificationsAsk = false
+        var prefs = notificationPrefs
+        prefs.asked = true
+        var granted = false
+        if allow { granted = await requestNotificationPermission() }
+        prefs.news = granted && news
+        reportProductEvent("notifications_answered", extra: ["answer": !allow ? "skipped" : (!granted ? "denied" : (prefs.news ? "allowed_with_news" : "allowed"))])
+        notificationPrefs = prefs
+        prefs.save(defaults)
+        await sendPushSettings()
+    }
+
+    func setNotificationPref(sync: Bool? = nil, workout: Bool? = nil, news: Bool? = nil) async {
+        var prefs = notificationPrefs
+        if let sync { prefs.sync = sync }
+        if let workout { prefs.workout = workout }
+        if let news { prefs.news = news }
+        prefs.asked = true
+        notificationPrefs = prefs
+        prefs.save(defaults)
+        if !notificationsAuthorized, sync == true || workout == true || news == true { _ = await requestNotificationPermission() }
+        await sendPushSettings()
+    }
+
+    private func requestNotificationPermission() async -> Bool {
+        guard !Self.uiTesting else { return false }
+        let granted = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        notificationsAuthorized = granted
+        if granted { UIApplication.shared.registerForRemoteNotifications() }
+        return granted
+    }
+
+    /// Re-reads the permission (it can change in iPhone Settings) and asks iOS for a fresh push token when allowed.
+    func refreshNotificationAuthorization() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+        let changed = allowed != notificationsAuthorized
+        notificationsAuthorized = allowed
+        if allowed { UIApplication.shared.registerForRemoteNotifications() } else if changed { await sendPushSettings() }
+    }
+
+    /// Called when Apple and Firebase hand over the push token (also when it changes).
+    func pushTokenReceived(_ token: String) {
+        defaults.set(token, forKey: Self.pushTokenKey)
+        Task { await sendPushSettings() }
+    }
+
+    func notificationOpened(_ type: String) {
+        guard ["sync", "workout", "news"].contains(type) else { return }
+        reportProductEvent("notification_opened", extra: ["type": type])
+    }
+
+    /// Sends the choices (and the token while notifications are allowed; otherwise removes it on the server). Best effort.
+    private func sendPushSettings() async {
+        guard notificationPrefs.asked, phase != .welcome, !isReviewDemo else { return }
+        let p = notificationPrefs
+        let token = notificationsAuthorized ? defaults.string(forKey: Self.pushTokenKey) : nil
+        try? await backend.setPushSettings(token: token, clearToken: !notificationsAuthorized, sync: p.sync, workout: p.workout, news: p.news)
+    }
+
+    func setCrashReports(on: Bool) {
+        crashReportsOn = on
+        defaults.set(!on, forKey: Self.crashReportsOffKey)
+        telemetry.setCrashReporting(on)
+    }
+
+    /// One event per screen change (repeats of the same screen are not sent again).
+    func reportScreen(_ name: String) {
+        guard name != lastScreen else { return }
+        lastScreen = name
+        reportProductEvent("screen_viewed", extra: ["screen": name])
+    }
+
+    /// Coarse device facts at most once a week: the region of the phone's locale (the server keeps only a bucket) and the iOS version.
+    private func reportDeviceFactsIfDue() {
+        let last = defaults.double(forKey: Self.deviceReportedKey)
+        guard Date().timeIntervalSince1970 - last > 7 * 86_400, let region = Locale.current.region?.identifier,
+              region.count == 2, region.allSatisfy({ $0.isASCII && $0.isUppercase }) else { return }
+        defaults.set(Date().timeIntervalSince1970, forKey: Self.deviceReportedKey)
+        reportProductEvent("device_reported", extra: ["region": region], osMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+    }
+
+    /// Log out and Delete All My Data: this phone forgets the notification choices and token (asked again next time).
+    private func clearLocalChoices() {
+        NotificationPrefs.clear(defaults)
+        notificationPrefs = NotificationPrefs()
+        defaults.removeObject(forKey: Self.pushTokenKey)
+        defaults.removeObject(forKey: WorkoutReminder.assistantKey)
+        insightsAskedThisLaunch = false
+        showInsightsAsk = false
+        showNotificationsAsk = false
     }
 
     // MARK: App Review mode

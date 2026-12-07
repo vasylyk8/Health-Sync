@@ -26,8 +26,16 @@ struct ConnectView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .sheet(isPresented: $model.showDiagnostics, onDismiss: { if !model.suiteRunning { model.start() } }) { DiagnosticsView().environmentObject(model) }
-        .sheet(item: $selected) { provider in
+        .sheet(item: $selected, onDismiss: { model.considerNotificationsAsk() }) { provider in
             SetupSheet(provider: provider)
+        }
+        .sheet(isPresented: $model.showNotificationsAsk) {
+            NotificationsPromptView()
+                .environmentObject(model)
+                .interactiveDismissDisabled()
+        }
+        .sheet(isPresented: $model.showSettings) {
+            SettingsView().environmentObject(model)
         }
         .sheet(isPresented: $model.showBenchmark, onDismiss: { model.finishSpeedTest() }) {
             speedTest
@@ -48,7 +56,11 @@ struct ConnectView: View {
         } message: {
             Text("Reads your history with 1, 2 and 4 daily reads, twice each. Allow 20–40 minutes, plus cooling. Keep KROK open and unlocked. Uploads are simulated locally; your synced data is retained.")
         }
-        .task { await model.refreshStatus() }
+        .task {
+            model.reportScreen("home")
+            await model.refreshStatus()
+            model.considerPrompts()
+        }
     }
 
     // MARK: Pieces
@@ -58,6 +70,10 @@ struct ConnectView: View {
             Wordmark()
             Spacer()
             Menu {
+                if !model.isReviewDemo {
+                    Button { model.showSettings = true } label: { Label(Copy.Menu.settings, systemImage: "gearshape") }
+                        .accessibilityIdentifier("settingsMenu")
+                }
                 Link(destination: Theme.supportURL) { Label(Copy.Menu.help, systemImage: "questionmark.circle") }
                 Link(destination: Theme.privacyURL) { Label(Copy.Menu.privacy, systemImage: "hand.raised") }
                 if !model.appleAccountLinked && !model.isReviewDemo {

@@ -49,8 +49,10 @@ struct OnboardingView: View {
         }
         .sheet(isPresented: $showReviewSignIn) { ReviewSignInView() }
         .background(Theme.background.ignoresSafeArea())
+        .onAppear { model.reportScreen(onAccount ? "sign_in" : "welcome") }
         .onChange(of: model.phase) { _, phase in
             guard phase == .account else { return }
+            model.reportScreen("sign_in")
             if reduceMotion || Self.uiTesting {
                 slid = true
             } else {

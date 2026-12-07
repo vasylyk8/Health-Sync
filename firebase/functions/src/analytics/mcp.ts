@@ -4,10 +4,11 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { TOKEN_RE, hashToken, type RateLimiter } from '../auth/tokens.js';
-import { ANALYTICS_INSTRUCTIONS, METRIC_DEFINITIONS } from './contract.js';
+import { ANALYTICS_INSTRUCTIONS, INSIGHTS_INSTRUCTIONS, METRIC_DEFINITIONS } from './contract.js';
 import { activationFunnel, AnalyticsQueryError, dataIntegrity, metricDefinition, reliability, retention, usageOverview } from './query.js';
 import { costOverview, costTrend } from '../costs/query.js';
 import { log } from '../log.js';
+import { audienceOverview, userDetail, userList, usagePatterns } from '../insights/owner.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('UTC date, YYYY-MM-DD');
 const output = z.object({}).passthrough();
@@ -16,8 +17,8 @@ function result(value: unknown) {
   return { structuredContent: value as Record<string, unknown>, content: [{ type: 'text' as const, text: JSON.stringify(value) }] };
 }
 
-function buildServer(db: Firestore): McpServer {
-  const server = new McpServer({ name: 'krok-analytics', version: '2.0.0' }, { instructions: ANALYTICS_INSTRUCTIONS });
+function buildServer(db: Firestore, insights: boolean): McpServer {
+  const server = new McpServer({ name: 'krok-analytics', version: '2.0.0' }, { instructions: insights ? INSIGHTS_INSTRUCTIONS : ANALYTICS_INSTRUCTIONS });
   const register = (name: string, title: string, description: string, inputSchema: z.ZodRawShape, run: (a: Record<string, unknown>) => Promise<unknown> | unknown) => {
     server.registerTool(name, { title, description, inputSchema, outputSchema: output,
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }, _meta: { securitySchemes: [{ type: 'noauth' }] } },
@@ -49,6 +50,17 @@ function buildServer(db: Firestore): McpServer {
   register('metric_definition', 'Define a metric', 'Exact numerator, denominator, and interpretation for one KROK product or cost metric.',
     { name: z.enum(Object.keys(METRIC_DEFINITIONS) as [keyof typeof METRIC_DEFINITIONS, ...(keyof typeof METRIC_DEFINITIONS)[]]) },
     (a) => metricDefinition(a.name as keyof typeof METRIC_DEFINITIONS));
+  register('usage_patterns', 'Question topics and usage patterns', 'For everyone (no individual rows), up to 90 days: questions by topic (worked out from the KROK tool used, never the question text), how often people ask, screens viewed, answers to the insights and notification prompts, notification taps and exit reasons.',
+    { start_date: date, end_date: date }, (a) => usagePatterns(db, String(a.start_date), String(a.end_date)));
+  if (!insights) return server;
+  register('audience_overview', 'Who opted in: overview', 'How many people said yes to "Help us build a better KROK", and across them: age bands, sex, sports, weekly training hours, running volume, source apps and devices, assistants and question frequency.',
+    {}, () => audienceOverview(db));
+  register('user_list', 'People who opted in', 'One row per person who said yes, by random label (never an account ID): age, sex, sports, weekly training hours, assistants, last active, questions in the last 28 days. Optional filters. Each call is recorded.',
+    { sport: z.string().max(40).optional(), assistant: z.enum(['claude', 'chatgpt']).optional(), sex: z.string().max(20).optional(), min_age: z.number().int().min(0).max(120).optional(),
+      max_age: z.number().int().min(0).max(120).optional(), active_within_days: z.number().int().min(1).max(365).optional(), limit: z.number().int().min(1).max(500).optional() },
+    (a) => userList(db, a));
+  register('user_detail', 'One opted-in person', 'The full insights profile of one person who said yes, by label from user_list: age, sex, height, weight history, training by sport and week, running pace and heart rate, sleep, resting HR, HRV, VO2 max, steps, source apps and devices, and usage. Each call is recorded.',
+    { label: z.string().regex(/^[0-9a-f]{10}$/) }, (a) => userDetail(db, String(a.label)));
   return server;
 }
 
@@ -66,7 +78,7 @@ function invalidAllowed(ip: string, now = Date.now()): boolean {
   current.count++; return current.count <= 30;
 }
 
-export async function handleAnalyticsMcp(req: IncomingMessage & { body?: unknown }, res: ServerResponse, deps: { db: Firestore; limiter: RateLimiter }): Promise<void> {
+export async function handleAnalyticsMcp(req: IncomingMessage & { body?: unknown }, res: ServerResponse, deps: { db: Firestore; limiter: RateLimiter; insights?: boolean }): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   const match = /^\/analytics-mcp\/([^/?#]+)\/?(?:[?#].*)?$/.exec(req.url ?? '');
   const token = match?.[1] ?? '';
@@ -85,7 +97,7 @@ export async function handleAnalyticsMcp(req: IncomingMessage & { body?: unknown
   if (!await deps.limiter.hit(`analytics_mcp_${hash.slice(0, 32)}`, 60, 60_000)) {
     res.setHeader('Retry-After', '60'); return send(res, 429, { error: 'too_many_requests' });
   }
-  const server = buildServer(deps.db);
+  const server = buildServer(deps.db, deps.insights === true);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => { void transport.close(); void server.close(); });
   await server.connect(transport);
