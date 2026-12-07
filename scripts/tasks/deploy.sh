@@ -14,6 +14,8 @@ PUBLIC_BASE_URL=$BASE_URL
 OAUTH_BASE_URL=https://$P.firebaseapp.com
 RUNTIME_SA=${GCP_RUNTIME_SA:?GCP_RUNTIME_SA secret missing}
 ENFORCE_APP_CHECK=${ENFORCE_APP_CHECK:-false}
+INSIGHTS_ENABLED=${INSIGHTS_ENABLED:-false}
+PUSH_ENABLED=${PUSH_ENABLED:-false}
 ENV
 cd "$ROOT/firebase"
 firebase_cli target:apply storage incoming "$INCOMING" >/dev/null
