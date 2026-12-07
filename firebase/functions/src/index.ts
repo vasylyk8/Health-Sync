@@ -25,6 +25,7 @@ import { createOAuthRouter } from './auth/oauth-router.js';
 import { AnalyticsEventError, recordProductEvent as recordAnalyticsEvent } from './analytics/events.js';
 import { ALERT_CHECKS, HOURLY_WINDOW_DAYS, ROLLUP_WINDOW_DAYS, rebuildAnalyticsRollups } from './analytics/rollup.js';
 import { handleAnalyticsMcp } from './analytics/mcp.js';
+import { writeMonthlyReport } from './analytics/reports.js';
 import { RestBigQuery } from './costs/bigquery.js';
 import { rebuildCostRollups } from './costs/rollup.js';
 
@@ -152,6 +153,8 @@ export const setCategories = onCall(callableOpts, wrap((req) => {
 
 export const setRaceGoal = onCall(callableOpts, wrap((req) => account.setRaceGoal(deps().db, uidOf(req), req.data)));
 
+export const setProfile = onCall(callableOpts, wrap((req) => account.setProfile(deps().db, uidOf(req), req.data ?? null)));
+
 export const batchExists = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
   const d = deps();
@@ -255,6 +258,12 @@ export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZo
     log.error('analytics problem', { job: 'rollupProductAnalytics', check: 'rollup_failed', code: (err as { code?: string }).code ?? 'internal' });
     throw err;
   }
+});
+
+/** Daily: writes last month's fixed report if it is not there yet (the first successful run wins; it is never rewritten). */
+export const writeAnalyticsReport = onSchedule({ schedule: 'every day 05:13', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 300 }, async () => {
+  const result = await writeMonthlyReport(deps().db);
+  if (result.written) log.info('monthly report written', { job: 'writeAnalyticsReport', date: result.month });
 });
 
 /**

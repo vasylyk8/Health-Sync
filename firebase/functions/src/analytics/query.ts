@@ -1,5 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { METRIC_DEFINITIONS, type MetricName } from './contract.js';
+import type { MonthlyReport } from './reports.js';
 import { ALERT_CHECKS, DURATION_BUCKETS_MS, MIN_GROUP, ROLLUP_VERSION, STEP_NAMES, type DailyRollup } from './rollup.js';
 
 const MAX_DAYS = 90;
@@ -166,3 +167,20 @@ export async function dataIntegrity(db: Firestore, startDate: string, endDate: s
 }
 
 export function metricDefinition(name: MetricName) { return { metric: name, definition: METRIC_DEFINITIONS[name], timezone: 'UTC' }; }
+
+/** One stored monthly report, read as written (no filters, no recomputation). */
+export async function monthlyReport(db: Firestore, month: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new AnalyticsQueryError('bad_request', 'month must use YYYY-MM.');
+  const snap = await db.collection('analyticsReports').doc(month).get();
+  if (!snap.exists) throw new AnalyticsQueryError('no_data', 'No report exists for that month. A report is written once, shortly after the month ends (UTC).');
+  const r = snap.data() as MonthlyReport;
+  const notes = [
+    'People = accounts with at least one successful KROK data tool call in the month; internal accounts excluded.',
+    'About you, region and iOS version are each person\'s latest values when the report was written.',
+    'About you answers are optional and self-reported; people who did not answer are not represented in sport and goal.',
+    'Hidden (null) cells and withheld tables protect individuals; do not try to work them out.',
+    'Region comes from the phone\'s language and region setting, not its location.',
+  ];
+  if (r.people !== null && r.people < SMALL_SAMPLE) notes.push(`Small sample: ${r.people} people. Treat shares as anecdotes.`);
+  return { ...r, timezone: 'UTC', notes };
+}

@@ -1,5 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore';
-import { CHANNELS, MILESTONE_FIELD, PRODUCT_EVENTS, type Channel, type ProductEvent, type ProductEventName, type SyncOutcome } from './contract.js';
+import { CHANNELS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome } from './contract.js';
 import type { UserDoc } from '../store/types.js';
 
 const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/;
@@ -22,12 +22,17 @@ export interface ParsedProductEvent {
   eventId?: string;
   /** How long the event waited on the phone (offline, app closed) before this send. Relative, so the phone's clock setting does not matter. */
   queuedMs?: number;
+  /** device_reported only: the region bucket of the phone's locale country (the country code itself is not kept). */
+  region?: RegionBucket;
+  /** device_reported only: iOS major version. */
+  osMajor?: number;
 }
 
 const EVENT_ID_RE = /^[0-9A-Fa-f-]{36}$/;
 /** Older queued events are dropped by the phone; the server refuses to backdate further. */
 export const MAX_QUEUED_MS = 7 * 86_400_000;
 const MAX_BATCH_COUNT = 1_000_000;
+const COUNTRY_RE = /^[A-Z]{2}$/;
 
 function intField(raw: Record<string, unknown>, key: string, max: number): number | undefined {
   const v = raw[key];
@@ -40,7 +45,7 @@ function intField(raw: Record<string, unknown>, key: string, max: number): numbe
 export function parseProductEvent(value: unknown): ParsedProductEvent {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AnalyticsEventError('invalid-argument', 'event must be an object.');
   const raw = value as Record<string, unknown>;
-  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs']);
+  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs', 'region', 'osMajor']);
   const unknown = Object.keys(raw).filter((k) => !allowed.has(k));
   if (unknown.length) throw new AnalyticsEventError('invalid-argument', `unsupported analytics field: ${unknown[0]}`);
   if (typeof raw.name !== 'string' || !(PRODUCT_EVENTS as readonly string[]).includes(raw.name)) {
@@ -65,6 +70,7 @@ export function parseProductEvent(value: unknown): ParsedProductEvent {
     ...(raw.eventId !== undefined ? { eventId: (raw.eventId as string).toLowerCase() } : {}),
     ...(queuedMs !== undefined ? { queuedMs } : {}),
   };
+  if (name !== 'device_reported' && (raw.region !== undefined || raw.osMajor !== undefined)) throw new AnalyticsEventError('invalid-argument', `${name} does not accept device properties.`);
   if (name === 'sync_finished') {
     if (typeof raw.outcome !== 'string' || !OUTCOMES.has(raw.outcome as SyncOutcome)) {
       throw new AnalyticsEventError('invalid-argument', 'sync_finished requires a valid outcome.');
@@ -76,6 +82,15 @@ export function parseProductEvent(value: unknown): ParsedProductEvent {
     const pendingBatches = intField(raw, 'pendingBatches', MAX_BATCH_COUNT);
     return { ...common, outcome: raw.outcome as SyncOutcome, durationMs: raw.durationMs,
       ...(uploadedBatches !== undefined ? { uploadedBatches } : {}), ...(pendingBatches !== undefined ? { pendingBatches } : {}) };
+  }
+  if (name === 'device_reported') {
+    if (raw.outcome !== undefined || raw.durationMs !== undefined || raw.uploadedBatches !== undefined || raw.pendingBatches !== undefined) {
+      throw new AnalyticsEventError('invalid-argument', 'device_reported does not accept sync properties.');
+    }
+    if (typeof raw.region !== 'string' || !COUNTRY_RE.test(raw.region)) throw new AnalyticsEventError('invalid-argument', 'device_reported requires region as a two-letter country code.');
+    const osMajor = intField(raw, 'osMajor', 99);
+    if (osMajor === undefined || osMajor < 13) throw new AnalyticsEventError('invalid-argument', 'device_reported requires osMajor from 13 to 99.');
+    return { ...common, region: regionBucket(raw.region), osMajor };
   }
   if (raw.outcome !== undefined || raw.durationMs !== undefined || raw.uploadedBatches !== undefined || raw.pendingBatches !== undefined) {
     throw new AnalyticsEventError('invalid-argument', `${name} does not accept sync properties.`);
@@ -121,6 +136,8 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
     if (parsed.channel && !analytics.channel) patch.channel = parsed.channel;
     // The app's own apple_linked report can be lost; the verified token is the authority.
     if (caller.apple && analytics.appleLinkedAt === undefined && !('appleLinkedAt' in patch)) patch.appleLinkedAt = at;
+    // Device facts: only the latest coarse values are kept, on the user doc; no event history.
+    if (parsed.name === 'device_reported') patch.device = { region: parsed.region, osMajor: parsed.osMajor, updatedAt: at };
     // Repeated one-time events are not stored again. Sync attempts remain an event stream.
     const storeEvent = parsed.name === 'sync_finished' || (milestone !== undefined && !already);
     if (!snap.exists) tx.set(userRef, { ...user, analytics: patch });

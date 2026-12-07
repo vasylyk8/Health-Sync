@@ -5,7 +5,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { TOKEN_RE, hashToken, type RateLimiter } from '../auth/tokens.js';
 import { ANALYTICS_INSTRUCTIONS, METRIC_DEFINITIONS } from './contract.js';
-import { activationFunnel, AnalyticsQueryError, dataIntegrity, metricDefinition, reliability, retention, usageOverview } from './query.js';
+import { activationFunnel, AnalyticsQueryError, dataIntegrity, metricDefinition, monthlyReport, reliability, retention, usageOverview } from './query.js';
 import { costOverview, costTrend } from '../costs/query.js';
 import { log } from '../log.js';
 
@@ -46,6 +46,8 @@ function buildServer(db: Firestore): McpServer {
     { start_date: date, end_date: date }, (a) => costOverview(db, String(a.start_date), String(a.end_date)));
   register('cost_trend', 'Spending trend', 'Daily spending for a period of up to 400 days, the change from the previous period of the same length, the biggest increases and decreases by service, function and SKU, and days flagged as spikes.',
     { start_date: date, end_date: date }, (a) => costTrend(db, String(a.start_date), String(a.end_date)));
+  register('monthly_report', 'Monthly report', 'A fixed report for one calendar month: people active, how many answered the optional About you questions, their sport and goal, region bucket, iOS version, and people per customer tool. One-way tables only; small cells are hidden. Written once after the month ends and never changed.',
+    { month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).describe('Calendar month, YYYY-MM (UTC)') }, (a) => monthlyReport(db, String(a.month)));
   register('metric_definition', 'Define a metric', 'Exact numerator, denominator, and interpretation for one KROK product or cost metric.',
     { name: z.enum(Object.keys(METRIC_DEFINITIONS) as [keyof typeof METRIC_DEFINITIONS, ...(keyof typeof METRIC_DEFINITIONS)[]]) },
     (a) => metricDefinition(a.name as keyof typeof METRIC_DEFINITIONS));

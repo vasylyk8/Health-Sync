@@ -6,6 +6,7 @@ import { MAX_RACE_GOALS, type BlobStore, type MetaStore, type RaceGoal, type Use
 import { log } from './log.js';
 import { deleteProductEvents } from './analytics/events.js';
 import { analyticsContribution, writeContribution } from './analytics/archive.js';
+import { PROFILE_GOALS, PROFILE_NOTICE_VERSIONS, PROFILE_SPORTS } from './analytics/contract.js';
 
 export class AccountError extends Error {
   constructor(readonly code: 'invalid-argument' | 'failed-precondition' | 'not-found', message: string) {
@@ -162,13 +163,15 @@ export interface Status {
   typesWithData: number;
   /** Consent categories switched on. */
   categories: string[];
+  /** The optional "About you" answers, or null when none are stored. */
+  profile: { sport: string | null; goal: string | null } | null;
 }
 
 /** What the app shows on its home screen. Everything comes from server-side published state. */
 export async function getStatus(db: Firestore, uid: string): Promise<Status> {
   const ref = db.collection('users').doc(uid);
   const [snap, types] = await Promise.all([ref.get(), ref.collection('types').select('coverage').get()]);
-  if (!snap.exists) return { registered: false, deleting: false, setUp: {}, lastVisibleAt: null, historySyncedBackTo: null, typesWithData: 0, categories: DEFAULT_CATEGORIES };
+  if (!snap.exists) return { registered: false, deleting: false, setUp: {}, lastVisibleAt: null, historySyncedBackTo: null, typesWithData: 0, categories: DEFAULT_CATEGORIES, profile: null };
   const user = snap.data() as UserDoc;
   let earliest: number | null = null;
   let withData = 0;
@@ -185,6 +188,7 @@ export async function getStatus(db: Firestore, uid: string): Promise<Status> {
     historySyncedBackTo: earliest,
     typesWithData: withData,
     categories: (user.categories ?? DEFAULT_CATEGORIES).filter((c) => !RETIRED_CATEGORIES.has(c)),
+    profile: user.profile ? { sport: user.profile.sport ?? null, goal: user.profile.goal ?? null } : null,
   };
 }
 
@@ -315,4 +319,46 @@ export async function setRaceGoal(db: Firestore, uid: string, value: unknown, no
   });
   log.info('race goal set', { uid, cleared: input.goalSeconds === null });
   return { races };
+}
+
+export interface ProfileInput { sport: string | null; goal: string | null; noticeVersion: string }
+
+/**
+ * Strictly validates the `setProfile` payload: `null` removes the answers; otherwise choices from the fixed lists only
+ * (at least one), plus the version of the notice the app showed. Never free text.
+ */
+export function parseProfile(value: unknown): ProfileInput | null {
+  const bad = (m: string) => new AccountError('invalid-argument', m);
+  if (value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) throw bad('Expected an object or null.');
+  const v = value as Record<string, unknown>;
+  const unknown = Object.keys(v).filter((k) => !['sport', 'goal', 'noticeVersion'].includes(k));
+  if (unknown.length) throw bad(`Unsupported field: ${unknown[0]}`);
+  const pick = (key: string, list: readonly string[]) => {
+    const x = v[key];
+    if (x === undefined || x === null) return null;
+    if (typeof x !== 'string' || !list.includes(x)) throw bad(`${key} must be one of: ${list.join(', ')}`);
+    return x;
+  };
+  const sport = pick('sport', PROFILE_SPORTS), goal = pick('goal', PROFILE_GOALS);
+  if (sport === null && goal === null) throw bad('Give a sport or a goal, or null to remove the answers.');
+  if (typeof v.noticeVersion !== 'string' || !(PROFILE_NOTICE_VERSIONS as readonly string[]).includes(v.noticeVersion)) throw bad('noticeVersion is not a current notice.');
+  return { sport, goal, noticeVersion: v.noticeVersion };
+}
+
+/** Stores the optional "About you" answers (saving them is the consent to the notice shown), or removes them with null. */
+export async function setProfile(db: Firestore, uid: string, value: unknown, now = Date.now()): Promise<{ stored: boolean }> {
+  const input = parseProfile(value);
+  const ref = db.collection('users').doc(uid);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new AccountError('failed-precondition', 'Register the device first.');
+    const user = snap.data() as UserDoc;
+    if (user.deleting) throw new AccountError('failed-precondition', 'This account is being deleted.');
+    if (input === null) { if (user.profile) tx.update(ref, { profile: FieldValue.delete() }); return; }
+    const consentAt = user.profile?.noticeVersion === input.noticeVersion ? user.profile.consentAt : now;
+    tx.update(ref, { profile: { ...(input.sport ? { sport: input.sport } : {}), ...(input.goal ? { goal: input.goal } : {}), noticeVersion: input.noticeVersion, consentAt, updatedAt: now } });
+  });
+  log.info('profile set', { uid, op: input === null ? 'remove' : 'save' });
+  return { stored: input !== null };
 }

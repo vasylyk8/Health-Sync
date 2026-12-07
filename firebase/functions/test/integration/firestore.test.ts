@@ -3,7 +3,7 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { FirestoreMeta } from '../../src/store/firestore.js';
 import { emptyManifest } from '../../src/store/types.js';
-import { beginDeletion, createConnectorLink, disconnect, purgeUserData, registerDevice, setCategories, setRaceGoal, sweepDeletions } from '../../src/account.js';
+import { beginDeletion, createConnectorLink, disconnect, getStatus, purgeUserData, registerDevice, setCategories, setProfile, setRaceGoal, sweepDeletions } from '../../src/account.js';
 import { FirestoreTokens, hashToken } from '../../src/auth/tokens.js';
 import { DEFAULT_CATEGORIES } from '../../src/config.js';
 import { DirBlobs } from '../helpers/memory.js';
@@ -240,6 +240,8 @@ describe('accounts', () => {
     await setRaceGoal(db, 'u5', { raceId: 'chicago-marathon-2026', raceName: 'Chicago Marathon', raceDate: '2026-10-11', goalSeconds: 12_600 });
     await db.collection('accessLog').add({ uid: 'u5', tool: 't' });
     await recordProductEvent(db, 'u5', { name: 'app_opened', appVersion: '1.0.0' });
+    await setProfile(db, 'u5', { sport: 'running', goal: 'race', noticeVersion: '2026-12' });
+    await recordProductEvent(db, 'u5', { name: 'device_reported', region: 'DE', osMajor: 18 });
     await beginDeletion(db, 'u5');
     expect((await db.doc(`tokens/${hashToken(url.split('/mcp/')[1]!)}`).get()).exists).toBe(false);
     await expect(createConnectorLink(db, 'u5', 'claude', 'https://x')).rejects.toThrow(/being deleted/);
@@ -256,6 +258,31 @@ describe('accounts', () => {
     expect((await db.collection('productEvents').where('uid', '==', 'u5').get()).empty).toBe(true);
     expect(deleted).toEqual(['u5']);
     expect((await db.doc('users/u5').get()).get('raceGoals')).toBeUndefined();
+  });
+});
+
+describe('setProfile and device facts', () => {
+  it('stores answers with consent time, keeps it across edits, removes them, and refuses while deleting', async () => {
+    await registerDevice(db, 'p1', 'UTC');
+    expect(await setProfile(db, 'p1', { sport: 'running', goal: 'race', noticeVersion: '2026-12' }, 1000)).toEqual({ stored: true });
+    expect((await db.doc('users/p1').get()).get('profile')).toEqual({ sport: 'running', goal: 'race', noticeVersion: '2026-12', consentAt: 1000, updatedAt: 1000 });
+    await setProfile(db, 'p1', { sport: 'cycling', noticeVersion: '2026-12' }, 2000);
+    expect((await db.doc('users/p1').get()).get('profile')).toEqual({ sport: 'cycling', noticeVersion: '2026-12', consentAt: 1000, updatedAt: 2000 });
+    expect((await getStatus(db, 'p1')).profile).toEqual({ sport: 'cycling', goal: null });
+    expect(await setProfile(db, 'p1', null)).toEqual({ stored: false });
+    expect((await db.doc('users/p1').get()).get('profile')).toBeUndefined();
+    expect((await getStatus(db, 'p1')).profile).toBeNull();
+    await expect(setProfile(db, 'nobody', { sport: 'running', noticeVersion: '2026-12' })).rejects.toThrow(/Register the device/);
+    await beginDeletion(db, 'p1');
+    await expect(setProfile(db, 'p1', { sport: 'running', noticeVersion: '2026-12' })).rejects.toThrow(/being deleted/);
+  });
+
+  it('keeps only the latest coarse device facts and stores no event row', async () => {
+    await registerDevice(db, 'd1', 'UTC');
+    expect(await recordProductEvent(db, 'd1', { name: 'device_reported', region: 'DE', osMajor: 18 }, 1000)).toEqual({ recorded: false });
+    await recordProductEvent(db, 'd1', { name: 'device_reported', region: 'GB', osMajor: 26 }, 2000);
+    expect((await db.doc('users/d1').get()).get('analytics.device')).toEqual({ region: 'uk', osMajor: 26, updatedAt: 2000 });
+    expect((await db.collection('productEvents').where('uid', '==', 'd1').get()).empty).toBe(true);
   });
 });
 
@@ -346,6 +373,6 @@ describe('getStatus', () => {
     await db.doc('users/u7').update({ 'connections.claude': { setUpAt: 1, lastUsedAt: 1 }, lastVisibleAt: 5 });
     await db.doc('users/u7/types/HR').set({ coverage: { caughtUp: true, earliest: 100 } });
     await db.doc('users/u7/types/Steps').set({ coverage: { caughtUp: false, earliest: 50 } });
-    expect(await getStatus(db, 'u7')).toEqual({ registered: true, deleting: false, setUp: { claude: true, chatgpt: false }, lastVisibleAt: 5, historySyncedBackTo: 100, typesWithData: 2, categories: DEFAULT_CATEGORIES });
+    expect(await getStatus(db, 'u7')).toEqual({ registered: true, deleting: false, setUp: { claude: true, chatgpt: false }, lastVisibleAt: 5, historySyncedBackTo: 100, typesWithData: 2, categories: DEFAULT_CATEGORIES, profile: null });
   });
 });

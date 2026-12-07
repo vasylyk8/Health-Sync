@@ -17,7 +17,7 @@ type StepName = (typeof STEP_NAMES)[number];
 type Counts = Record<StepName, number>;
 
 export interface AccessRow { uid: string; provider: string; tool: string; ok: boolean; at: number; ms?: number; complete?: boolean }
-export interface AnalyticsUser { uid: string; analytics?: UserDoc['analytics']; deleting?: boolean; createdAt?: number; lastVisibleAt?: number | null }
+export interface AnalyticsUser { uid: string; analytics?: UserDoc['analytics']; deleting?: boolean; createdAt?: number; lastVisibleAt?: number | null; profile?: UserDoc['profile'] }
 export interface BatchRow { uid: string; at: number; state: BatchState; detail?: string | null; counts?: BatchCounts }
 export interface ManifestRow { uid: string; type: string; records: number; bytes: number; caughtUp: boolean; checkedAt: number | null }
 export interface WorkoutDataRow { uid: string; bytes: number }
@@ -449,7 +449,7 @@ export async function loadStored(db: Firestore): Promise<{ manifests: ManifestRo
 }
 
 export async function loadUsers(db: Firestore): Promise<AnalyticsUser[]> {
-  const snap = await db.collection('users').select('analytics', 'deleting', 'createdAt', 'lastVisibleAt').get();
+  const snap = await db.collection('users').select('analytics', 'deleting', 'createdAt', 'lastVisibleAt', 'profile').get();
   return snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<AnalyticsUser, 'uid'>) }));
 }
 

@@ -14,6 +14,8 @@ export const PRODUCT_EVENTS = [
   'sync_finished',
   /** Sent by the throwaway install account right before the app switches to the account the Apple ID already owns. */
   'account_restored',
+  /** Latest coarse device facts (iOS major version, region bucket). Overwrites the previous values; never stored as an event row. */
+  'device_reported',
 ] as const;
 
 export type ProductEventName = (typeof PRODUCT_EVENTS)[number];
@@ -35,6 +37,30 @@ export interface ProductEvent {
   pendingBatches?: number;
   expireAt?: Date;
 }
+
+/** Coarse region buckets. The phone sends its locale's country code; only the bucket is ever stored. */
+export const REGION_BUCKETS = ['eu_eea', 'uk', 'north_america', 'other'] as const;
+export type RegionBucket = (typeof REGION_BUCKETS)[number];
+const EU_EEA = new Set(['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO']);
+export function regionBucket(country: string): RegionBucket {
+  if (EU_EEA.has(country)) return 'eu_eea';
+  if (country === 'GB') return 'uk';
+  if (country === 'US' || country === 'CA') return 'north_america';
+  return 'other';
+}
+
+/** Optional, self-reported "About you" answers (users/{uid}.profile). Choices only, never free text. */
+export const PROFILE_SPORTS = ['running', 'cycling', 'triathlon', 'swimming', 'strength', 'walking_hiking', 'team_sports', 'other'] as const;
+export const PROFILE_GOALS = ['race', 'get_faster', 'fitness', 'health_wellbeing', 'other'] as const;
+/** Version of the notice shown above the "About you" questions; saving the answers is the consent to that notice. */
+export const PROFILE_NOTICE_VERSIONS = ['2026-12'] as const;
+
+/**
+ * Customer tools counted in the monthly report. Tools whose use alone could reveal a sensitive data group or
+ * location use (nutrition, profile, hourly series, routes) are never reported.
+ */
+export const REPORT_TOOLS = ['get_workouts', 'get_workout', 'get_workout_series', 'workout_splits', 'workout_best_efforts', 'workout_elevation',
+  'workout_hr_zones', 'workout_hr_drift', 'get_daily_context', 'get_recovery', 'get_training_load', 'get_race_goal', 'assess_race_readiness'] as const;
 
 export const MILESTONE_FIELD: Partial<Record<ProductEventName, string>> = {
   app_opened: 'firstOpenedAt',
@@ -83,6 +109,9 @@ export const METRIC_DEFINITIONS = {
   overhead_cost: 'Cost that does not depend on people: scheduled jobs (analytics, cleanup, the cost job), the analytics connector, deploys and builds, scheduling, secrets, monitoring and the AI test APIs.',
   unit_costs: 'Cost per 1,000 assistant data calls (query functions), per 1,000 upload files (ingest and compaction), and per GB of stored data per month, each including its share of shared costs. Internal traffic is included: it uses the same machinery.',
   cost_projection: 'Today\'s fixed monthly cost (overhead plus internal testing) plus today\'s variable cost per person times 100, 1,000 or 10,000. Straight-line; free tiers ending and jobs that read every account are not modelled.',
+  monthly_report: 'A fixed snapshot for one calendar month (UTC), written once soon after the month ends and never changed. Its population is the people with at least one successful KROK data tool call in that month (internal and deleting accounts excluded). "About you", region and iOS version are each person\'s latest values when the report was written. Tables are one-way only (no cross-tabs). Any count from 1 to 4 is hidden; when exactly one cell of a table would be hidden, the smallest other cell is hidden too so the total cannot reveal it; a table is withheld when no cell with people in it could be shown, or when everyone falls in one cell.',
+  about_you: 'People in the monthly report population who answered the optional "About you" questions (sport and goal) in the app. Self-reported and optional: people who answer may differ from those who do not.',
+  tool_people: 'In the monthly report: distinct people who successfully used each customer tool in the month. Tools whose use could reveal a sensitive data group or location use are never reported.',
   cost_spike: 'A day costing more than twice the median of the previous 14 days and at least 1 more (billing currency). Emailed once, two days after the day so the billing rows are complete.',
 } as const;
 
@@ -96,5 +125,6 @@ Always state the selected period, UTC timezone, data freshness, and denominator.
 Activation means the first successful non-setup KROK data tool call, the closest observable proxy for a first AI question answered.
 Do not make causal claims from comparisons. With fewer than 50 people, say that rates are anecdotal. Breakdowns of people into groups smaller than 5 are withheld.
 Days computed before the accuracy upgrade (see data_notes) used per-install counting and included test traffic; say so if a period includes them.
+monthly_report gives fixed monthly one-way tables (About you answers, region, iOS version, tool use). "About you" answers are self-reported and optional, so say that people who did not answer are not represented. Hidden and withheld cells are deliberate: never try to work out a hidden value.
 Never claim that these tools can identify, inspect, or contact an individual user.
 Spending (cost_overview, cost_trend): state the currency, the period and that Google's billing data lags by up to a day. Say that AI test spend, internal testing and cost per person are estimates. With fewer than 50 active people, say that per-person figures and projections are rough because fixed costs dominate. Lead with month to date against the budget and the forecast.`;

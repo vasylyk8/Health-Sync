@@ -78,6 +78,8 @@ export interface UserDoc {
   links: Partial<Record<string, { tokenHash: string; createdAt: number }>>;
   /** Optional expected finish times keyed by race id; at most MAX_RACE_GOALS. Deleted with the user doc. */
   raceGoals?: Record<string, RaceGoal>;
+  /** Optional, self-reported "About you" answers (choices only; see PROFILE_* in analytics/contract.ts). Given with consent, removable, deleted with the user doc. Never shown to assistants. */
+  profile?: { sport?: string; goal?: string; noticeVersion: string; consentAt: number; updatedAt: number };
   oauthEpochs?: Partial<Record<string, number>>;
   oauthProfileId?: string;
   /** Product milestones only. Never contains Health values, free text, or external identity data. */
@@ -99,6 +101,8 @@ export interface UserDoc {
     internal?: boolean;
     /** The account's contribution was added to the identifier-free analytics adjustments when its deletion began. */
     archivedAt?: number;
+    /** Latest coarse device facts from device_reported (region bucket, iOS major version), overwritten each time. */
+    device?: { region?: string; osMajor?: number; updatedAt: number };
   };
 }
 

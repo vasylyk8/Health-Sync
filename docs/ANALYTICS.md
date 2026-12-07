@@ -42,6 +42,10 @@ With fewer than 50 people every answer says rates are anecdotal. Breakdowns of p
 
 The app endpoint accepts only: event name, app version, build channel (`appstore`, `testflight` — also App Review —, `debug`), sync outcome, coarse sync wall time, upload-file counts, a random event id and how long the event waited on the phone (relative milliseconds, at most 7 days). Unknown fields are rejected. The backend owns first-sync, assistant-connection, activation, MCP outcome, completeness and duration milestones.
 
+`device_reported` is the one exception to that list: it also accepts `region` (the phone locale's two-letter country code) and `osMajor` (iOS major version), and nothing else. The server keeps only a region bucket (`eu_eea`, `uk`, `north_america`, `other`), never the country, and stores the latest values on `users/{uid}.analytics.device` (overwritten; no event row, no history). No device model, Watch flag or identifier is accepted.
+
+Optional "About you" answers (`setProfile`): sport and goal, each from a fixed list (`PROFILE_SPORTS`, `PROFILE_GOALS` in `analytics/contract.ts`), plus the version of the notice the app showed and the consent time. Saving is the consent; `null` removes them. Stored on `users/{uid}.profile`, deleted with the account, never shown to assistants.
+
 The phone keeps unsent events in a small queue (at most 200, dropped after 6 days or 20 refused attempts) and sends them in order on the next open or sync; the event id makes a resend count once.
 
 Never collected by product analytics: Health values, workout counts or metadata, GPS, Health dates, source names, tool arguments, free text, connector URLs/tokens, email, Apple identifiers, or individual analytics profiles.
@@ -51,11 +55,20 @@ Never collected by product analytics: Health values, workout counts or metadata,
 - One-time milestones live on `users/{uid}.analytics` and are deleted with the account. App events and MCP access logs expire after 90 days.
 - `analyticsDaySets/{date}` lists which account ids were active or syncing that day, only to count distinct people over 7 and 28 days. It expires after 90 days and an account's id is removed from it when the account is deleted. It is never exposed by the analytics tools.
 - `analyticsRollups/{UTC-date}` contains counts and duration sums only—no UID or event rows.
+- `analyticsReports/{YYYY-MM}` holds one fixed monthly report (see "Monthly report"). No UID; written once and never changed.
 - When an account deletion begins, its identifier-free share of the last 40 days of numbers is added to `analyticsAdjustments/{date}` (counts only) before its data is removed, so recent history does not shift. Older days are final and already include it. Deletions by the restore flow keep the install but are not counted as deleted people.
 
 ## Schedule
 
 The rollup job runs every hour at minute 7 (UTC). Hourly runs rewrite today and yesterday (usage is at most an hour old); the 03:07 run rewrites the last 40 days (retention matures, older installs progress through the funnel) and reports yesterday's checks. Checks that mean lost data, a broken promise or impossible numbers (`records_not_stored`, `batches_rejected`, `uploads_missing`, `past_deletion_date`, `counts_inconsistent`), and a failed run, log `analytics problem`, which raises the "Analytics numbers need attention" alert. Days written before this version (no `version: 2`) counted installs as users and included test traffic; answers that include them say so.
+
+## Monthly report
+
+`writeAnalyticsReport` runs daily at 05:13 UTC and writes last month's report if it does not exist yet (create-only: the first successful run wins, later runs never change it, so two versions of a month can never be compared). Population: people (Apple-linked or assistant-using accounts, internal and deleting excluded) with at least one successful data tool call in the month. Profile, region and iOS version are each person's latest values at writing time.
+
+Tables are one-way only, no cross-tabs: About you answered / not, sport, goal, region bucket, iOS version bucket, and distinct people per tool for an allowlist (`REPORT_TOOLS`). Tools whose use alone could reveal a sensitive data group or location use (`get_nutrition_log`, `get_profile`, `get_hourly_series`, `get_workout_route`) are never reported.
+
+Disclosure control (`protectTable` in `analytics/reports.ts`): counts 1–4 are hidden; if exactly one cell of a table would be hidden, the smallest cell of at least 5 is hidden too, so the total cannot reveal it; a table is withheld when its total is under 5, when no cell with people in it can be shown, or when everyone is in one cell (that would reveal each person's answer). Fewer than 5 people withholds the whole report. Residual risk: comparing different months can show change in a group when one known person leaves; months are disjoint and never rewritten, which limits this.
 
 ## Weekly cross-check
 
@@ -72,6 +85,7 @@ Run the `analytics-internal` task (via `bootstrap`). It lists people by label (f
 - `retention`: mature W1/W4 cohorts.
 - `reliability`: sync and MCP outcomes and duration.
 - `data_integrity`: record check by data type, uploads check, stored-data snapshot and the problems found per day.
+- `monthly_report`: the fixed report for one month (`YYYY-MM`), read as stored; no filters or ranges.
 - `metric_definition`: exact meaning and denominator (product and cost metrics).
 - `cost_overview`: what KROK spent (Google Cloud plus the AI test APIs): month to date against the 100 USD budget with a month-end forecast, breakdowns by service, function and SKU, who caused it (real people, internal testing, overhead), cost per active person (all-in and variable), unit costs and a projection for 100 / 1,000 / 10,000 people. See docs/COSTS.md "How spending is tracked".
 - `cost_trend`: daily spend, change from the previous period, biggest increases and decreases, and spikes.
