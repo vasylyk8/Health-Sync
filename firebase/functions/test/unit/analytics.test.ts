@@ -144,6 +144,9 @@ describe('people-based rollups', () => {
     expect(r.records).toMatchObject({ batches: 3, published: 1, rejected: 1, discarded: 1, sent: 100, kept: 98, skipped: 2, phoneUploaded: 9, accountsWithPending: 1,
       lossByType: { HKQuantityTypeIdentifierHeartRate: { batches: 1, skipped: 2 } }, rejectedReasons: { 'every record was invalid': 1 } });
     expect(r.checks).toEqual(expect.arrayContaining(['records_not_stored', 'batches_rejected', 'uploads_missing']));
+    // Uploads of internal accounts are left out of the record check but counted, so costs can be split.
+    const withMonitor = computeRollups({ users: [person('a'), { uid: 'synthetic-monitor' }], access: [], events: [], batches: [...batches, { uid: 'synthetic-monitor', at: at(39), state: 'published' as const }] }, at(39), NOW, NOW).rollups[0]!;
+    expect(withMonitor.records).toMatchObject({ batches: 3, internalBatches: 1 });
     // A sensitive-category type is never named.
     const cycle = computeRollups({ users: [person('a')], access: [], events: [], batches: [{ uid: 'a', at: at(39), state: 'published', counts: { type: '_daily_cycle', mode: 'anchored', sent: 3, kept: 2, skipped: 1 } }] }, at(39), NOW, NOW).rollups[0]!;
     expect(Object.keys(cycle.records!.lossByType)).toEqual([SENSITIVE_TYPE_LABEL]);

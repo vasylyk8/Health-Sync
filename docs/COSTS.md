@@ -1,5 +1,29 @@
 # Running costs (measured, not guessed)
 
+## How spending is tracked
+KROK is free, so the target is to stay under **100 USD a month** (Google Cloud plus the AI test APIs) and to keep the **variable cost per active person** low (target 0.10 USD a month). Settings: `firebase/functions/src/costs/config.ts`.
+
+- **Google Cloud:** Cloud Billing's *Detailed usage cost* export goes to the BigQuery dataset `billing_export` (the owner turns it on once, docs/SETUP.md step B5). Only this project's rows are read; the billing account may pay for other projects.
+- **AI test APIs:** the weekly evals add up the tokens Claude and OpenAI report and price them with `scripts/evals/prices.json` (list prices; update it when a price or the eval model changes). Each run writes `aiSpend/{date}-{run}-{provider}`. No admin API keys are used. People's own Claude/ChatGPT use costs KROK nothing.
+- **Cost job:** `rollupCosts`, every 6 hours at :37 UTC.
+  - It rewrites the current and previous month of `costRollups/{UTC-date}` on every run (Google revises rows for a few days, adds late credits, and fills in history for several days after the export is turned on).
+  - Each day holds: totals, spend by service, function and the top 15 SKUs, AI spend, and who caused it (real people, internal testing, overhead). It also holds that day's activity from `analyticsRollups`: real and internal assistant calls and uploads, active people and stored bytes.
+- **How cost is split:**
+  - Functions that work for people (`ingest`, `compactFragmented`, `mcp`, `authorization`, the app's callables, `purgeUserTask`) and data at rest are *user-driven*. Scheduled jobs, the analytics connector, builds, scheduling, secrets, monitoring and the evals are *overhead*.
+  - Firestore, Storage operations, logging, network and Hosting cannot be traced to a function in Google's data. They are split between functions in proportion to compute cost.
+  - *Internal testing* is the part of user-driven cost caused by internal accounts (synthetic monitor, the operator's phone, reviewers), by their share of assistant calls and uploads.
+  - These splits are estimates, and the answers say so.
+- **Asking:** the KROK Analytics connector has `cost_overview` (month to date vs budget, forecast, breakdowns, cost per person, unit costs, a projection for 100 / 1,000 / 10,000 people) and `cost_trend` (daily spend, biggest changes vs the previous period, spikes). Days are UTC, so a month can differ slightly from Google's invoice (Pacific time). The export lags by up to a day.
+- **Alerts:** the email "KROK spending needs attention" (log metric `hs_cost_problem`). Each of the following is sent once (`costAlerts/{month}`):
+  - 50%, 80% and 100% of the budget used;
+  - a month-end forecast over budget (after 5 billed days);
+  - a day costing more than twice the median of the previous 14 days and at least 1 more;
+  - a billing export that went quiet for 48 hours;
+  - no AI spend recorded for 9 days.
+  - The manual Google budget (docs/SETUP.md step B3) stays as an independent backstop.
+- **Checks:** the `cost-check` task (via `bootstrap`) refreshes the numbers and prints whether the export is connected, the share of the budget used and any problems. It prints no amounts, because Actions logs are public. `cost-alert-test` also sends a test alert email.
+- **GitHub Actions:** this repository is public, and GitHub does not charge for its standard runners (macOS included) on public repositories, so CI is not tracked. Check the account's billing page if the repository ever becomes private.
+
 Measured with `firebase/functions/bench/bench.ts` on the real ingestion and query code (local machine, so network and Firestore latency are not included). Prices are Google Cloud list prices for europe-west1 as I understand them in Sept 2026. Treat totals as estimates and verify them against the billing console after launch.
 
 ## Workouts with raw data
@@ -39,7 +63,7 @@ Each monthly Parquet file costs about 2.7 KB of fixed overhead, which the 6-hour
 | Product analytics (hourly scan of the last 2 days, one daily scan of the last 40 days plus the stored-data snapshot, ~80 writes) | Fractions of a cent per user; the October 2026 bill showed the earlier hourly 90-day scan costing $14.25 (25.3 M reads) |
 | **Total** | **well under $0.10 per user per month** |
 
-The previous design sent ~7,000 small uploads a month per Apple Watch user (about $0.15/user); this design sends one upload per workout plus one small daily upload per sync, so it is cheaper per user even though each workout carries far more data.
+The previous design sent ~7,000 small uploads a month per Apple Watch user (about $0.15/user). This design sends one upload per workout plus small context uploads: daily rows when they change (at most every 15 minutes), hourly series about once an hour, and a combined "checked, nothing new" status at most hourly. That is roughly 20–60 uploads a day for an active Watch user. It is still cheaper per user even though each workout carries far more data; the spending tracker's cost per 1,000 uploads measures it.
 
 Fixed costs: ~$0–20/month (no always-on instance unless cold starts prove a problem), plus weekly evals (~$1–5/month).
 

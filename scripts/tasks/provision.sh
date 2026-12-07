@@ -64,6 +64,30 @@ for role in roles/cloudbuild.builds.builder roles/logging.logWriter roles/artifa
   grant "serviceAccount:$PN-compute@developer.gserviceaccount.com" "$role"
 done
 
+step "Billing export dataset (spending tracker, docs/COSTS.md)"
+# The owner points Cloud Billing's "Detailed usage cost" export at this dataset once (docs/SETUP.md). The cost job
+# (runtime account) and the cost-check task (deploy account) only read it. Tables are a few MB: within the free tier.
+gcloud services enable bigquery.googleapis.com --quiet
+DEPLOYER="${GCP_DEPLOY_SA:-$(gcloud config get-value account 2>/dev/null)}"
+grant "serviceAccount:$DEPLOYER" roles/bigquery.user
+grant "serviceAccount:$DEPLOYER" roles/bigquery.dataViewer
+# cost-alert-test writes one test "cost problem" log line to prove the alert email arrives.
+grant "serviceAccount:$DEPLOYER" roles/logging.logWriter
+grant "serviceAccount:$RUNTIME" roles/bigquery.jobUser
+grant "serviceAccount:$RUNTIME" roles/bigquery.dataViewer
+BQ="https://bigquery.googleapis.com/bigquery/v2/projects/$P/datasets"
+if api GET "$BQ/billing_export" | grep -q '"datasetReference"'; then
+  echo "dataset billing_export exists"
+else
+  for attempt in 1 2 3 4 5 6; do
+    out=$(api POST "$BQ" '{"datasetReference":{"datasetId":"billing_export"},"location":"EU","description":"Cloud Billing detailed usage cost export, read by the KROK spending tracker"}')
+    if echo "$out" | grep -q '"datasetReference"'; then echo "created dataset billing_export (EU)"; break; fi
+    # A role granted a moment ago can take a minute to apply.
+    if [[ $attempt == 6 ]]; then echo "::warning::could not create the billing_export dataset; the spending tracker will report it as not connected"; break; fi
+    echo "  waiting to create dataset billing_export (attempt $attempt): $(echo "$out" | tr -d '\n' | head -c 200)"; sleep 20
+  done
+fi
+
 step "Anonymous sign-in"
 cfg=$(api PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=signIn.anonymous.enabled" '{"signIn":{"anonymous":{"enabled":true}}}')
 if ! echo "$cfg" | grep -q '"anonymous"'; then
