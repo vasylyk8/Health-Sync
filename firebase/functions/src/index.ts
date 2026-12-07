@@ -9,6 +9,8 @@ import { defineBoolean, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { buildInsightsProfiles as buildProfiles } from './insights/profile.js';
+import { fcmSender, setPushSettings as savePushSettings, syncStoppedAlerts as sendSyncAlerts } from './push/push.js';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import { REGION, LIMITS, RETIRED_TYPES, isReviewerUid } from './config.js';
 import { FirestoreMeta, GcsBlobs } from './store/firestore.js';
@@ -25,7 +27,6 @@ import { createOAuthRouter } from './auth/oauth-router.js';
 import { AnalyticsEventError, recordProductEvent as recordAnalyticsEvent } from './analytics/events.js';
 import { ALERT_CHECKS, HOURLY_WINDOW_DAYS, ROLLUP_WINDOW_DAYS, rebuildAnalyticsRollups } from './analytics/rollup.js';
 import { handleAnalyticsMcp } from './analytics/mcp.js';
-import { writeMonthlyReport } from './analytics/reports.js';
 import { RestBigQuery } from './costs/bigquery.js';
 import { rebuildCostRollups } from './costs/rollup.js';
 
@@ -36,6 +37,10 @@ const PUBLIC_BASE_URL = defineString('PUBLIC_BASE_URL');
 const OAUTH_BASE_URL = defineString('OAUTH_BASE_URL', { default: 'https://krok-1d60a.firebaseapp.com' });
 const RUNTIME_SA = defineString('RUNTIME_SA');
 const ENFORCE_APP_CHECK = defineBoolean('ENFORCE_APP_CHECK', { default: false });
+/** Kill switch for "Help us build a better KROK" (consent screen, profiles, owner profile tools). Off until legal sign-off. */
+const INSIGHTS_ENABLED = defineBoolean('INSIGHTS_ENABLED', { default: false });
+/** Kill switch for server-sent notifications (sync alerts, feature news). Off until the APNs key is in Firebase. */
+const PUSH_ENABLED = defineBoolean('PUSH_ENABLED', { default: false });
 
 initializeApp();
 setGlobalOptions({ region: REGION, serviceAccount: RUNTIME_SA });
@@ -100,7 +105,7 @@ export const mcp = onRequest(
 export const analyticsMcp = onRequest(
   { memory: '512MiB', cpu: 1, timeoutSeconds: 60, concurrency: 8, maxInstances: 5, invoker: 'public' },
   async (req, res) => {
-    try { await handleAnalyticsMcp(req, res, { db: deps().db, limiter: deps().tokens }); }
+    try { await handleAnalyticsMcp(req, res, { db: deps().db, limiter: deps().tokens, insights: INSIGHTS_ENABLED.value() }); }
     catch (err) {
       log.error('analytics mcp request failed', { code: (err as { code?: string }).code ?? 'internal' });
       if (!res.headersSent) res.status(500).set('Cache-Control', 'no-store').json({ error: 'internal' });
@@ -144,7 +149,11 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
   return account.createConnectorLink(deps().db, uid, provider, PUBLIC_BASE_URL.value());
 }));
 
-export const getStatus = onCall(callableOpts, wrap((req) => account.getStatus(deps().db, uidOf(req))));
+export const getStatus = onCall(callableOpts, wrap((req) => account.getStatus(deps().db, uidOf(req), { insightsOffered: INSIGHTS_ENABLED.value() })));
+
+export const setInsightsConsent = onCall(callableOpts, wrap((req) => account.setInsightsConsent(deps().db, uidOf(req), req.data, { offered: INSIGHTS_ENABLED.value() })));
+/** Notification settings and push token. Sending is off until the APNs key is uploaded and PUSH_ENABLED is on. */
+export const setPushSettings = onCall(callableOpts, wrap((req) => savePushSettings(deps().db, uidOf(req), req.data)));
 
 export const setCategories = onCall(callableOpts, wrap((req) => {
   const d = deps();
@@ -152,8 +161,6 @@ export const setCategories = onCall(callableOpts, wrap((req) => {
 }));
 
 export const setRaceGoal = onCall(callableOpts, wrap((req) => account.setRaceGoal(deps().db, uidOf(req), req.data)));
-
-export const setProfile = onCall(callableOpts, wrap((req) => account.setProfile(deps().db, uidOf(req), req.data ?? null)));
 
 export const batchExists = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
@@ -260,10 +267,17 @@ export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZo
   }
 });
 
-/** Daily: writes last month's fixed report if it is not there yet (the first successful run wins; it is never rewritten). */
-export const writeAnalyticsReport = onSchedule({ schedule: 'every day 05:13', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 300 }, async () => {
-  const result = await writeMonthlyReport(deps().db);
-  if (result.written) log.info('monthly report written', { job: 'writeAnalyticsReport', date: result.month });
+/** Daily: rebuilds the insights profile of each person who said yes. Does nothing while INSIGHTS_ENABLED is off. */
+export const buildInsightsProfiles = onSchedule({ schedule: 'every day 05:23', timeZone: 'UTC', memory: '2GiB', cpu: 1, timeoutSeconds: 540 }, async () => {
+  if (!INSIGHTS_ENABLED.value()) return;
+  const d = deps();
+  await buildProfiles({ db: d.db, meta: d.meta, data: d.data });
+});
+
+/** Daily: "KROK stopped syncing" to people whose phone has not synced for 3 days (at most weekly). Off while PUSH_ENABLED is off. */
+export const syncStoppedAlerts = onSchedule({ schedule: 'every day 17:13', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  if (!PUSH_ENABLED.value()) return;
+  await sendSyncAlerts(deps().db, await fcmSender());
 });
 
 /**

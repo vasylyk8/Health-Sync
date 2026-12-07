@@ -1,0 +1,43 @@
+# Sends a feature-news notification to people who opted in to feature news in the app. Dry run unless "send" is ticked.
+# The message must not mention anyone's health data. Needs the APNs key uploaded to Firebase.
+name: push-news
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: Notification title (max 60 characters)
+        required: true
+      body:
+        description: Notification text (max 180 characters)
+        required: true
+      send:
+        description: Really send (unticked = count recipients only)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Send
+        working-directory: firebase/functions
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          PUSH_TITLE: ${{ inputs.title }}
+          PUSH_BODY: ${{ inputs.body }}
+          PUSH_SEND: ${{ inputs.send }}
+        run: |
+          npm ci --silent --no-audit --no-fund
+          npm run --silent pretypecheck
+          npx tsx scripts/push-news.ts

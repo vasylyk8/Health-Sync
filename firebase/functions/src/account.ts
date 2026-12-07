@@ -6,7 +6,8 @@ import { MAX_RACE_GOALS, type BlobStore, type MetaStore, type RaceGoal, type Use
 import { log } from './log.js';
 import { deleteProductEvents } from './analytics/events.js';
 import { analyticsContribution, writeContribution } from './analytics/archive.js';
-import { PROFILE_GOALS, PROFILE_NOTICE_VERSIONS, PROFILE_SPORTS } from './analytics/contract.js';
+import { INSIGHTS_NOTICE_VERSIONS, INSIGHTS_REASK_MS } from './analytics/contract.js';
+import { randomBytes } from 'node:crypto';
 
 export class AccountError extends Error {
   constructor(readonly code: 'invalid-argument' | 'failed-precondition' | 'not-found', message: string) {
@@ -163,15 +164,24 @@ export interface Status {
   typesWithData: number;
   /** Consent categories switched on. */
   categories: string[];
-  /** The optional "About you" answers, or null when none are stored. */
-  profile: { sport: string | null; goal: string | null } | null;
+  /** "Help us build a better KROK": whether it is on, whether the app should offer it, and whether to show it now. */
+  insights: { on: boolean; offered: boolean; askAgain: boolean };
+}
+
+/** Whether the app should show the insights screen now. */
+export function insightsAskAgain(i: UserDoc['insights'], offered: boolean, now: number): boolean {
+  if (!offered || i?.on) return false;
+  if (!i) return true;
+  if (i.withdrawnAt !== undefined || (i.declines ?? 0) >= 2) return false;
+  return (i.declines ?? 0) === 0 || (i.declinedAt !== undefined && now - i.declinedAt >= INSIGHTS_REASK_MS);
 }
 
 /** What the app shows on its home screen. Everything comes from server-side published state. */
-export async function getStatus(db: Firestore, uid: string): Promise<Status> {
+export async function getStatus(db: Firestore, uid: string, opts: { insightsOffered?: boolean; now?: number } = {}): Promise<Status> {
+  const offered = opts.insightsOffered === true, now = opts.now ?? Date.now();
   const ref = db.collection('users').doc(uid);
   const [snap, types] = await Promise.all([ref.get(), ref.collection('types').select('coverage').get()]);
-  if (!snap.exists) return { registered: false, deleting: false, setUp: {}, lastVisibleAt: null, historySyncedBackTo: null, typesWithData: 0, categories: DEFAULT_CATEGORIES, profile: null };
+  if (!snap.exists) return { registered: false, deleting: false, setUp: {}, lastVisibleAt: null, historySyncedBackTo: null, typesWithData: 0, categories: DEFAULT_CATEGORIES, insights: { on: false, offered, askAgain: false } };
   const user = snap.data() as UserDoc;
   let earliest: number | null = null;
   let withData = 0;
@@ -188,7 +198,7 @@ export async function getStatus(db: Firestore, uid: string): Promise<Status> {
     historySyncedBackTo: earliest,
     typesWithData: withData,
     categories: (user.categories ?? DEFAULT_CATEGORIES).filter((c) => !RETIRED_CATEGORIES.has(c)),
-    profile: user.profile ? { sport: user.profile.sport ?? null, goal: user.profile.goal ?? null } : null,
+    insights: { on: user.insights?.on === true, offered, askAgain: insightsAskAgain(user.insights, offered, now) },
   };
 }
 
@@ -321,44 +331,55 @@ export async function setRaceGoal(db: Firestore, uid: string, value: unknown, no
   return { races };
 }
 
-export interface ProfileInput { sport: string | null; goal: string | null; noticeVersion: string }
 
-/**
- * Strictly validates the `setProfile` payload: `null` removes the answers; otherwise choices from the fixed lists only
- * (at least one), plus the version of the notice the app showed. Never free text.
- */
-export function parseProfile(value: unknown): ProfileInput | null {
+export type InsightsAnswer = 'yes' | 'not_now' | 'off';
+const APP_VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/;
+
+/** Strictly validates the `setInsightsConsent` payload. A yes must name the notice version the app showed. */
+export function parseInsightsConsent(value: unknown): { answer: InsightsAnswer; noticeVersion?: string; appVersion?: string } {
   const bad = (m: string) => new AccountError('invalid-argument', m);
-  if (value === null) return null;
-  if (typeof value !== 'object' || Array.isArray(value)) throw bad('Expected an object or null.');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw bad('Expected an object.');
   const v = value as Record<string, unknown>;
-  const unknown = Object.keys(v).filter((k) => !['sport', 'goal', 'noticeVersion'].includes(k));
+  const unknown = Object.keys(v).filter((k) => !['answer', 'noticeVersion', 'appVersion'].includes(k));
   if (unknown.length) throw bad(`Unsupported field: ${unknown[0]}`);
-  const pick = (key: string, list: readonly string[]) => {
-    const x = v[key];
-    if (x === undefined || x === null) return null;
-    if (typeof x !== 'string' || !list.includes(x)) throw bad(`${key} must be one of: ${list.join(', ')}`);
-    return x;
-  };
-  const sport = pick('sport', PROFILE_SPORTS), goal = pick('goal', PROFILE_GOALS);
-  if (sport === null && goal === null) throw bad('Give a sport or a goal, or null to remove the answers.');
-  if (typeof v.noticeVersion !== 'string' || !(PROFILE_NOTICE_VERSIONS as readonly string[]).includes(v.noticeVersion)) throw bad('noticeVersion is not a current notice.');
-  return { sport, goal, noticeVersion: v.noticeVersion };
+  if (v.answer !== 'yes' && v.answer !== 'not_now' && v.answer !== 'off') throw bad('answer must be yes, not_now or off.');
+  if (v.appVersion !== undefined && (typeof v.appVersion !== 'string' || !APP_VERSION_RE.test(v.appVersion))) throw bad('appVersion is invalid.');
+  if (v.answer === 'yes' && (typeof v.noticeVersion !== 'string' || !(INSIGHTS_NOTICE_VERSIONS as readonly string[]).includes(v.noticeVersion))) throw bad('noticeVersion is not a current notice.');
+  return { answer: v.answer, ...(v.answer === 'yes' ? { noticeVersion: v.noticeVersion as string } : {}), ...(v.appVersion ? { appVersion: v.appVersion as string } : {}) };
 }
 
-/** Stores the optional "About you" answers (saving them is the consent to the notice shown), or removes them with null. */
-export async function setProfile(db: Firestore, uid: string, value: unknown, now = Date.now()): Promise<{ stored: boolean }> {
-  const input = parseProfile(value);
+/**
+ * Records the answer to "Help us build a better KROK". Every answer is logged in users/{uid}/consents (deleted with the
+ * account). Turning it off deletes the insights profile in the same transaction; the profile job re-checks consent
+ * before every write, so a run already in progress cannot bring it back. Turning it off is always accepted, even
+ * when the feature is switched off on the server.
+ */
+export async function setInsightsConsent(db: Firestore, uid: string, value: unknown, opts: { offered: boolean; now?: number }): Promise<{ on: boolean }> {
+  const input = parseInsightsConsent(value);
+  const now = opts.now ?? Date.now();
+  if (input.answer !== 'off' && !opts.offered) throw new AccountError('failed-precondition', 'This option is not available yet.');
   const ref = db.collection('users').doc(uid);
-  await db.runTransaction(async (tx) => {
+  const on = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new AccountError('failed-precondition', 'Register the device first.');
     const user = snap.data() as UserDoc;
     if (user.deleting) throw new AccountError('failed-precondition', 'This account is being deleted.');
-    if (input === null) { if (user.profile) tx.update(ref, { profile: FieldValue.delete() }); return; }
-    const consentAt = user.profile?.noticeVersion === input.noticeVersion ? user.profile.consentAt : now;
-    tx.update(ref, { profile: { ...(input.sport ? { sport: input.sport } : {}), ...(input.goal ? { goal: input.goal } : {}), noticeVersion: input.noticeVersion, consentAt, updatedAt: now } });
+    const prev = user.insights;
+    let next: NonNullable<UserDoc['insights']>;
+    if (input.answer === 'yes') {
+      next = { ...(prev ?? {}), on: true, at: now, noticeVersion: input.noticeVersion!, label: prev?.label ?? randomBytes(5).toString('hex') };
+      delete next.withdrawnAt;
+    } else if (input.answer === 'not_now') {
+      if (prev?.on) return true;
+      next = { ...(prev ?? {}), on: false, at: now, declines: (prev?.declines ?? 0) + 1, declinedAt: now };
+    } else {
+      next = { ...(prev ?? {}), on: false, at: now, ...(prev?.on ? { withdrawnAt: now } : {}) };
+      tx.delete(ref.collection('insights').doc('profile'));
+    }
+    tx.update(ref, { insights: next });
+    tx.set(ref.collection('consents').doc(), { kind: 'insights', answer: input.answer, at: now, ...(input.noticeVersion ? { noticeVersion: input.noticeVersion } : {}), ...(input.appVersion ? { appVersion: input.appVersion } : {}) });
+    return next.on;
   });
-  log.info('profile set', { uid, op: input === null ? 'remove' : 'save' });
-  return { stored: input !== null };
+  log.info('insights consent', { uid, op: input.answer });
+  return { on };
 }

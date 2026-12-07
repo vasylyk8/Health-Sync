@@ -1,25 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AccountError, parseProfile } from '../../src/account.js';
 import { parseProductEvent } from '../../src/analytics/events.js';
 import { regionBucket } from '../../src/analytics/contract.js';
 
-const ok = { sport: 'running', goal: 'race', noticeVersion: '2026-12' };
-
-describe('parseProfile', () => {
-  it('accepts fixed choices, one of them, or null to remove', () => {
-    expect(parseProfile(ok)).toEqual(ok);
-    expect(parseProfile({ sport: 'cycling', noticeVersion: '2026-12' })).toEqual({ sport: 'cycling', goal: null, noticeVersion: '2026-12' });
-    expect(parseProfile({ goal: 'fitness', sport: null, noticeVersion: '2026-12' })).toEqual({ sport: null, goal: 'fitness', noticeVersion: '2026-12' });
-    expect(parseProfile(null)).toBeNull();
-  });
-  it.each([
-    [{ ...ok, sport: 'Running' }], [{ ...ok, sport: 'marathons are my life' }], [{ ...ok, goal: 'lose weight' }],
-    [{ noticeVersion: '2026-12' }], [{ ...ok, noticeVersion: '2020-01' }], [{ sport: 'running', goal: 'race' }],
-    [{ ...ok, age: 40 }], [{ ...ok, note: 'free text' }], [[]], ['running'], [5], [undefined],
-  ])('rejects %j', (payload) => {
-    expect(() => parseProfile(payload)).toThrow(AccountError);
-  });
-});
 
 describe('device_reported event', () => {
   it('keeps only the region bucket and the iOS major version', () => {

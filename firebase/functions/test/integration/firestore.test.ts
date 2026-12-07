@@ -3,7 +3,8 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { FirestoreMeta } from '../../src/store/firestore.js';
 import { emptyManifest } from '../../src/store/types.js';
-import { beginDeletion, createConnectorLink, disconnect, getStatus, purgeUserData, registerDevice, setCategories, setProfile, setRaceGoal, sweepDeletions } from '../../src/account.js';
+import { beginDeletion, createConnectorLink, disconnect, purgeUserData, registerDevice, setCategories, setInsightsConsent, setRaceGoal, sweepDeletions } from '../../src/account.js';
+import { INSIGHTS_NOTICE_VERSIONS } from '../../src/analytics/contract.js';
 import { FirestoreTokens, hashToken } from '../../src/auth/tokens.js';
 import { DEFAULT_CATEGORIES } from '../../src/config.js';
 import { DirBlobs } from '../helpers/memory.js';
@@ -15,6 +16,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { getAuth } from 'firebase-admin/auth';
 import { recordProductEvent } from '../../src/analytics/events.js';
+import { buildInsightsProfiles } from '../../src/insights/profile.js';
+import { audienceOverview, userDetail, userList } from '../../src/insights/owner.js';
+import { sendNews, setPushSettings, syncStoppedAlerts } from '../../src/push/push.js';
 import { rebuildAnalyticsRollups } from '../../src/analytics/rollup.js';
 
 if (!getApps().length) initializeApp({ projectId: 'demo-health-sync' });
@@ -240,7 +244,6 @@ describe('accounts', () => {
     await setRaceGoal(db, 'u5', { raceId: 'chicago-marathon-2026', raceName: 'Chicago Marathon', raceDate: '2026-10-11', goalSeconds: 12_600 });
     await db.collection('accessLog').add({ uid: 'u5', tool: 't' });
     await recordProductEvent(db, 'u5', { name: 'app_opened', appVersion: '1.0.0' });
-    await setProfile(db, 'u5', { sport: 'running', goal: 'race', noticeVersion: '2026-12' });
     await recordProductEvent(db, 'u5', { name: 'device_reported', region: 'DE', osMajor: 18 });
     await beginDeletion(db, 'u5');
     expect((await db.doc(`tokens/${hashToken(url.split('/mcp/')[1]!)}`).get()).exists).toBe(false);
@@ -261,22 +264,7 @@ describe('accounts', () => {
   });
 });
 
-describe('setProfile and device facts', () => {
-  it('stores answers with consent time, keeps it across edits, removes them, and refuses while deleting', async () => {
-    await registerDevice(db, 'p1', 'UTC');
-    expect(await setProfile(db, 'p1', { sport: 'running', goal: 'race', noticeVersion: '2026-12' }, 1000)).toEqual({ stored: true });
-    expect((await db.doc('users/p1').get()).get('profile')).toEqual({ sport: 'running', goal: 'race', noticeVersion: '2026-12', consentAt: 1000, updatedAt: 1000 });
-    await setProfile(db, 'p1', { sport: 'cycling', noticeVersion: '2026-12' }, 2000);
-    expect((await db.doc('users/p1').get()).get('profile')).toEqual({ sport: 'cycling', noticeVersion: '2026-12', consentAt: 1000, updatedAt: 2000 });
-    expect((await getStatus(db, 'p1')).profile).toEqual({ sport: 'cycling', goal: null });
-    expect(await setProfile(db, 'p1', null)).toEqual({ stored: false });
-    expect((await db.doc('users/p1').get()).get('profile')).toBeUndefined();
-    expect((await getStatus(db, 'p1')).profile).toBeNull();
-    await expect(setProfile(db, 'nobody', { sport: 'running', noticeVersion: '2026-12' })).rejects.toThrow(/Register the device/);
-    await beginDeletion(db, 'p1');
-    await expect(setProfile(db, 'p1', { sport: 'running', noticeVersion: '2026-12' })).rejects.toThrow(/being deleted/);
-  });
-
+describe('device facts', () => {
   it('keeps only the latest coarse device facts and stores no event row', async () => {
     await registerDevice(db, 'd1', 'UTC');
     expect(await recordProductEvent(db, 'd1', { name: 'device_reported', region: 'DE', osMajor: 18 }, 1000)).toEqual({ recorded: false });
@@ -373,6 +361,160 @@ describe('getStatus', () => {
     await db.doc('users/u7').update({ 'connections.claude': { setUpAt: 1, lastUsedAt: 1 }, lastVisibleAt: 5 });
     await db.doc('users/u7/types/HR').set({ coverage: { caughtUp: true, earliest: 100 } });
     await db.doc('users/u7/types/Steps').set({ coverage: { caughtUp: false, earliest: 50 } });
-    expect(await getStatus(db, 'u7')).toEqual({ registered: true, deleting: false, setUp: { claude: true, chatgpt: false }, lastVisibleAt: 5, historySyncedBackTo: 100, typesWithData: 2, categories: DEFAULT_CATEGORIES, profile: null });
+    expect(await getStatus(db, 'u7')).toEqual({ registered: true, deleting: false, setUp: { claude: true, chatgpt: false }, lastVisibleAt: 5, historySyncedBackTo: 100, typesWithData: 2, categories: DEFAULT_CATEGORIES, insights: { on: false, offered: false, askAgain: false } });
+  });
+});
+
+describe('setInsightsConsent', () => {
+  const notice = INSIGHTS_NOTICE_VERSIONS[0];
+  const consents = async (uid: string) => (await db.collection(`users/${uid}/consents`).orderBy('at').get()).docs.map((d) => d.get('answer'));
+
+  it('records yes, keeps one label, and deletes the profile when turned off', async () => {
+    await db.doc('users/ins1').set({ createdAt: 1 });
+    expect(await setInsightsConsent(db, 'ins1', { answer: 'yes', noticeVersion: notice, appVersion: '1.5.0' }, { offered: true, now: 10 })).toEqual({ on: true });
+    const label = (await db.doc('users/ins1').get()).get('insights.label');
+    expect(label).toMatch(/^[0-9a-f]{10}$/);
+    await db.doc('users/ins1/insights/profile').set({ builtAt: 11 });
+    expect(await setInsightsConsent(db, 'ins1', { answer: 'off' }, { offered: true, now: 20 })).toEqual({ on: false });
+    expect((await db.doc('users/ins1/insights/profile').get()).exists).toBe(false);
+    expect((await db.doc('users/ins1').get()).get('insights')).toMatchObject({ on: false, withdrawnAt: 20, label });
+    await setInsightsConsent(db, 'ins1', { answer: 'yes', noticeVersion: notice }, { offered: true, now: 30 });
+    const after = (await db.doc('users/ins1').get()).get('insights');
+    expect(after.label).toBe(label);
+    expect(after.withdrawnAt).toBeUndefined();
+    expect(await consents('ins1')).toEqual(['yes', 'off', 'yes']);
+  });
+
+  it('counts "not now", ignores it once on, and refuses yes while the feature is off', async () => {
+    await db.doc('users/ins2').set({ createdAt: 1 });
+    await setInsightsConsent(db, 'ins2', { answer: 'not_now' }, { offered: true, now: 10 });
+    expect((await db.doc('users/ins2').get()).get('insights')).toMatchObject({ on: false, declines: 1, declinedAt: 10 });
+    await expect(setInsightsConsent(db, 'ins2', { answer: 'yes', noticeVersion: notice }, { offered: false })).rejects.toThrow(/not available/);
+    await setInsightsConsent(db, 'ins2', { answer: 'yes', noticeVersion: notice }, { offered: true, now: 20 });
+    expect(await setInsightsConsent(db, 'ins2', { answer: 'not_now' }, { offered: true, now: 30 })).toEqual({ on: true });
+    expect(await setInsightsConsent(db, 'ins2', { answer: 'off' }, { offered: false, now: 40 })).toEqual({ on: false });
+  });
+
+  it('refuses unregistered and deleting accounts', async () => {
+    await expect(setInsightsConsent(db, 'ins-none', { answer: 'off' }, { offered: true })).rejects.toThrow(/Register/);
+    await db.doc('users/ins3').set({ createdAt: 1, deleting: true });
+    await expect(setInsightsConsent(db, 'ins3', { answer: 'off' }, { offered: true })).rejects.toThrow(/being deleted/);
+  });
+
+  it('is removed with the account', async () => {
+    await db.doc('users/ins4').set({ createdAt: 1 });
+    await setInsightsConsent(db, 'ins4', { answer: 'yes', noticeVersion: notice }, { offered: true });
+    await db.doc('users/ins4/insights/profile').set({ builtAt: 1 });
+    await db.doc('users/ins4').update({ deleting: true });
+    await purgeUserData({ db, incoming: new DirBlobs(), data: new DirBlobs(), deleteAuthUser: async () => undefined }, 'ins4');
+    expect((await db.collection('users/ins4/consents').get()).empty).toBe(true);
+    expect((await db.collection('users/ins4/insights').get()).empty).toBe(true);
+  });
+});
+
+describe('buildInsightsProfiles', () => {
+  const notice = INSIGHTS_NOTICE_VERSIONS[0];
+  const fakeBuild = async (q: { uid: string }, label: string) => ({ label, uidSeen: q.uid.length > 0 }) as never;
+
+  it('writes profiles only for consenting, non-internal, non-deleting people', async () => {
+    for (const uid of ['job-yes', 'job-no', 'synthetic-job', 'job-del']) await db.doc(`users/${uid}`).set({ createdAt: 1, connections: {} });
+    for (const uid of ['job-yes', 'synthetic-job', 'job-del']) await setInsightsConsent(db, uid, { answer: 'yes', noticeVersion: notice }, { offered: true });
+    await db.doc('users/job-del').update({ deleting: true });
+    const r = await buildInsightsProfiles({ db, meta: new FirestoreMeta(db), data: new DirBlobs() }, Date.now(), fakeBuild);
+    expect(r.written).toBeGreaterThanOrEqual(1);
+    expect((await db.doc('users/job-yes/insights/profile').get()).get('label')).toBe((await db.doc('users/job-yes').get()).get('insights.label'));
+    for (const uid of ['job-no', 'synthetic-job', 'job-del']) expect((await db.doc(`users/${uid}/insights/profile`).get()).exists).toBe(false);
+  });
+
+  it('does not write a profile back when consent is turned off during the run', async () => {
+    await db.doc('users/job-race').set({ createdAt: 1, connections: {} });
+    await setInsightsConsent(db, 'job-race', { answer: 'yes', noticeVersion: notice }, { offered: true });
+    const turnOffMidway = async (q: { uid: string }, label: string) => {
+      if (q.uid === 'job-race') await setInsightsConsent(db, 'job-race', { answer: 'off' }, { offered: true });
+      return { label } as never;
+    };
+    await buildInsightsProfiles({ db, meta: new FirestoreMeta(db), data: new DirBlobs() }, Date.now(), turnOffMidway);
+    expect((await db.doc('users/job-race/insights/profile').get()).exists).toBe(false);
+  });
+});
+
+describe('owner insights tools', () => {
+  const notice = INSIGHTS_NOTICE_VERSIONS[0];
+  it('lists and shows only consenting people by label, records access, and never returns account IDs', async () => {
+    await db.doc('users/own-yes').set({ createdAt: 1, connections: { chatgpt: { setUpAt: 1, lastUsedAt: 2 } } });
+    await db.doc('users/own-no').set({ createdAt: 1, connections: {} });
+    await setInsightsConsent(db, 'own-yes', { answer: 'yes', noticeVersion: notice }, { offered: true });
+    const label = (await db.doc('users/own-yes').get()).get('insights.label') as string;
+    await db.doc('users/own-yes/insights/profile').set({ label, builtAt: 1, about: { age: 30, sex: 'female', heightCm: 170 },
+      training: { weeks: [{ week: '2026-11-30', sports: [{ sport: 'Running', sessions: 3, km: 25, hours: 2.5 }] }], last52Weeks: [{ sport: 'Running', sessions: 100, km: 900, hours: 90 }], runningWeekly: [{ week: '2026-11-30', km: 25, paceMinPerKm: 5.5, avgHr: 150 }] },
+      sources: { apps: [{ name: 'Strava', count: 3 }], devices: [{ name: 'Watch', count: 3 }] },
+      usage: { lastActiveAt: Date.now(), questionsPerWeek: [{ week: '2026-11-30', count: 4 }] } });
+    const list = await userList(db, { sport: 'run' });
+    const mine = list.people.find((p) => p.label === label)!;
+    expect(mine).toMatchObject({ age: 30, sex: 'female', topSport: 'Running', weeklyTrainingHours: 2.5, assistants: ['chatgpt'] });
+    expect(JSON.stringify(list)).not.toContain('own-yes');
+    const detail = await userDetail(db, label);
+    expect((detail.profile as { about: { age: number } }).about.age).toBe(30);
+    expect(JSON.stringify(detail)).not.toContain('own-yes');
+    await expect(userDetail(db, 'ffffffffff')).rejects.toThrow(/No one/);
+    const access = await db.collection('analyticsAccess').where('tool', '==', 'user_detail').get();
+    expect(access.docs.some((d) => (d.get('labels') as string[]).includes(label) && d.get('expireAt'))).toBe(true);
+    const overview = await audienceOverview(db);
+    expect(overview.consent.yes).toBeGreaterThanOrEqual(1);
+    expect(overview.peoplePerSport.Running).toBeGreaterThanOrEqual(1);
+    await setInsightsConsent(db, 'own-yes', { answer: 'off' }, { offered: true });
+    await expect(userDetail(db, label)).rejects.toThrow(/No one/);
+  });
+});
+
+describe('push notifications', () => {
+  const token = (n: string) => `${n}${'t'.repeat(40)}`;
+  const sender = () => {
+    const sent: { token: string; type: string }[] = [];
+    return { sent, send: async (t: string, m: { type: string }) => { sent.push({ token: t, type: m.type }); return t.startsWith('gone') ? 'invalid' as const : 'ok' as const; } };
+  };
+
+  it('saves settings, records the news opt-in and removes the token on request', async () => {
+    await db.doc('users/push1').set({ createdAt: 1, connections: {} });
+    await setPushSettings(db, 'push1', { token: token('a'), sync: true, workout: true, news: true }, 10);
+    expect((await db.doc('users/push1').get()).get('push')).toMatchObject({ token: token('a'), sync: true, workout: true, news: true, newsOptInAt: 10 });
+    await setPushSettings(db, 'push1', { token: null, sync: false, workout: false, news: false }, 20);
+    expect((await db.doc('users/push1').get()).get('push.token')).toBeUndefined();
+    await expect(setPushSettings(db, 'push-none', { sync: true, workout: true, news: false })).rejects.toThrow(/Register/);
+  });
+
+  it('alerts only stale, connected, opted-in people, once a week, and forgets dead tokens', async () => {
+    const now = Date.UTC(2026, 11, 7);
+    const day = 86_400_000;
+    const conn = { chatgpt: { setUpAt: 1, lastUsedAt: 1 } };
+    await db.doc('users/sa-stale').set({ createdAt: 1, connections: conn, lastVisibleAt: now - 4 * day, push: { token: token('s'), sync: true, workout: false, news: false, updatedAt: 1 } });
+    await db.doc('users/sa-fresh').set({ createdAt: 1, connections: conn, lastVisibleAt: now - day, push: { token: token('f'), sync: true, workout: false, news: false, updatedAt: 1 } });
+    await db.doc('users/sa-off').set({ createdAt: 1, connections: conn, lastVisibleAt: now - 9 * day, push: { token: token('o'), sync: false, workout: false, news: true, updatedAt: 1 } });
+    await db.doc('users/sa-noconn').set({ createdAt: 1, connections: {}, lastVisibleAt: now - 9 * day, push: { token: token('n'), sync: true, workout: false, news: false, updatedAt: 1 } });
+    await db.doc('users/sa-gone').set({ createdAt: 1, connections: conn, lastVisibleAt: now - 9 * day, push: { token: `gone${'t'.repeat(40)}`, sync: true, workout: false, news: false, updatedAt: 1 } });
+    const s = sender();
+    await syncStoppedAlerts(db, s, now);
+    expect(s.sent.map((x) => x.token).sort()).toEqual([`gone${'t'.repeat(40)}`, token('s')]);
+    expect((await db.doc('users/sa-gone').get()).get('push.token')).toBeUndefined();
+    const again = sender();
+    await syncStoppedAlerts(db, again, now + day);
+    expect(again.sent).toEqual([]);
+    const later = sender();
+    await syncStoppedAlerts(db, later, now + 8 * day);
+    // A week later both the first person (cooldown over) and the once-fresh one (now 9 days stale) are alerted.
+    expect(later.sent.map((x) => x.token).sort()).toEqual([token('f'), token('s')]);
+  });
+
+  it('sends news only to people who opted in to news; dry run sends nothing', async () => {
+    await db.doc('users/news-yes').set({ createdAt: 1, connections: {}, push: { token: token('y'), sync: false, workout: false, news: true, updatedAt: 1 } });
+    await db.doc('users/news-no').set({ createdAt: 1, connections: {}, push: { token: token('x'), sync: true, workout: true, news: false, updatedAt: 1 } });
+    const dry = sender();
+    const counted = await sendNews(db, dry, { title: 'New in KROK', body: 'Something new.' }, { dryRun: true });
+    expect(dry.sent).toEqual([]);
+    expect(counted.recipients).toBeGreaterThanOrEqual(1);
+    const real = sender();
+    await sendNews(db, real, { title: 'New in KROK', body: 'Something new.' }, { dryRun: false });
+    expect(real.sent.map((x) => x.token)).toContain(token('y'));
+    expect(real.sent.map((x) => x.token)).not.toContain(token('x'));
   });
 });

@@ -16,7 +16,31 @@ export const PRODUCT_EVENTS = [
   'account_restored',
   /** Latest coarse device facts (iOS major version, region bucket). Overwrites the previous values; never stored as an event row. */
   'device_reported',
+  /** A screen was shown (screen: SCREENS). */
+  'screen_viewed',
+  /** Answer on the "Help us build a better KROK" screen (answer: INSIGHTS_ANSWERS); the consent itself is recorded by setInsightsConsent. */
+  'insights_answered',
+  /** Answer to the notification pre-prompt and Apple's prompt (answer: NOTIFICATION_ANSWERS). */
+  'notifications_answered',
+  /** A KROK notification was tapped (type: NOTIFICATION_TYPES). */
+  'notification_opened',
+  /** Optional reason picked after disconnecting or deleting (reason: EXIT_REASONS); never free text. */
+  'exit_reason',
 ] as const;
+
+/** The single enum property each of these events carries, and its allowed values. */
+export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings'] as const;
+export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
+export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
+export const NOTIFICATION_TYPES = ['sync', 'workout', 'news'] as const;
+export const EXIT_REASONS = ['not_useful', 'privacy', 'too_hard', 'sync_problems', 'switching_app', 'other', 'skipped'] as const;
+export const ENUM_EVENTS: Partial<Record<ProductEventName, { field: 'screen' | 'answer' | 'type' | 'reason'; values: readonly string[] }>> = {
+  screen_viewed: { field: 'screen', values: SCREENS },
+  insights_answered: { field: 'answer', values: INSIGHTS_ANSWERS },
+  notifications_answered: { field: 'answer', values: NOTIFICATION_ANSWERS },
+  notification_opened: { field: 'type', values: NOTIFICATION_TYPES },
+  exit_reason: { field: 'reason', values: EXIT_REASONS },
+};
 
 export type ProductEventName = (typeof PRODUCT_EVENTS)[number];
 export type SyncOutcome = 'success' | 'error' | 'offline';
@@ -35,6 +59,11 @@ export interface ProductEvent {
   /** Upload files the phone sent during this sync, and files still waiting on the phone after it (counts only). */
   uploadedBatches?: number;
   pendingBatches?: number;
+  /** The one enum property of screen_viewed, insights_answered, notifications_answered, notification_opened, exit_reason. */
+  screen?: string;
+  answer?: string;
+  type?: string;
+  reason?: string;
   expireAt?: Date;
 }
 
@@ -49,18 +78,10 @@ export function regionBucket(country: string): RegionBucket {
   return 'other';
 }
 
-/** Optional, self-reported "About you" answers (users/{uid}.profile). Choices only, never free text. */
-export const PROFILE_SPORTS = ['running', 'cycling', 'triathlon', 'swimming', 'strength', 'walking_hiking', 'team_sports', 'other'] as const;
-export const PROFILE_GOALS = ['race', 'get_faster', 'fitness', 'health_wellbeing', 'other'] as const;
-/** Version of the notice shown above the "About you" questions; saving the answers is the consent to that notice. */
-export const PROFILE_NOTICE_VERSIONS = ['2026-12'] as const;
-
-/**
- * Customer tools counted in the monthly report. Tools whose use alone could reveal a sensitive data group or
- * location use (nutrition, profile, hourly series, routes) are never reported.
- */
-export const REPORT_TOOLS = ['get_workouts', 'get_workout', 'get_workout_series', 'workout_splits', 'workout_best_efforts', 'workout_elevation',
-  'workout_hr_zones', 'workout_hr_drift', 'get_daily_context', 'get_recovery', 'get_training_load', 'get_race_goal', 'assess_race_readiness'] as const;
+/** Versions of the "Help us build a better KROK" screen the server accepts a yes for (the newest first). */
+export const INSIGHTS_NOTICE_VERSIONS = ['2026-12'] as const;
+/** "Not now" is asked again once, this long after the first answer; never after a second "not now" or after turning it off. */
+export const INSIGHTS_REASK_MS = 30 * 86_400_000;
 
 export const MILESTONE_FIELD: Partial<Record<ProductEventName, string>> = {
   app_opened: 'firstOpenedAt',
@@ -109,9 +130,6 @@ export const METRIC_DEFINITIONS = {
   overhead_cost: 'Cost that does not depend on people: scheduled jobs (analytics, cleanup, the cost job), the analytics connector, deploys and builds, scheduling, secrets, monitoring and the AI test APIs.',
   unit_costs: 'Cost per 1,000 assistant data calls (query functions), per 1,000 upload files (ingest and compaction), and per GB of stored data per month, each including its share of shared costs. Internal traffic is included: it uses the same machinery.',
   cost_projection: 'Today\'s fixed monthly cost (overhead plus internal testing) plus today\'s variable cost per person times 100, 1,000 or 10,000. Straight-line; free tiers ending and jobs that read every account are not modelled.',
-  monthly_report: 'A fixed snapshot for one calendar month (UTC), written once soon after the month ends and never changed. Its population is the people with at least one successful KROK data tool call in that month (internal and deleting accounts excluded). "About you", region and iOS version are each person\'s latest values when the report was written. Tables are one-way only (no cross-tabs). Any count from 1 to 4 is hidden; when exactly one cell of a table would be hidden, the smallest other cell is hidden too so the total cannot reveal it; a table is withheld when no cell with people in it could be shown, or when everyone falls in one cell.',
-  about_you: 'People in the monthly report population who answered the optional "About you" questions (sport and goal) in the app. Self-reported and optional: people who answer may differ from those who do not.',
-  tool_people: 'In the monthly report: distinct people who successfully used each customer tool in the month. Tools whose use could reveal a sensitive data group or location use are never reported.',
   cost_spike: 'A day costing more than twice the median of the previous 14 days and at least 1 more (billing currency). Emailed once, two days after the day so the billing rows are complete.',
 } as const;
 
@@ -125,6 +143,11 @@ Always state the selected period, UTC timezone, data freshness, and denominator.
 Activation means the first successful non-setup KROK data tool call, the closest observable proxy for a first AI question answered.
 Do not make causal claims from comparisons. With fewer than 50 people, say that rates are anecdotal. Breakdowns of people into groups smaller than 5 are withheld.
 Days computed before the accuracy upgrade (see data_notes) used per-install counting and included test traffic; say so if a period includes them.
-monthly_report gives fixed monthly one-way tables (About you answers, region, iOS version, tool use). "About you" answers are self-reported and optional, so say that people who did not answer are not represented. Hidden and withheld cells are deliberate: never try to work out a hidden value.
 Never claim that these tools can identify, inspect, or contact an individual user.
 Spending (cost_overview, cost_trend): state the currency, the period and that Google's billing data lags by up to a day. Say that AI test spend, internal testing and cost per person are estimates. With fewer than 50 active people, say that per-person figures and projections are rough because fixed costs dominate. Lead with month to date against the budget and the forecast.`;
+
+/** Instructions while "Help us build a better KROK" is switched on: the same rules, plus the opted-in tools. */
+export const INSIGHTS_INSTRUCTIONS = ANALYTICS_INSTRUCTIONS
+  .replace('it never contains Apple Health values or individual-user journeys.', 'it contains no Apple Health values except in the opted-in tools below.')
+  .replace('Never claim that these tools can identify, inspect, or contact an individual user.', `Never claim that these tools can identify or contact an individual user.
+Opted-in tools (audience_overview, user_list, user_detail) cover only people who said yes to "Help us build a better KROK". People are shown by a random label, never a name, email or account ID; do not try to work out who someone is. Use these records only to improve KROK's insights, never for marketing or to contact anyone. Every user_list and user_detail call is recorded. A null value means nothing was recorded, not zero.`);

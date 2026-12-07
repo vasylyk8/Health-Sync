@@ -36,7 +36,7 @@ export const BILLING_DATASET = 'billing_export';
  */
 export const USER_DRIVEN_FUNCTIONS = new Set([
   'ingest', 'compactfragmented', 'mcp', 'authorization', 'registerdevice', 'recordproductevent', 'createconnectorlink',
-  'getstatus', 'setcategories', 'setracegoal', 'setprofile', 'batchexists', 'disconnectprovider', 'deletealldata', 'purgeusertask',
+  'getstatus', 'setcategories', 'setracegoal', 'setinsightsconsent', 'setpushsettings', 'batchexists', 'disconnectprovider', 'deletealldata', 'purgeusertask',
 ]);
 /** Functions whose cost is split by assistant calls (the rest of the user-driven ones are split by uploads). */
 export const QUERY_FUNCTIONS = new Set(['mcp', 'authorization']);

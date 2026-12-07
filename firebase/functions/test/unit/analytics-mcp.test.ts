@@ -26,15 +26,10 @@ const v2: DailyRollup = {
   checks: ['records_not_stored', 'batches_rejected'],
 };
 let current: DailyRollup[] = [row];
-const report = { month: '2026-11', version: 1, generatedAt: 1, people: 14, aboutYou: { total: 14, cells: { answered: 9, not_answered: 5 } },
-  sport: { total: 9, cells: null, withheld: 'one_group' }, goal: { total: null, cells: null, withheld: 'too_few_people' },
-  region: { total: 14, cells: { eu_eea: 9, uk: null, north_america: null, other: 0, not_reported: 0 } }, ios: { total: 14, cells: null, withheld: 'one_group' },
-  toolPeople: { get_workouts: 14, get_recovery: null } };
 
 class FakeDb {
   collection(name: string) {
     if (name === 'analyticsTokens') return { doc: (id: string) => ({ get: async () => ({ exists: id === hashToken(token), get: () => undefined }) }) };
-    if (name === 'analyticsReports') return { doc: (id: string) => ({ get: async () => ({ exists: id === '2026-11', data: () => report }) }) };
     if (name === 'analyticsRollups') {
       const chain = { where: () => chain, orderBy: () => chain, get: async () => ({ empty: false, docs: current.map((r) => ({ data: () => r })) }) };
       return chain;
@@ -45,7 +40,7 @@ class FakeDb {
 
 class Limiter { limit = true; async hit() { return this.limit; } }
 
-let server: Server, base: string, limiter: Limiter;
+let server: Server, base: string, limiter: Limiter, insights = false;
 
 beforeAll(async () => {
   limiter = new Limiter();
@@ -53,13 +48,13 @@ beforeAll(async () => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
     const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
-    await handleAnalyticsMcp(Object.assign(req, { body }), res, { db: new FakeDb() as never, limiter });
+    await handleAnalyticsMcp(Object.assign(req, { body }), res, { db: new FakeDb() as never, limiter, insights });
   });
   await new Promise<void>((resolve) => server.listen(0, resolve));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 afterAll(() => server.close());
-afterEach(() => { current = [row]; });
+afterEach(() => { current = [row]; insights = false; });
 
 async function connect() {
   const client = new Client({ name: 'test', version: '1' });
@@ -71,24 +66,23 @@ describe('KROK Analytics MCP', () => {
   it('is a separate aggregate-only read-only connector', async () => {
     const client = await connect();
     const tools = await client.listTools();
-    expect(tools.tools.map((t) => t.name).sort()).toEqual(['activation_funnel', 'cost_overview', 'cost_trend', 'data_integrity', 'metric_definition', 'monthly_report', 'reliability', 'retention', 'usage_overview']);
+    expect(tools.tools.map((t) => t.name).sort()).toEqual(['activation_funnel', 'cost_overview', 'cost_trend', 'data_integrity', 'metric_definition', 'reliability', 'retention', 'usage_overview', 'usage_patterns']);
     expect(tools.tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
     expect(client.getInstructions()).toMatch(/aggregate product-usage/);
     expect(client.getInstructions()).toMatch(/never contains Apple Health values/);
     await client.close();
   });
 
-  it('returns a stored monthly report as written, with notes, and refuses free-form months', async () => {
+  it('adds the opted-in tools only while insights are switched on', async () => {
+    insights = true;
     const client = await connect();
-    const res = await client.callTool({ name: 'monthly_report', arguments: { month: '2026-11' } });
-    expect(res.isError).not.toBe(true);
-    const body = JSON.parse((res.content as { text: string }[])[0]!.text);
-    expect(body).toMatchObject({ month: '2026-11', people: 14, region: { cells: { eu_eea: 9, uk: null } }, timezone: 'UTC' });
-    expect(body.notes.join(' ')).toMatch(/Small sample: 14 people/);
-    const missing = await client.callTool({ name: 'monthly_report', arguments: { month: '2026-10' } });
-    expect(JSON.parse((missing.content as { text: string }[])[0]!.text)).toMatchObject({ error: 'no_data' });
-    const bad = await client.callTool({ name: 'monthly_report', arguments: { month: '2026-11-01' } });
-    expect(bad.isError).toBe(true);
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(['audience_overview', 'user_list', 'user_detail', 'usage_patterns']));
+    expect(names).toHaveLength(12);
+    const text = client.getInstructions() ?? '';
+    expect(text).toMatch(/only people who said yes/);
+    expect(text).not.toMatch(/never contains Apple Health values/);
+    expect(text).toMatch(/never for marketing/);
     await client.close();
   });
 

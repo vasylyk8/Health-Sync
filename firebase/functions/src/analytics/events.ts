@@ -1,5 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore';
-import { CHANNELS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome } from './contract.js';
+import { CHANNELS, ENUM_EVENTS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome } from './contract.js';
 import type { UserDoc } from '../store/types.js';
 
 const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/;
@@ -26,6 +26,10 @@ export interface ParsedProductEvent {
   region?: RegionBucket;
   /** device_reported only: iOS major version. */
   osMajor?: number;
+  screen?: string;
+  answer?: string;
+  type?: string;
+  reason?: string;
 }
 
 const EVENT_ID_RE = /^[0-9A-Fa-f-]{36}$/;
@@ -45,7 +49,7 @@ function intField(raw: Record<string, unknown>, key: string, max: number): numbe
 export function parseProductEvent(value: unknown): ParsedProductEvent {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AnalyticsEventError('invalid-argument', 'event must be an object.');
   const raw = value as Record<string, unknown>;
-  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs', 'region', 'osMajor']);
+  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs', 'region', 'osMajor', 'screen', 'answer', 'type', 'reason']);
   const unknown = Object.keys(raw).filter((k) => !allowed.has(k));
   if (unknown.length) throw new AnalyticsEventError('invalid-argument', `unsupported analytics field: ${unknown[0]}`);
   if (typeof raw.name !== 'string' || !(PRODUCT_EVENTS as readonly string[]).includes(raw.name)) {
@@ -70,6 +74,18 @@ export function parseProductEvent(value: unknown): ParsedProductEvent {
     ...(raw.eventId !== undefined ? { eventId: (raw.eventId as string).toLowerCase() } : {}),
     ...(queuedMs !== undefined ? { queuedMs } : {}),
   };
+  const spec = ENUM_EVENTS[name];
+  for (const f of ['screen', 'answer', 'type', 'reason'] as const) {
+    if (raw[f] !== undefined && spec?.field !== f) throw new AnalyticsEventError('invalid-argument', `${name} does not accept ${f}.`);
+  }
+  if (spec) {
+    const v = raw[spec.field];
+    if (typeof v !== 'string' || !spec.values.includes(v)) throw new AnalyticsEventError('invalid-argument', `${name} requires ${spec.field}: one of ${spec.values.join(', ')}.`);
+    if (raw.outcome !== undefined || raw.durationMs !== undefined || raw.uploadedBatches !== undefined || raw.pendingBatches !== undefined || raw.region !== undefined || raw.osMajor !== undefined) {
+      throw new AnalyticsEventError('invalid-argument', `${name} accepts only ${spec.field}.`);
+    }
+    return { ...common, [spec.field]: v };
+  }
   if (name !== 'device_reported' && (raw.region !== undefined || raw.osMajor !== undefined)) throw new AnalyticsEventError('invalid-argument', `${name} does not accept device properties.`);
   if (name === 'sync_finished') {
     if (typeof raw.outcome !== 'string' || !OUTCOMES.has(raw.outcome as SyncOutcome)) {
@@ -129,7 +145,9 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
       ...(parsed.outcome ? { outcome: parsed.outcome } : {}),
       ...(parsed.durationMs !== undefined ? { durationMs: parsed.durationMs } : {}),
       ...(parsed.uploadedBatches !== undefined ? { uploadedBatches: parsed.uploadedBatches } : {}),
-      ...(parsed.pendingBatches !== undefined ? { pendingBatches: parsed.pendingBatches } : {}) };
+      ...(parsed.pendingBatches !== undefined ? { pendingBatches: parsed.pendingBatches } : {}),
+      ...(parsed.screen ? { screen: parsed.screen } : {}), ...(parsed.answer ? { answer: parsed.answer } : {}),
+      ...(parsed.type ? { type: parsed.type } : {}), ...(parsed.reason ? { reason: parsed.reason } : {}) };
     const patch: Record<string, unknown> = {};
     if (milestone && !already) patch[milestone] = at;
     if (parsed.appVersion && !analytics.appVersion) patch.appVersion = parsed.appVersion;
@@ -139,7 +157,7 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
     // Device facts: only the latest coarse values are kept, on the user doc; no event history.
     if (parsed.name === 'device_reported') patch.device = { region: parsed.region, osMajor: parsed.osMajor, updatedAt: at };
     // Repeated one-time events are not stored again. Sync attempts remain an event stream.
-    const storeEvent = parsed.name === 'sync_finished' || (milestone !== undefined && !already);
+    const storeEvent = parsed.name === 'sync_finished' || ENUM_EVENTS[parsed.name] !== undefined || (milestone !== undefined && !already);
     if (!snap.exists) tx.set(userRef, { ...user, analytics: patch });
     else if (Object.keys(patch).length) tx.update(userRef, Object.fromEntries(Object.entries(patch).map(([k, v]) => [`analytics.${k}`, v])));
     if (storeEvent) tx.set(eventRef, event);

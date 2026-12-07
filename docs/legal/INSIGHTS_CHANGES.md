@@ -1,0 +1,74 @@
+# Draft for legal review: "Help us build a better KROK", notifications and analytics changes
+
+Status: **draft, not published.** Nothing here is live. The server features are switched off (`INSIGHTS_ENABLED`, `PUSH_ENABLED`) and the iPhone screens are not released. After approval: update `PRIVACY_POLICY.md`, `privacy.html`, `DPIA.md`, `HEALTHKIT_SHARING.md` and `APP_STORE.md`, then release the app and switch the features on.
+
+## 1. The consent screen (shown once at sign-up; once to existing users)
+
+Placed after the Apple Health permission and before Sign in with Apple. Existing users see it once on Home. Neither button is pre-selected; "Not now" is equally easy.
+
+> **Help us build a better KROK**
+> Share your Apple Health data with our team to help us improve the insights KROK gives you. Turn it off anytime.
+> What's included ›
+> **[Sure, count me in]**   Not now
+
+"What's included" opens:
+
+- Age, sex, height, weight and body measurements
+- Your sports and training volume
+- Sleep, heart rate, HRV, VO2 max, steps
+- Apps and devices connected to Apple Health
+- How you use KROK, including the topics you ask about (never your questions)
+- Not your cycle data or exact routes
+- Kept while this is on; deleted when you turn it off
+
+"Not now" asks again once after 30 days, then never. It can be turned on or off any time in Settings (••• menu). Every answer is logged with the notice version and time.
+
+## 2. Privacy policy changes
+
+**What we collect**, add:
+- **If you say yes to "Help us build a better KROK":** a profile built from the Health data KROK already stores: age, sex, height, weight and body-fat history, sports and weekly training volume, running pace and heart rate, sleep, resting heart rate, HRV, VO2 max, steps, the apps and device types that recorded your workouts, and how you use KROK (when you use it, which assistant, how often, and the topics of questions, worked out from which data the assistant read, never the question text). Never cycle data, exact routes or nutrition.
+- **Notifications** (if you allow them): a push token and your choices for sync alerts, workout reminders and feature news.
+- **Question topics** for everyone: the coarse topic of each assistant request (for example "sleep" or "workouts"), used only in totals unless you said yes above.
+
+**Why we use it (legal bases)**, add:
+- "Help us build a better KROK": your **explicit consent** (GDPR Art. 6(1)(a) and Art. 9(2)(a)), to improve the insights KROK gives you. Withdraw any time in Settings; the profile is deleted at once.
+- Feature news notifications: your consent (separate box, unticked). Sync alerts and workout reminders: to provide the service you switched on (Art. 6(1)(b)).
+
+**Who receives it**, add:
+- **The KROK team**, to improve KROK's insights. Never for advertising, never sold.
+- **AI tools our team uses to analyse this data, under data processing agreements; they may not use it for anything else.**
+- **Apple and Google (Firebase Cloud Messaging)** deliver notifications; notification text never contains your health data.
+
+**Correct these sentences** (they would no longer be accurate):
+- "We never sell your data, use it for advertising, or share it with anyone else." → "We never sell your data or use it for advertising. Apart from the recipients listed above, we share it with no one."
+- "These [usage events] never contain Health values…" and "Crash and usage diagnostics… never contain health data" → keep for product events, add "except the opt-in profile described above".
+- Remove Google Analytics for Firebase (the app stops using it). Crashlytics: see open question 3.
+
+**How long we keep it**, add: the profile while "Help us build a better KROK" is on (rebuilt daily, deleted when turned off or with the account); consent records until account deletion; a log of the team's access to individual profiles (which profile and when, no health data) for one year.
+
+## 3. DPIA additions
+
+- New processing: opt-in profile per person (fields in section 2), readable by the owner through the KROK Analytics connector, by a random label (not the account ID, name or email).
+- Field-by-field reason: body and training fields show which sports, volumes and body types KROK must serve; recovery fields show which insights people can use; source apps and devices show which integrations matter; usage and topics show which questions KROK answers well or badly.
+- Safeguards: off by default; explicit consent with a versioned notice; separate news opt-in; deletion at withdrawal; internal accounts excluded; no cycle, route or nutrition data; access logged for one year; the connector link rotated before switch-on; profile reads only through AI tools under a data processing agreement (owner on a Claude Team or Enterprise plan).
+- Residual risks: re-identification from a detailed profile by the team itself (mitigated by labels, access logging and purpose limitation); a profile reaching an AI tool's provider (mitigated by the processing agreement).
+
+## 4. App Store privacy label changes
+
+- Remove: Location → Coarse Location (Firebase Analytics); Identifiers → Device ID if Firebase Analytics was its only use.
+- Health & Fitness → Health and Fitness: add purpose **Product Personalization / Analytics** (decide which Apple category best fits "improve KROK's insights"), linked to user.
+- Usage Data → Product Interaction: still Analytics; now includes question topics and screens.
+- Identifiers → Device ID / push token: App Functionality (notifications).
+- Still "Used to track you: No".
+
+## 5. App Review notes (for the release)
+
+"KROK asks users (once, optional, with equal 'Not now') whether to share their Apple Health data with the KROK team to improve the insights KROK gives them (Guideline 5.1.3: improving health management, with permission). It is never used for advertising or sold. Off by default; can be turned off in Settings, which deletes the data. Notifications: sync alerts and workout reminders the user switches on; feature news only with a separate opt-in (4.5.4), with an opt-out in Settings. These features are switched on from the server after approval of this build."
+
+## 6. Open questions for the lawyer
+
+1. Is one explicit-consent screen enough for both the improvement purpose and the team's AI-assisted analysis, given the policy lists the AI-tool recipient category but the screen does not?
+2. Does Apple's restriction on HealthKit data ("not for marketing or data mining"; HealthKit data only for health and fitness services) allow team analysis of individual profiles for product improvement? We think yes with consent (5.1.3(i)), but this is the main App Review risk.
+3. Crashlytics: keep it on by default under legitimate interest, or ask? The app keeps it off until you decide.
+4. Is "sex" from Apple Health special-category data on its own, and is the age/sex pair acceptable in an individual profile?
+5. Retention of consent records after withdrawal (until account deletion): sufficient as proof of consent?
