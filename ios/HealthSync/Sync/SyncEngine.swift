@@ -488,7 +488,8 @@ actor SyncEngine {
     /// 17: retain Watch workout readings with incomplete source metadata, include long samples crossing query boundaries,
     ///     and report the main overnight sleep's bedtime/wake time while retaining naps in total duration.
     /// 18: mindful minutes moved into the core daily rows (the mood and symptom group was removed).
-    static let dailyVersion = 18
+    /// 19: the server rejected every menstrual-cycle row (its lists of values) until December 2026; send the history again.
+    static let dailyVersion = 19
 
     private func dailyContext() async throws {
         guard !scope.dailyMetrics.isEmpty else { return }

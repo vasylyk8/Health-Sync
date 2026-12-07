@@ -20,7 +20,28 @@ export function tidyMetric(v: unknown): unknown {
   const a = Math.abs(v);
   return round(v, a >= 1000 ? 0 : a >= 10 ? 1 : 2);
 }
-export const tidyMetrics = (m: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, tidyMetric(v)]));
+/**
+ * Menstrual-cycle metrics arrive as the HealthKit category values recorded that day; the AI gets their names
+ * (HKCategoryValueMenstrualFlow, ...OvulationTestResult, ...CervicalMucusQuality; the others only mark that it was recorded).
+ */
+const RECORDED = { 0: 'recorded' } as const;
+export const CYCLE_VALUE_NAMES: Record<string, Record<number, string>> = {
+  cycleMenstrualFlow: { 1: 'unspecified', 2: 'light', 3: 'medium', 4: 'heavy', 5: 'none' },
+  cycleOvulationTestResult: { 1: 'negative', 2: 'luteinizing hormone surge (positive)', 3: 'indeterminate', 4: 'estrogen surge' },
+  cycleCervicalMucusQuality: { 1: 'dry', 2: 'sticky', 3: 'creamy', 4: 'watery', 5: 'egg white' },
+  cycleIntermenstrualBleeding: RECORDED,
+  cycleInfrequentMenstrualCycles: RECORDED,
+  cycleIrregularMenstrualCycles: RECORDED,
+  cyclePersistentIntermenstrualBleeding: RECORDED,
+  cycleProlongedMenstrualPeriods: RECORDED,
+};
+const nameValues = (k: string, v: unknown): unknown => {
+  const names = CYCLE_VALUE_NAMES[k];
+  if (!names) return v;
+  // The phone always sends a list; anything else is passed through unchanged.
+  return Array.isArray(v) ? v.map((x) => (typeof x === 'number' ? names[x] ?? `code ${x}` : x)) : v;
+};
+export const tidyMetrics = (m: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, tidyMetric(nameValues(k, v))]));
 
 /** The consent categories the user has switched on. */
 export async function enabledCategories(deps: QueryDeps): Promise<Set<string>> {

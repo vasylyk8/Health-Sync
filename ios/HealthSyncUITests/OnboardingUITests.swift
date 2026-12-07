@@ -160,10 +160,19 @@ final class OnboardingUITests: XCTestCase {
         password.tap(); password.typeText("ui-test-password")
         app.buttons["reviewSignIn"].tap()
         XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10), "review sign-in reaches Home")
-        app.buttons["moreMenu"].tap()
-        // The menu animates in and its items can take a while to reach the accessibility tree on a busy CI machine.
+        // iOS may offer to save the test account's password; its sheet covers Home and swallows the menu tap.
+        let notNow = app.buttons["Not Now"]
+        if notNow.waitForExistence(timeout: 3) {
+            notNow.tap()
+            _ = notNow.waitForNonExistence(timeout: 5)
+        }
+        // A tap while that sheet is still sliding away is swallowed, so open the menu again if it did not appear.
         let exit = app.buttons.matching(NSPredicate(format: "identifier == 'exitReview' OR label == 'Exit review mode'")).firstMatch
-        XCTAssertTrue(exit.waitForExistence(timeout: 15), "review mode offers Exit. Screen: \(app.debugDescription)")
+        for _ in 0..<3 where !exit.exists {
+            app.buttons["moreMenu"].tap()
+            _ = exit.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(exit.exists, "review mode offers Exit. Screen: \(app.debugDescription)")
         XCTAssertFalse(app.buttons["Delete All My Data"].exists, "review mode offers no deletion")
     }
 

@@ -80,11 +80,14 @@ const WorkoutMarkRec = z.object({
   gen: epochMs,
   expected: z.record(z.string().regex(/^[A-Za-z0-9_]{1,60}$/), z.number().int().min(0).max(50_000_000)),
 }).strict();
-/** One day of context metrics, computed on the phone in the user's local calendar. */
+/**
+ * One day of context metrics, computed on the phone in the user's local calendar. A metric is a scalar, or a short
+ * list of HealthKit category values (menstrual-cycle metrics: every value recorded that day, docs/DATA_CONTRACT.md).
+ */
 const DayRec = z.object({
   k: z.literal('day'),
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  m: z.record(str(60), z.union([z.number().finite(), z.string().max(200), z.boolean(), z.null()])),
+  m: z.record(str(60), z.union([z.number().finite(), z.string().max(200), z.boolean(), z.null(), z.array(z.number().int().min(-1000).max(1000)).max(64)])),
 }).strict();
 const DeleteRec = z.object({ k: z.literal('d'), id: uuid }).strict();
 /** "Checked this type at `at`, nothing new; `cu` = its full history has been delivered." */

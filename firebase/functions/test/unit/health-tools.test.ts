@@ -39,6 +39,21 @@ describe('daily context with categories, groups and rollups', () => {
     expect((off.days as Record<string, unknown>[])[0]).toHaveProperty('steps');
   });
 
+  it('stores menstrual-cycle values sent as lists and names Apple\'s codes for the AI', async () => {
+    const env = makeEnv();
+    enable(env, 'cycle');
+    const outcome = await upload(env, { ...stats(env), type: '_daily_cycle' }, [
+      { k: 'day', day: days[0]!, m: { cycleMenstrualFlow: [2, 3], cycleIntermenstrualBleeding: [0], cycleOvulationTestResult: [2], basalBodyTempC: 36.6 } },
+      { k: 'day', day: days[1]!, m: { cycleCervicalMucusQuality: [5], cycleMenstrualFlow: [9] } },
+    ]);
+    expect(outcome.result).toBe('published');
+    const r = await getDailyContext(deps(env), { start_date: days[0]!, end_date: days[1]!, groups: ['cycle'] });
+    expect(r.days).toEqual([
+      { date: days[0], cycleMenstrualFlow: ['light', 'medium'], cycleIntermenstrualBleeding: ['recorded'], cycleOvulationTestResult: ['luteinizing hormone surge (positive)'], basalBodyTempC: 36.6 },
+      { date: days[1], cycleCervicalMucusQuality: ['egg white'], cycleMenstrualFlow: ['code 9'] },
+    ]);
+  });
+
   it('a later partial upload of a day does not erase the metrics an earlier upload had', async () => {
     const env = makeEnv();
     await upload(env, stats(env), [{ k: 'day', day: days[0]!, m: { steps: 9000, restingHr: 52, sleepAsleepMin: 420 } }]);
