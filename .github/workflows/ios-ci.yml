@@ -1,8 +1,6 @@
 name: ios-ci
 on:
-  # Branch changes are checked once, through their pull request; main is checked after each merge.
   push:
-    branches: [main]
     paths: ['ios/**', 'shared/**', '.github/workflows/ios-ci.yml']
   pull_request:
     paths: ['ios/**', 'shared/**', '.github/workflows/ios-ci.yml']
@@ -39,15 +37,6 @@ jobs:
           ruby-version: '3.3'
           bundler-cache: true
           working-directory: ios
-      # Reuses downloaded libraries (Firebase) and their compiled output between builds.
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ios/DerivedData
-            !ios/DerivedData/Logs
-          key: ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}-${{ github.sha }}
-          restore-keys: |
-            ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}-
       - name: Build and test
         run: bundle exec fastlane test
       - name: Export screenshots

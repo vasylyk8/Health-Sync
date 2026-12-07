@@ -51,7 +51,6 @@ jobs:
           xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
             -destination "platform=iOS Simulator,name=$SIM_DEVICE" \
             -only-testing:HealthSyncUITests/QAUITests \
-            -only-testing:HealthSyncUITests/AuditUITests/testLaunchPerformance \
             -resultBundlePath qa.xcresult \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= | tee qa.log | grep -E "QA-|Test Case|error:|passed|failed"
           exit ${PIPESTATUS[0]}

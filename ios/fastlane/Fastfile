@@ -32,12 +32,7 @@ platform :ios do
       device: ENV.fetch("SIM_DEVICE", "iPhone 16 Pro"),
       result_bundle: true,
       # The QA suite reproduces known findings and runs in the qa-ios workflow instead.
-      # The launch-speed test runs there too: a simulator cannot measure phone speed.
-      skip_testing: ["HealthSyncUITests/QAUITests", "HealthSyncUITests/HealthBenchUITests", "HealthSyncUITests/DailyCheckUITests", "HealthSyncUITests/AuditUITests/testLaunchPerformance"],
-      derived_data_path: "DerivedData",
-      # Screen tests run on two simulator copies at once.
-      parallel_testing: true,
-      concurrent_workers: 2,
+      skip_testing: ["HealthSyncUITests/QAUITests", "HealthSyncUITests/HealthBenchUITests", "HealthSyncUITests/DailyCheckUITests"],
       output_directory: "fastlane/test_output",
       # Ad-hoc simulator signing keeps entitlements (HealthKit) without an Apple account.
       xcargs: "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=",
