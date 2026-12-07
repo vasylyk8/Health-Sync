@@ -129,7 +129,7 @@ final class BatchTests: XCTestCase {
         let box = Outbox(root: root)
         try box.update { $0.dailyFullAt = Date(); $0.dailyVersion = 0 }
         XCTAssertEqual(Outbox(root: root).state.dailyVersion, 0)
-        XCTAssertEqual(SyncEngine.dailyVersion, 18)
+        XCTAssertEqual(SyncEngine.dailyVersion, 19)
         XCTAssertEqual(SyncEngine.hourlyVersion, 13)
         XCTAssertEqual(SyncEngine.detailVersion, 1)
     }
