@@ -1,5 +1,5 @@
 # Attaches an uploaded TestFlight build to the App Store version and optionally submits it for App Review.
-# Manual only. Default is a dry run (submit=false): it never submits and never releases.
+# Manual only. Default is a dry run (submit=false): it never submits. automatic_release=true releases once Apple approves.
 name: appstore-submit
 on:
   workflow_dispatch:
@@ -12,6 +12,10 @@ on:
         default: 2026 2ndOp Inc
       submit:
         description: Submit for App Review (false = dry run)
+        type: boolean
+        default: false
+      automatic_release:
+        description: Release to the App Store as soon as Apple approves (false = release by hand)
         type: boolean
         default: false
 permissions:
@@ -32,6 +36,7 @@ jobs:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       BUILD_NUMBER: ${{ inputs.build_number }}
       SUBMIT: ${{ inputs.submit }}
+      AUTOMATIC_RELEASE: ${{ inputs.automatic_release }}
       COPYRIGHT: ${{ inputs.copyright }}
     steps:
       - if: env.HAS_SECRETS != 'true'
@@ -72,5 +77,5 @@ jobs:
           bundle exec fastlane run deliver \
             api_key_path:asc_key.json app_identifier:"$BUNDLE_ID" build_number:"$BUILD_NUMBER" \
             skip_binary_upload:true skip_metadata:true skip_screenshots:true force:true \
-            submit_for_review:"$SUBMIT" automatic_release:false precheck_include_in_app_purchases:false
+            submit_for_review:"$SUBMIT" automatic_release:"$AUTOMATIC_RELEASE" precheck_include_in_app_purchases:false
           rm -f asc_key.json
