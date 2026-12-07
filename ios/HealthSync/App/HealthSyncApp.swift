@@ -1,9 +1,13 @@
 import BackgroundTasks
+import FirebaseCore
+import FirebaseMessaging
 import SwiftUI
 import UIKit
+import UserNotifications
 
 @main
 struct HealthSyncApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     private let benchMode = ProcessInfo.processInfo.arguments.contains("-healthBench")
@@ -35,6 +39,9 @@ struct HealthSyncApp: App {
         }
         let outboxRoot = uiTesting ? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) : Outbox.defaultRoot()
         let model = AppModel(backend: backend, source: source, outbox: Outbox(root: outboxRoot), scope: scope, telemetry: telemetry, defaults: defaults)
+        model.workoutRemindersEnabled = backend is FirebaseBackend
+        AppDelegate.onPushToken = { [weak model] token in model?.pushTokenReceived(token) }
+        AppDelegate.onNotificationOpened = { [weak model] type in model?.notificationOpened(type) }
         // HealthKit background delivery can relaunch the app without ever showing a scene.
         model.startObservers()
         // Lets iOS give the app time to finish uploading workout details in the background.
@@ -105,10 +112,60 @@ struct RootView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        // "Help us build a better KROK" over the account page (onboarding) or Home (existing users), when the server asks.
+        .sheet(isPresented: $model.showInsightsAsk) {
+            InsightsConsentView()
+                .environmentObject(model)
+                .interactiveDismissDisabled()
+        }
         .alert("Something went wrong", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? "")
         }
+    }
+}
+
+/// Push notifications: hands Apple's device token to Firebase Messaging (the app-delegate proxy is off), passes the
+/// resulting token to the app, shows notifications while KROK is open and reports which kind was tapped.
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
+    @MainActor static var onPushToken: ((String) -> Void)?
+    @MainActor static var onNotificationOpened: ((String) -> Void)?
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        if FirebaseApp.app() != nil { Messaging.messaging().delegate = self }
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        guard FirebaseApp.app() != nil else { return }
+        let messaging = Messaging.messaging()
+        if messaging.delegate == nil { messaging.delegate = self }
+        messaging.apnsToken = deviceToken
+        // Also ask directly, in case the delegate was set after Firebase already had the token.
+        messaging.token { token, _ in
+            guard let token else { return }
+            Task { @MainActor in AppDelegate.onPushToken?(token) }
+        }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+
+    /// Called with the Firebase token once it exists and whenever it changes.
+    nonisolated func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
+        guard let fcmToken else { return }
+        Task { @MainActor in AppDelegate.onPushToken?(fcmToken) }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        let type = response.notification.request.content.userInfo["type"] as? String ?? ""
+        Task { @MainActor in AppDelegate.onNotificationOpened?(type) }
+        completionHandler()
     }
 }

@@ -97,7 +97,57 @@ enum Copy {
         static let oauthDetail = "Reviewers: on the page that opens, use the test account at the bottom instead of Apple, then tap Allow access."
     }
 
+    /// "Help us build a better KROK" (wording approved for the 2026-12 notice; changing it needs a new notice version).
+    enum Insights {
+        static let title = "Help us build a better KROK"
+        static let body = "Share your Apple Health data with our team to help us improve the insights KROK gives you. Turn it off anytime."
+        static let whatsIncluded = "What's included ›"
+        static let yes = "Sure, count me in"
+        static let notNow = "Not now"
+        static let detailsTitle = "What's included"
+        static let included = [
+            "Age, sex, height, weight and body measurements",
+            "Your sports and training volume",
+            "Sleep, heart rate, HRV, VO2 max, steps",
+            "Apps and devices connected to Apple Health",
+            "How you use KROK, including the topics you ask about (never your questions)",
+            "Not your cycle data or exact routes",
+            "Kept while this is on; deleted when you turn it off",
+        ]
+        static let privacy = "Privacy Policy"
+        static let done = "Done"
+    }
+
+    enum Notifications {
+        static let title = "Stay in the loop"
+        static let body = "KROK can let you know when:"
+        static let reasons = [
+            "Syncing stops, so your AI never works with old data",
+            "A workout is ready to ask your AI about",
+        ]
+        static let news = "Also tell me about new features"
+        static let allow = "Turn on notifications"
+        static let notNow = "Not now"
+    }
+
+    enum Settings {
+        static let title = "Settings"
+        static let insightsHeader = "Help us build a better KROK"
+        static let insightsToggle = "Share my Apple Health data with the KROK team"
+        static let notificationsHeader = "Notifications"
+        static let sync = "When syncing stops"
+        static let workout = "After a workout"
+        static let news = "New features"
+        static let notificationsOff = "Notifications are off for KROK in iPhone Settings."
+        static let openSettings = "Open iPhone Settings"
+        static let crashHeader = "Crash reports"
+        static let crash = "Share crash reports"
+        static let crashFooter = "Helps us fix crashes. Never contains your health data."
+        static let done = "Done"
+    }
+
     enum Menu {
+        static let settings = "Settings"
         static let help = "Help & Support"
         static let privacy = "Privacy Policy"
         static let logOut = "Log out"

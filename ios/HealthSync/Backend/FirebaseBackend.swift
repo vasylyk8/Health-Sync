@@ -72,7 +72,21 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         if let durationMs = event.durationMs { payload["durationMs"] = durationMs }
         if let uploaded = event.uploadedBatches { payload["uploadedBatches"] = uploaded }
         if let pending = event.pendingBatches { payload["pendingBatches"] = pending }
+        for (key, value) in event.extra ?? [:] { payload[key] = value }
+        if let osMajor = event.osMajor { payload["osMajor"] = osMajor }
         _ = try await call("recordProductEvent", payload)
+    }
+
+    func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {
+        var payload: [String: Any] = ["answer": answer, "appVersion": appVersion]
+        if let noticeVersion { payload["noticeVersion"] = noticeVersion }
+        _ = try await call("setInsightsConsent", payload)
+    }
+
+    func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {
+        var payload: [String: Any] = ["sync": sync, "workout": workout, "news": news]
+        if clearToken { payload["token"] = NSNull() } else if let token { payload["token"] = token }
+        _ = try await call("setPushSettings", payload)
     }
 
     /// Tells the server this install's throwaway account is switching to the account the Apple ID already owns, so the

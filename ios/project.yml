@@ -39,7 +39,7 @@ targets:
       - package: Firebase
         product: FirebaseCrashlytics
       - package: Firebase
-        product: FirebaseAnalytics
+        product: FirebaseMessaging
       - sdk: HealthKit.framework
     entitlements:
       path: HealthSync/HealthSync.entitlements
@@ -49,6 +49,7 @@ targets:
         com.apple.developer.healthkit.access: []
         com.apple.developer.healthkit.background-delivery: true
         com.apple.developer.devicecheck.appattest-environment: production
+        aps-environment: production
     info:
       path: HealthSync/Info.plist
       properties:

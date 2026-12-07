@@ -117,6 +117,7 @@ platform :ios do
       app = Dir[File.join(dir, "Payload", "*.app")].first
       ents = sh("codesign -d --entitlements :- #{app.shellescape} 2>/dev/null", log: false)
       UI.user_error!("Signed app is missing the HealthKit entitlement") unless ents.include?("com.apple.developer.healthkit")
+      UI.user_error!("Signed app is missing the push notification entitlement") unless ents.include?("aps-environment")
       UI.user_error!("Signed app is missing App Attest") unless ents.include?("com.apple.developer.devicecheck.appattest-environment")
       UI.user_error!("Signed app is missing Sign in with Apple") unless ents.include?("com.apple.developer.applesignin")
       UI.success("Entitlements verified (HealthKit, App Attest)")

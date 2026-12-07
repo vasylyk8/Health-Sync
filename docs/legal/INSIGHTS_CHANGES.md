@@ -1,6 +1,8 @@
 # Draft for legal review: "Help us build a better KROK", notifications and analytics changes
 
-Status: **draft, not published.** Nothing here is live. The server features are switched off (`INSIGHTS_ENABLED`, `PUSH_ENABLED`) and the iPhone screens are not released. After approval: update `PRIVACY_POLICY.md`, `privacy.html`, `DPIA.md`, `HEALTHKIT_SHARING.md` and `APP_STORE.md`, then release the app and switch the features on.
+Status: **approved by the owner's lawyer (7 December 2026), with the recommendations below on the open questions.** Policy pages updated; features still switched off on the server until the iPhone release with them is approved.
+
+Previous status: draft, not published. Nothing here is live. The server features are switched off (`INSIGHTS_ENABLED`, `PUSH_ENABLED`) and the iPhone screens are not released. After approval: update `PRIVACY_POLICY.md`, `privacy.html`, `DPIA.md`, `HEALTHKIT_SHARING.md` and `APP_STORE.md`, then release the app and switch the features on.
 
 ## 1. The consent screen (shown once at sign-up; once to existing users)
 
@@ -65,7 +67,7 @@ Placed after the Apple Health permission and before Sign in with Apple. Existing
 
 "KROK asks users (once, optional, with equal 'Not now') whether to share their Apple Health data with the KROK team to improve the insights KROK gives them (Guideline 5.1.3: improving health management, with permission). It is never used for advertising or sold. Off by default; can be turned off in Settings, which deletes the data. Notifications: sync alerts and workout reminders the user switches on; feature news only with a separate opt-in (4.5.4), with an opt-out in Settings. These features are switched on from the server after approval of this build."
 
-## 6. Open questions for the lawyer
+## 6. Open questions for the lawyer (decided: 1 add a privacy-policy link on "What's included"; 2 proceed, never use profiles for marketing or targeting news; 3 crash reports on by default with an off switch; 4 no change; 5 yes)
 
 1. Is one explicit-consent screen enough for both the improvement purpose and the team's AI-assisted analysis, given the policy lists the AI-tool recipient category but the screen does not?
 2. Does Apple's restriction on HealthKit data ("not for marketing or data mining"; HealthKit data only for health and fitness services) allow team analysis of individual profiles for product improvement? We think yes with consent (5.1.3(i)), but this is the main App Review risk.

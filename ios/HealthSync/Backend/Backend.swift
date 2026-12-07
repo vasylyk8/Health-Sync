@@ -11,11 +11,20 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var typesWithData: Int
     /// Data categories the server accepts (older servers do not report this).
     var categories: [String]? = nil
+    /// "Help us build a better KROK" (older servers do not report this).
+    var insights: InsightsStatus? = nil
 
     static let empty = ServerStatus(registered: false, deleting: false, setUp: [:], lastVisibleAt: nil, historySyncedBackTo: nil, typesWithData: 0)
 
     var lastVisibleDate: Date? { lastVisibleAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
     var historyStart: Date? { historySyncedBackTo.map { Date(timeIntervalSince1970: $0 / 1000) } }
+}
+
+/// Whether the insights screen is available (`offered`), already on, and whether the app should ask now.
+struct InsightsStatus: Decodable, Equatable, Sendable {
+    var on: Bool
+    var offered: Bool
+    var askAgain: Bool
 }
 
 protocol Backend: Uploader {
@@ -45,9 +54,15 @@ protocol Backend: Uploader {
     func recordProductEvent(name: String, appVersion: String, outcome: String?, durationMs: Int?) async throws
     /// A queued event with its id (the server records a resent event once) and how long it waited on the phone.
     func recordProductEvent(_ event: ProductEventPayload, queuedMs: Int) async throws
+    /// The answer to "Help us build a better KROK": "yes" (with the notice version shown), "not_now" or "off".
+    func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws
+    /// Notification settings. `token`: the push token to store, or nil to leave it unchanged; `clearToken` removes it.
+    func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws
 }
 
 extension Backend {
+    func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {}
+    func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {}
     func setRaceGoal(raceId: String, raceName: String, raceDate: String, goalSeconds: Int?) async throws { throw BackendError.notConfigured }
     func hasAppleAccount() async -> Bool { false }
     func linkAppleAccount(_ result: AppleSignInResult, allowExistingAccount: Bool, replacingFreshAccount freshUid: String?) async throws { throw BackendError.notConfigured }

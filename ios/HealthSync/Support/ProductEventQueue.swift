@@ -12,6 +12,11 @@ struct ProductEventPayload: Codable, Equatable, Sendable {
     var pendingBatches: Int?
     var createdAt: Date
     var attempts = 0
+    /// The one enum property of screen_viewed, insights_answered, notifications_answered and notification_opened
+    /// (for example ["screen": "home"]), or device_reported's region. Never Health data or free text.
+    var extra: [String: String]? = nil
+    /// device_reported only: the iOS major version.
+    var osMajor: Int? = nil
 }
 
 /// Which build this is: "debug" (Xcode), "testflight" (TestFlight and App Review, both have a sandbox receipt) or "appstore".
