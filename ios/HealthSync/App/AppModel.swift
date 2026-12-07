@@ -152,8 +152,9 @@ final class AppModel: ObservableObject {
         appVersion = config.appVersion
         engine = SyncEngine(source: source, uploader: backend, outbox: outbox, scope: scope, config: config, telemetry: telemetry, categories: { consent.enabled })
         notificationPrefs = NotificationPrefs.load(defaults)
-        crashReportsOn = !defaults.bool(forKey: Self.crashReportsOffKey)
-        telemetry.setCrashReporting(crashReportsOn)
+        let crashOn = !defaults.bool(forKey: Self.crashReportsOffKey)
+        crashReportsOn = crashOn
+        telemetry.setCrashReporting(crashOn)
         if !defaults.bool(forKey: Self.healthConnectedKey) {
             phase = .welcome
         } else {
@@ -857,7 +858,8 @@ final class AppModel: ObservableObject {
         showNotificationsAsk = false
         var prefs = notificationPrefs
         prefs.asked = true
-        let granted = allow ? await requestNotificationPermission() : false
+        var granted = false
+        if allow { granted = await requestNotificationPermission() }
         prefs.news = granted && news
         reportProductEvent("notifications_answered", extra: ["answer": !allow ? "skipped" : (!granted ? "denied" : (prefs.news ? "allowed_with_news" : "allowed"))])
         notificationPrefs = prefs
