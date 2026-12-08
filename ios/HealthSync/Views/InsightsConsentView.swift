@@ -9,34 +9,29 @@ struct InsightsConsentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(Copy.Insights.title)
-                        .headlineText()
-                        .foregroundStyle(Theme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.top, 40)
-                    Text(Copy.Insights.body)
-                        .bodyText()
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 12)
-                    Button {
-                        showDetails = true
-                        model.noteInsightsDetailsOpened()
-                    } label: {
-                        Text(Copy.Insights.whatsIncluded)
-                            .bodyText(.semibold)
-                            .foregroundStyle(Theme.ink)
-                            .frame(minHeight: 44)
-                    }
-                    .padding(.top, 8)
-                    .accessibilityIdentifier("insightsDetails")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(Copy.Insights.title)
+                .headlineText()
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 28)
+            Text(Copy.Insights.body)
+                .bodyText()
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
+            Button {
+                showDetails = true
+                model.noteInsightsDetailsOpened()
+            } label: {
+                Text(Copy.Insights.whatsIncluded)
+                    .bodyText(.semibold)
+                    .foregroundStyle(Theme.ink)
+                    .frame(minHeight: 44)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
+            .accessibilityIdentifier("insightsDetails")
             Button { answer(true) } label: {
                 HStack(spacing: 10) {
                     if sending { ProgressView().tint(Theme.buttonText) }
@@ -55,10 +50,11 @@ struct InsightsConsentView: View {
             .padding(.top, 8)
             .accessibilityIdentifier("insightsNotNow")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Theme.margin)
         .padding(.bottom, 16)
         .disabled(sending)
-        .background(Theme.background.ignoresSafeArea())
+        .glassCard()
         .sheet(isPresented: $showDetails) { InsightsDetailsView() }
     }
 
