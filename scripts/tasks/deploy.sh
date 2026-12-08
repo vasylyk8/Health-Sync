@@ -8,8 +8,8 @@ step "Build and deploy"
 cd "$ROOT/firebase/functions"
 npm ci --no-audit --no-fund
 # FINAL_SURGE_TESTERS: the owner's account sees Final Surge before it is switched on for everyone (FINAL_SURGE_ENABLED).
-# INSIGHTS_TESTERS: the owner's own account (label from the analytics-internal task) sees "Help us build a better KROK"
-# before the feature is switched on for everyone.
+# INSIGHTS_ENABLED: "Help us build a better KROK" is offered to everyone (owner, 8 Dec 2026, after the lawyer's approval and the
+# App Store release with the screen). INSIGHTS_TESTERS: accounts that see it while it is switched off.
 cat > .env.$P <<ENV
 INCOMING_BUCKET=$INCOMING
 DATA_BUCKET=$DATA
@@ -17,7 +17,7 @@ PUBLIC_BASE_URL=$BASE_URL
 OAUTH_BASE_URL=https://$P.firebaseapp.com
 RUNTIME_SA=${GCP_RUNTIME_SA:?GCP_RUNTIME_SA secret missing}
 ENFORCE_APP_CHECK=${ENFORCE_APP_CHECK:-false}
-INSIGHTS_ENABLED=${INSIGHTS_ENABLED:-false}
+INSIGHTS_ENABLED=${INSIGHTS_ENABLED:-true}
 PUSH_ENABLED=${PUSH_ENABLED:-false}
 INSIGHTS_TESTERS=${INSIGHTS_TESTERS:-be6b008f}
 FINAL_SURGE_ENABLED=${FINAL_SURGE_ENABLED:-false}

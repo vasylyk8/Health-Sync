@@ -1,6 +1,6 @@
 # Draft for legal review: "Help us build a better KROK", notifications and analytics changes
 
-Status: **approved by the owner's lawyer (7 December 2026), with the recommendations below on the open questions.** Policy pages updated; features still switched off on the server until the iPhone release with them is approved.
+Status: **approved by the owner's lawyer (7 December 2026), with the recommendations below on the open questions.** Policy pages updated. The iPhone release with the screens was approved; "Help us build a better KROK" was switched on for everyone on 8 December 2026 (notifications: `PUSH_ENABLED` still off).
 
 Previous status: draft, not published. Nothing here is live. The server features are switched off (`INSIGHTS_ENABLED`, `PUSH_ENABLED`) and the iPhone screens are not released. After approval: update `PRIVACY_POLICY.md`, `privacy.html`, `DPIA.md`, `HEALTHKIT_SHARING.md` and `APP_STORE.md`, then release the app and switch the features on.
 
