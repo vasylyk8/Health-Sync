@@ -1,1 +1,1 @@
-New Settings screen, notifications and a way to help shape KROK: get a nudge after a workout or if syncing stops, choose what you share in Settings, and optionally share your data to help us improve the insights KROK gives you.
+New Settings screen in the ••• menu for notifications and crash reports, and optional notifications: get a nudge after a workout or if syncing stops. Plus design refinements.
