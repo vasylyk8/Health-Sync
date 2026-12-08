@@ -4,7 +4,6 @@ import XCTest
 /// They are exported with the other test attachments (ios-test-results artifact, names start with "review-").
 final class ScreenshotUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
-    override func tearDown() { XCUIDevice.shared.appearance = .light }
 
     private func launch(_ args: [String]) -> XCUIApplication {
         let app = XCUIApplication()
@@ -16,9 +15,8 @@ final class ScreenshotUITests: XCTestCase {
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
     private func both(_ name: String, _ body: (XCUIApplication) -> Void) {
-        for (mode, appearance) in [("light", XCUIDevice.Appearance.light), ("dark", .dark)] {
-            XCUIDevice.shared.appearance = appearance
-            let app = launch(name == "settings" ? ["-insightsOffered"] : ["-showCard", name])
+        for mode in ["light", "dark"] {
+            let app = launch((name == "settings" ? ["-insightsOffered"] : ["-showCard", name]) + (mode == "dark" ? ["-dark"] : []))
             body(app)
             sleep(1) // let the sheet finish animating
             shot("review-\(name)-\(mode)")
