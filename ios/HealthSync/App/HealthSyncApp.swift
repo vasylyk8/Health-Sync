@@ -20,7 +20,10 @@ struct HealthSyncApp: App {
         let source: HealthSource
         let telemetry: Telemetry
         if uiTesting || args.contains("-healthBench") || !FirebaseBackend.configure() {
-            backend = FakeBackend(appleLinked: uiTesting && args.contains("-appleLinked"), autoSetUp: !(uiTesting && args.contains("-noAutoSetUp")))
+            let fake = FakeBackend(appleLinked: uiTesting && args.contains("-appleLinked"), autoSetUp: !(uiTesting && args.contains("-noAutoSetUp")))
+            // UI-test screenshots of Settings with "Help us build a better KROK" offered.
+            if uiTesting && args.contains("-insightsOffered") { fake.insights = InsightsStatus(on: false, offered: true, askAgain: false) }
+            backend = fake
             source = FakeHealthSource()
             telemetry = NoTelemetry()
         } else {

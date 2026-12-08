@@ -809,7 +809,18 @@ final class AppModel: ObservableObject {
     var insightsOn: Bool { status.insights?.on == true }
 
     /// Home calls this after refreshing: at most one prompt, the insights screen first.
+    /// UI tests only: "-showCard insights" or "-showCard notifications" opens that card on Home, for screenshots.
+    private static let uiCard: String? = {
+        let a = ProcessInfo.processInfo.arguments
+        guard uiTesting, let i = a.firstIndex(of: "-showCard"), i + 1 < a.count else { return nil }
+        return a[i + 1]
+    }()
+
     func considerPrompts() {
+        if let card = Self.uiCard {
+            if card == "insights" { showInsightsAsk = true } else if card == "notifications" { showNotificationsAsk = true }
+            return
+        }
         considerInsightsAsk()
         considerNotificationsAsk()
     }
