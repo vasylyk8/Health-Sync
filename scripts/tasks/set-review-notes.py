@@ -38,6 +38,14 @@ state = version["attributes"].get("appStoreState")
 if state not in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED"):
     sys.exit(f"Version {version_string} is in state {state}; not editable here.")
 
+copyright = (version["attributes"].get("copyright") or "").strip()
+print(f"copyright: {copyright!r}")
+if not re.search(r"\b(19|20)\d\d\b", copyright):
+    fixed = os.environ.get("COPYRIGHT", "2026 2ndOp Inc")
+    call("PATCH", f"/v1/appStoreVersions/{version['id']}", {"data": {"type": "appStoreVersions",
+         "id": version["id"], "attributes": {"copyright": fixed}}})
+    print(f"copyright set to {fixed!r}")
+
 detail = detail_of(version["id"])
 if detail:
     call("PATCH", f"/v1/appStoreReviewDetails/{detail['id']}", {"data": {"type": "appStoreReviewDetails",
