@@ -1,5 +1,5 @@
-// Read-only: lists the dedicated reviewer account's stored Profile rows (id, source, day, batch) and its recent
-// _events_profile batch outcomes, to explain which profile get_profile picks. Never prints birth dates or other values;
+// Read-only: lists the dedicated reviewer account's stored Profile rows (id, source, day, batch),
+// to explain which profile get_profile picks. Never prints birth dates or other values;
 // only whether each row's birth date matches the reviewer fixture. Writes nothing.
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -32,9 +32,3 @@ await withDuck(async (c, dir) => {
     }
   }
 });
-const snap = await db.collection(`users/${uid}/batches`).orderBy('at', 'desc').limit(300).get();
-console.log('\nrecent batches that are profile or not published:');
-for (const d of snap.docs) {
-  const b = d.data();
-  if (b.counts?.type === '_events_profile' || b.state !== 'published') console.log('  %s %s… state=%s type=%s detail=%s', day(b.at), d.id.slice(0, 8), b.state, b.counts?.type ?? '?', b.detail ?? '-');
-}
