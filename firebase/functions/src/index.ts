@@ -28,6 +28,7 @@ import { createOAuthRouter } from './auth/oauth-router.js';
 import { AnalyticsEventError, recordProductEvent as recordAnalyticsEvent } from './analytics/events.js';
 import { ALERT_CHECKS, HOURLY_WINDOW_DAYS, ROLLUP_WINDOW_DAYS, rebuildAnalyticsRollups } from './analytics/rollup.js';
 import { handleAnalyticsMcp } from './analytics/mcp.js';
+import { releasePendingRestores } from './analytics/archive.js';
 import { RestBigQuery } from './costs/bigquery.js';
 import { rebuildCostRollups } from './costs/rollup.js';
 import { FinalSurgeClient } from './finalsurge/client.js';
@@ -336,6 +337,8 @@ export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZo
   const now = Date.now();
   const daily = new Date(now).getUTCHours() === 3;
   try {
+    // Reinstall shares nobody claimed within a day are added first (see analytics/archive.ts).
+    await releasePendingRestores(deps().db, now);
     const result = await rebuildAnalyticsRollups(deps().db, now, daily ? ROLLUP_WINDOW_DAYS : HOURLY_WINDOW_DAYS);
     log.info('analytics rollup', { job: 'rollupProductAnalytics', count: result.days, records: result.access + result.events + result.batches });
     if (daily) {

@@ -1,4 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore';
+import { resolveRestoredInstall } from './archive.js';
 import { CHANNELS, ENUM_EVENTS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome } from './contract.js';
 import type { UserDoc } from '../store/types.js';
 
@@ -126,6 +127,13 @@ function emptyUser(now: number): UserDoc {
 
 /** Records an app event and atomically sets its one-time milestone. */
 export async function recordProductEvent(db: Firestore, uid: string, input: unknown, now = Date.now(), caller: CallerFacts = {}): Promise<{ recorded: boolean }> {
+  // Sent by the account a reinstall switched to, naming its throwaway install account; never stored as an event.
+  if (input && typeof input === 'object' && (input as { name?: unknown }).name === 'restore_completed') {
+    const raw = input as Record<string, unknown>;
+    const extra = Object.keys(raw).filter((k) => !['name', 'previousInstall', 'channel', 'appVersion'].includes(k));
+    if (extra.length) throw new AnalyticsEventError('invalid-argument', `unsupported analytics field: ${extra[0]}`);
+    return resolveRestoredInstall(db, uid, raw.previousInstall, now);
+  }
   const parsed = parseProductEvent(input);
   const at = now - (parsed.queuedMs ?? 0);
   const userRef = db.collection('users').doc(uid);

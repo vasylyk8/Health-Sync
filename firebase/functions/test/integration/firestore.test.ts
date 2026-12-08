@@ -16,6 +16,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { getAuth } from 'firebase-admin/auth';
 import { recordProductEvent } from '../../src/analytics/events.js';
+import { releasePendingRestores } from '../../src/analytics/archive.js';
 import { buildInsightsProfiles } from '../../src/insights/profile.js';
 import { audienceOverview, userDetail, userList } from '../../src/insights/owner.js';
 import { sendNews, setPushSettings, syncStoppedAlerts } from '../../src/push/push.js';
@@ -24,6 +25,7 @@ import { rebuildAnalyticsRollups } from '../../src/analytics/rollup.js';
 if (!getApps().length) initializeApp({ projectId: 'demo-health-sync' });
 const db = getFirestore();
 const meta = new FirestoreMeta(db);
+const DAY = 86_400_000;
 
 beforeEach(async () => {
   await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-health-sync/databases/(default)/documents`, { method: 'DELETE' });
@@ -216,6 +218,48 @@ describe('accounts', () => {
     // A second deletion attempt does not add the account again.
     await beginDeletion(db, 'leaves');
     expect((await rebuildAnalyticsRollups(db, now + 3_000, 2)).rollups.at(-1)!.people!.deleted).toBe(1);
+  });
+
+  it('leaves the operator\'s reinstalls out and keeps everyone else\'s, once the restored account reports itself', async () => {
+    const now = Date.now();
+    const rebuild = async () => (await rebuildAnalyticsRollups(db, now + 5_000, 2)).rollups.at(-1)!;
+    // The operator (internal) and a real person, each with an existing account.
+    for (const uid of ['owner', 'person']) {
+      await registerDevice(db, uid, 'UTC');
+      await recordProductEvent(db, uid, { name: 'app_opened' }, now - 10 * DAY, { apple: true });
+    }
+    await db.doc('users/owner').update({ 'analytics.internal': true });
+    // Each reinstalls twice: once restoring from the first screen (install kept), once during onboarding (install deleted).
+    const installs = ['ownerKeptInstall00000001', 'ownerDeletedInstall00001', 'personKeptInstall0000001', 'personDeletedInstall0001'];
+    for (const uid of installs) {
+      await registerDevice(db, uid, 'UTC');
+      await recordProductEvent(db, uid, { name: 'app_opened' }, now - 1_000);
+      await recordProductEvent(db, uid, { name: 'account_restored' }, now - 900);
+    }
+    await beginDeletion(db, 'ownerDeletedInstall00001');
+    await beginDeletion(db, 'personDeletedInstall0001');
+    expect((await db.collection('analyticsPendingRestores').get()).size).toBe(2);
+    expect((await rebuild()).cohort.steps.first_opened).toBe(2); // only the two kept installs, nothing held yet counted
+    // The restored accounts report where they came from.
+    await recordProductEvent(db, 'owner', { name: 'restore_completed', previousInstall: 'ownerKeptInstall00000001' }, now);
+    await recordProductEvent(db, 'owner', { name: 'restore_completed', previousInstall: 'ownerDeletedInstall00001' }, now);
+    await recordProductEvent(db, 'person', { name: 'restore_completed', previousInstall: 'personKeptInstall0000001' }, now);
+    await recordProductEvent(db, 'person', { name: 'restore_completed', previousInstall: 'personDeletedInstall0001' }, now);
+    expect((await db.doc('users/ownerKeptInstall00000001').get()).get('analytics.internal')).toBe(true);
+    expect((await db.doc('users/personKeptInstall0000001').get()).get('analytics.internal')).toBeUndefined();
+    expect((await db.collection('analyticsPendingRestores').get()).size).toBe(0);
+    const day = await rebuild();
+    expect(day.cohort.steps.first_opened).toBe(2); // the person's kept install + the person's deleted install
+    expect(day.cohort.restored).toBe(2);
+    // An unclaimed hold (an older app) is added after a day.
+    await registerDevice(db, 'oldAppInstall00000000001', 'UTC');
+    await recordProductEvent(db, 'oldAppInstall00000000001', { name: 'app_opened' }, now - 800);
+    await recordProductEvent(db, 'oldAppInstall00000000001', { name: 'account_restored' }, now - 700);
+    await beginDeletion(db, 'oldAppInstall00000000001');
+    expect(await releasePendingRestores(db, now + 2 * DAY)).toBe(1);
+    expect((await rebuild()).cohort.steps.first_opened).toBe(3);
+    // Nonsense or unrelated ids change nothing.
+    expect(await recordProductEvent(db, 'person', { name: 'restore_completed', previousInstall: 'owner' }, now)).toEqual({ recorded: false });
   });
 
   it('rotates links, revoking the old token', async () => {

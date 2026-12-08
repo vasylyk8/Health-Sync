@@ -5,7 +5,7 @@ import { generateToken, hashToken } from './auth/tokens.js';
 import { MAX_RACE_GOALS, type BlobStore, type MetaStore, type RaceGoal, type UserDoc } from './store/types.js';
 import { log } from './log.js';
 import { deleteProductEvents } from './analytics/events.js';
-import { analyticsContribution, writeContribution } from './analytics/archive.js';
+import { analyticsContribution, holdContribution, isRecentRestore, writeContribution } from './analytics/archive.js';
 import { INSIGHTS_NOTICE_VERSIONS, INSIGHTS_REASK_MS } from './analytics/contract.js';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -99,7 +99,9 @@ export async function beginDeletion(db: Firestore, uid: string): Promise<void> {
     const snap = await tx.get(userRef);
     if (!snap.exists) return;
     const user = snap.data() as UserDoc;
-    const archive = contribution && !user.deleting && user.analytics?.archivedAt === undefined ? writeContribution(db, tx, contribution, now) : {};
+    const archivable = contribution && !user.deleting && user.analytics?.archivedAt === undefined;
+    // A reinstall's throwaway account (deleted as it switches to an existing account) is held until that account reports itself.
+    const archive = !archivable ? {} : isRecentRestore(user.analytics, now) ? holdContribution(db, tx, uid, contribution, now) : writeContribution(db, tx, contribution, now);
     for (const link of Object.values(user.links ?? {})) if (link) tx.delete(db.collection('tokens').doc(link.tokenHash));
     tx.update(userRef, { deleting: true, generation: user.generation + 1, links: {}, connections: {}, ...archive });
   });
