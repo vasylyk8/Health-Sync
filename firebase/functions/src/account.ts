@@ -7,7 +7,7 @@ import { log } from './log.js';
 import { deleteProductEvents } from './analytics/events.js';
 import { analyticsContribution, writeContribution } from './analytics/archive.js';
 import { INSIGHTS_NOTICE_VERSIONS, INSIGHTS_REASK_MS } from './analytics/contract.js';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 export class AccountError extends Error {
   constructor(readonly code: 'invalid-argument' | 'failed-precondition' | 'not-found', message: string) {
@@ -166,6 +166,18 @@ export interface Status {
   categories: string[];
   /** "Help us build a better KROK": whether it is on, whether the app should offer it, and whether to show it now. */
   insights: { on: boolean; offered: boolean; askAgain: boolean };
+}
+
+/**
+ * Whether "Help us build a better KROK" is offered to this account: to everyone once the feature is switched on,
+ * otherwise only to the listed test accounts (labels: first 8 hex characters of sha256(uid), as the
+ * analytics-internal task prints them). Review and monitor accounts never count as testers.
+ */
+export function insightsOfferedTo(uid: string, enabled: boolean, testers: string): boolean {
+  if (enabled) return true;
+  if (isReviewerUid(uid)) return false;
+  const label = createHash('sha256').update(uid).digest('hex').slice(0, 8);
+  return testers.split(',').map((t) => t.trim()).includes(label);
 }
 
 /** Whether the app should show the insights screen now. */
