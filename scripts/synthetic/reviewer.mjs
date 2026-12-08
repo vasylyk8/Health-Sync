@@ -11,7 +11,8 @@ export function reviewerBatches() {
   return [...batches(), [header('_events_nutrition'),
     { k: 'ev', ty: 'DietaryEnergyConsumed', u: 'kcal', src: 'Synthetic reviewer nutrition', s: times, v: times.map(() => 600) },
     { k: 'ev', ty: 'DietaryProtein', u: 'g', src: 'Synthetic reviewer nutrition', s: times, v: times.map(() => 30) }],
-  // One day after the shared fixtures' profile (data.mjs, 1 Jan 2024), so this one is always the latest and wins.
-  [header('_events_profile'), { k: 'ev', ty: 'Profile', s: [Date.UTC(2024, 0, 2)], ids: ['synthetic-reviewer-profile'],
+  // Same id and shape as the iPhone's profile record ('profile', stamped at upload time), so each reseed replaces any
+  // profile a phone once uploaded to this account (one arrived on 13 Nov 2026 without a birth date and won get_profile).
+  [header('_events_profile'), { k: 'ev', ty: 'Profile', s: [now], ids: ['profile'],
     meta: [{ dob: '1990-05-01', sex: 'male', wheelchair: false }] }]];
 }
