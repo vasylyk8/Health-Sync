@@ -11,6 +11,7 @@ export function reviewerBatches() {
   return [...batches(), [header('_events_nutrition'),
     { k: 'ev', ty: 'DietaryEnergyConsumed', u: 'kcal', src: 'Synthetic reviewer nutrition', s: times, v: times.map(() => 600) },
     { k: 'ev', ty: 'DietaryProtein', u: 'g', src: 'Synthetic reviewer nutrition', s: times, v: times.map(() => 30) }],
-  [header('_events_profile'), { k: 'ev', ty: 'Profile', s: [Date.UTC(2024, 0, 1)], ids: ['synthetic-reviewer-profile'],
+  // One day after the shared fixtures' profile (data.mjs, 1 Jan 2024), so this one is always the latest and wins.
+  [header('_events_profile'), { k: 'ev', ty: 'Profile', s: [Date.UTC(2024, 0, 2)], ids: ['synthetic-reviewer-profile'],
     meta: [{ dob: '1990-05-01', sex: 'male', wheelchair: false }] }]];
 }
