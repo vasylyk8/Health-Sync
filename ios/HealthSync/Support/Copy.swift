@@ -119,28 +119,19 @@ enum Copy {
     }
 
     enum Notifications {
-        static let title = "Stay in the loop"
-        static let body = "KROK can let you know when:"
-        static let reasons = [
-            "Syncing stops, so your AI never works with old data",
-            "A workout is ready to ask your AI about",
-        ]
-        static let news = "Also tell me about new features"
+        static let title = "Get a nudge from KROK"
+        static let body = "We'll let you know when a workout is ready to ask your AI about, if syncing stops, and when we add something new."
         static let allow = "Turn on notifications"
         static let notNow = "Not now"
     }
 
     enum Settings {
         static let title = "Settings"
-        static let insightsHeader = "Help us build a better KROK"
-        static let insightsToggle = "Share my Apple Health data with the KROK team"
-        static let notificationsHeader = "Notifications"
-        static let sync = "When syncing stops"
-        static let workout = "After a workout"
-        static let news = "New features"
+        static let insightsToggle = "Help us build a better KROK"
+        static let notifications = "Notifications"
+        static let notificationsFooter = "Workout nudges, sync alerts and news about new features."
         static let notificationsOff = "Notifications are off for KROK in iPhone Settings."
         static let openSettings = "Open iPhone Settings"
-        static let crashHeader = "Crash reports"
         static let crash = "Share crash reports"
         static let crashFooter = "Helps us fix crashes. Never contains your health data."
         static let done = "Done"

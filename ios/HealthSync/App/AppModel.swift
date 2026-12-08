@@ -854,28 +854,30 @@ final class AppModel: ObservableObject {
         reportScreen("notifications")
     }
 
-    func answerNotifications(allow: Bool, news: Bool) async {
+    /// One choice covers every kind: sync alerts, workout reminders and feature news (the prompt names all three).
+    func answerNotifications(allow: Bool) async {
         showNotificationsAsk = false
-        var prefs = notificationPrefs
-        prefs.asked = true
         var granted = false
         if allow { granted = await requestNotificationPermission() }
-        prefs.news = granted && news
-        reportProductEvent("notifications_answered", extra: ["answer": !allow ? "skipped" : (!granted ? "denied" : (prefs.news ? "allowed_with_news" : "allowed"))])
+        let prefs = NotificationPrefs(asked: true, sync: granted, workout: granted, news: granted)
+        reportProductEvent("notifications_answered", extra: ["answer": !allow ? "skipped" : (granted ? "allowed" : "denied")])
         notificationPrefs = prefs
         prefs.save(defaults)
         await sendPushSettings()
     }
 
-    func setNotificationPref(sync: Bool? = nil, workout: Bool? = nil, news: Bool? = nil) async {
-        var prefs = notificationPrefs
-        if let sync { prefs.sync = sync }
-        if let workout { prefs.workout = workout }
-        if let news { prefs.news = news }
-        prefs.asked = true
+    /// The single Notifications switch in Settings: on only when iOS allows notifications and KROK may send them.
+    var notificationsOn: Bool {
+        notificationsAuthorized && (notificationPrefs.sync || notificationPrefs.workout || notificationPrefs.news)
+    }
+
+    func setNotifications(on: Bool) async {
+        var granted = notificationsAuthorized
+        if on && !granted { granted = await requestNotificationPermission() }
+        let enabled = on && granted
+        let prefs = NotificationPrefs(asked: true, sync: enabled, workout: enabled, news: enabled)
         notificationPrefs = prefs
         prefs.save(defaults)
-        if !notificationsAuthorized, sync == true || workout == true || news == true { _ = await requestNotificationPermission() }
         await sendPushSettings()
     }
 

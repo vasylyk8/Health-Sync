@@ -1,11 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// Settings from the ••• menu: "Help us build a better KROK", the three notification kinds and crash reports.
+/// Settings from the ••• menu: "Help us build a better KROK" (once offered), notifications and crash reports.
 struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var showDetails = false
+    /// Standard iOS green: the app's own highlight is white in dark mode, which makes an "on" switch look off.
+    private static let switchOn = Color.green
 
     var body: some View {
         NavigationStack {
@@ -14,25 +16,20 @@ struct SettingsView: View {
                     Section {
                         Toggle(Copy.Settings.insightsToggle, isOn: Binding(get: { model.insightsOn }, set: { on in Task { await model.setInsights(on: on) } }))
                             .accessibilityIdentifier("settingsInsights")
+                        .tint(Self.switchOn)
                         Button(Copy.Insights.whatsIncluded) { showDetails = true }
-                    } header: {
-                        Text(Copy.Settings.insightsHeader)
                     } footer: {
                         Text(Copy.Insights.body)
                     }
                 }
                 Section {
-                    Toggle(Copy.Settings.sync, isOn: Binding(get: { model.notificationPrefs.sync }, set: { v in Task { await model.setNotificationPref(sync: v) } }))
-                        .accessibilityIdentifier("settingsSync")
-                    Toggle(Copy.Settings.workout, isOn: Binding(get: { model.notificationPrefs.workout }, set: { v in Task { await model.setNotificationPref(workout: v) } }))
-                        .accessibilityIdentifier("settingsWorkout")
-                    Toggle(Copy.Settings.news, isOn: Binding(get: { model.notificationPrefs.news }, set: { v in Task { await model.setNotificationPref(news: v) } }))
-                        .accessibilityIdentifier("settingsNews")
-                } header: {
-                    Text(Copy.Settings.notificationsHeader)
+                    Toggle(Copy.Settings.notifications, isOn: Binding(get: { model.notificationsOn }, set: { on in Task { await model.setNotifications(on: on) } }))
+                        .accessibilityIdentifier("settingsNotifications")
+                        .tint(Self.switchOn)
                 } footer: {
-                    if model.notificationPrefs.asked && !model.notificationsAuthorized {
-                        VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Copy.Settings.notificationsFooter)
+                        if model.notificationPrefs.asked && !model.notificationsAuthorized {
                             Text(Copy.Settings.notificationsOff)
                             if let url = URL(string: UIApplication.openSettingsURLString) {
                                 Link(Copy.Settings.openSettings, destination: url)
@@ -43,8 +40,7 @@ struct SettingsView: View {
                 Section {
                     Toggle(Copy.Settings.crash, isOn: Binding(get: { model.crashReportsOn }, set: { model.setCrashReports(on: $0) }))
                         .accessibilityIdentifier("settingsCrash")
-                } header: {
-                    Text(Copy.Settings.crashHeader)
+                        .tint(Self.switchOn)
                 } footer: {
                     Text(Copy.Settings.crashFooter)
                 }

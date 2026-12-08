@@ -1,6 +1,6 @@
 # KROK Privacy Policy (DRAFT – needs legal review before launch)
 
-_Last updated: 7 December 2026. Controller: 2ndOp Inc · support@2ndopinions.ai._
+_Last updated: 8 December 2026. Controller: 2ndOp Inc · support@2ndopinions.ai._
 
 ## What KROK does
 KROK copies your **workouts** from Apple Health, with their detailed measurements and GPS routes, plus **daily and hourly summaries** (sleep, heart rate, steps and similar), to our servers, so that the AI assistants **you** connect (Anthropic's Claude and/or OpenAI's ChatGPT) can answer questions about your training and recovery. If you choose, KROK can also share further groups of Apple Health data (see "Additional data groups").
@@ -12,7 +12,7 @@ KROK copies your **workouts** from Apple Health, with their detailed measurement
 - **Account identifiers:** an anonymous Firebase account ID is created on your phone. When you choose Sign in with Apple, Firebase links an Apple account identifier to that same account so you can authorize assistants and restore access. KROK does not request your name or email from Apple; Apple and Firebase may process identity-token claims under their own policies. Dedicated directory-review accounts use an email/password and synthetic data, not customer health data.
 - **Technical and product-usage data:** crash reports; app version; whether onboarding steps, a sync and an assistant connection succeeded; coarse sync and tool-call duration; which assistant and KROK tool were used; and when those events occurred. These events are linked to the pseudonymous KROK account so we can measure the activation funnel and retention. The coarse topic of each assistant request (for example "sleep" or "workouts") is worked out from which KROK data the assistant read, never from the request itself, and the screens you view and your answers to in-app prompts are recorded the same way. They never contain Health values, workout counts or metadata, GPS routes, Health dates, tool arguments, free text, connector links, your email or your Apple identifier.
 - **If you say yes to "Help us build a better KROK"** (optional, asked once; change it any time in **••• menu → Settings**): a profile built from the Apple Health data KROK already stores: age, sex, height, weight and body-fat history, your sports and weekly training volume, running pace and heart rate, sleep, resting heart rate, heart rate variability, VO2 max, steps, the apps and device types that recorded your workouts, and how you use KROK (when, which assistant, how often, and the topics you ask about). Never your cycle data, exact routes or nutrition entries.
-- **Notifications** (if you allow them): a push token for your phone and your choices for sync alerts, workout reminders and feature news. Workout reminders are created on your phone; no workout details are sent for them.
+- **Notifications** (if you allow them): a push token for your phone and whether notifications are on (sync alerts, workout reminders and news about new KROK features). Workout reminders are created on your phone; no workout details are sent for them.
 
 ## Additional data groups (on by default, you choose)
 These groups are read when you connect Apple Health, if you track them. Apple Health shows each type and lets you allow or deny it. You control each group in Apple Health (**Settings › Health › Data Access & Devices › KROK**): turn a type off there and KROK stops reading it. KROK has no separate per-group switch; to remove data already copied to our servers, use **••• menu → Delete All My Data** or email support@2ndopinions.ai.
@@ -29,7 +29,7 @@ If you enter an optional **expected finish time for a race**, it is stored with 
 - To provide the service you asked for: storing your data so your connected assistants can read it (GDPR Art. 6(1)(b)).
 - Health data is special-category data. We process it only with your **explicit consent** (GDPR Art. 9(2)(a)), given when you connect Apple Health (including the types you allow on Apple's permission sheet), and again, per assistant, when you connect Claude or ChatGPT. You can withdraw consent at any time by turning a type off in Apple Health, disconnecting, or deleting your data.
 - "Help us build a better KROK": your **explicit consent** (GDPR Art. 6(1)(a) and Art. 9(2)(a)), to improve the insights KROK gives you. Turn it off any time in Settings; your profile is deleted at once.
-- Notifications: sync alerts and workout reminders to provide the service you switched on (Art. 6(1)(b)); feature news only with your consent (a separate choice, off unless you tick it).
+- Notifications: sync alerts and workout reminders to provide the service you switched on (Art. 6(1)(b)); occasional news about new KROK features with your consent, which you give by turning on notifications (the prompt says so). One switch in Settings turns all notifications off.
 - Crash and usage diagnostics: our legitimate interest in understanding and improving whether the service works (Art. 6(1)(f)). These never contain health data and are not used for advertising or tracking across apps or websites.
 
 ## Who receives it

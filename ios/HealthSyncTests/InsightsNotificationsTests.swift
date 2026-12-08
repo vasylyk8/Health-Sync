@@ -53,17 +53,28 @@ final class InsightsNotificationsTests: XCTestCase {
         XCTAssertFalse(model.insightsOn)
     }
 
-    func testSkippingNotificationsRemembersTheAnswerAndKeepsNewsOff() async {
+    func testSkippingNotificationsRemembersTheAnswerAndTurnsEveryKindOff() async {
         let backend = FakeBackend()
         let (model, defaults) = makeModel(backend)
         model.phase = .home
-        await model.answerNotifications(allow: false, news: true)
+        await model.answerNotifications(allow: false)
         XCTAssertTrue(model.notificationPrefs.asked)
-        XCTAssertFalse(model.notificationPrefs.news)
+        XCTAssertEqual(model.notificationPrefs, NotificationPrefs(asked: true, sync: false, workout: false, news: false))
+        XCTAssertFalse(model.notificationsOn)
         XCTAssertEqual(NotificationPrefs.load(defaults), model.notificationPrefs)
         XCTAssertEqual(backend.pushSettings.count, 1)
         XCTAssertTrue(backend.pushSettings[0].clearToken)
         XCTAssertNil(backend.pushSettings[0].token)
+    }
+
+    func testTurningNotificationsOffInSettingsStopsEveryKind() async {
+        let backend = FakeBackend()
+        let (model, _) = makeModel(backend)
+        model.phase = .home
+        await model.setNotifications(on: false)
+        XCTAssertEqual(model.notificationPrefs, NotificationPrefs(asked: true, sync: false, workout: false, news: false))
+        XCTAssertEqual(backend.pushSettings.last?.news, false)
+        XCTAssertEqual(backend.pushSettings.last?.sync, false)
     }
 
     func testNotificationDefaultsLeaveNewsOff() {
