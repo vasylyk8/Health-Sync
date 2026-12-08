@@ -137,29 +137,36 @@ enum DiagnosticSuite {
                 let sampling = Task { @MainActor in
                     while !Task.isCancelled { probe.sampleDevice(); do { try await Task.sleep(for: .seconds(2)) } catch { break } }
                 }
+                // Split into typed closures: one long nested expression timed out in Xcode Cloud's optimizing type checker.
+                let runEngine: () async throws -> SyncEngine.Outcome = {
+                        try await InitialSyncExperiments.$strategy.withValue(InitialSyncExperiments.Strategy(rawValue: variant.strategy)) {
+                            try await InitialSyncExperiments.$historyStart.withValue(try await source.earliestDailyDate()) {
+                                try await InitialSyncExperiments.$historyEnd.withValue(saved.cutoff) {
+                                    try await SyncTiming.$diagnostic.withValue(SyncTiming(persistEnabled: false)) {
+                                        do { return try await engine.run() } catch {
+                                            guard variant.fault == "network", !Task.isCancelled else { throw error }
+                                            probe.count("injectedNetworkFailureRecovered"); return try await engine.run()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                }
+                let runInComparisonContext: () async throws -> SyncEngine.Outcome = {
+                    try await PhoneSyncComparisonContext.$width.withValue(variant.width) {
+                        try await PhoneSyncComparisonContext.$queryLimit.withValue(variant.queryLimit > 0 ? variant.queryLimit : nil) {
+                            try await PhoneSyncComparisonContext.$historyCapacity.withValue(variant.historyCapacity > 0 ? variant.historyCapacity : nil) { try await PhoneSyncComparisonContext.$cacheRows.withValue(variant.cacheRows > 0 ? variant.cacheRows : nil) { try await PhoneSyncComparisonContext.$includeRoutes.withValue(variant.includeRoutes) { try await PhoneSyncComparisonContext.$cutoff.withValue(saved.cutoff) {
+                                try await runEngine()
+                            } } } }
+                        }
+                    }
+                }
                 let start = ProcessInfo.processInfo.systemUptime
                 let outcome: SyncEngine.Outcome
                 do {
                     outcome = try await SyncProbe.$runSalt.withValue(saved.id) { try await SyncProbe.$recorder.withValue(variant.instrument ? probe : nil) { try await SyncProbe.$statisticsFault.withValue(variant.fault) {
                         try await SyncProbe.$rawCapture.withValue(variant.replay || !variant.captureRaw ? nil : raw) {
-                            try await PhoneSyncComparisonContext.$width.withValue(variant.width) {
-                                try await PhoneSyncComparisonContext.$queryLimit.withValue(variant.queryLimit > 0 ? variant.queryLimit : nil) {
-                                    try await PhoneSyncComparisonContext.$historyCapacity.withValue(variant.historyCapacity > 0 ? variant.historyCapacity : nil) { try await PhoneSyncComparisonContext.$cacheRows.withValue(variant.cacheRows > 0 ? variant.cacheRows : nil) { try await PhoneSyncComparisonContext.$includeRoutes.withValue(variant.includeRoutes) { try await PhoneSyncComparisonContext.$cutoff.withValue(saved.cutoff) {
-                                        try await InitialSyncExperiments.$strategy.withValue(InitialSyncExperiments.Strategy(rawValue: variant.strategy)) {
-                                            try await InitialSyncExperiments.$historyStart.withValue(try await source.earliestDailyDate()) {
-                                                try await InitialSyncExperiments.$historyEnd.withValue(saved.cutoff) {
-                                                    try await SyncTiming.$diagnostic.withValue(SyncTiming(persistEnabled: false)) {
-                                                        do { return try await engine.run() } catch {
-                                                            guard variant.fault == "network", !Task.isCancelled else { throw error }
-                                                            probe.count("injectedNetworkFailureRecovered"); return try await engine.run()
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    } } } }
-                                }
-                            }
+                            try await runInComparisonContext()
                         }
                     }
                 } } } catch { sampling.cancel(); await sampling.value; throw error }
