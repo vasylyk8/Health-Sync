@@ -60,6 +60,7 @@ jobs:
       # where the artifact storage host is not reachable.
       - name: Review screenshots in log
         if: always()
+        continue-on-error: true
         run: |
           [ -f screenshots/manifest.json ] || exit 0
           python3 - <<'PY'
