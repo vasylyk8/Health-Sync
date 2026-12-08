@@ -1,0 +1,32 @@
+# Final Surge training plan
+
+Lets a KROK user connect Final Surge so their AI assistant can see the workouts a coach planned and compare them with what Apple Health recorded.
+
+## Status
+- **Step 1 (this change): connect, sync, store.** Server switch `FINAL_SURGE_ENABLED` is off; the owner's account (label in `FINAL_SURGE_TESTERS`, default `be6b008f`) sees it first.
+- **Step 2 (next): AI tools** `get_planned_workouts` and `compare_plan_to_actual`, behind a new OAuth scope `training:plans:read` (not in the defaults) and the in-app "Let AI assistants see my plan" switch (also enforced for private links, which skip scope checks). Built once `finalsurge-shapes` shows the real field names.
+
+## How it works
+- Final Surge has **no public API**. KROK uses the JSON API of Final Surge's own web app (`https://beta.finalsurge.com/api`): `POST /login`, `GET /WorkoutList`, `GET /WorkoutBuilderGet`. These are undocumented and may change; the client (`firebase/functions/src/finalsurge/client.ts`) treats anything unexpected as `changed`.
+- **Risk accepted by the owner:** Final Surge's terms require written consent for automated access; Apple (guideline 5.2.2) may ask for proof of permission. The owner chose to build now and ask Final Surge for partner access in parallel. Turning `FINAL_SURGE_ENABLED` off hides the feature; connections keep syncing until users disconnect (or delete them with a one-off task if Final Surge objects).
+- **Connect** (`connectFinalSurge` callable, runtime identity): checks the login with Final Surge, encrypts login and session with Cloud KMS (`krok/finalsurge-login`, europe-west1, bound to the uid), stores them, queues the first import. Max 10 attempts per hour per account.
+- **Sync** (`finalSurgeSyncTask`, runs as `krok-finalsurge-sync`, the only identity allowed to decrypt): first import 365 days back and 42 ahead; then every 3 hours (`finalSurgeSchedule`) 7 days back and 28 ahead. Step detail is fetched only for new or edited workouts; at most 120 detail calls per run, nearest days first, a long first import continues 2 minutes later. Honours `Retry-After`; backoff 1 h → 24 h after failures; a rejected password sets status `reconnect` and stops until the user signs in again.
+- **Safety:** every write checks account generation, deletion and the connection version; removals only after a complete listing; all data under `users/{uid}` (deleted with the account). Details in `docs/DATA_CONTRACT.md`.
+- **App:** a "Connect Final Surge" pill on Home (only when offered) opens the Training plan sheet: email, password, status, the AI sharing switch (off by default), disconnect.
+
+## Operating it
+- See the data shapes (no values) for the test accounts: run the `bootstrap` workflow with task `finalsurge-shapes`.
+- Alert "Final Surge sync needs attention" fires on more than 2 `finalsurge problem` log lines in 10 minutes (`changed` = Final Surge changed its API, `crypto` = key or identity broken, `enqueue_failed`).
+- Turn on for everyone: set `FINAL_SURGE_ENABLED=true` in the deploy environment (owner's decision; privacy policy already describes the feature).
+
+## Partner request (owner sends from support@2ndopinions.ai)
+Subject: Read-only Final Surge integration for KROK
+
+> Hi Final Surge team,
+>
+> I'm building KROK, an iPhone app that helps athletes review the workouts Apple Health recorded. We'd like athletes to authorize KROK to read their Final Surge plans so they can see upcoming sessions and compare them with what they actually did.
+>
+> Do you offer a supported partner API or export feed with revocable, read-only access to scheduled workout dates, structured steps and targets, athlete-visible coach notes, and plan revisions? We'd like to start with one consenting athlete. Could you share the available fields, rate limits, sandbox options, and terms for showing that data to the athlete through Claude or ChatGPT when they explicitly opt in?
+>
+> Thanks,
+> KROK

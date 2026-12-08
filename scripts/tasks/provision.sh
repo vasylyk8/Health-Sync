@@ -88,6 +88,47 @@ else
   done
 fi
 
+step "Final Surge: login key and sync identity (docs/FINAL_SURGE.md)"
+# The Final Surge login a user enters is encrypted with this key. The shared runtime account may only encrypt; only the
+# dedicated sync account (which runs nothing but finalSurgeSyncTask) may decrypt. Any step that fails leaves a warning
+# and the feature reports "not available" or a sync error instead of breaking the deploy.
+gcloud services enable cloudkms.googleapis.com --quiet
+FS_RING=krok FS_KEY=finalsurge-login
+gcloud kms keyrings describe "$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keyrings create "$FS_RING" --location="$REGION" --quiet || echo "::warning::could not create key ring $FS_RING"
+gcloud kms keys describe "$FS_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$FS_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $FS_KEY"
+FS_SA_NAME=krok-finalsurge-sync
+FS_SA="$FS_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$FS_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$FS_SA_NAME" --display-name="KROK Final Surge sync (only identity that can decrypt Final Surge logins)" --quiet || \
+  echo "::warning::could not create $FS_SA"
+key_grant() { # member role
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$FS_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $FS_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $FS_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $FS_KEY to $1"; return 0
+}
+key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+key_grant "serviceAccount:$FS_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+# Firestore (plans and sync state), queueing its own follow-up task, being invoked by Cloud Tasks, writing logs.
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$FS_SA" "$role"; done
+for member in "serviceAccount:$FS_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$FS_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $FS_SA to $member" || echo "::warning::could not let $member act as $FS_SA: $(tail -1 /tmp/iam.err)"
+done
+# deploy.sh runs the sync task as the dedicated account only when the deployer may act as it; otherwise as the runtime
+# account, which cannot decrypt (syncs then fail safely with a "crypto" error and the deploy still succeeds).
+if gcloud iam service-accounts get-iam-policy "$FS_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$FS_SA" > /tmp/finalsurge-sa
+else
+  echo "::warning::Final Surge sync identity is not ready; Final Surge syncs will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/finalsurge-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$FS_KEY" > /tmp/finalsurge-key
+
 step "Anonymous sign-in"
 cfg=$(api PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=signIn.anonymous.enabled" '{"signIn":{"anonymous":{"enabled":true}}}')
 if ! echo "$cfg" | grep -q '"anonymous"'; then

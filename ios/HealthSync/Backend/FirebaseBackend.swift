@@ -125,6 +125,23 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         return try JSONDecoder().decode(ServerStatus.self, from: json)
     }
 
+    func connectFinalSurge(email: String, password: String) async throws -> FinalSurgeStatus {
+        try Self.decodeFinalSurge(await call("connectFinalSurge", ["email": email, "password": password]))
+    }
+
+    func disconnectFinalSurge() async throws {
+        _ = try await call("disconnectFinalSurge", [:])
+    }
+
+    func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus {
+        try Self.decodeFinalSurge(await call("setFinalSurgeSharing", ["on": on]))
+    }
+
+    private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {
+        guard let data else { throw BackendError.badResponse }
+        return try JSONDecoder().decode(FinalSurgeStatus.self, from: JSONSerialization.data(withJSONObject: data))
+    }
+
     func batchExists(batchId: String) async throws -> Bool {
         let data = try await call("batchExists", ["batchId": batchId])
         return (data as? [String: Any])?["exists"] as? Bool ?? false

@@ -518,3 +518,49 @@ describe('push notifications', () => {
     expect(real.sent.map((x) => x.token)).not.toContain(token('x'));
   });
 });
+
+describe('Final Surge plan store on real Firestore', () => {
+  const plan = (key: string, date: string) => ({ key, date, listHash: 'h', rowJson: '{}', stepsJson: null, firstSeenAt: 1, updatedAt: 1, history: [] });
+
+  it('guards sync writes against disconnect, reconnect and deletion, and account deletion removes everything', async () => {
+    const { FirestorePlanStore } = await import('../../src/finalsurge/store.js');
+    const store = new FirestorePlanStore(db);
+    await registerDevice(db, 'fs1', 'UTC');
+    const first = await store.connect('fs1', { login: 'ct', session: null, shareWithAI: false }, 1);
+    expect(first).not.toBeNull();
+    expect(await store.writePlanned(first!.guard, [plan('A', '2026-12-09'), plan('B', '2026-12-10')], [])).toBe(true);
+    expect((await store.listPlanned('fs1', '2026-12-10', '2026-12-31')).map((p) => p.key)).toEqual(['B']);
+    expect(await store.dueConnections(Date.now(), 10)).toEqual(['fs1']);
+
+    // A lease blocks a second run; release makes it due again.
+    const leased = await store.lease('fs1', 100, 60_000);
+    expect(leased).not.toBeNull();
+    expect(await store.lease('fs1', 200, 60_000)).toBeNull();
+
+    // Reconnecting replaces the connection: old plans go, the old sync's writes are refused.
+    const second = await store.connect('fs1', { login: 'ct2', session: null, shareWithAI: false }, 2);
+    expect(await store.listPlanned('fs1')).toEqual([]);
+    expect(await store.writePlanned(first!.guard, [plan('C', '2026-12-11')], [])).toBe(false);
+    expect(await store.update(first!.guard, { status: 'ok' })).toBe(false);
+    expect(await store.writePlanned(second!.guard, [plan('D', '2026-12-12')], [])).toBe(true);
+
+    // Deletion started: writes refused, then the purge removes the connection and the plans.
+    await beginDeletion(db, 'fs1');
+    expect(await store.writePlanned(second!.guard, [plan('E', '2026-12-13')], [])).toBe(false);
+    await purgeUserData({ db, incoming: new DirBlobs(), data: new DirBlobs(), deleteAuthUser: async () => undefined }, 'fs1');
+    expect((await db.doc('users/fs1/integrations/finalsurge').get()).exists).toBe(false);
+    expect((await db.collection('users/fs1/plannedWorkouts').get()).size).toBe(0);
+  });
+
+  it('disconnect removes the login and every plan', async () => {
+    const { FirestorePlanStore } = await import('../../src/finalsurge/store.js');
+    const store = new FirestorePlanStore(db);
+    await registerDevice(db, 'fs2', 'UTC');
+    const c = await store.connect('fs2', { login: 'ct', session: 'st', shareWithAI: true }, 1);
+    await store.writePlanned(c!.guard, Array.from({ length: 450 }, (_, i) => plan(`K${i}`, '2026-12-09')), []);
+    await store.disconnect('fs2');
+    expect(await store.getConnection('fs2')).toBeNull();
+    expect((await db.collection('users/fs2/plannedWorkouts').get()).size).toBe(0);
+    expect(await store.connect('nobody', { login: 'ct', session: null, shareWithAI: false }, 1)).toBeNull();
+  });
+});

@@ -125,6 +125,11 @@ After 30+ days without a sync (deletion records expire in HealthKit): a full `re
 - Product analytics: `productEvents/{id}` contains an allowlisted app/sync event (name, app version, build channel, sync outcome, coarse duration, upload-file counts) and expires after 90 days; `accessLog/{id}` contains provider, tool name, outcome, coarse duration and whether the tool said its data was complete, and expires after 90 days; `analyticsDaySets/{UTC-date}` lists the account ids active or syncing that day (only for distinct 7/28-day counts; expires after 90 days, ids removed on deletion); `analyticsRollups/{UTC-date}` and `analyticsAdjustments/{UTC-date}` contain only aggregate counts and duration sums, with no account identifier. `users/{uid}/batches/{batchId}.counts` holds the record check of a processed upload (type, records sent, stored, skipped; 30-day TTL). The private operator MCP reads rollups only. See docs/ANALYTICS.md.
 Publishing a batch is one Firestore transaction that checks the user's `generation` (so a deletion that started meanwhile wins).
 
+### Final Surge training plan (not from Apple Health; docs/FINAL_SURGE.md)
+- `users/{uid}/integrations/finalsurge`: `{ provider, connVersion, login, session, status, errorCode, shareWithAI, connectedAt, lastSyncAt, lastAttemptAt, initialDone, notBefore, failures, leaseUntil, planned }`. `login` (`{email,password}`) and `session` (`{token,userKey}`) are Cloud KMS ciphertexts bound to the uid; only the `finalSurgeSyncTask` identity can decrypt. `shareWithAI` (default false) is the user's opt-in for assistants to read the plan.
+- `users/{uid}/plannedWorkouts/{workoutKey}`: `{ key, date (calendar day, YYYY-MM-DD, never timezone-converted), listHash, rowJson, stepsJson, firstSeenAt, updatedAt, history[≤3] }`. `rowJson`/`stepsJson` are Final Surge's own JSON, kept whole; `history` holds earlier versions after coach edits.
+- Written only by the sync (first import: 365 days back, 42 ahead; then every 3 h: 7 back, 28 ahead). Every write is a transaction that checks the account's `generation`, `deleting` and the connection's `connVersion`, so nothing survives a disconnect, reconnect or deletion that started meanwhile. A workout is removed only after a complete listing of the window.
+
 ### Visible vs accepted
 The phone's upload ack only means **accepted**. "Synced" in the app and every tool's coverage come from `visibleAt`/coverage, set only when the manifest is published.
 
@@ -139,7 +144,7 @@ The phone's upload ack only means **accepted**. "Synced" in the app and every to
 ## 6. Deletion ("Delete all my data")
 1. The callable sets `users/{uid}.deleting=true`, bumps `generation` and deletes all token hashes (connectors stop immediately).
 2. It enqueues a Cloud Tasks job (retried until success) that deletes `incoming/{uid}/`, `data/{uid}/` (including raw streams), all Firestore docs under `users/{uid}` (manifests, workout indexes and linked analytics milestones), product events, access-log entries, the account id in analytics day sets, and finally the Auth user. Before that, when deletion begins, the account's identifier-free share of the last 40 days of aggregate counts is added to `analyticsAdjustments` so recent totals do not shift.
-3. Ingestion checks `deleting`/`generation` inside its publish transaction and discards late work.
+3. Ingestion checks `deleting`/`generation` inside its publish transaction and discards late work. The Final Surge sync does the same, and its data (encrypted login, plans) lives under `users/{uid}`, so step 2 removes it. Disconnecting Final Surge alone deletes the login and every plan at once.
 4. Storage soft-delete is disabled on the bucket, so deleted objects are gone. The privacy policy states deletion completes within 24 h.
 5. One-off migration: `scripts/tasks/cleanup-legacy` removes the data types of the previous app version (after backing them up for 14 days).
 

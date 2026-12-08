@@ -67,6 +67,11 @@ log_policy() { # display metric threshold
 log_policy "Server errors" hs_errors 10
 log_policy "Uploads being rejected" hs_batch_rejected 20
 log_policy "Analytics numbers need attention" hs_analytics_problem 0
+# Final Surge (unofficial API): "changed" means its answers no longer look as expected, "crypto" means the login key or
+# sync identity is broken. A few in 10 minutes means it is not one user's problem (docs/FINAL_SURGE.md).
+gcloud logging metrics describe hs_finalsurge_problem >/dev/null 2>&1 || gcloud logging metrics create hs_finalsurge_problem \
+  --description="Final Surge sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="finalsurge problem"'
+log_policy "Final Surge sync needs attention" hs_finalsurge_problem 2
 # The cost job (rollupCosts) reports each budget threshold, an over-budget forecast, a spike, a silent billing export or
 # missing AI-spend metering once. No resource type in the metric filter, so the cost-check task's test line
 # (written from GitHub as a "global" log entry) proves the email path end to end.

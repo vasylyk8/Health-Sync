@@ -1,4 +1,5 @@
 import { probeBatch, validateProbe, DiagnosticProbeError } from './diagnostics/probe.js';
+import { createHash } from 'node:crypto';
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -29,6 +30,11 @@ import { ALERT_CHECKS, HOURLY_WINDOW_DAYS, ROLLUP_WINDOW_DAYS, rebuildAnalyticsR
 import { handleAnalyticsMcp } from './analytics/mcp.js';
 import { RestBigQuery } from './costs/bigquery.js';
 import { rebuildCostRollups } from './costs/rollup.js';
+import { FinalSurgeClient } from './finalsurge/client.js';
+import { KmsCrypter } from './finalsurge/crypto.js';
+import { FirestorePlanStore } from './finalsurge/store.js';
+import { connectFinalSurge as connectFS, disconnectFinalSurge as disconnectFS, finalSurgeOfferedTo, finalSurgeStatus, setFinalSurgeSharing as setFSSharing } from './finalsurge/connect.js';
+import { syncUser } from './finalsurge/sync.js';
 
 // Values written to functions/.env by the deploy workflow (see scripts/tasks/deploy.sh).
 const INCOMING_BUCKET = defineString('INCOMING_BUCKET');
@@ -44,6 +50,16 @@ const INSIGHTS_ENABLED = defineBoolean('INSIGHTS_ENABLED', { default: false });
 const INSIGHTS_TESTERS = defineString('INSIGHTS_TESTERS', { default: '' });
 const insightsOffered = (uid: string) => account.insightsOfferedTo(uid, INSIGHTS_ENABLED.value(), INSIGHTS_TESTERS.value());
 const PUSH_ENABLED = defineBoolean('PUSH_ENABLED', { default: false });
+/**
+ * Final Surge planned workouts (docs/FINAL_SURGE.md). Off for everyone until FINAL_SURGE_ENABLED; the listed test accounts
+ * (labels, as for INSIGHTS_TESTERS) see it before. FINAL_SURGE_KMS_KEY encrypts the login; FINAL_SURGE_SA is the only
+ * identity allowed to decrypt it, and only the sync task runs as it.
+ */
+const FINAL_SURGE_ENABLED = defineBoolean('FINAL_SURGE_ENABLED', { default: false });
+const FINAL_SURGE_TESTERS = defineString('FINAL_SURGE_TESTERS', { default: '' });
+const FINAL_SURGE_KMS_KEY = defineString('FINAL_SURGE_KMS_KEY', { default: '' });
+const FINAL_SURGE_SA = defineString('FINAL_SURGE_SA');
+const finalSurgeOffered = (uid: string) => finalSurgeOfferedTo(uid, FINAL_SURGE_ENABLED.value(), FINAL_SURGE_TESTERS.value());
 
 initializeApp();
 setGlobalOptions({ region: REGION, serviceAccount: RUNTIME_SA });
@@ -65,6 +81,18 @@ const deps = () => (cached ??= makeDeps());
 let cachedOAuth: KrokOAuth | undefined;
 const oauth = () => (cachedOAuth ??= new KrokOAuth(new FirestoreOAuthStore(deps().db), OAUTH_BASE_URL.value()));
 let cachedRouter: ReturnType<typeof createOAuthRouter> | undefined;
+let cachedPlans: FirestorePlanStore | undefined;
+const plans = () => (cachedPlans ??= new FirestorePlanStore(deps().db));
+let cachedAdc: ReturnType<typeof applicationDefault> | undefined;
+const kmsToken = async () => (await (cachedAdc ??= applicationDefault()).getAccessToken()).access_token;
+/** Throws (mapped to "unavailable") when the key is not configured, so connecting fails cleanly instead of storing a password unencrypted. */
+const crypter = () => {
+  try { return new KmsCrypter(FINAL_SURGE_KMS_KEY.value(), kmsToken); }
+  catch { throw new AccountError('unavailable', 'Final Surge is not available right now.'); }
+};
+const FINAL_SURGE_QUEUE = `locations/${REGION}/functions/finalSurgeSyncTask`;
+const enqueueFinalSurge = (uid: string, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(FINAL_SURGE_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 
 export const authorization = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, (req, res) => {
   cachedRouter ??= createOAuthRouter(oauth(), async (token) => {
@@ -152,7 +180,14 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
   return account.createConnectorLink(deps().db, uid, provider, PUBLIC_BASE_URL.value());
 }));
 
-export const getStatus = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }); }));
+export const getStatus = onCall(callableOpts, wrap(async (req) => {
+  const uid = uidOf(req);
+  const [status, finalSurge] = await Promise.all([
+    account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
+    finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
+  ]);
+  return { ...status, finalSurge };
+}));
 
 export const setInsightsConsent = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return account.setInsightsConsent(deps().db, uid, req.data, { offered: insightsOffered(uid) }); }));
 /** Notification settings and push token. Sending is off until the APNs key is uploaded and PUSH_ENABLED is on. */
@@ -175,6 +210,50 @@ export const disconnectProvider = onCall(callableOpts, wrap(async (req) => {
   await account.disconnect(deps().db, uidOf(req), parseProvider((req.data as { provider?: unknown })?.provider));
   return { ok: true };
 }));
+
+// ---- Final Surge planned workouts (docs/FINAL_SURGE.md) --------------------------------------
+
+export const connectFinalSurge = onCall({ ...callableOpts, timeoutSeconds: 60 }, wrap((req) => {
+  const uid = uidOf(req);
+  return connectFS({ store: plans(), crypter: crypter(), client: new FinalSurgeClient(), hit: (k, l, w) => deps().tokens.hit(k, l, w), enqueueSync: (u) => enqueueFinalSurge(u) },
+    uid, req.data, finalSurgeOffered(uid));
+}));
+
+export const disconnectFinalSurge = onCall(callableOpts, wrap((req) => disconnectFS(plans(), uidOf(req))));
+
+export const setFinalSurgeSharing = onCall(callableOpts, wrap((req) => setFSSharing(plans(), uidOf(req), req.data)));
+
+/** The only function that can decrypt a Final Surge login (it runs as FINAL_SURGE_SA). One account per task. */
+export const finalSurgeSyncTask = onTaskDispatched(
+  { serviceAccount: FINAL_SURGE_SA, retryConfig: { maxAttempts: 2, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '256MiB', timeoutSeconds: 540 },
+  async (req) => {
+    const uid = (req.data as { uid?: unknown }).uid;
+    if (typeof uid !== 'string' || !uid) return;
+    const result = await syncUser({ store: plans(), crypter: new KmsCrypter(FINAL_SURGE_KMS_KEY.value(), kmsToken), client: new FinalSurgeClient() }, uid);
+    // The first import of a long history continues in a couple of minutes instead of waiting for the schedule.
+    if (result.outcome === 'more') await enqueueFinalSurge(uid, 120).catch(() => undefined);
+  },
+);
+
+/** Every 3 hours: queues a sync for each Final Surge connection that is due (the queue spreads and caps them). */
+export const finalSurgeSchedule = onSchedule({ schedule: '41 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await plans().dueConnections(now, 2000); }
+  catch (err) {
+    // Right after the first deploy the Firestore index for this query may still be building.
+    if ((err as { code?: number }).code === 9) { log.info('finalsurge schedule waiting for index', { job: 'finalSurgeSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    // Named per account and slot, so an overlapping run cannot queue the same account twice.
+    try { await enqueueFinalSurge(uid, 0, `fs-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('finalsurge problem', { job: 'finalSurgeSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
+  }
+  log.info('finalsurge schedule', { job: 'finalSurgeSchedule', count: queued });
+});
 
 export const deleteAllData = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);

@@ -7,6 +7,7 @@ source "$(dirname "$0")/lib.sh"
 step "Build and deploy"
 cd "$ROOT/firebase/functions"
 npm ci --no-audit --no-fund
+# FINAL_SURGE_TESTERS: the owner's account sees Final Surge before it is switched on for everyone (FINAL_SURGE_ENABLED).
 # INSIGHTS_TESTERS: the owner's own account (label from the analytics-internal task) sees "Help us build a better KROK"
 # before the feature is switched on for everyone.
 cat > .env.$P <<ENV
@@ -19,6 +20,10 @@ ENFORCE_APP_CHECK=${ENFORCE_APP_CHECK:-false}
 INSIGHTS_ENABLED=${INSIGHTS_ENABLED:-false}
 PUSH_ENABLED=${PUSH_ENABLED:-false}
 INSIGHTS_TESTERS=${INSIGHTS_TESTERS:-be6b008f}
+FINAL_SURGE_ENABLED=${FINAL_SURGE_ENABLED:-false}
+FINAL_SURGE_TESTERS=${FINAL_SURGE_TESTERS:-be6b008f}
+FINAL_SURGE_KMS_KEY=$(cat /tmp/finalsurge-key 2>/dev/null || true)
+FINAL_SURGE_SA=$(cat /tmp/finalsurge-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
 ENV
 cd "$ROOT/firebase"
 firebase_cli target:apply storage incoming "$INCOMING" >/dev/null
