@@ -35,9 +35,8 @@ platform :ios do
       # The launch-speed test runs there too: a simulator cannot measure phone speed.
       skip_testing: ["HealthSyncUITests/QAUITests", "HealthSyncUITests/HealthBenchUITests", "HealthSyncUITests/DailyCheckUITests", "HealthSyncUITests/AuditUITests/testLaunchPerformance"],
       derived_data_path: "DerivedData",
-      # Screen tests run on two simulator copies at once.
-      parallel_testing: true,
-      concurrent_workers: 2,
+      # No parallel testing: two simulator copies on a 3-core CI Mac made screen tests 5x slower and time out.
+      parallel_testing: false,
       output_directory: "fastlane/test_output",
       # Ad-hoc simulator signing keeps entitlements (HealthKit) without an Apple account.
       xcargs: "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=",
