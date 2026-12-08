@@ -4,6 +4,14 @@ Status: **approved by the owner's lawyer (7 December 2026), with the recommendat
 
 Previous status: draft, not published. Nothing here is live. The server features are switched off (`INSIGHTS_ENABLED`, `PUSH_ENABLED`) and the iPhone screens are not released. After approval: update `PRIVACY_POLICY.md`, `privacy.html`, `DPIA.md`, `HEALTHKIT_SHARING.md` and `APP_STORE.md`, then release the app and switch the features on.
 
+## Decision, 8 December 2026: one notifications choice
+
+The owner asked for feature news to be part of the single notifications opt-in instead of a separate box, and asked for a decision without going back to the lawyer. Decided: allowed, with these conditions.
+- The prompt names all three kinds, news included ("…and when we add something new"), before Apple's permission prompt: explicit consent language for Apple Guideline 4.5.4.
+- News is only about KROK's own features: no offers, prices or third parties, and at most about once a month.
+- One switch in Settings turns all notifications off (withdrawal as easy as consent).
+- Residual risk: an EU regulator could see bundling promotional messages with service alerts as consent that is not freely given (GDPR Art. 7(4)). Judged low because the messages are about the service the person uses, are rare, and are easy to stop. If challenged: restore a separate news switch in Settings.
+
 ## 1. The consent screen (shown once at sign-up; once to existing users)
 
 Placed after the Apple Health permission and before Sign in with Apple. Existing users see it once on Home. Neither button is pre-selected; "Not now" is equally easy.

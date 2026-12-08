@@ -24,7 +24,7 @@
 | Sensitive data breach has high impact (cycle) | Low | High | Same technical safeguards as other data; sensitive groups are opt-in so most users never store them. Review whether additional encryption or shorter retention is warranted before launch. |
 | Opt-in insights profiles ("Help us build a better KROK") are read by the team and re-identified | Low | Medium | Explicit, versioned consent (Art. 6(1)(a) + 9(2)(a)) with equal "Not now"; off by default and switched on from the server; random labels, never account IDs; individual reads logged for one year; no cycle, route or nutrition data; deleted at withdrawal; purpose limited to improving KROK's insights, never marketing; operator analytics link rotated before switch-on. |
 | Insights profiles reach an AI tool's provider | Medium | Medium | Profiles are read only through AI tools used under a data processing agreement (the owner's Claude must be on a business plan); disclosed in the privacy policy as a recipient category. **Residual (owner-accepted):** the owner's own plan is not enforced in code. |
-| Notifications reveal health information on a lock screen | Low | Medium | Notification text is generic (no sport, values or dates); feature news needs a separate opt-in; each kind can be switched off in Settings. |
+| Notifications reveal health information on a lock screen | Low | Medium | Notification text is generic (no sport, values or dates); feature news is named on the notifications prompt and limited to KROK's own features (no offers or third parties); one switch in Settings turns all notifications off. |
 
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
