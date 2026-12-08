@@ -113,3 +113,20 @@ schemes:
         - HealthSyncUITests
     archive:
       config: Release
+  # Xcode Cloud's test run: the same tests as ios-ci (fastlane test skips these; see Fastfile).
+  HealthSyncCloudTests:
+    build:
+      targets:
+        HealthSync: all
+        HealthSyncTests: [test]
+        HealthSyncUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - HealthSyncTests
+        - name: HealthSyncUITests
+          skippedTests:
+            - QAUITests
+            - HealthBenchUITests
+            - DailyCheckUITests
+            - AuditUITests/testLaunchPerformance()

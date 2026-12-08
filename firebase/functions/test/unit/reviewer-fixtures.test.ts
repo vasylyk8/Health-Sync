@@ -20,3 +20,21 @@ it('ingests reviewer nutrition and profile fixtures through the real parser and 
   const profile = await getProfile(deps(env, 'Europe/Berlin'));
   expect(profile.profile).toMatchObject({ dob: '1990-05-01', age_years: 36, sex: 'male', wheelchair: false });
 });
+
+it('a reseed replaces a profile a phone uploaded to the reviewer account earlier', async () => {
+  const env = makeEnv(Date.UTC(2026, 11, 8));
+  env.meta.users.get(env.uid)!.categories = REVIEWER_CATEGORIES;
+  const put = async (lines: Record<string, unknown>[]) => {
+    const object = `incoming/${env.uid}/${lines[0]!.batchId}.ndjson.gz`;
+    await env.incoming.write(object, gzipSync(lines.map((line) => JSON.stringify(line)).join('\n')));
+    expect(await ingestObject(object, { incoming: env.incoming, data: env.data, meta: env.meta, now: () => env.now })).toBe('published');
+  };
+  // What production holds: the old reviewer fixture, then a phone-shaped profile without a birth date, stamped 13 Nov 2026.
+  const at = Date.UTC(2026, 10, 13, 6, 58);
+  const head = (batchId: string, seq: number) => ({ kind: 'header', schema: 2, batchId, type: '_events_profile', seq, tz: 'Europe/Berlin', createdAt: seq, mode: 'anchored', caughtUp: true });
+  await put([head('00000000-0000-4000-8000-000000000001', Date.UTC(2026, 9, 1)), { k: 'ev', ty: 'Profile', s: [Date.UTC(2024, 0, 2)], ids: ['synthetic-reviewer-profile'], meta: [{ dob: '1990-05-01', sex: 'male', wheelchair: false }] }]);
+  await put([head('00000000-0000-4000-8000-000000000002', at), { k: 'ev', ty: 'Profile', s: [at], ids: ['profile'], meta: [{ sex: 'male', moveMode: 'activeEnergy' }] }]);
+  expect((await getProfile(deps(env, 'Europe/Berlin'))).profile).not.toHaveProperty('dob');
+  await put((reviewerBatches() as Record<string, unknown>[][]).at(-1)!);
+  expect((await getProfile(deps(env, 'Europe/Berlin'))).profile).toMatchObject({ dob: '1990-05-01', sex: 'male' });
+});
