@@ -163,6 +163,8 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
             _ = try await user.reauthenticate(with: credential)
             return
         }
+        // The throwaway install account; if the Apple ID already owns a KROK account, the app switches away from it.
+        let installUid = user.uid
         do {
             _ = try await user.link(with: credential)
         } catch let error as NSError where error.domain == AuthErrorDomain && error.code == AuthErrorCode.credentialAlreadyInUse.rawValue {
@@ -188,6 +190,11 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
             }
         }
         _ = try await Auth.auth().currentUser?.getIDToken(forcingRefresh: true)
+        // Analytics: the account switched to names the install it came from, so the operator's own reinstalls are left
+        // out of the install numbers. Best effort; sent from the restored account.
+        if let current = Auth.auth().currentUser?.uid, current != installUid {
+            _ = try? await call("recordProductEvent", ["name": "restore_completed", "previousInstall": installUid, "channel": BuildChannel.current])
+        }
     }
 
     func signInReviewer(email: String, password: String) async throws {
