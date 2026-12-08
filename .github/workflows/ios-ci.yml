@@ -56,6 +56,23 @@ jobs:
           mkdir -p screenshots
           RESULT=$(ls -d fastlane/test_output/*.xcresult | head -1)
           xcrun xcresulttool export attachments --path "$RESULT" --output-path screenshots || true
+      # Review screenshots (attachments named review-*) printed into the log as small JPEGs, so they can be read
+      # where the artifact storage host is not reachable.
+      - name: Review screenshots in log
+        if: always()
+        continue-on-error: true
+        run: |
+          [ -f screenshots/manifest.json ] || exit 0
+          python3 - <<'PY'
+          import json, base64, subprocess, os
+          for test in json.load(open('screenshots/manifest.json')):
+              for a in test.get('attachments', []):
+                  name = a.get('suggestedHumanReadableName', '')
+                  if not name.startswith('review-'): continue
+                  src = os.path.join('screenshots', a['exportedFileName']); out = '/tmp/' + name.split('_')[0] + '.jpg'
+                  subprocess.run(['sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '70', '-Z', '1000', src, '--out', out], check=True, capture_output=True)
+                  print('REVIEW-BEGIN ' + os.path.basename(out)); print(base64.b64encode(open(out, 'rb').read()).decode()); print('REVIEW-END')
+          PY
       - name: Failure summary
         if: failure()
         run: |

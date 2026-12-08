@@ -11,6 +11,11 @@ struct HealthSyncApp: App {
     @StateObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     private let benchMode = ProcessInfo.processInfo.arguments.contains("-healthBench")
+    /// UI-test screenshots in dark mode ("-dark"); nil follows the phone's setting.
+    private static let uiTestScheme: ColorScheme? = {
+        let a = ProcessInfo.processInfo.arguments
+        return a.contains("-uiTesting") && a.contains("-dark") ? .dark : nil
+    }()
 
     init() {
         let args = ProcessInfo.processInfo.arguments
@@ -20,7 +25,10 @@ struct HealthSyncApp: App {
         let source: HealthSource
         let telemetry: Telemetry
         if uiTesting || args.contains("-healthBench") || !FirebaseBackend.configure() {
-            backend = FakeBackend(appleLinked: uiTesting && args.contains("-appleLinked"), autoSetUp: !(uiTesting && args.contains("-noAutoSetUp")))
+            let fake = FakeBackend(appleLinked: uiTesting && args.contains("-appleLinked"), autoSetUp: !(uiTesting && args.contains("-noAutoSetUp")))
+            // UI-test screenshots of Settings with "Help us build a better KROK" offered.
+            if uiTesting && args.contains("-insightsOffered") { fake.insights = InsightsStatus(on: false, offered: true, askAgain: false) }
+            backend = fake
             source = FakeHealthSource()
             telemetry = NoTelemetry()
         } else {
@@ -82,11 +90,13 @@ struct HealthSyncApp: App {
                 RootView()
                     .environmentObject(model)
                     .tint(Theme.accent)
+                    .preferredColorScheme(Self.uiTestScheme)
             }
             #else
             RootView()
                 .environmentObject(model)
                 .tint(Theme.accent)
+                .preferredColorScheme(Self.uiTestScheme)
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
