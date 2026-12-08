@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { insightsAskAgain, parseInsightsConsent } from '../../src/account.js';
+import { createHash } from 'node:crypto';
+import { insightsAskAgain, insightsOfferedTo, parseInsightsConsent } from '../../src/account.js';
 import { INSIGHTS_NOTICE_VERSIONS, INSIGHTS_REASK_MS } from '../../src/analytics/contract.js';
 
 const notice = INSIGHTS_NOTICE_VERSIONS[0];
@@ -47,5 +48,20 @@ describe('insightsAskAgain', () => {
   });
   it('never asks someone who turned it off', () => {
     expect(insightsAskAgain({ on: false, at: now, withdrawnAt: now }, true, now + 10 * INSIGHTS_REASK_MS)).toBe(false);
+  });
+});
+
+describe('insightsOfferedTo', () => {
+  const label = (uid: string) => createHash('sha256').update(uid).digest('hex').slice(0, 8);
+  it('offers to everyone once switched on', () => {
+    expect(insightsOfferedTo('anyone', true, '')).toBe(true);
+  });
+  it('offers only to listed test accounts while switched off', () => {
+    expect(insightsOfferedTo('owner-uid', false, `aaaaaaaa, ${label('owner-uid')}`)).toBe(true);
+    expect(insightsOfferedTo('someone-else', false, label('owner-uid'))).toBe(false);
+    expect(insightsOfferedTo('someone-else', false, '')).toBe(false);
+  });
+  it('never treats the App Review account as a tester', () => {
+    expect(insightsOfferedTo('krok-reviewer-directory', false, label('krok-reviewer-directory'))).toBe(false);
   });
 });

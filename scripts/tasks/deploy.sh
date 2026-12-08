@@ -7,6 +7,8 @@ source "$(dirname "$0")/lib.sh"
 step "Build and deploy"
 cd "$ROOT/firebase/functions"
 npm ci --no-audit --no-fund
+# INSIGHTS_TESTERS: the owner's own account (label from the analytics-internal task) sees "Help us build a better KROK"
+# before the feature is switched on for everyone.
 cat > .env.$P <<ENV
 INCOMING_BUCKET=$INCOMING
 DATA_BUCKET=$DATA
@@ -16,6 +18,7 @@ RUNTIME_SA=${GCP_RUNTIME_SA:?GCP_RUNTIME_SA secret missing}
 ENFORCE_APP_CHECK=${ENFORCE_APP_CHECK:-false}
 INSIGHTS_ENABLED=${INSIGHTS_ENABLED:-false}
 PUSH_ENABLED=${PUSH_ENABLED:-false}
+INSIGHTS_TESTERS=${INSIGHTS_TESTERS:-be6b008f}
 ENV
 cd "$ROOT/firebase"
 firebase_cli target:apply storage incoming "$INCOMING" >/dev/null

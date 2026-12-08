@@ -40,6 +40,9 @@ const ENFORCE_APP_CHECK = defineBoolean('ENFORCE_APP_CHECK', { default: false })
 /** Kill switch for "Help us build a better KROK" (consent screen, profiles, owner profile tools). Off until legal sign-off. */
 const INSIGHTS_ENABLED = defineBoolean('INSIGHTS_ENABLED', { default: false });
 /** Kill switch for server-sent notifications (sync alerts, feature news). Off until the APNs key is in Firebase. */
+/** Test accounts that see the insights screen while INSIGHTS_ENABLED is off (comma-separated labels). */
+const INSIGHTS_TESTERS = defineString('INSIGHTS_TESTERS', { default: '' });
+const insightsOffered = (uid: string) => account.insightsOfferedTo(uid, INSIGHTS_ENABLED.value(), INSIGHTS_TESTERS.value());
 const PUSH_ENABLED = defineBoolean('PUSH_ENABLED', { default: false });
 
 initializeApp();
@@ -149,9 +152,9 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
   return account.createConnectorLink(deps().db, uid, provider, PUBLIC_BASE_URL.value());
 }));
 
-export const getStatus = onCall(callableOpts, wrap((req) => account.getStatus(deps().db, uidOf(req), { insightsOffered: INSIGHTS_ENABLED.value() })));
+export const getStatus = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }); }));
 
-export const setInsightsConsent = onCall(callableOpts, wrap((req) => account.setInsightsConsent(deps().db, uidOf(req), req.data, { offered: INSIGHTS_ENABLED.value() })));
+export const setInsightsConsent = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return account.setInsightsConsent(deps().db, uid, req.data, { offered: insightsOffered(uid) }); }));
 /** Notification settings and push token. Sending is off until the APNs key is uploaded and PUSH_ENABLED is on. */
 export const setPushSettings = onCall(callableOpts, wrap((req) => savePushSettings(deps().db, uidOf(req), req.data)));
 
