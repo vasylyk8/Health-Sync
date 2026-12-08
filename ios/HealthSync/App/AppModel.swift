@@ -803,6 +803,54 @@ final class AppModel: ObservableObject {
         withMotion(Motion.smooth) { phase = .welcome }
     }
 
+    // MARK: Final Surge training plan
+
+    @Published var showFinalSurge = false
+    var finalSurge: FinalSurgeStatus? { status.finalSurge }
+    /// The Home row shows only when the server offers Final Surge to this account (owner first, then everyone).
+    var finalSurgeOffered: Bool { finalSurge?.offered == true || finalSurge?.connected == true }
+
+    /// Returns true when Final Surge accepted the login. The password is sent once and never stored on the phone.
+    func connectFinalSurge(email: String, password: String) async -> Bool {
+        busy = true
+        defer { busy = false }
+        do {
+            status.finalSurge = try await backend.connectFinalSurge(email: email, password: password)
+            telemetry.event("finalsurge_connected", [:])
+            return true
+        } catch {
+            errorMessage = Self.finalSurgeMessage(for: error)
+            return false
+        }
+    }
+
+    func disconnectFinalSurge() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectFinalSurge()
+            status.finalSurge = .notConnected
+            telemetry.event("finalsurge_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    func setFinalSurgeSharing(on: Bool) async {
+        do {
+            status.finalSurge = try await backend.setFinalSurgeSharing(on: on)
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    /// The server's own words for a wrong password, "Final Surge could not be reached" and "not available yet".
+    static func finalSurgeMessage(for error: Error) -> String {
+        let ns = error as NSError
+        if ns.domain == "com.firebase.functions", [3, 9, 14].contains(ns.code) { return ns.localizedDescription }
+        return message(for: error)
+    }
+
     // MARK: Help us build a better KROK, notifications, settings
 
     var insightsOffered: Bool { status.insights?.offered == true || status.insights?.on == true }

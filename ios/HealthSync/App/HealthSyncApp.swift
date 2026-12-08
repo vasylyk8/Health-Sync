@@ -28,6 +28,7 @@ struct HealthSyncApp: App {
             let fake = FakeBackend(appleLinked: uiTesting && args.contains("-appleLinked"), autoSetUp: !(uiTesting && args.contains("-noAutoSetUp")))
             // UI-test screenshots of Settings with "Help us build a better KROK" offered.
             if uiTesting && args.contains("-insightsOffered") { fake.insights = InsightsStatus(on: false, offered: true, askAgain: false) }
+            if uiTesting && args.contains("-finalSurge") { fake.finalSurge = .notConnected }
             backend = fake
             source = FakeHealthSource()
             telemetry = NoTelemetry()

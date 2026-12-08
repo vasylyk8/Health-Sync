@@ -37,6 +37,9 @@ struct ConnectView: View {
         .sheet(isPresented: $model.showSettings) {
             SettingsView().environmentObject(model)
         }
+        .sheet(isPresented: $model.showFinalSurge) {
+            FinalSurgeSheet().environmentObject(model)
+        }
         .sheet(isPresented: $model.showBenchmark, onDismiss: { model.finishSpeedTest() }) {
             speedTest
         }
@@ -147,7 +150,11 @@ struct ConnectView: View {
                 }
             }
             .padding(.top, showRecentReady ? 16 : 24)
-            .padding(.bottom, 24)
+            .padding(.bottom, model.finalSurgeOffered ? 12 : 24)
+            if model.finalSurgeOffered {
+                FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.showFinalSurge = true }
+                    .padding(.bottom, 24)
+            }
         }
         .padding(.horizontal, Theme.margin)
         .motion(Motion.smooth, value: activeEdition != nil)
@@ -242,6 +249,33 @@ struct ConnectView: View {
             }
         }
         .interactiveDismissDisabled(model.benchmarkRunning)
+    }
+}
+
+/// Final Surge as a full-width pill under the assistants: "Connect Final Surge", "Final Surge ✓", or a nudge to sign in again.
+struct FinalSurgePill: View {
+    let status: FinalSurgeStatus
+    let action: () -> Void
+
+    private var ok: Bool { status.connected && !status.needsReconnect }
+
+    var body: some View {
+        Button(action: action) {
+            if ok {
+                HStack(spacing: 8) {
+                    Text(Copy.FinalSurge.name).lineLimit(1).minimumScaleFactor(0.8)
+                    CheckBadge(size: 22)
+                }
+            } else {
+                Text(status.needsReconnect ? Copy.FinalSurge.reconnectRow : Copy.FinalSurge.connectRow)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .buttonStyle(PillButtonStyle(kind: .secondary, horizontalPadding: 12))
+        .accessibilityLabel(ok ? "\(Copy.FinalSurge.name), \(Copy.Home.connected)" : status.needsReconnect ? Copy.FinalSurge.reconnectRow : Copy.FinalSurge.connectRow)
+        .accessibilityHint("Opens your training plan settings")
+        .accessibilityIdentifier("finalSurge")
     }
 }
 

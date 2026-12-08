@@ -10,7 +10,7 @@ import { INSIGHTS_NOTICE_VERSIONS, INSIGHTS_REASK_MS } from './analytics/contrac
 import { createHash, randomBytes } from 'node:crypto';
 
 export class AccountError extends Error {
-  constructor(readonly code: 'invalid-argument' | 'failed-precondition' | 'not-found', message: string) {
+  constructor(readonly code: 'invalid-argument' | 'failed-precondition' | 'not-found' | 'unavailable' | 'resource-exhausted', message: string) {
     super(message);
   }
 }

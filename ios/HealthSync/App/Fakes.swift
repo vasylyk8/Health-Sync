@@ -56,11 +56,30 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge)
         }
     }
 
     func batchExists(batchId: String) async throws -> Bool { true }
+
+    /// Final Surge (UI tests: `-finalSurge` offers it). The fake accepts one password.
+    var finalSurge: FinalSurgeStatus?
+    static let finalSurgeTestPassword = "ui-test-password"
+    func connectFinalSurge(email: String, password: String) async throws -> FinalSurgeStatus {
+        guard password == Self.finalSurgeTestPassword else { throw FakeFinalSurgeError.badLogin }
+        let s = FinalSurgeStatus(offered: true, connected: true, status: "ok", errorCode: nil, lastSyncAt: Date().timeIntervalSince1970 * 1000, planned: 12, shareWithAI: false)
+        lock.withLock { finalSurge = s }
+        return s
+    }
+    func disconnectFinalSurge() async throws { lock.withLock { finalSurge = .notConnected } }
+    func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus {
+        try lock.withLock {
+            guard var s = finalSurge, s.connected else { throw BackendError.badResponse }
+            s.shareWithAI = on
+            finalSurge = s
+            return s
+        }
+    }
 
     /// What the app last sent (unit tests read these).
     private(set) var insightsAnswers: [String] = []
@@ -97,4 +116,9 @@ final class FakeHealthSource: HealthSource, @unchecked Sendable {
     func dailyContext(from: Date, to: Date) async throws -> [Record] { [] }
     func earliestDailyDate() async throws -> Date? { nil }
     func observeWorkouts(onChange: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void) {}
+}
+
+enum FakeFinalSurgeError: LocalizedError {
+    case badLogin
+    var errorDescription: String? { "Final Surge did not accept this email and password." }
 }

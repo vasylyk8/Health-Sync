@@ -7,6 +7,14 @@
         { "fieldPath": "lastVisibleAt", "order": "ASCENDING" },
         { "fieldPath": "createdAt", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "integrations",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "provider", "order": "ASCENDING" },
+        { "fieldPath": "notBefore", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [
@@ -26,6 +34,11 @@
     { "collectionGroup": "batches", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "batches", "fieldPath": "at", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
     { "collectionGroup": "analyticsDaySets", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "orphanBatches", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "orphanBatches", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "integrations", "fieldPath": "login", "indexes": [] },
+    { "collectionGroup": "integrations", "fieldPath": "session", "indexes": [] },
+    { "collectionGroup": "plannedWorkouts", "fieldPath": "rowJson", "indexes": [] },
+    { "collectionGroup": "plannedWorkouts", "fieldPath": "stepsJson", "indexes": [] },
+    { "collectionGroup": "plannedWorkouts", "fieldPath": "history", "indexes": [] }
   ]
 }

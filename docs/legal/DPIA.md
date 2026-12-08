@@ -26,6 +26,13 @@
 | Insights profiles reach an AI tool's provider | Medium | Medium | Profiles are read only through AI tools used under a data processing agreement (the owner's Claude must be on a business plan); disclosed in the privacy policy as a recipient category. **Residual (owner-accepted):** the owner's own plan is not enforced in code. |
 | Notifications reveal health information on a lock screen | Low | Medium | Notification text is generic (no sport, values or dates); feature news is named on the notifications prompt and limited to KROK's own features (no offers or third parties); one switch in Settings turns all notifications off. |
 
+### Final Surge connection (owner decision, December 2026)
+- **What:** the user's Final Surge email and password, and their training calendar (planned workouts, structured steps, coach notes). Read-only.
+- **Risk: holding third-party credentials.** Mitigation: Cloud KMS encryption bound to the account; only a dedicated service account that runs nothing but the sync can decrypt; never logged; deleted on disconnect, account deletion and inactivity purge; the password is never kept on the phone.
+- **Risk: coach-authored content and plans shared with AI providers.** Mitigation: separate opt-in ("Let AI assistants see my plan", off by default) on top of the per-assistant consent.
+- **Risk: Final Surge's terms.** Final Surge has no public API and its terms require written consent for automated access; KROK uses its web app's API without a partnership. The owner accepted this risk and is asking Final Surge for permission in parallel. The feature has a server switch (FINAL_SURGE_ENABLED) and can be turned off at once.
+- **Open:** legal basis for coach notes that may contain third-party personal data; Final Surge's answer.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

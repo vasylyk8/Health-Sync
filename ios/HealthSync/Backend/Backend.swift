@@ -13,6 +13,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var categories: [String]? = nil
     /// "Help us build a better KROK" (older servers do not report this).
     var insights: InsightsStatus? = nil
+    /// Final Surge training plan (older servers do not report this).
+    var finalSurge: FinalSurgeStatus? = nil
 
     static let empty = ServerStatus(registered: false, deleting: false, setUp: [:], lastVisibleAt: nil, historySyncedBackTo: nil, typesWithData: 0)
 
@@ -25,6 +27,21 @@ struct InsightsStatus: Decodable, Equatable, Sendable {
     var on: Bool
     var offered: Bool
     var askAgain: Bool
+}
+
+/// The Final Surge connection as the server sees it. `status`: "syncing", "ok", "reconnect" or "error".
+struct FinalSurgeStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var planned: Int
+    var shareWithAI: Bool
+
+    static let notConnected = FinalSurgeStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: false)
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && status == "reconnect" }
 }
 
 protocol Backend: Uploader {
@@ -58,9 +75,18 @@ protocol Backend: Uploader {
     func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws
     /// Notification settings. `token`: the push token to store, or nil to leave it unchanged; `clearToken` removes it.
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws
+    /// Checks the Final Surge login with Final Surge, stores it encrypted on the server and starts reading the plan.
+    func connectFinalSurge(email: String, password: String) async throws -> FinalSurgeStatus
+    /// Deletes the stored Final Surge login and every stored plan.
+    func disconnectFinalSurge() async throws
+    /// Whether the AI assistants may read the training plan (off until the user turns it on).
+    func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus
 }
 
 extension Backend {
+    func connectFinalSurge(email: String, password: String) async throws -> FinalSurgeStatus { throw BackendError.notConfigured }
+    func disconnectFinalSurge() async throws { throw BackendError.notConfigured }
+    func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus { throw BackendError.notConfigured }
     func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {}
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {}
     func setRaceGoal(raceId: String, raceName: String, raceDate: String, goalSeconds: Int?) async throws { throw BackendError.notConfigured }

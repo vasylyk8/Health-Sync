@@ -125,6 +125,33 @@ enum Copy {
         static let notNow = "Not now"
     }
 
+    /// Final Surge training plan (sheet from the Home row).
+    enum FinalSurge {
+        static let name = "Final Surge"
+        static let connectRow = "Connect Final Surge"
+        static let reconnectRow = "Final Surge: sign in again"
+        static let title = "Training plan"
+        static let intro = "Connect Final Surge so your AI can see the workouts your coach planned and compare them with what you actually did."
+        static let email = "Email"
+        static let password = "Password"
+        static let connect = "Connect"
+        static let connecting = "Connecting…"
+        static let loginFooter = "Use the email and password you sign in to Final Surge with. KROK keeps them encrypted on its EU server, uses them only to read your plan, and deletes them when you disconnect. KROK never changes anything in Final Surge."
+        static let forgot = "Forgot your Final Surge password?"
+        static let notOfficial = "Final Surge hasn’t built this connection with KROK. If Final Surge changes its website, reading your plan may stop working for a while."
+        static let share = "Let AI assistants see my plan"
+        static let shareFooter = "When on, Claude or ChatGPT can read your planned workouts and coach notes when you ask them. Off by default."
+        static let disconnect = "Disconnect Final Surge"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "KROK deletes your Final Surge login and every planned workout it stored. Nothing changes in Final Surge."
+        static let reconnectNeeded = "Final Surge no longer accepts the saved password. Sign in again to keep your plan up to date."
+        static let syncing = "Reading your plan from Final Surge…"
+        static let problem = "Couldn’t read Final Surge just now. KROK will try again automatically."
+        static func planned(_ n: Int) -> String { n == 1 ? "1 planned workout" : "\(n) planned workouts" }
+        static func updated(_ ago: String) -> String { "Updated \(ago)" }
+        static let done = "Done"
+    }
+
     enum Settings {
         static let title = "Settings"
         static let insightsToggle = "Help us build a better KROK"
