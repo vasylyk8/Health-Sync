@@ -1,5 +1,6 @@
 ios/HealthSync.xcodeproj/
 ios/build/
+ios/DerivedData/
 ios/fastlane/test_output/
 ios/fastlane/report.xml
 ios/HealthSync/GoogleService-Info.plist
