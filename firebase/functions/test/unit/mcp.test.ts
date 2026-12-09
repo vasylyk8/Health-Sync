@@ -3,7 +3,8 @@ import { createServer, type Server } from 'node:http';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { generateToken, hashToken, type TokenRecord } from '../../src/auth/tokens.js';
-import { handleMcp, TOOL_NAMES, type McpDeps } from '../../src/mcp/server.js';
+import { handleMcp, PLAN_TOOL_NAMES, TOOL_NAMES, type McpDeps } from '../../src/mcp/server.js';
+import { MemoryPlanStore } from '../helpers/finalsurge.js';
 import { makeEnv, upload, type Env } from '../helpers/memory.js';
 
 class MemAuth {
@@ -23,6 +24,7 @@ let auth: MemAuth;
 let server: Server;
 let base: string;
 let token: string;
+let planTools = false;
 
 beforeAll(async () => {
   env = makeEnv(Date.now());
@@ -33,7 +35,8 @@ beforeAll(async () => {
   await upload(env, { type: 'HKWorkoutTypeIdentifier', mode: 'recent', window: { start: today - 5 * 86_400_000, end: today } }, [
     { k: 'w', id: 'aaaaaaaa-0000-4000-8000-000000000001', s: today - 3_600_000, e: today - 1_800_000, act: 37, actName: 'Running', dur: 1800, en: 250, dist: 5000, src: 'Watch' },
   ]);
-  const deps: McpDeps = { tokens: auth, limiter: auth, accessLog: auth, connections: auth, meta: env.meta, data: env.data };
+  const deps: McpDeps = { tokens: auth, limiter: auth, accessLog: auth, connections: auth, meta: env.meta, data: env.data,
+    plans: new MemoryPlanStore(), planToolsFor: (uid) => planTools && uid === env.uid };
   server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
@@ -52,6 +55,20 @@ async function connect(url: string) {
 }
 
 describe('MCP endpoint', () => {
+  it('offers the training-plan tools only to accounts with the feature on', async () => {
+    planTools = true;
+    try {
+      const client = await connect(`${base}/mcp/${token}`);
+      const names = (await client.listTools()).tools.map((t) => t.name);
+      expect(names).toEqual(expect.arrayContaining([...TOOL_NAMES, ...PLAN_TOOL_NAMES]));
+      expect(client.getInstructions()).toMatch(/Final Surge/);
+      const r = await client.callTool({ name: 'get_planned_workouts', arguments: { start_date: '2026-12-01', end_date: '2026-12-07' } });
+      expect(r.isError).toBe(true);
+      expect(JSON.stringify(r.content)).toMatch(/connect Final Surge/);
+      await client.close();
+    } finally { planTools = false; }
+  });
+
   it('lists tools and serves instructions', async () => {
     const client = await connect(`${base}/mcp/${token}`);
     const tools = await client.listTools();

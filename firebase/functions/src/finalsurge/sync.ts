@@ -7,7 +7,7 @@
  * one list call per month of window plus a few detail calls.
  */
 import { createHash } from 'node:crypto';
-import { FinalSurgeClient, FinalSurgeError, type FinalSurgeSession, type WorkoutRow } from './client.js';
+import { FinalSurgeClient, FinalSurgeError, stepsOf, withoutVolatile, type FinalSurgeSession, type WorkoutRow } from './client.js';
 import type { Crypter } from './crypto.js';
 import { MAX_HISTORY, type FinalSurgeConnection, type PlanStore, type PlannedWorkoutDoc, type SyncErrorCode, type SyncGuard } from './store.js';
 import { log } from '../log.js';
@@ -52,6 +52,28 @@ export function stableHash(v: unknown): string {
   return createHash('sha256').update(JSON.stringify(norm(v))).digest('hex').slice(0, 32);
 }
 
+type Version = { date: string; rowJson: string; stepsJson: string | null };
+const parse = (j: string | null): unknown => { try { return j ? JSON.parse(j) : null; } catch { return null; } };
+/** What a version says, ignoring signed links and envelope ids (older versions were stored with them). */
+const fingerprint = (v: Version) => stableHash([v.date, withoutVolatile(parse(v.rowJson)), stepsOf(parse(v.stepsJson))]);
+
+/**
+ * Older versions, newest first, keeping only real edits: an entry identical in content to the version after it is
+ * dropped, so "edited since first seen" means the coach changed something. Kept entries are stored without links.
+ */
+export function realChanges<T extends Version>(current: Version, older: T[]): T[] {
+  const kept: T[] = [];
+  let next = fingerprint(current);
+  for (const v of older) {
+    const f = fingerprint(v);
+    if (f === next) continue;
+    const s = stepsOf(parse(v.stepsJson));
+    kept.push({ ...v, rowJson: capJson(withoutVolatile(parse(v.rowJson))) ?? '{}', stepsJson: s === null ? null : capJson(s) });
+    next = f;
+  }
+  return kept;
+}
+
 function capJson(v: unknown): string | null {
   if (v === null || v === undefined) return null;
   const s = JSON.stringify(v);
@@ -82,10 +104,13 @@ export async function syncUser(deps: SyncDeps, uid: string): Promise<SyncResult>
   }
   const client = deps.client;
   const callsBefore = client.calls;
+  const skippedBefore = client.skipped;
   try {
     const r = await run(deps, guard, conn, sleep, now);
     const result = { ...r, calls: client.calls - callsBefore };
     log.info('finalsurge sync', { uid, result: result.outcome, count: result.upserts, removed: result.deletes, op: conn.initialDone ? 'routine' : 'initial', ms: now() - started, records: result.calls });
+    const skipped = client.skipped - skippedBefore;
+    if (skipped) log.warn('finalsurge rows skipped', { uid, job: 'finalSurgeSync', count: skipped, note: client.skippedFields });
     return result;
   } catch (err) {
     const code: SyncErrorCode = err instanceof FinalSurgeError ? err.code : (err as { name?: string }).name === 'CryptoError' ? 'crypto' : 'internal';
@@ -98,7 +123,9 @@ export async function syncUser(deps: SyncDeps, uid: string): Promise<SyncResult>
     }).catch(() => false);
     // "changed" across many users means Final Surge changed its API: the monitoring alert watches this line.
     const fields = { uid, job: 'finalSurgeSync', code, count: failures, records: client.calls - callsBefore };
-    if (code === 'changed' || code === 'crypto' || code === 'internal') log.warn('finalsurge problem', { ...fields, check: code });
+    // reason: HTTP status, fixed words and field names only (FinalSurgeError.detail), never values.
+    const reason = err instanceof FinalSurgeError ? err.detail : undefined;
+    if (code === 'changed' || code === 'crypto' || code === 'internal') log.warn('finalsurge problem', { ...fields, check: code, note: reason });
     else log.info('finalsurge sync failed', fields);
     return { outcome: reconnect ? 'reconnect' : 'error', code, ...base, calls: client.calls - callsBefore };
   }
@@ -129,9 +156,14 @@ async function run(deps: SyncDeps, guard: SyncGuard, conn: FinalSurgeConnection,
 
   // 1. The full list of the window. Any failure stops the run before anything is deleted.
   const rows = new Map<string, WorkoutRow>();
+  const skippedBefore = client.skipped;
   for (const [s, e] of windows) {
     for (const r of await withSession((sess) => client.listWorkouts(sess, s, e))) rows.set(r.key, r);
     await sleep(SYNC.spacingMs);
+  }
+  // Rows came back but not one could be read: Final Surge changed its format. Stop rather than report an empty plan.
+  if (!rows.size && client.skipped > skippedBefore) {
+    throw new FinalSurgeError('changed', 'No Final Surge workout had a key or date.', undefined, `rows: ${client.skippedFields}`);
   }
   const startDay = windows[0]?.[0] ?? isoDay(startMs), endDay = windows.at(-1)?.[1] ?? isoDay(endMs);
   const stored = new Map((await store.listPlanned(guard.uid, startDay, endDay)).map((d) => [d.key, d]));
@@ -152,7 +184,8 @@ async function run(deps: SyncDeps, guard: SyncGuard, conn: FinalSurgeConnection,
     const doc: PlannedWorkoutDoc = {
       key: r.key, date: r.date, listHash: hash, rowJson: capJson(r.raw) ?? '{}', stepsJson: capJson(steps),
       firstSeenAt: old?.firstSeenAt ?? at, updatedAt: at,
-      history: old ? [{ changedAt: at, date: old.date, rowJson: old.rowJson, stepsJson: old.stepsJson }, ...old.history].slice(0, MAX_HISTORY) : [],
+      history: old ? realChanges({ date: r.date, rowJson: capJson(r.raw) ?? '{}', stepsJson: capJson(steps) },
+        [{ changedAt: at, date: old.date, rowJson: old.rowJson, stepsJson: old.stepsJson }, ...old.history]).slice(0, MAX_HISTORY) : [],
     };
     // Keep the history bounded in size too (a Firestore document holds at most 1 MiB).
     while (doc.history.length && JSON.stringify(doc).length > 700_000) doc.history.pop();
@@ -160,7 +193,9 @@ async function run(deps: SyncDeps, guard: SyncGuard, conn: FinalSurgeConnection,
   }
 
   // 3. Workouts the coach removed (or moved out of the window): only after a complete listing.
-  const deletes = [...stored.keys()].filter((k) => !rows.has(k));
+  // A listing that skipped unreadable rows is not complete: a skipped row may be a stored workout, so keep everything.
+  const complete = client.skipped === skippedBefore;
+  const deletes = complete ? [...stored.keys()].filter((k) => !rows.has(k)) : [];
   if (!(await store.writePlanned(guard, upserts, deletes))) return { outcome: 'discarded', upserts: 0, deletes: 0 };
 
   const added = upserts.filter((u) => !stored.has(u.key)).length;

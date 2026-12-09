@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AccountError } from '../../src/account.js';
 import { FinalSurgeClient, FinalSurgeError, calendarDate } from '../../src/finalsurge/client.js';
 import { connectFinalSurge, disconnectFinalSurge, finalSurgeOfferedTo, finalSurgeStatus, parseLogin, setFinalSurgeSharing } from '../../src/finalsurge/connect.js';
-import { SYNC, chunks, stableHash, syncUser } from '../../src/finalsurge/sync.js';
+import { SYNC, chunks, realChanges, stableHash, syncUser } from '../../src/finalsurge/sync.js';
 import { FakeCrypter, FakeFinalSurge, MemoryPlanStore } from '../helpers/finalsurge.js';
 
 process.env.HS_LOG = 'off';
@@ -32,6 +32,8 @@ describe('Final Surge client', () => {
     expect(calendarDate('2026-12-09T00:00:00')).toBe('2026-12-09');
     expect(calendarDate('2026-12-09T23:30:00-08:00')).toBe('2026-12-09');
     expect(calendarDate('12/9/2026')).toBe('2026-12-09');
+    expect(calendarDate('/Date(1796774400000)/')).toBe('2026-12-09');
+    expect(calendarDate('/Date(1796792400000-0500)/')).toBe('2026-12-09');
     expect(calendarDate('soon')).toBeNull();
     expect(calendarDate(5)).toBeNull();
   });
@@ -70,8 +72,32 @@ describe('Final Surge client', () => {
     const s = await c.login(LOGIN.email, LOGIN.password);
     fs.failNext.set('/WorkoutList', { status: 200, body: JSON.stringify({ data: { rows: 'x' } }) });
     await expect(c.listWorkouts(s, '2026-12-01', '2026-12-31')).rejects.toMatchObject({ code: 'changed' });
-    fs.failNext.set('/WorkoutList', { status: 200, body: JSON.stringify({ data: [{ Name: 'no key' }] }) });
+    fs.failNext.set('/WorkoutList', { status: 200, body: JSON.stringify({ data: { a: [], b: [] } }) });
     await expect(c.listWorkouts(s, '2026-12-01', '2026-12-31')).rejects.toBeInstanceOf(FinalSurgeError);
+  });
+
+  it('explains a changed API with field names and statuses only, never values', async () => {
+    const fs = new FakeFinalSurge();
+    const c = new FinalSurgeClient({ fetchImpl: fs.fetch });
+    const s = await c.login(LOGIN.email, LOGIN.password);
+    fs.failNext.set('/WorkoutList', { status: 404 });
+    await expect(c.listWorkouts(s, '2026-12-01', '2026-12-31')).rejects.toMatchObject({ code: 'changed', detail: '/WorkoutList status 404' });
+    fs.failNext.set('/WorkoutList', { status: 200, body: JSON.stringify({ success: true, data: { Title: 'Secret tempo', '2026-12-09': 1, Notes: 'private' } }) });
+    const err = await c.listWorkouts(s, '2026-12-01', '2026-12-31').catch((e: FinalSurgeError) => e);
+    expect(err).toMatchObject({ code: 'changed' });
+    expect(err.detail).toContain('Notes,Title');
+    expect(JSON.stringify(err) + err.detail).not.toMatch(/Secret|private|2026/);
+  });
+
+  it('reads other list shapes and spellings, and skips rows it cannot read', async () => {
+    const fs = new FakeFinalSurge();
+    const c = new FinalSurgeClient({ fetchImpl: fs.fetch });
+    const s = await c.login(LOGIN.email, LOGIN.password);
+    const rows = [{ key: 'A1', workout_date: '2026-12-09T00:00:00' }, { id: 7, Date: '/Date(1796860800000)/' }, { type: 'rest' }];
+    fs.failNext.set('/WorkoutList', { status: 200, body: JSON.stringify({ success: true, data: { workouts: rows } }) });
+    expect((await c.listWorkouts(s, '2026-12-01', '2026-12-31')).map((r) => [r.key, r.date])).toEqual([['A1', '2026-12-09'], ['7', '2026-12-10']]);
+    expect(c.skipped).toBe(1);
+    expect(c.skippedFields).toBe('type');
   });
 });
 
@@ -184,6 +210,45 @@ describe('syncing the plan', () => {
     expect(await env.sync()).toMatchObject({ outcome: 'ok', deletes: 1 });
     expect((await env.store.listPlanned('u1')).map((p) => p.key)).not.toContain('W2');
     expect(env.store.conns.get('u1')).toMatchObject({ status: 'ok', failures: 0, planned: 2 });
+  });
+
+  it('stops with a changed-format error when no listed row can be read', async () => {
+    env.fs.workouts = [];
+    env.fs.extraRows = [{ Title: 'Secret', Notes: 'private' }];
+    expect(await env.sync()).toMatchObject({ outcome: 'error', code: 'changed' });
+    expect(env.store.conns.get('u1')).toMatchObject({ status: 'error', errorCode: 'changed' });
+  });
+
+  it('ignores signed links that change on every request, and stores no links or empty step answers', async () => {
+    await env.sync();
+    const first = env.fs.calls.length;
+    env.advance(3 * 3_600_000);
+    expect(await env.sync()).toMatchObject({ outcome: 'ok', upserts: 0 });
+    expect(env.fs.calls.slice(first).filter((c) => c === '/WorkoutBuilderGet')).toHaveLength(0);
+    const docs = await env.store.listPlanned('u1');
+    expect(docs.every((d) => !d.rowJson.includes('MapURL') && d.history.length === 0)).toBe(true);
+    expect(docs.some((d) => d.stepsJson === null)).toBe(true);
+  });
+
+  it('keeps only real edits in a workout history, dropping link-only differences', () => {
+    const v = (name: string, map: string, steps: string | null = null) => ({ changedAt: 1, date: '2026-12-09', rowJson: JSON.stringify({ name, MapURL: map }), stepsJson: steps });
+    const envelope = JSON.stringify({ success: true, call_id: 'x', data: null });
+    const kept = realChanges({ date: '2026-12-09', rowJson: '{"name":"Tempo"}', stepsJson: null },
+      [v('Tempo', 'a', envelope), v('Tempo', 'b'), v('Easy', 'c'), v('Easy', 'd', envelope)]);
+    expect(kept).toHaveLength(1);
+    expect(JSON.parse(kept[0]!.rowJson)).toEqual({ name: 'Easy' });
+  });
+
+  it('keeps every stored workout when a listing had rows it could not read', async () => {
+    await env.sync();
+    env.fs.workouts = env.fs.workouts.filter((w) => w.key !== 'W2');
+    env.fs.extraRows = [{ type: 'rest' }];
+    env.advance(3 * 3_600_000);
+    expect(await env.sync()).toMatchObject({ outcome: 'ok', deletes: 0 });
+    expect((await env.store.listPlanned('u1')).map((p) => p.key)).toContain('W2');
+    env.fs.extraRows = [];
+    env.advance(3 * 3_600_000);
+    expect(await env.sync()).toMatchObject({ outcome: 'ok', deletes: 1 });
   });
 
   it('logs in again once when the session expires, and stores the new session encrypted', async () => {
