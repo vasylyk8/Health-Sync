@@ -29,7 +29,7 @@
 ### Final Surge connection (owner decision, December 2026)
 - **What:** the user's Final Surge email and password, and their training calendar (planned workouts, structured steps, coach notes). Read-only.
 - **Risk: holding third-party credentials.** Mitigation: Cloud KMS encryption bound to the account; only a dedicated service account that runs nothing but the sync can decrypt; never logged; deleted on disconnect, account deletion and inactivity purge; the password is never kept on the phone.
-- **Risk: coach-authored content and plans shared with AI providers.** Mitigation: separate opt-in ("Let AI assistants see my plan", off by default) on top of the per-assistant consent.
+- **Risk: coach-authored content and plans shared with AI providers.** Mitigation: connecting Final Surge is itself the opt-in (the connect screen says the AI will see the plan and coach notes; owner decision 9 Dec 2026 to drop the separate switch), on top of the per-assistant consent; disconnecting deletes the login and every plan.
 - **Risk: Final Surge's terms.** Final Surge has no public API and its terms require written consent for automated access; KROK uses its web app's API without a partnership. The owner accepted this risk and is asking Final Surge for permission in parallel. The feature has a server switch (FINAL_SURGE_ENABLED) and can be turned off at once.
 - **Open:** legal basis for coach notes that may contain third-party personal data; Final Surge's answer.
 

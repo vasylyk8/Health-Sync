@@ -55,18 +55,15 @@ async function connect(url: string) {
 }
 
 describe('MCP endpoint', () => {
-  it('offers the training-plan tools only to accounts with the feature on', async () => {
+  it('lists the training-plan tools for everyone but lets only accounts with the feature use them', async () => {
+    const client = await connect(`${base}/mcp/${token}`);
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(expect.arrayContaining(PLAN_TOOL_NAMES));
+    expect(client.getInstructions()).toMatch(/Final Surge/);
+    const call = () => client.callTool({ name: 'get_planned_workouts', arguments: { start_date: '2026-12-01', end_date: '2026-12-07' } });
+    expect(JSON.stringify((await call()).content)).toMatch(/not available in KROK for this account/);
     planTools = true;
-    try {
-      const client = await connect(`${base}/mcp/${token}`);
-      const names = (await client.listTools()).tools.map((t) => t.name);
-      expect(names).toEqual(expect.arrayContaining([...TOOL_NAMES, ...PLAN_TOOL_NAMES]));
-      expect(client.getInstructions()).toMatch(/Final Surge/);
-      const r = await client.callTool({ name: 'get_planned_workouts', arguments: { start_date: '2026-12-01', end_date: '2026-12-07' } });
-      expect(r.isError).toBe(true);
-      expect(JSON.stringify(r.content)).toMatch(/connect Final Surge/);
-      await client.close();
-    } finally { planTools = false; }
+    try { expect(JSON.stringify((await call()).content)).toMatch(/connect Final Surge/); } finally { planTools = false; }
+    await client.close();
   });
 
   it('lists tools and serves instructions', async () => {

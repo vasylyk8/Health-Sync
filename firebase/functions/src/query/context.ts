@@ -23,6 +23,8 @@ export interface QueryDeps {
   tz: string;
   /** The user's training plan (Final Surge), when the server has it configured. */
   plans?: PlanReader;
+  /** Whether training plans are available to this account yet (false: the tools say so). Undefined counts as yes. */
+  planOffered?: boolean;
 }
 
 /** Conservative completeness: an earlier accepted page may still be in flight.

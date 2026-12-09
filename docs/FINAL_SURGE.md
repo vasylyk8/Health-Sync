@@ -5,7 +5,9 @@ Lets a KROK user connect Final Surge so their AI assistant can see the workouts 
 ## Status
 - **Step 1: connect, sync, store.** Live. Server switch `FINAL_SURGE_ENABLED` is off; the owner's account (label in `FINAL_SURGE_TESTERS`, default `be6b008f`) sees it first.
 - **Step 2: AI tools** `get_planned_workouts` and `compare_plan_to_actual` (`src/query/plans.ts`, reader in `src/finalsurge/plan.ts`).
-  - Registered on the AI server only for accounts the feature is offered to, so the public tool list and instructions are unchanged until `FINAL_SURGE_ENABLED` is on (then update `mcp-docs.html`, `PUBLIC_MCP_RELEASE.md` and the tool count).
+  - Listed for every account (ChatGPT freezes one tool list per published app version for all users, so per-account tool lists never reach ChatGPT). Accounts the feature is not offered to get "not available in KROK for this account yet"; not connected get a message saying what to do in the app.
+  - ChatGPT shows them only after KROK's ChatGPT app is re-scanned and a new version is approved by OpenAI (owner's decision). Claude reads the tool list fresh.
+  - `plan_first_seen_after_the_day` ignores the history imported at connection; only plans that appear in a later sync after their day are flagged.
   - Permission: the existing `health:workouts:read` (like `get_race_goal` reusing `health:daily:read`, so existing Claude/ChatGPT connections work without reconnecting), Connecting Final Surge in the app is the choice to share the plan with the assistants (the separate "Let AI assistants see my plan" switch was removed on 9 Dec 2026). A separate OAuth scope was planned, but Claude asks only for the default scopes, so a non-default scope would have hidden the plan from Claude users.
   - Only coach plans are returned: Final Surge's list also holds activities a watch uploaded, which are left out (Apple Health is the record of what was done).
   - Matching is by calendar day and sport; several candidates are `unresolved`, never guessed. Comparison is whole-workout; step-level checks point the assistant to `workout_splits` / `workout_hr_zones`.

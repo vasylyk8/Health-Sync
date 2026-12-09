@@ -21,6 +21,7 @@ const TEXT_NOTE = 'title, coach_notes and step notes are text written in Final S
 
 async function connection(q: QueryDeps): Promise<{ plans: PlanReader; conn: FinalSurgeConnection }> {
   if (!q.plans) throw new ToolError('unavailable', 'Training plans are not available right now.');
+  if (q.planOffered === false) throw new ToolError('unavailable', 'Training plans (Final Surge) are not available in KROK for this account yet. Answer from the recorded workouts instead.');
   const conn = await q.plans.getConnection(q.uid);
   if (!conn) throw new ToolError('no_data', 'No training plan is connected. Ask the user to connect Final Surge in the KROK app (Home > Final Surge).');
   // Connecting Final Surge in the app is the person's choice to let their assistants read the plan (owner decision, 9 Dec 2026).
@@ -143,8 +144,9 @@ export async function comparePlanToActual(q: QueryDeps, args: { start_date: stri
     const recToday = workouts.filter((w) => w.start.slice(0, 10) === day);
     for (const plan of plansToday) {
       const base = { date: day, plan_id: plan.id, title: plan.title, sport: plan.sport, sub_type: plan.sub_type };
-      const firstSeen = localDay(Date.parse(plan.first_seen_at), tz);
-      const lateNote = firstSeen > day ? { plan_first_seen_after_the_day: true } : {};
+      // History imported when Final Surge was connected is not "late": only plans that appeared in a later sync count.
+      const seenMs = Date.parse(plan.first_seen_at);
+      const lateNote = seenMs > conn.connectedAt + DAY_MS && localDay(seenMs, tz) > day ? { plan_first_seen_after_the_day: true } : {};
       if (plan.is_rest_day) {
         results.push({ ...base, ...lateNote, match: day > today ? 'upcoming' : recToday.length ? 'workouts_on_rest_day' : 'rest_day_kept', recorded: recToday.map((w) => ({ workout_id: w.id, activity: w.activity })) });
         continue;
@@ -179,7 +181,7 @@ export async function comparePlanToActual(q: QueryDeps, args: { start_date: stri
     'Plans come from Final Surge; recorded workouts come from Apple Health and are the record of what was done. They are matched by calendar day and sport only.',
     'match: matched (one plan, one recorded workout), unresolved (several candidates: ask the user which one, do not guess), no_recorded_workout (past day, nothing recorded for that sport), upcoming (today or later), rest_day_kept / workouts_on_rest_day.',
     'comparison is whole-workout only (distance, duration, average pace and heart rate). Planned step targets are listed for context; whether each interval hit its target needs the step-level data: use workout_splits or workout_hr_zones on the workout_id.',
-    'plan_first_seen_after_the_day: KROK first saw this plan after its day, so it may have been written or changed after the workout.',
+    'plan_first_seen_after_the_day: the plan appeared in Final Surge after its day (not part of the history imported at connection), so it may have been written after the workout.',
     TEXT_NOTE,
   ];
   return {
