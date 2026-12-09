@@ -24,7 +24,9 @@ Sample data covers January 2024 (timezone Europe/Berlin). Ask about dates in tha
 - "Show my runs from January 1 through January 7, 2024."
 - "For my January 1, 2024 run, show kilometre splits."
 - "Compare my resting heart rate and steps across January 1-7, 2024."
-Questions about "this week" or "today" return nothing because the sample data is from 2024.
+- "What did my coach plan for January 1-7, 2024?" (sample Final Surge training plan)
+- "Compare my training plan with my workouts for January 1-7, 2024."
+Questions about "this week" or "today" return nothing because the sample data is from 2024. The training plan is a sample connected to the test account; no Final Surge account is needed.
 
 The account is shared by reviewers and stays connected for the whole review. All tools are read-only.
 ```
@@ -36,6 +38,7 @@ No Apple Account or Apple Health data is needed to review KROK.
 1. On the first screen, tap "App Review sign-in" (below the Connect button).
 2. Enter the test email and password above. The app opens Home with the sample account's data; Apple Health is not read in this mode.
 3. To see the connector, tap Claude or ChatGPT on Home and follow the steps. On the KROK web page that opens, use the test account at the bottom (not Apple) and tap Allow access.
+4. Training plan: tap Final Surge on Home. The test account already has a sample plan connected (week of January 1, 2024); no Final Surge account is needed. Ask the assistant "What did my coach plan for January 1-7, 2024?".
 Normal users connect Apple Health and sign in with Apple; the review mode only replaces those two steps.
 ```
 

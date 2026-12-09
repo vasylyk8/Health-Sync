@@ -9,6 +9,8 @@ import { getStorage } from 'firebase-admin/storage';
 import { FirestoreMeta, GcsBlobs } from '../lib/store/firestore.js';
 import * as workouts from '../lib/query/workouts.js';
 import * as health from '../lib/query/health.js';
+import * as plans from '../lib/query/plans.js';
+import { FirestorePlanStore } from '../lib/finalsurge/store.js';
 
 const project = process.env.GCP_PROJECT_ID, uid = process.env.KROK_REVIEWER_UID;
 assert.equal(project, 'krok-1d60a'); assert.equal(uid, 'krok-reviewer-directory');
@@ -16,7 +18,8 @@ initializeApp({ projectId: project });
 const meta = new FirestoreMeta(getFirestore());
 const storage = getStorage();
 const q = { uid, meta, data: new GcsBlobs(storage.bucket(project + '-data')),
-  incoming: new GcsBlobs(storage.bucket(project + '-incoming')), now: Date.now, tz: 'Europe/Berlin' };
+  incoming: new GcsBlobs(storage.bucket(project + '-incoming')), now: Date.now, tz: 'Europe/Berlin',
+  plans: new FirestorePlanStore(getFirestore()), planOffered: true };
 const outcomes = [];
 let current = 'dedicated account guards';
 try {
@@ -49,6 +52,8 @@ try {
     ['get_recovery', health.getRecovery, { date: '2024-03-07', timezone: q.tz }],
     ['get_training_load', health.getTrainingLoad, { end_date: '2024-03-07', days: 14, max_hr: 200 }],
     ['get_nutrition_log', health.getNutritionLog, dates], ['get_profile', health.getProfile, {}],
+    ['get_planned_workouts', plans.getPlannedWorkouts, { start_date: '2024-01-01', end_date: '2024-01-07' }],
+    ['compare_plan_to_actual', plans.comparePlanToActual, { start_date: '2024-01-01', end_date: '2024-01-07', timezone: 'Europe/Berlin' }],
   ];
   for (const [name, fn, args] of cases) {
     current = name;
@@ -60,6 +65,8 @@ try {
     if (name === 'get_daily_context') assert.equal(data.days[0].steps, 10000);
     if (name === 'get_nutrition_log') assert.equal(data.count, 7);
     if (name === 'get_profile') assert.equal(data.profile.dob, '1990-05-01');
+    if (name === 'get_planned_workouts') { assert.equal(data.count, 5); assert(data.planned_workouts.some((p) => p.steps?.length === 3)); }
+    if (name === 'compare_plan_to_actual') { assert.equal(data.days.find((d) => d.date === '2024-01-01')?.match, 'matched'); assert.equal(data.days.find((d) => d.date === '2024-01-03')?.match, 'no_recorded_workout'); }
     outcomes.push({ check: name, status: 'passed' });
     console.log('PASS: synthetic production dataset query ' + name);
   }

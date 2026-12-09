@@ -8,8 +8,8 @@ step "Build and deploy"
 cd "$ROOT/firebase/functions"
 npm ci --no-audit --no-fund
 # FINAL_SURGE_ENABLED: Final Surge is offered to everyone (owner, 9 Dec 2026). Set false to hide it again (connections keep
-# syncing until users disconnect). FINAL_SURGE_TESTERS: accounts that see it while it is switched off. Review and synthetic
-# accounts are never offered it (finalSurgeOfferedTo).
+# syncing until users disconnect). FINAL_SURGE_TESTERS: accounts that see it while it is switched off. The review account always
+# sees it (sample plan); the synthetic monitor never does (finalSurgeOfferedTo).
 # INSIGHTS_ENABLED: "Help us build a better KROK" is offered to everyone (owner, 8 Dec 2026, after the lawyer's approval and the
 # App Store release with the screen). INSIGHTS_TESTERS: accounts that see it while it is switched off.
 cat > .env.$P <<ENV

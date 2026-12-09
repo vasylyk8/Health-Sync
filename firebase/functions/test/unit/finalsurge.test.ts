@@ -102,12 +102,13 @@ describe('Final Surge client', () => {
 });
 
 describe('connecting Final Surge', () => {
-  it('is offered only when switched on or to listed test accounts, never to review or monitor accounts', () => {
+  it('is offered when switched on or to listed test accounts, always to the review account, never to the monitor', () => {
     expect(finalSurgeOfferedTo('u1', true, '')).toBe(true);
     expect(finalSurgeOfferedTo('u1', false, '')).toBe(false);
     // label of "u1" = first 8 hex of sha256("u1")
     expect(finalSurgeOfferedTo('u1', false, 'f5d3a6ab, 9a1b2c3d')).toBe(false);
-    expect(finalSurgeOfferedTo('krok-reviewer-directory', true, '')).toBe(false);
+    expect(finalSurgeOfferedTo('krok-reviewer-directory', true, '')).toBe(true);
+    expect(finalSurgeOfferedTo('krok-reviewer-directory', false, '')).toBe(true);
     expect(finalSurgeOfferedTo('synthetic-monitor', true, '')).toBe(false);
   });
 

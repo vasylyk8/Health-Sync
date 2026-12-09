@@ -38,6 +38,7 @@ function range(start: string, end: string, max: number): [string, string] {
 
 /** State of the plan sync, as notes the assistant must pass on. */
 function syncNotes(conn: FinalSurgeConnection, now: number, start: string, end: string): { complete: boolean; notes: string[] } {
+  if (conn.sample) return { complete: true, notes: ['This is a sample training plan on KROK\'s review account (week of 1 January 2024), not a real Final Surge account.'] };
   const notes: string[] = [];
   let complete = true;
   if (conn.status === 'reconnect') { complete = false; notes.push('Final Surge no longer accepts the saved login, so the plan is not being updated. Ask the user to reconnect Final Surge in the KROK app.'); }

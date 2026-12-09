@@ -98,7 +98,7 @@ export async function syncUser(deps: SyncDeps, uid: string): Promise<SyncResult>
   const base = { upserts: 0, deletes: 0, calls: 0 };
   if (!leased) return { outcome: 'skipped', ...base };
   const { guard, conn } = leased;
-  if (conn.status === 'reconnect' || conn.notBefore > started) {
+  if (conn.status === 'reconnect' || conn.notBefore > started || conn.sample) {
     await deps.store.update(guard, { leaseUntil: 0 });
     return { outcome: 'skipped', ...base };
   }

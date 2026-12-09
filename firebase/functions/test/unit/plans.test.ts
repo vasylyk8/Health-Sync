@@ -7,6 +7,11 @@ import { PLAN_TOOL_NAMES, PLAN_INSTRUCTIONS, TOOL_NAMES, toolScopes } from '../.
 import { topicOf } from '../../src/analytics/topics.js';
 import { MemoryPlanStore } from '../helpers/finalsurge.js';
 import { makeEnv, upload, type Env } from '../helpers/memory.js';
+import { FakeCrypter, FakeFinalSurge } from '../helpers/finalsurge.js';
+import { FinalSurgeClient } from '../../src/finalsurge/client.js';
+import { syncUser } from '../../src/finalsurge/sync.js';
+// @ts-expect-error plain JS fixture module shared with the provisioning script
+import { reviewerPlan } from '../../../../scripts/synthetic/reviewer-plan.mjs';
 
 process.env.HS_LOG = 'off';
 const NOW = Date.UTC(2026, 11, 9, 12);
@@ -199,5 +204,43 @@ describe('plan tools on the AI server', () => {
       expect(topicOf(name, {})).toBe('workouts');
     }
     expect(PLAN_INSTRUCTIONS).toMatch(/unresolved/);
+  });
+});
+
+describe('sample plan on the review account', () => {
+  async function sample() {
+    const env = makeEnv(NOW);
+    const store = new MemoryPlanStore();
+    store.addUser(env.uid);
+    const { connection, plans } = reviewerPlan(NOW) as { connection: Record<string, unknown>; plans: PlannedWorkoutDoc[] };
+    store.conns.set(env.uid, connection as never);
+    store.plans.set(env.uid, new Map(plans.map((p) => [p.key, p])));
+    const q: QueryDeps = { uid: env.uid, meta: env.meta, data: env.data, now: () => NOW, tz: 'Europe/Berlin', plans: store, planOffered: true };
+    return { env, store, q };
+  }
+
+  it('serves the plan week of the reviewer workouts and says it is a sample', async () => {
+    const { env, q } = await sample();
+    // The reviewer's synthetic Monday run: 5 km in 30 minutes on 1 Jan 2024 (scripts/synthetic/data.mjs).
+    await workouts(env, [{ id: wid(9), day: '2024-01-01', hour: 7, act: 'Running', min: 30, km: 5, hr: 145 }]);
+    const plan = await getPlannedWorkouts(q, { start_date: '2024-01-01', end_date: '2024-01-07' });
+    expect(plan).toMatchObject({ complete: true, count: 5 });
+    expect(plan.notes[0]).toMatch(/sample training plan/);
+    expect((plan.planned_workouts as { steps?: unknown[] }[]).some((p) => p.steps?.length === 3)).toBe(true);
+    const cmp = await comparePlanToActual(q, { start_date: '2024-01-01', end_date: '2024-01-07', timezone: 'Europe/Berlin' });
+    const by = Object.fromEntries((cmp.days as Record<string, unknown>[]).map((d) => [d.date, d]));
+    expect(by['2024-01-01']).toMatchObject({ match: 'matched', comparison: { distance: { planned_km: 5, actual_km: 5 }, duration: { planned_min: 30, actual_min: 30 } } });
+    expect(by['2024-01-01']).not.toHaveProperty('plan_first_seen_after_the_day');
+    expect(by['2024-01-02']).toMatchObject({ match: 'rest_day_kept' });
+    expect(by['2024-01-03']).toMatchObject({ match: 'no_recorded_workout' });
+  });
+
+  it('is never synced with Final Surge', async () => {
+    const { env, store } = await sample();
+    const fs = new FakeFinalSurge();
+    const r = await syncUser({ store, crypter: new FakeCrypter(), client: new FinalSurgeClient({ fetchImpl: fs.fetch }), now: () => NOW, sleep: async () => undefined }, env.uid);
+    expect(r.outcome).toBe('skipped');
+    expect(fs.calls).toEqual([]);
+    expect(await store.dueConnections(NOW, 10)).toEqual([]);
   });
 });

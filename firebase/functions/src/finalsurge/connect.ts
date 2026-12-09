@@ -27,7 +27,10 @@ export interface FinalSurgeStatus {
  * (labels: first 8 hex characters of sha256(uid), as the analytics-internal task prints them). Never to review accounts.
  */
 export function finalSurgeOfferedTo(uid: string, enabled: boolean, testers: string): boolean {
-  if (isReviewerUid(uid) || uid.startsWith('synthetic-')) return false;
+  // App Review and the AI directories must see the feature (hidden features break App Store guideline 2.3.1); the
+  // review account holds a sample plan instead of a Final Surge login. The synthetic monitor never sees it.
+  if (isReviewerUid(uid)) return true;
+  if (uid.startsWith('synthetic-')) return false;
   if (enabled) return true;
   const label = createHash('sha256').update(uid).digest('hex').slice(0, 8);
   return testers.split(',').map((t) => t.trim()).filter(Boolean).includes(label);
