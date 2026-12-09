@@ -196,6 +196,9 @@ final class QAUITests: XCTestCase {
         let row = app.buttons["provider.claude"]
         expectation(for: NSPredicate(format: "value == 'Set up'"), evaluatedWith: row)
         waitForExpectations(timeout: 60)
+        // The setup sheet closes itself 1.5 s after the check mark: tap the row once Home is in front again.
+        expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: row)
+        waitForExpectations(timeout: 10)
         row.tap()
         XCTAssertTrue(app.buttons["disconnect"].waitForExistence(timeout: 5))
         app.buttons["disconnect"].tap()
