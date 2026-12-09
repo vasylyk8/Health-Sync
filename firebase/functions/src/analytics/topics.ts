@@ -11,6 +11,8 @@ const BY_TOOL: Record<string, Topic> = {
   workout_hr_drift: 'workout_analysis', workout_best_efforts: 'workout_analysis', workout_elevation: 'workout_analysis',
   get_training_load: 'training_load', assess_race_readiness: 'race', get_race_goal: 'race', get_recovery: 'recovery',
   get_nutrition_log: 'nutrition', get_profile: 'profile',
+  // Training plan tools count as workout questions (no new topic in the analytics contract).
+  get_planned_workouts: 'workouts', compare_plan_to_actual: 'workouts',
 };
 
 const OF_METRIC: [RegExp, Topic][] = [
