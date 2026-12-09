@@ -40,3 +40,6 @@ Subject: Read-only Final Surge integration for KROK
 >
 > Thanks,
 > KROK
+
+## Tool wording is service-neutral
+The plan tools (`get_planned_workouts`, `compare_plan_to_actual`) describe "the training-plan service the user connected (currently Final Surge)", and every returned plan carries `source` (`final_surge`). A second plan service (e.g. TrainingPeaks, Garmin) can be added behind the same tools with no change to their names, descriptions or inputs, so ChatGPT's approved tool list does not need a new review. The same applies to `assess_race_readiness`: its wording is distance-neutral and the server decides which distances it supports (currently marathons; others return `unsupported_distance`).

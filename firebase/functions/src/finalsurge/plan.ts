@@ -92,6 +92,8 @@ function step(s: unknown, depth = 0): PlanStep | null {
 }
 
 export interface PlannedWorkout {
+  /** Which training-plan service the plan came from (more services can be added behind the same tools). */
+  source: 'final_surge';
   id: string;
   date: string;
   time: string | null;
@@ -128,6 +130,7 @@ export function toPlannedWorkout(d: PlannedWorkoutDoc): PlannedWorkout {
   const builder = parse(d.stepsJson);
   const option = isObj(builder) && Array.isArray(builder.target_options) ? builder.target_options.find(isObj) : undefined;
   return {
+    source: 'final_surge',
     id: d.key,
     date: d.date,
     time: str(row.workout_time),
