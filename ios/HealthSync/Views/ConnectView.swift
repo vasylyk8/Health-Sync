@@ -10,18 +10,32 @@ struct ConnectView: View {
     /// The race medal's finish-time picker is open (the number and sync status step aside).
     @State private var editingGoal = false
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// With the largest text sizes everything scrolls together (the fixed bottom part would not fit on screen).
+    private var pinFooter: Bool { !typeSize.isAccessibilitySize }
+
     var body: some View {
         VStack(spacing: 0) {
             topBar
+            // Pull to refresh moves only the art at the top; the sync status and the buttons stay put underneath.
             GeometryReader { geo in
                 ScrollView {
-                    content.frame(minHeight: geo.size.height)
+                    VStack(alignment: .leading, spacing: 0) {
+                        art
+                        if !pinFooter { footer }
+                    }
+                    .padding(.horizontal, Theme.margin)
+                    .frame(minHeight: geo.size.height)
                 }
                 .scrollBounceBehavior(.always, axes: .vertical)
-                .scrollIndicators(.hidden)
+                .scrollIndicators(.never)
                 // Scrolling the finish-time picker must not drag the page into a refresh.
                 .scrollDisabled(editingGoal)
                 .refreshable { await model.pullToRefresh() }
+            }
+            if pinFooter {
+                footer.padding(.horizontal, Theme.margin)
             }
         }
         .background(Theme.background.ignoresSafeArea())
@@ -115,9 +129,9 @@ struct ConnectView: View {
     /// main art; the number then shrinks and moves down above the buttons.
     private var activeEdition: SpecialEdition? { model.uploadFinished ? model.edition : nil }
 
-    /// Three groups with air between them: the main art (the big number, or the medal) floats in the middle;
-    /// what is happening (sync state) and what to do about it (the connect buttons) sit together at the bottom.
-    private var content: some View {
+    /// The main art (the big number, or the medal) floats in the scrolling part; what is happening (sync state) and what to
+    /// do about it (the connect buttons) sit together in `footer` at the bottom.
+    private var art: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let edition = activeEdition {
                 Spacer(minLength: 8)
@@ -128,15 +142,24 @@ struct ConnectView: View {
                 Spacer(minLength: 24)
             }
             // Kept in place (just hidden) while the picker is open, so it does not count up from 0 again afterwards.
-            Group {
-                HeroMetricView(metrics: heroMetrics, compact: activeEdition != nil)
-                Spacer(minLength: activeEdition == nil ? 40 : 32)
-                progress
-            }
-            .opacity(editingGoal ? 0 : 1)
-            .frame(maxHeight: editingGoal ? 0 : nil)
-            .clipped()
-            .accessibilityHidden(editingGoal)
+            HeroMetricView(metrics: heroMetrics, compact: activeEdition != nil)
+                .opacity(editingGoal ? 0 : 1)
+                .frame(maxHeight: editingGoal ? 0 : nil)
+                .clipped()
+                .accessibilityHidden(editingGoal)
+            Spacer(minLength: activeEdition == nil ? 40 : 32)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .motion(Motion.smooth, value: activeEdition != nil)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            progress
+                .opacity(editingGoal ? 0 : 1)
+                .frame(maxHeight: editingGoal ? 0 : nil)
+                .clipped()
+                .accessibilityHidden(editingGoal)
             if showRecentReady {
                 Text(Copy.Home.recentReady)
                     .smallText()
@@ -156,8 +179,7 @@ struct ConnectView: View {
                     .padding(.bottom, 24)
             }
         }
-        .padding(.horizontal, Theme.margin)
-        .motion(Motion.smooth, value: activeEdition != nil)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// While the first sync runs and recent workouts are already readable: the nudge above the connect buttons.
@@ -272,7 +294,8 @@ struct FinalSurgePill: View {
                     .minimumScaleFactor(0.8)
             }
         }
-        .buttonStyle(PillButtonStyle(kind: .secondary, horizontalPadding: 12))
+        // Outlined: a lesser action than the assistant buttons above it.
+        .buttonStyle(PillButtonStyle(kind: .outline, horizontalPadding: 12))
         .accessibilityLabel(ok ? "\(Copy.FinalSurge.name), \(Copy.Home.connected)" : status.needsReconnect ? Copy.FinalSurge.reconnectRow : Copy.FinalSurge.connectRow)
         .accessibilityHint("Opens your training plan settings")
         .accessibilityIdentifier("finalSurge")

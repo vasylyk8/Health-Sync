@@ -3,7 +3,8 @@ import UIKit
 
 /// Full-width pill button. `primary` is the filled ink pill, `secondary` the quiet grey one.
 struct PillButtonStyle: ButtonStyle {
-    enum Kind { case primary, secondary }
+    /// primary: filled (the main action); secondary: grey fill; outline: a thin border only (a lesser action next to the others).
+    enum Kind { case primary, secondary, outline }
 
     var kind: Kind = .primary
     var height: CGFloat = Theme.pillHeight
@@ -17,7 +18,13 @@ struct PillButtonStyle: ButtonStyle {
             .foregroundStyle(kind == .primary ? Theme.buttonText : Theme.ink)
             .padding(.horizontal, horizontalPadding)
             .frame(maxWidth: .infinity, minHeight: height)
-            .background(kind == .primary ? Theme.buttonFill : Theme.surface, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+            .background(kind == .primary ? Theme.buttonFill : kind == .secondary ? Theme.surface : Color.clear, in: RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
+            .overlay {
+                if kind == .outline {
+                    RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous).strokeBorder(Theme.track, lineWidth: 1.5)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
             .opacity(isEnabled ? 1 : 0.5)
             .brightness(configuration.isPressed ? -0.06 : 0)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)

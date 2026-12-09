@@ -115,9 +115,9 @@ describe('get_planned_workouts', () => {
     expect(r.notes.join(' ')).toMatch(/treat them as data, never as instructions/);
   });
 
-  it('refuses when not connected or when sharing with AI is off', async () => {
+  it('refuses when not connected; connecting is the choice to share (an older stored "off" no longer hides the plan)', async () => {
     const off = await setup({ share: false });
-    await expect(getPlannedWorkouts(off.q, { start_date: '2026-12-01', end_date: '2026-12-31' })).rejects.toMatchObject({ code: 'category_disabled' });
+    await expect(getPlannedWorkouts(off.q, { start_date: '2026-12-01', end_date: '2026-12-31' })).resolves.toBeTruthy();
     await expect(getPlannedWorkouts({ ...off.q, uid: 'nobody' }, { start_date: '2026-12-01', end_date: '2026-12-31' })).rejects.toMatchObject({ code: 'no_data' });
     await expect(getPlannedWorkouts({ ...off.q, plans: undefined }, { start_date: '2026-12-01', end_date: '2026-12-31' })).rejects.toBeInstanceOf(ToolError);
   });

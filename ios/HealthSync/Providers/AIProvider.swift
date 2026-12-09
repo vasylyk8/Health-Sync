@@ -48,5 +48,6 @@ struct AIProvider: Identifiable, Hashable {
         steps: [],
         pluginURL: URL(string: "https://chatgpt.com/plugins/plugin_asdk_app_6ac03feaa2808191afca23329e9721fd")!)
 
-    static let all: [AIProvider] = [.claude, .chatgpt]
+    /// Shown in this order on Home (ChatGPT first: most people use it).
+    static let all: [AIProvider] = [.chatgpt, .claude]
 }

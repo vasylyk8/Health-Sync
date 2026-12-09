@@ -6,7 +6,7 @@ Lets a KROK user connect Final Surge so their AI assistant can see the workouts 
 - **Step 1: connect, sync, store.** Live. Server switch `FINAL_SURGE_ENABLED` is off; the owner's account (label in `FINAL_SURGE_TESTERS`, default `be6b008f`) sees it first.
 - **Step 2: AI tools** `get_planned_workouts` and `compare_plan_to_actual` (`src/query/plans.ts`, reader in `src/finalsurge/plan.ts`).
   - Registered on the AI server only for accounts the feature is offered to, so the public tool list and instructions are unchanged until `FINAL_SURGE_ENABLED` is on (then update `mcp-docs.html`, `PUBLIC_MCP_RELEASE.md` and the tool count).
-  - Permission: the existing `health:workouts:read` (like `get_race_goal` reusing `health:daily:read`, so existing Claude/ChatGPT connections work without reconnecting), plus the in-app "Let AI assistants see my plan" switch, checked on every call for OAuth and private links alike. A separate OAuth scope was planned, but Claude asks only for the default scopes, so a non-default scope would have hidden the plan from Claude users.
+  - Permission: the existing `health:workouts:read` (like `get_race_goal` reusing `health:daily:read`, so existing Claude/ChatGPT connections work without reconnecting), Connecting Final Surge in the app is the choice to share the plan with the assistants (the separate "Let AI assistants see my plan" switch was removed on 9 Dec 2026). A separate OAuth scope was planned, but Claude asks only for the default scopes, so a non-default scope would have hidden the plan from Claude users.
   - Only coach plans are returned: Final Surge's list also holds activities a watch uploaded, which are left out (Apple Health is the record of what was done).
   - Matching is by calendar day and sport; several candidates are `unresolved`, never guessed. Comparison is whole-workout; step-level checks point the assistant to `workout_splits` / `workout_hr_zones`.
 
@@ -20,7 +20,7 @@ Lets a KROK user connect Final Surge so their AI assistant can see the workouts 
 - **Connect** (`connectFinalSurge` callable, runtime identity): checks the login with Final Surge, encrypts login and session with Cloud KMS (`krok/finalsurge-login`, europe-west1, bound to the uid), stores them, queues the first import. Max 10 attempts per hour per account.
 - **Sync** (`finalSurgeSyncTask`, runs as `krok-finalsurge-sync`, the only identity allowed to decrypt): first import 365 days back and 42 ahead; then every 3 hours (`finalSurgeSchedule`) 7 days back and 28 ahead. Step detail is fetched only for new or edited workouts; at most 120 detail calls per run, nearest days first, a long first import continues 2 minutes later. Honours `Retry-After`; backoff 1 h → 24 h after failures; a rejected password sets status `reconnect` and stops until the user signs in again.
 - **Safety:** every write checks account generation, deletion and the connection version; removals only after a complete listing; all data under `users/{uid}` (deleted with the account). Details in `docs/DATA_CONTRACT.md`.
-- **App:** a "Connect Final Surge" pill on Home (only when offered) opens the Training plan sheet: email, password, status, the AI sharing switch (off by default), disconnect.
+- **App:** a "Connect Final Surge" pill on Home (only when offered) opens the Training plan sheet: email, password, status, disconnect (connecting lets the assistants read the plan).
 
 ## Operating it
 - See the data shapes (no values) for the test accounts: run the `bootstrap` workflow with task `finalsurge-shapes`.

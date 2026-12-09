@@ -67,7 +67,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     static let finalSurgeTestPassword = "ui-test-password"
     func connectFinalSurge(email: String, password: String) async throws -> FinalSurgeStatus {
         guard password == Self.finalSurgeTestPassword else { throw FakeFinalSurgeError.badLogin }
-        let s = FinalSurgeStatus(offered: true, connected: true, status: "ok", errorCode: nil, lastSyncAt: Date().timeIntervalSince1970 * 1000, planned: 12, shareWithAI: false)
+        let s = FinalSurgeStatus(offered: true, connected: true, status: "ok", errorCode: nil, lastSyncAt: Date().timeIntervalSince1970 * 1000, planned: 12, shareWithAI: true)
         lock.withLock { finalSurge = s }
         return s
     }

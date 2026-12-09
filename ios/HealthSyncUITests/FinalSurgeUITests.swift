@@ -43,18 +43,13 @@ final class FinalSurgeUITests: XCTestCase {
         XCTAssertFalse(app.buttons["finalSurgeDisconnect"].exists)
     }
 
-    func testConnectShareAndDisconnect() {
+    func testConnectAndDisconnect() {
         let app = launch(["-finalSurge"])
         openSheet(app)
         signIn(app, password: "ui-test-password")
         XCTAssertTrue(app.buttons["finalSurgeDisconnect"].waitForExistence(timeout: 10))
-        let share = app.switches["finalSurgeShare"]
-        XCTAssertTrue(share.waitForExistence(timeout: 5))
-        XCTAssertEqual(share.value as? String, "0", "sharing with AI must start off")
-        // Tap the switch itself: tapping the row's label does not toggle it.
-        if share.switches.firstMatch.exists { share.switches.firstMatch.tap() } else { share.tap() }
-        expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: share)
-        waitForExpectations(timeout: 5)
+        // Connecting is the choice to let the assistants read the plan: there is no separate switch.
+        XCTAssertFalse(app.switches["finalSurgeShare"].exists)
         app.buttons["finalSurgeDisconnect"].tap()
         let confirm = app.sheets.buttons["Disconnect"].exists ? app.sheets.buttons["Disconnect"] : app.buttons["Disconnect"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))

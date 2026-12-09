@@ -126,7 +126,7 @@ describe('connecting Final Surge', () => {
   it('stores the login encrypted, starts the import, and never keeps the password in clear', async () => {
     const { connect, store, queued } = setup();
     const status = await connect();
-    expect(status).toMatchObject({ offered: true, connected: true, status: 'syncing', shareWithAI: false, planned: 0 });
+    expect(status).toMatchObject({ offered: true, connected: true, status: 'syncing', shareWithAI: true, planned: 0 });
     expect(queued).toEqual(['u1']);
     expect(JSON.stringify([...store.conns.values()])).not.toContain('right-password');
     expect(JSON.stringify([...store.conns.values()])).not.toContain('runner@example.com');
@@ -138,7 +138,7 @@ describe('connecting Final Surge', () => {
     await expect(connectFinalSurge(deps, 'u1', LOGIN, true)).rejects.toMatchObject({ code: 'resource-exhausted' });
   });
 
-  it('sharing with AI is off by default and can be switched; disconnect removes login and plans', async () => {
+  it('sharing with AI is on once connected and can still be switched by the API; disconnect removes login and plans', async () => {
     const { connect, store, sync, fs } = setup();
     fs.workouts = [{ key: 'W1', date: day(1), title: 'Tempo' }];
     await connect();

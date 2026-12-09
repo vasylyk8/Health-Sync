@@ -27,15 +27,6 @@ struct FinalSurgeSheet: View {
                 }
                 if fs.connected { statusSection }
                 if showLogin { loginSection }
-                if fs.connected && !fs.needsReconnect {
-                    Section {
-                        Toggle(Copy.FinalSurge.share, isOn: Binding(get: { fs.shareWithAI }, set: { on in Task { await model.setFinalSurgeSharing(on: on) } }))
-                            .tint(Self.switchOn)
-                            .accessibilityIdentifier("finalSurgeShare")
-                    } footer: {
-                        Text(Copy.FinalSurge.shareFooter)
-                    }
-                }
                 if fs.connected {
                     Section {
                         Button(Copy.FinalSurge.disconnect, role: .destructive) { confirmDisconnect = true }
