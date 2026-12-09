@@ -111,7 +111,8 @@ enum Copy {
             "Sleep, heart rate, HRV, VO2 max, steps",
             "Apps and devices connected to Apple Health",
             "How you use KROK, including the topics you ask about (never your questions)",
-            "Not your cycle data or exact routes",
+            "Rough areas where you work out, never your exact routes or where they start and end",
+            "Not your cycle data",
             "Kept while this is on; deleted when you turn it off",
         ]
         static let privacy = "Privacy Policy"

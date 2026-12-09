@@ -82,7 +82,7 @@ export interface UserDoc {
    * "Help us build a better KROK" consent. `label` is a random pseudonymous id (never the uid) used by the owner's
    * analytics tools; the profile itself lives in users/{uid}/insights/profile and is deleted when this is turned off.
    */
-  insights?: { on: boolean; at: number; noticeVersion?: string; label?: string; declines?: number; declinedAt?: number; withdrawnAt?: number };
+  insights?: { on: boolean; at: number; noticeVersion?: string; label?: string; declines?: number; declinedAt?: number; withdrawnAt?: number; noticeSeen?: string };
   /** Notification settings from the app. `token` is the FCM token; news needs its own opt-in (newsOptInAt). Deleted with the user doc. */
   push?: { token?: string; sync: boolean; workout: boolean; news: boolean; updatedAt: number; newsOptInAt?: number; lastSyncAlertAt?: number; lastNewsAt?: number };
   oauthEpochs?: Partial<Record<string, number>>;

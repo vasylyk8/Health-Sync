@@ -77,8 +77,8 @@ describe('KROK Analytics MCP', () => {
     insights = true;
     const client = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(['audience_overview', 'user_list', 'user_detail', 'usage_patterns']));
-    expect(names).toHaveLength(12);
+    expect(names).toEqual(expect.arrayContaining(['audience_overview', 'user_list', 'user_detail', 'usage_patterns', 'workout_areas']));
+    expect(names).toHaveLength(13);
     const text = client.getInstructions() ?? '';
     expect(text).toMatch(/only people who said yes/);
     expect(text).not.toMatch(/never contains Apple Health values/);

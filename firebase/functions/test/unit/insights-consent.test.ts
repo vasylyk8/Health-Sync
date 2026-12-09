@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { insightsAskAgain, insightsOfferedTo, parseInsightsConsent } from '../../src/account.js';
-import { INSIGHTS_NOTICE_VERSIONS, INSIGHTS_REASK_MS } from '../../src/analytics/contract.js';
+import { INSIGHTS_CURRENT_NOTICE, INSIGHTS_NOTICE_VERSIONS } from '../../src/analytics/contract.js';
 
 const notice = INSIGHTS_NOTICE_VERSIONS[0];
 
@@ -37,17 +37,32 @@ describe('insightsAskAgain', () => {
   it('asks someone who was never asked', () => {
     expect(insightsAskAgain(undefined, true, now)).toBe(true);
   });
-  it('does not ask someone who said yes', () => {
-    expect(insightsAskAgain({ on: true, at: now }, true, now)).toBe(false);
+  it('does not ask someone who said yes to the current notice', () => {
+    expect(insightsAskAgain({ on: true, at: now, noticeVersion: INSIGHTS_CURRENT_NOTICE }, true, now)).toBe(false);
   });
-  it('asks once more 30 days after the first "not now", then never', () => {
-    const declined = { on: false, at: now, declines: 1, declinedAt: now };
-    expect(insightsAskAgain(declined, true, now + INSIGHTS_REASK_MS - 1)).toBe(false);
-    expect(insightsAskAgain(declined, true, now + INSIGHTS_REASK_MS)).toBe(true);
-    expect(insightsAskAgain({ ...declined, declines: 2 }, true, now + 10 * INSIGHTS_REASK_MS)).toBe(false);
+  it('shows an updated notice once to someone who said yes to an older one', () => {
+    expect(insightsAskAgain({ on: true, at: now, noticeVersion: '2026-12' }, true, now)).toBe(true);
+    expect(insightsAskAgain({ on: true, at: now, noticeVersion: '2026-12', noticeSeen: INSIGHTS_CURRENT_NOTICE }, true, now)).toBe(false);
+  });
+  it('asks at sign-up, then from day 7, 14 and 30 after sign-up, a week apart, then never', () => {
+    const signup = now, D = 86_400_000;
+    const after = (declines: number, declinedAt: number) => ({ on: false, at: declinedAt, declines, declinedAt });
+    expect(insightsAskAgain(undefined, true, signup, signup)).toBe(true);
+    expect(insightsAskAgain(after(1, signup), true, signup + 6 * D, signup)).toBe(false);
+    expect(insightsAskAgain(after(1, signup), true, signup + 7 * D, signup)).toBe(true);
+    expect(insightsAskAgain(after(2, signup + 7 * D), true, signup + 13 * D, signup)).toBe(false);
+    expect(insightsAskAgain(after(2, signup + 7 * D), true, signup + 14 * D, signup)).toBe(true);
+    expect(insightsAskAgain(after(3, signup + 14 * D), true, signup + 29 * D, signup)).toBe(false);
+    expect(insightsAskAgain(after(3, signup + 14 * D), true, signup + 30 * D, signup)).toBe(true);
+    expect(insightsAskAgain(after(4, signup + 30 * D), true, signup + 400 * D, signup)).toBe(false);
+  });
+  it('never asks twice within a week, even for someone who signed up long ago', () => {
+    const signup = now - 100 * 86_400_000;
+    expect(insightsAskAgain({ on: false, at: now, declines: 1, declinedAt: now }, true, now + 86_400_000, signup)).toBe(false);
+    expect(insightsAskAgain({ on: false, at: now, declines: 1, declinedAt: now }, true, now + 7 * 86_400_000, signup)).toBe(true);
   });
   it('never asks someone who turned it off', () => {
-    expect(insightsAskAgain({ on: false, at: now, withdrawnAt: now }, true, now + 10 * INSIGHTS_REASK_MS)).toBe(false);
+    expect(insightsAskAgain({ on: false, at: now, withdrawnAt: now }, true, now + 1000 * 86_400_000)).toBe(false);
   });
 });
 

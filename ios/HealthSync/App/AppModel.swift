@@ -69,7 +69,8 @@ final class AppModel: ObservableObject {
     private var observing = false
 
     /// The version of the "Help us build a better KROK" screen this app shows (the server refuses a yes for an unknown one).
-    static let insightsNoticeVersion = "2026-12"
+    /// The notice the app shows (Copy.Insights); 2026-12-09 adds rough workout areas. Must be listed on the server.
+    static let insightsNoticeVersion = "2026-12-09"
     static let crashReportsOffKey = "crashReportsOff"
     static let pushTokenKey = "pushToken"
     static let deviceReportedKey = "deviceReportedAt"
