@@ -8,6 +8,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { UID as monitorUid, TZ } from '../../../scripts/synthetic/data.mjs';
 import { REVIEWER_CATEGORIES as CATEGORIES, reviewerBatches as batches } from '../../../scripts/synthetic/reviewer.mjs';
+import { reviewerPlan } from '../../../scripts/synthetic/reviewer-plan.mjs';
 
 const project = process.env.GCP_PROJECT_ID;
 const uid = process.env.KROK_REVIEWER_UID ?? 'krok-reviewer-directory';
@@ -58,6 +59,18 @@ if (!existingDoc.exists) {
 }
 if (existingDoc.exists) await ref.update({ lastVisibleAt: Date.now() });
 if (reseed) await ref.update({ categories: CATEGORIES });
+// Sample Final Surge plan (no login, never synced) so reviewers can try the training-plan screen and tools.
+// Only written when missing or reseeding, and only over another sample: a real connection is never replaced.
+const planRef = ref.collection('integrations').doc('finalsurge');
+const currentPlan = await planRef.get();
+if (!currentPlan.exists || (reseed && currentPlan.get('sample') === true)) {
+  const { connection, plans } = reviewerPlan();
+  const batch = db.batch();
+  for (const old of (await ref.collection('plannedWorkouts').get()).docs) batch.delete(old.ref);
+  batch.set(planRef, connection);
+  for (const p of plans) batch.set(ref.collection('plannedWorkouts').doc(p.key), p);
+  await batch.commit();
+}
 const bucket = getStorage().bucket(`${project}-incoming`);
 for (const lines of fixtures) {
   const gz = gzipSync(lines.map((line) => JSON.stringify(line)).join('\n'));

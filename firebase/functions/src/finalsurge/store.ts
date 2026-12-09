@@ -38,6 +38,8 @@ export interface FinalSurgeConnection {
   leaseUntil: number;
   /** Planned workouts stored. */
   planned: number;
+  /** A sample plan on KROK's review account (scripts/synthetic/reviewer-plan.mjs): no login, never synced. */
+  sample?: boolean;
 }
 
 export interface PlannedWorkoutDoc {
