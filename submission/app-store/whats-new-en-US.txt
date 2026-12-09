@@ -1,1 +1,1 @@
-New Settings screen, notifications and a way to help shape KROK: get a nudge after a workout or if syncing stops, choose what you share in Settings, and optionally share your data to help us improve the insights KROK gives you.
+Connect your Final Surge training plan so your AI can compare the workouts your coach planned with what you actually did. Plus a simpler setup, a cleaner Home screen and smoother pull-to-refresh.
