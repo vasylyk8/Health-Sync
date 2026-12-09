@@ -26,7 +26,8 @@ const print = (title, shapes) => {
   for (const [p, e] of [...shapes.entries()].sort(([a], [b]) => a.localeCompare(b))) console.log(`    ${p || '(root)'}  ${[...e.types].join('|')}  x${e.count}`);
 };
 
-const snap = await db.collectionGroup('integrations').where('provider', '==', 'finalsurge').get();
+// Same query (and composite index) as the sync scheduler; notBefore is always a number.
+const snap = await db.collectionGroup('integrations').where('provider', '==', 'finalsurge').where('notBefore', '<=', Number.MAX_SAFE_INTEGER).get();
 console.log(`${snap.size} Final Surge connection(s); showing labels ${labels.join(', ')}`);
 for (const doc of snap.docs) {
   const uid = doc.ref.parent.parent.id;
