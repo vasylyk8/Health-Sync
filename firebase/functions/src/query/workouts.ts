@@ -1,3 +1,4 @@
+import { DUPLICATE_NOTE, detailOf, duplicateOf } from './dedupe.js';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { join } from 'node:path';
 import { LIMITS } from '../config.js';
@@ -174,13 +175,22 @@ export async function getWorkouts(deps: QueryDeps, args: { start_date: string; e
     if (truncated) out.length = cap;
     // One read per listed workout (not one per workout the user has ever synced).
     const docs = new Map((await Promise.all(out.map((row) => deps.meta.getWorkoutData(deps.uid, String(row.id))))).flatMap((d) => (d ? [[d.wid, d] as const] : [])));
-    const list = out.map((row) => {
-      const w = toWorkoutRow(row);
-      return { ...summaryOf(w), raw_data: rawStatus(docs.get(w.id) ?? null) };
-    });
+    const all = out.map(toWorkoutRow);
+    const dropped = duplicateOf(all.map((w) => ({ id: w.id, s: w.s, e: w.e, activity: String(w.extra.actName ?? ''), source: w.src, detail: detailOf(w.extra) })));
+    const copies = new Map<string, { id: string; source: string | null }[]>();
+    for (const w of all) {
+      const kept = dropped.get(w.id);
+      if (kept) copies.set(kept, [...(copies.get(kept) ?? []), { id: w.id, source: w.src }]);
+    }
+    const list = all.filter((w) => !dropped.has(w.id)).map((w) => ({
+      ...summaryOf(w), raw_data: rawStatus(docs.get(w.id) ?? null),
+      ...(copies.has(w.id) ? { also_recorded_as: copies.get(w.id) } : {}),
+    }));
     const notes = ['duration_min excludes pauses. distance_km and avg_hr are null when the workout recorded none.', 'raw_data: complete = all raw streams synced; partial = still uploading; none = summary only.'];
+    if (dropped.size) notes.push(DUPLICATE_NOTE);
     if (truncated) {
-      notes.push(`More workouts match than the ${cap} shown (oldest first). To see the rest, call again starting after ${list[list.length - 1]!.start.slice(0, 10)}, or narrow the range or activity filter.`);
+      // Restart on the last listed day (not after it), so that day's remaining workouts are not skipped.
+      notes.push(`More workouts match than the ${cap} shown (oldest first). To see the rest, call again starting on ${all[all.length - 1]!.startLocal.slice(0, 10)} (that day's workouts may repeat), or narrow the range or activity filter.`);
     }
     const hint = await readinessHint(deps);
     if (hint) notes.push(hint);

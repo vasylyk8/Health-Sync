@@ -94,10 +94,10 @@ async function setup(opts: { share?: boolean; lastSyncAt?: number | null; status
 }
 
 /** Apple Health workouts (summary only). */
-async function workouts(env: Env, list: { id: string; day: string; hour?: number; act: string; min: number; km?: number; hr?: number }[]) {
-  await upload(env, { type: 'HKWorkoutTypeIdentifier', caughtUp: true }, list.map((w) => {
+async function workouts(env: Env, list: { id: string; day: string; hour?: number; act: string; min: number; km?: number; hr?: number; src?: string }[], caughtUp = true) {
+  await upload(env, { type: 'HKWorkoutTypeIdentifier', caughtUp }, list.map((w) => {
     const s = Date.parse(`${w.day}T${String(w.hour ?? 7).padStart(2, '0')}:00:00Z`);
-    return { k: 'w', id: w.id, s, e: s + w.min * 60_000, act: 37, actName: w.act, dur: w.min * 60, en: 300, ...(w.km ? { dist: w.km * 1000 } : {}), ...(w.hr ? { hrAvg: w.hr, hrMax: w.hr + 15 } : {}), src: 'Apple Watch', bid: 'com.apple.health' };
+    return { k: 'w', id: w.id, s, e: s + w.min * 60_000, act: 37, actName: w.act, dur: w.min * 60, en: 300, ...(w.km ? { dist: w.km * 1000 } : {}), ...(w.hr ? { hrAvg: w.hr, hrMax: w.hr + 15 } : {}), src: w.src ?? 'Apple Watch', bid: 'com.apple.health' };
   }));
 }
 const wid = (n: number) => `${n}${n}${n}${n}${n}${n}${n}${n}-1111-4111-8111-111111111111`.slice(0, 36);
@@ -181,6 +181,40 @@ describe('compare_plan_to_actual', () => {
     expect(r.unplanned_workouts).toEqual([expect.objectContaining({ workout_id: wid(6), activity: 'Yoga' })]);
     expect(r.summary).toMatchObject({ matched: 3, unresolved: 1, no_recorded_workout: 2, upcoming: 1, unplanned_workouts: 1 });
     expect(r).toMatchObject({ plan_source: 'Final Surge', actual_source: 'Apple Health' });
+  });
+
+  it('treats one run recorded by the Watch and by a phone app as one workout, not two candidates', async () => {
+    const { env, store, guard, q } = await setup();
+    await store.writePlanned(guard, [doc('D1', row({ date: '2026-12-01', km: 10, seconds: 3000 }))], []);
+    await workouts(env, [
+      { id: wid(1), day: '2026-12-01', act: 'Running', min: 50, km: 10, hr: 150 },
+      { id: wid(2), day: '2026-12-01', act: 'Running', min: 49, km: 9.9, src: 'Strava' },
+    ]);
+    const r = await comparePlanToActual(q, { start_date: '2026-12-01', end_date: '2026-12-01', timezone: 'UTC' });
+    expect((r.days as Record<string, unknown>[])[0]).toMatchObject({ match: 'matched', workout_id: wid(1), source: 'Apple Watch' });
+    expect(r.unplanned_workouts).toEqual([]);
+  });
+
+  it('says unknown, not missed or kept, while recorded workouts are not fully synced', async () => {
+    const { env, store, guard, q } = await setup();
+    await store.writePlanned(guard, [doc('U1', row({ date: '2026-12-02', km: 8 })), doc('U2', row({ date: '2026-12-03', sport: 'Rest Day' }))], []);
+    await workouts(env, [{ id: wid(1), day: '2026-12-01', act: 'Yoga', min: 30 }], false);
+    const r = await comparePlanToActual(q, { start_date: '2026-12-01', end_date: '2026-12-05', timezone: 'UTC' });
+    const by = Object.fromEntries((r.days as Record<string, unknown>[]).map((d) => [d.plan_id, d]));
+    expect(r.complete).toBe(false);
+    expect(by.U1).toMatchObject({ match: 'unknown', reason: expect.stringMatching(/not fully synced/) });
+    expect(by.U2).toMatchObject({ match: 'unknown' });
+    expect(r.summary).toMatchObject({ unknown: 2, no_recorded_workout: 0, planned: 1 });
+  });
+
+  it('still calls a synced past day missed when the last sync is days old', async () => {
+    const { env, store, guard, q } = await setup();
+    await store.writePlanned(guard, [doc('S1', row({ date: '2026-12-02', km: 8 }))], []);
+    await workouts(env, [{ id: wid(1), day: '2026-12-01', act: 'Yoga', min: 30 }]);
+    const later = { ...q, now: () => NOW + 5 * DAY };
+    const r = await comparePlanToActual(later, { start_date: '2026-12-01', end_date: '2026-12-03', timezone: 'UTC' });
+    expect(r.complete).toBe(false);
+    expect((r.days as Record<string, unknown>[])[0]).toMatchObject({ plan_id: 'S1', match: 'no_recorded_workout' });
   });
 
   it('lists the planned heart-rate targets without claiming they were hit', async () => {

@@ -216,12 +216,12 @@ describe('MCP registration', () => {
     expect(toolScopes('assess_race_readiness')).toEqual(['health:workouts:read', 'health:daily:read']);
     expect(SERVER_INSTRUCTIONS).toMatch(/assess_race_readiness/);
     expect(SERVER_INSTRUCTIONS).toMatch(/do not prescribe training/);
-    // Routing: the rule leads the instructions, the tool leads with its trigger, and the neighbouring tools point to it.
-    expect(SERVER_INSTRUCTIONS.startsWith('ROUTING:')).toBe(true);
-    expect(SERVER_INSTRUCTIONS).toMatch(/call assess_race_readiness FIRST/);
+    // Routing: a calm rule leads the instructions (no all-caps steering), the tool names its questions, and the neighbouring tools point to it.
+    expect(SERVER_INSTRUCTIONS.startsWith('For questions about whether the runner can reach a goal finish time')).toBe(true);
+    expect(SERVER_INSTRUCTIONS).not.toMatch(/ROUTING|FIRST|USE THIS/);
     const tool = (await s.client.listTools()).tools.find((t) => t.name === 'assess_race_readiness')!;
     expect(tool.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
-    expect(tool.description).toMatch(/^USE THIS FIRST for questions like "am I in 3:45 shape for Chicago"/);
+    expect(tool.description).toMatch(/^For questions like "am I in 3:45 shape for Chicago"/);
     const others = (await s.client.listTools()).tools.filter((t) => ['get_race_goal', 'get_training_load'].includes(t.name));
     expect(others).toHaveLength(2);
     expect(others.every((t) => /assess_race_readiness/.test(t.description ?? ''))).toBe(true);

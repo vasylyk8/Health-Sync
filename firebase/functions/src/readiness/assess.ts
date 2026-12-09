@@ -69,7 +69,7 @@ export async function assessRaceReadiness(deps: QueryDeps, args: AssessArgs, o: 
   // ---- Which race --------------------------------------------------------------------------------------------------
   let race: RaceInfo | null;
   if (o.race) {
-    race = { raceId: o.race.id, raceName: o.race.name, raceDate: o.race.date, daysUntilRace: Math.round((Date.parse(o.race.date + 'T00:00:00Z') - Date.parse(asOf + 'T00:00:00Z')) / 86_400_000), goalTime: '', goalSeconds: goalOverride ?? 0, updatedAt: '', marathon: true };
+    race = { raceId: o.race.id, raceName: o.race.name, raceDate: o.race.date, daysUntilRace: Math.round((Date.parse(o.race.date + 'T00:00:00Z') - Date.parse(asOf + 'T00:00:00Z')) / 86_400_000), goalTime: '', goalSeconds: goalOverride ?? 0, updatedAt: '', distanceM: 42_195, marathon: true };
   } else {
     const { races } = await loadRaceGoals(deps, asOf);
     if (args.race_id) race = races.find((r) => r.raceId === args.race_id) ?? null;
