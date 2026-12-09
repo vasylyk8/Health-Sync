@@ -123,7 +123,7 @@ struct RootView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
-        // "Help us build a better KROK" over the account page (onboarding) or Home (existing users), when the server asks.
+        // "Help us build a better KROK" on Home (right after sign-up, and for existing users), when the server asks.
         .sheet(isPresented: $model.showInsightsAsk) {
             InsightsConsentView()
                 .environmentObject(model)

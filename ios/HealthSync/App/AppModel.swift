@@ -69,7 +69,8 @@ final class AppModel: ObservableObject {
     private var observing = false
 
     /// The version of the "Help us build a better KROK" screen this app shows (the server refuses a yes for an unknown one).
-    static let insightsNoticeVersion = "2026-12"
+    /// The notice the app shows (Copy.Insights); 2026-12-09 adds rough workout areas. Must be listed on the server.
+    static let insightsNoticeVersion = "2026-12-09"
     static let crashReportsOffKey = "crashReportsOff"
     static let pushTokenKey = "pushToken"
     static let deviceReportedKey = "deviceReportedAt"
@@ -269,8 +270,7 @@ final class AppModel: ObservableObject {
             withMotion(Motion.smooth) { phase = .account }
             // The upload starts now, while the person is on the account page.
             start()
-            // "Help us build a better KROK" comes up over the account page, before Sign in with Apple (when the server offers it).
-            Task { await refreshStatus(); considerInsightsAsk() }
+            // "Help us build a better KROK" and notifications are asked on Home, right after Sign in with Apple.
         } catch {
             let ns = error as NSError
             telemetry.nonFatal("connect.\(stage)", code: ns.code)
@@ -344,6 +344,14 @@ final class AppModel: ObservableObject {
             await syncNow()
         }
         Task { await sendGoalIfPending() }
+        // Coming back to KROK (not only a fresh start) is when people are asked: most never fully close the app.
+        if phase == .home { Task { await refreshPrompts() } }
+    }
+
+    /// Re-reads what the server offers and shows at most one card ("Help us build a better KROK" first, then notifications).
+    func refreshPrompts() async {
+        await refreshStatus()
+        considerPrompts()
     }
 
     /// In the foreground only (iOS shows the sheet then): types an update added are asked for once, before the sync reads them.
@@ -873,7 +881,8 @@ final class AppModel: ObservableObject {
         considerNotificationsAsk()
     }
 
-    /// Shows "Help us build a better KROK" when the server asks for it, once per launch ("Not now" is counted on the server).
+    /// Shows "Help us build a better KROK" when the server asks for it: on a fresh start or when the person comes back to the
+    /// app, at most once per launch ("Not now" is counted on the server, which asks again once after 30 days).
     func considerInsightsAsk() {
         guard status.insights?.askAgain == true, !insightsAskedThisLaunch, !isReviewDemo, phase != .welcome, !showNotificationsAsk else { return }
         insightsAskedThisLaunch = true
@@ -890,6 +899,9 @@ final class AppModel: ObservableObject {
             if yes { errorMessage = friendly(error) }
         }
         await refreshStatus()
+        // Onboarding order: Apple Health, Sign in with Apple, this card, then notifications. Give the closing sheet a moment.
+        try? await Task.sleep(for: .milliseconds(600))
+        considerNotificationsAsk()
     }
 
     func noteInsightsDetailsOpened() {
@@ -906,9 +918,9 @@ final class AppModel: ObservableObject {
         await refreshStatus()
     }
 
-    /// The notification pre-prompt: once, on Home, after an assistant is connected.
+    /// The notification pre-prompt: once, on Home, right after sign-up (after "Help us build a better KROK" when that is asked).
     func considerNotificationsAsk() {
-        guard !Self.uiTesting, !isReviewDemo, phase == .home, !showInsightsAsk, !notificationPrefs.asked, providers.contains(where: { isSetUp($0) }) else { return }
+        guard !Self.uiTesting, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !notificationPrefs.asked else { return }
         showNotificationsAsk = true
         reportScreen("notifications")
     }

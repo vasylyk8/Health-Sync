@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Help us build a better KROK": shown once over the account page (before Sign in with Apple) and once to existing users.
+/// "Help us build a better KROK": shown on Home right after Sign in with Apple (then notifications), and to existing users.
 /// Both answers are equally easy; nothing is pre-selected. The server records the answer with the notice version.
 struct InsightsConsentView: View {
     @EnvironmentObject var model: AppModel

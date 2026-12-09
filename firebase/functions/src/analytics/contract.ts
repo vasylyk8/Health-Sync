@@ -78,10 +78,20 @@ export function regionBucket(country: string): RegionBucket {
   return 'other';
 }
 
-/** Versions of the "Help us build a better KROK" screen the server accepts a yes for (the newest first). */
-export const INSIGHTS_NOTICE_VERSIONS = ['2026-12'] as const;
-/** "Not now" is asked again once, this long after the first answer; never after a second "not now" or after turning it off. */
-export const INSIGHTS_REASK_MS = 30 * 86_400_000;
+/**
+ * Versions of the "Help us build a better KROK" notice the server accepts a yes for (the newest first).
+ * 2026-12-09 adds "rough areas where you work out" (never exact routes, starts or finishes).
+ */
+export const INSIGHTS_NOTICE_VERSIONS = ['2026-12-09', '2026-12'] as const;
+export const INSIGHTS_CURRENT_NOTICE = INSIGHTS_NOTICE_VERSIONS[0];
+/** Notices whose yes covers rough workout areas. A yes to an older notice never adds location. */
+export const INSIGHTS_AREA_NOTICES: ReadonlySet<string> = new Set(['2026-12-09']);
+/**
+ * When the screen is shown to someone who has not said yes: at sign-up, then (after each "Not now") on the first open
+ * from day 7, 14 and 30 after sign-up, never twice within a week, never after the fourth "Not now" or after turning it off.
+ */
+export const INSIGHTS_ASK_DAYS = [0, 7, 14, 30] as const;
+export const INSIGHTS_MIN_GAP_MS = 7 * 86_400_000;
 
 export const MILESTONE_FIELD: Partial<Record<ProductEventName, string>> = {
   app_opened: 'firstOpenedAt',

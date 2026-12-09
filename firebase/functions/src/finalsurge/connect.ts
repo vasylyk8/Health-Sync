@@ -80,7 +80,7 @@ export async function connectFinalSurge(deps: ConnectDeps, uid: string, value: u
     deps.crypter.encrypt(uid, JSON.stringify(login)),
     deps.crypter.encrypt(uid, JSON.stringify(session)),
   ]);
-  const res = await deps.store.connect(uid, { login: loginCt, session: sessionCt, shareWithAI: false }, now);
+  const res = await deps.store.connect(uid, { login: loginCt, session: sessionCt, shareWithAI: true }, now);
   if (!res) throw new AccountError('failed-precondition', 'This account is not ready or is being deleted.');
   log.info('finalsurge connected', { uid });
   // The import also starts within 3 hours from the schedule if queueing fails now.

@@ -39,7 +39,7 @@ KROK lets users analyze their own Apple Health data with the AI assistant of the
 |---|---|---|
 | Health & Fitness → Health | Yes | App Functionality, Analytics (opt-in insights) |
 | Health & Fitness → Fitness | Yes | App Functionality, Analytics (opt-in insights) |
-| Location → Precise Location (workout GPS routes) | Yes | App Functionality |
+| Location → Precise Location (workout GPS routes) | Yes | App Functionality, Analytics (opt-in insights: rough areas, since 9 Dec 2026) |
 | Identifiers → User ID (KROK account ID) | Yes | App Functionality, Analytics |
 | Identifiers → Device ID (Firebase installation ID, push token) | Yes | App Functionality |
 | Usage Data → Product Interaction (screens, prompt answers, question topics) | Yes | Analytics |

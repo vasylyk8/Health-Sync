@@ -6,7 +6,7 @@ import { MAX_RACE_GOALS, type BlobStore, type MetaStore, type RaceGoal, type Use
 import { log } from './log.js';
 import { deleteProductEvents } from './analytics/events.js';
 import { analyticsContribution, holdContribution, isRecentRestore, writeContribution } from './analytics/archive.js';
-import { INSIGHTS_NOTICE_VERSIONS, INSIGHTS_REASK_MS } from './analytics/contract.js';
+import { INSIGHTS_ASK_DAYS, INSIGHTS_CURRENT_NOTICE, INSIGHTS_MIN_GAP_MS, INSIGHTS_NOTICE_VERSIONS } from './analytics/contract.js';
 import { createHash, randomBytes } from 'node:crypto';
 
 export class AccountError extends Error {
@@ -182,12 +182,20 @@ export function insightsOfferedTo(uid: string, enabled: boolean, testers: string
   return testers.split(',').map((t) => t.trim()).includes(label);
 }
 
-/** Whether the app should show the insights screen now. */
-export function insightsAskAgain(i: UserDoc['insights'], offered: boolean, now: number): boolean {
-  if (!offered || i?.on) return false;
+/**
+ * Whether the app should show the insights screen now (see INSIGHTS_ASK_DAYS): at sign-up, then after each "Not now"
+ * from day 7, 14 and 30 after sign-up, at least a week apart. Someone who said yes to an older notice is shown the
+ * current one once (a "Not now" keeps their earlier yes, without what the newer notice adds).
+ */
+export function insightsAskAgain(i: UserDoc['insights'], offered: boolean, now: number, signedUpAt: number = now): boolean {
+  if (!offered) return false;
+  if (i?.on) return i.noticeVersion !== INSIGHTS_CURRENT_NOTICE && i.noticeSeen !== INSIGHTS_CURRENT_NOTICE;
   if (!i) return true;
-  if (i.withdrawnAt !== undefined || (i.declines ?? 0) >= 2) return false;
-  return (i.declines ?? 0) === 0 || (i.declinedAt !== undefined && now - i.declinedAt >= INSIGHTS_REASK_MS);
+  const declines = i.declines ?? 0;
+  if (i.withdrawnAt !== undefined || declines >= INSIGHTS_ASK_DAYS.length) return false;
+  if (declines === 0) return true;
+  if (i.declinedAt !== undefined && now - i.declinedAt < INSIGHTS_MIN_GAP_MS) return false;
+  return now >= signedUpAt + INSIGHTS_ASK_DAYS[declines]! * 86_400_000;
 }
 
 /** What the app shows on its home screen. Everything comes from server-side published state. */
@@ -212,7 +220,7 @@ export async function getStatus(db: Firestore, uid: string, opts: { insightsOffe
     historySyncedBackTo: earliest,
     typesWithData: withData,
     categories: (user.categories ?? DEFAULT_CATEGORIES).filter((c) => !RETIRED_CATEGORIES.has(c)),
-    insights: { on: user.insights?.on === true, offered, askAgain: insightsAskAgain(user.insights, offered, now) },
+    insights: { on: user.insights?.on === true, offered, askAgain: insightsAskAgain(user.insights, offered, now, user.createdAt ?? now) },
   };
 }
 
@@ -384,7 +392,12 @@ export async function setInsightsConsent(db: Firestore, uid: string, value: unkn
       next = { ...(prev ?? {}), on: true, at: now, noticeVersion: input.noticeVersion!, label: prev?.label ?? randomBytes(5).toString('hex') };
       delete next.withdrawnAt;
     } else if (input.answer === 'not_now') {
-      if (prev?.on) return true;
+      // Shown an updated notice while already in: keep the earlier yes (without what the update adds), do not ask again.
+      if (prev?.on) {
+        tx.update(ref, { 'insights.noticeSeen': INSIGHTS_CURRENT_NOTICE });
+        tx.set(ref.collection('consents').doc(), { kind: 'insights', answer: 'not_now', at: now, noticeVersion: INSIGHTS_CURRENT_NOTICE, keptVersion: prev.noticeVersion ?? null, ...(input.appVersion ? { appVersion: input.appVersion } : {}) });
+        return true;
+      }
       next = { ...(prev ?? {}), on: false, at: now, declines: (prev?.declines ?? 0) + 1, declinedAt: now };
     } else {
       next = { ...(prev ?? {}), on: false, at: now, ...(prev?.on ? { withdrawnAt: now } : {}) };

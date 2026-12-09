@@ -4,6 +4,16 @@ Status: **approved by the owner's lawyer (7 December 2026), with the recommendat
 
 Previous status: draft, not published. Nothing here is live. The server features are switched off (`INSIGHTS_ENABLED`, `PUSH_ENABLED`) and the iPhone screens are not released. After approval: update `PRIVACY_POLICY.md`, `privacy.html`, `DPIA.md`, `HEALTHKIT_SHARING.md` and `APP_STORE.md`, then release the app and switch the features on.
 
+## Decision, 9 December 2026: onboarding order, asking up to four times, rough workout areas
+
+The owner decided these without going back to the lawyer (the owner asked Claude to draft the changes).
+- **Order:** Apple Health → Sign in with Apple → "Help us build a better KROK" → notifications.
+- **Asking:** at sign-up, then after each "Not now" on the first app open from day 7, 14 and 30 after sign-up, at least a week apart; never after the fourth "Not now" or after turning it off. Settings keeps the switch. Previously: once, and once more after 30 days. Privacy policy wording updated ("asked at sign-up and a few more times during your first month").
+- **Rough workout areas (notice version 2026-12-09):** the profile now includes the rough areas where people work out, for product decisions. The first and last 500 m of every route are removed and routes under 1 km ignored, last 12 months. Per person: squares of about 5 km (0.05°, ~5.5 × 4 km in Toronto) in their profile. For everyone together: squares of about 1 km (0.01°), shown only where at least 3 different people worked out. Never exact routes, points or times. (Revised the same day from group-only 1 km/10 km squares with a minimum of 5 people; the owner chose per-person 5 km and groups of 3, keeping the in-app wording.) The "What's included" list names it; the title, text and buttons are unchanged. A yes to the older notice (2026-12) does not cover areas: those people are shown the updated notice once; "Not now" keeps their earlier yes without areas.
+- **Purpose wording** broadened to "to improve KROK and the insights it gives you".
+- **Owner action:** App Store privacy label, Location → Precise Location: add the purpose "Analytics".
+- **Risk noted to the owner:** asking four times in a month and adding location are both steps beyond what the lawyer reviewed; the wording stays explicit about areas so the consent remains specific (a vaguer notice would not cover location).
+
 ## Decision, 8 December 2026: one notifications choice
 
 The owner asked for feature news to be part of the single notifications opt-in instead of a separate box, and asked for a decision without going back to the lawyer. Decided: allowed, with these conditions.

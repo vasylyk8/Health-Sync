@@ -29,6 +29,7 @@ import { AnalyticsEventError, recordProductEvent as recordAnalyticsEvent } from 
 import { ALERT_CHECKS, HOURLY_WINDOW_DAYS, ROLLUP_WINDOW_DAYS, rebuildAnalyticsRollups } from './analytics/rollup.js';
 import { handleAnalyticsMcp } from './analytics/mcp.js';
 import { releasePendingRestores } from './analytics/archive.js';
+import { buildWorkoutAreas } from './insights/areas.js';
 import { RestBigQuery } from './costs/bigquery.js';
 import { rebuildCostRollups } from './costs/rollup.js';
 import { FinalSurgeClient } from './finalsurge/client.js';
@@ -358,6 +359,8 @@ export const buildInsightsProfiles = onSchedule({ schedule: 'every day 05:23', t
   if (!INSIGHTS_ENABLED.value()) return;
   const d = deps();
   await buildProfiles({ db: d.db, meta: d.meta, data: d.data });
+  // Rough workout areas of people who agreed to the notice that includes them (squares with 5+ people only).
+  await buildWorkoutAreas({ db: d.db, meta: d.meta, data: d.data });
 });
 
 /** Daily: "KROK stopped syncing" to people whose phone has not synced for 3 days (at most weekly). Off while PUSH_ENABLED is off. */

@@ -8,6 +8,7 @@ import { ANALYTICS_INSTRUCTIONS, INSIGHTS_INSTRUCTIONS, METRIC_DEFINITIONS } fro
 import { activationFunnel, AnalyticsQueryError, dataIntegrity, metricDefinition, reliability, retention, usageOverview } from './query.js';
 import { costOverview, costTrend } from '../costs/query.js';
 import { log } from '../log.js';
+import { workoutAreas } from '../insights/areas.js';
 import { audienceOverview, userDetail, userList, usagePatterns } from '../insights/owner.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('UTC date, YYYY-MM-DD');
@@ -55,6 +56,8 @@ function buildServer(db: Firestore, insights: boolean): McpServer {
   if (!insights) return server;
   register('audience_overview', 'Who opted in: overview', 'How many people said yes to "Help us build a better KROK", and across them: age bands, sex, sports, weekly training hours, running volume, source apps and devices, assistants and question frequency.',
     {}, () => audienceOverview(db));
+  register('workout_areas', 'Where opted-in people work out', 'Rough areas where people who agreed to share rough workout areas work out, last 12 months: squares of about 1 km (only where at least 3 different people worked out) and about 5 km (all). Route starts and finishes left out; counts only. One person\'s own 5 km areas are in user_detail.',
+    {}, () => workoutAreas(db));
   register('user_list', 'People who opted in', 'One row per person who said yes, by random label (never an account ID): age, sex, sports, weekly training hours, assistants, last active, questions in the last 28 days. Optional filters. Each call is recorded.',
     { sport: z.string().max(40).optional(), assistant: z.enum(['claude', 'chatgpt']).optional(), sex: z.string().max(20).optional(), min_age: z.number().int().min(0).max(120).optional(),
       max_age: z.number().int().min(0).max(120).optional(), active_within_days: z.number().int().min(1).max(365).optional(), limit: z.number().int().min(1).max(500).optional() },

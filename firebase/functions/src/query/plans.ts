@@ -24,7 +24,7 @@ async function connection(q: QueryDeps): Promise<{ plans: PlanReader; conn: Fina
   if (q.planOffered === false) throw new ToolError('unavailable', 'Training plans (Final Surge) are not available in KROK for this account yet. Answer from the recorded workouts instead.');
   const conn = await q.plans.getConnection(q.uid);
   if (!conn) throw new ToolError('no_data', 'No training plan is connected. Ask the user to connect Final Surge in the KROK app (Home > Final Surge).');
-  if (!conn.shareWithAI) throw new ToolError('category_disabled', 'Sharing the training plan with AI is switched off. Ask the user to turn on "Let AI assistants see my plan" in the KROK app (Home > Final Surge).');
+  // Connecting Final Surge in the app is the person's choice to let their assistants read the plan (owner decision, 9 Dec 2026).
   return { plans: q.plans, conn };
 }
 

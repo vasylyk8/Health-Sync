@@ -241,7 +241,7 @@ const PLAN_TOOLS: typeof TOOLS = [
 ];
 
 export function toolScopes(name: string): string[] {
-  // The plan sits beside the workouts it is compared with; the in-app "Let AI assistants see my plan" switch is its own opt-in.
+  // The plan sits beside the workouts it is compared with; connecting Final Surge in the app is the choice to share it.
   if (name === 'get_planned_workouts' || name === 'compare_plan_to_actual') return ['health:workouts:read'];
   if (['get_daily_context', 'get_hourly_series', 'get_recovery'].includes(name)) return ['health:daily:read'];
   if (['get_workout', 'get_training_load'].includes(name)) return ['health:workouts:read', 'health:daily:read'];
