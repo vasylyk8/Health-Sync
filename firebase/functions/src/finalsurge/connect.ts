@@ -63,6 +63,11 @@ export interface ConnectDeps {
 export async function connectFinalSurge(deps: ConnectDeps, uid: string, value: unknown, offered: boolean): Promise<FinalSurgeStatus> {
   if (!offered) throw new AccountError('failed-precondition', 'Final Surge is not available yet.');
   const login = parseLogin(value);
+  // The review account's sample plan must survive whatever a reviewer types: never contact Final Surge, never overwrite.
+  if (await isReviewSample(deps.store, uid)) {
+    log.info('finalsurge sample kept', { uid });
+    return finalSurgeStatus(deps.store, uid, true);
+  }
   // Each attempt is a login at Final Surge: keep wrong-password loops from hammering it.
   if (!(await deps.hit(`finalsurge_connect_${uid}`, 10, 3_600_000))) throw new AccountError('resource-exhausted', 'Too many attempts. Try again in an hour.');
   let session;
@@ -88,7 +93,17 @@ export async function connectFinalSurge(deps: ConnectDeps, uid: string, value: u
   return finalSurgeStatus(deps.store, uid, true);
 }
 
+/** The shared review account holding its sample plan (scripts/synthetic/reviewer-plan.mjs). */
+async function isReviewSample(store: PlanStore, uid: string): Promise<boolean> {
+  return isReviewerUid(uid) && (await store.getConnection(uid))?.sample === true;
+}
+
 export async function disconnectFinalSurge(store: PlanStore, uid: string): Promise<{ ok: true }> {
+  // Every reviewer shares this account: a reviewer tapping Disconnect must not remove the sample for the next one.
+  if (await isReviewSample(store, uid)) {
+    log.info('finalsurge sample kept', { uid });
+    return { ok: true };
+  }
   await store.disconnect(uid);
   log.info('finalsurge disconnected', { uid });
   return { ok: true };
