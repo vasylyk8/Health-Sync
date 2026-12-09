@@ -71,3 +71,27 @@ for (const doc of snap.docs) {
   console.log(`\naccount ${label(uid)}: list fields that changed between stored versions`);
   for (const [k, n] of [...diff.entries()].sort((x, y) => y[1] - x[1])) console.log(`    ${k}  x${n}`);
 }
+
+// Formats, not values: the distinct words of category fields (units, step kinds, target kinds), and the digit pattern
+// of number-like strings (every digit shown as 9), so the plan reader can interpret them. No free text, no numbers.
+const ENUMS = new Set(['activity_type_name', 'activity_sub_type_name', 'amount_type', 'planned_amount_type', 'speed_type', 'pace_display_type',
+  'elevation_gain_type', 'durationType', 'distUnit', 'intensity', 'type', 'targetType', 'targetOption', 'target', 'sport', 'workout_status_text', 'planned_pace_low_type']);
+const PATTERNS = new Set(['duration', 'targetLow', 'targetHigh', 'workout_time', 'workout_date', 'planned_duration', 'planned_amount', 'durationDist', 'repeats', 'zone', 'time_timer', 'pace_display']);
+for (const doc of snap.docs) {
+  const uid = doc.ref.parent.parent.id;
+  if (!labels.includes(label(uid))) continue;
+  const plans = await db.collection(`users/${uid}/plannedWorkouts`).get();
+  const seen = new Map();
+  const add = (path, v) => { const s = seen.get(path) ?? new Map(); s.set(v, (s.get(v) ?? 0) + 1); seen.set(path, s); };
+  const visit = (v, path) => {
+    if (Array.isArray(v)) return v.forEach((x) => visit(x, `${path}[]`));
+    if (v && typeof v === 'object') return Object.entries(v).forEach(([k, x]) => visit(x, path ? `${path}.${k}` : k));
+    const key = path.split('.').pop().replace(/\[\]$/, '');
+    if (v === null || v === undefined) return;
+    if (ENUMS.has(key)) add(path, /^[A-Za-z][A-Za-z _/-]{0,30}$/.test(String(v)) ? String(v) : '(other)');
+    else if (PATTERNS.has(key)) add(path, `${typeof v}:${String(v).replace(/\d/g, '9').replace(/[A-Za-z]/g, 'a').slice(0, 30)}`);
+  };
+  for (const p of plans.docs) { const d = p.data(); visit(JSON.parse(d.rowJson), ''); if (d.stepsJson) visit(JSON.parse(d.stepsJson), 'steps'); }
+  console.log(`\naccount ${label(uid)}: formats`);
+  for (const [p, s] of [...seen.entries()].sort()) console.log(`    ${p}  ${[...s.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([v, n]) => `${v}×${n}`).join(' | ')}`);
+}
