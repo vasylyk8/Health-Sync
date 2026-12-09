@@ -3,7 +3,7 @@
 Lets a KROK user connect Final Surge so their AI assistant can see the workouts a coach planned and compare them with what Apple Health recorded.
 
 ## Status
-- **Step 1: connect, sync, store.** Live. Server switch `FINAL_SURGE_ENABLED` is off; the owner's account (label in `FINAL_SURGE_TESTERS`, default `be6b008f`) sees it first.
+- **Step 1: connect, sync, store.** Live. `FINAL_SURGE_ENABLED` is on for everyone since 9 Dec 2026 (owner's decision; default in `scripts/tasks/deploy.sh`). Only app 1.2.1+ has the screen. App Review and synthetic accounts are never offered it: before submitting 1.2.1 to App Review, let the reviewer account see it (hidden features break guideline 2.3.1).
 - **Step 2: AI tools** `get_planned_workouts` and `compare_plan_to_actual` (`src/query/plans.ts`, reader in `src/finalsurge/plan.ts`).
   - Listed for every account (ChatGPT freezes one tool list per published app version for all users, so per-account tool lists never reach ChatGPT). Accounts the feature is not offered to get "not available in KROK for this account yet"; not connected get a message saying what to do in the app.
   - ChatGPT shows them only after KROK's ChatGPT app is re-scanned and a new version is approved by OpenAI (owner's decision). Claude reads the tool list fresh.
@@ -27,7 +27,7 @@ Lets a KROK user connect Final Surge so their AI assistant can see the workouts 
 ## Operating it
 - See the data shapes (no values) for the test accounts: run the `bootstrap` workflow with task `finalsurge-shapes`.
 - Alert "Final Surge sync needs attention" fires on more than 2 `finalsurge problem` log lines in 10 minutes (`changed` = Final Surge changed its API, `crypto` = key or identity broken, `enqueue_failed`).
-- Turn on for everyone: set `FINAL_SURGE_ENABLED=true` in the deploy environment (owner's decision; privacy policy already describes the feature).
+- Turn off for everyone: set `FINAL_SURGE_ENABLED=false` in the deploy environment and redeploy. Existing connections keep syncing until users disconnect.
 
 ## Partner request (owner sends from support@2ndopinions.ai)
 Subject: Read-only Final Surge integration for KROK
