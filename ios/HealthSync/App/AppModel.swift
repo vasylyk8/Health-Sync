@@ -344,6 +344,14 @@ final class AppModel: ObservableObject {
             await syncNow()
         }
         Task { await sendGoalIfPending() }
+        // Coming back to KROK (not only a fresh start) is when people are asked: most never fully close the app.
+        if phase == .home { Task { await refreshPrompts() } }
+    }
+
+    /// Re-reads what the server offers and shows at most one card ("Help us build a better KROK" first, then notifications).
+    func refreshPrompts() async {
+        await refreshStatus()
+        considerPrompts()
     }
 
     /// In the foreground only (iOS shows the sheet then): types an update added are asked for once, before the sync reads them.
@@ -873,7 +881,8 @@ final class AppModel: ObservableObject {
         considerNotificationsAsk()
     }
 
-    /// Shows "Help us build a better KROK" when the server asks for it, once per launch ("Not now" is counted on the server).
+    /// Shows "Help us build a better KROK" when the server asks for it: on a fresh start or when the person comes back to the
+    /// app, at most once per launch ("Not now" is counted on the server, which asks again once after 30 days).
     func considerInsightsAsk() {
         guard status.insights?.askAgain == true, !insightsAskedThisLaunch, !isReviewDemo, phase != .welcome, !showNotificationsAsk else { return }
         insightsAskedThisLaunch = true

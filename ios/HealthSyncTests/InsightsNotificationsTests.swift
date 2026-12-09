@@ -42,6 +42,20 @@ final class InsightsNotificationsTests: XCTestCase {
         XCTAssertFalse(model.showInsightsAsk)
     }
 
+    func testComingBackToTheAppAsksWhenTheServerStartedOfferingIt() async {
+        // The app was opened while the server did not offer the screen yet (the notifications card came instead).
+        let backend = FakeBackend()
+        let (model, _) = makeModel(backend)
+        model.phase = .home
+        await model.answerNotifications(allow: false)
+        await model.refreshPrompts()
+        XCTAssertFalse(model.showInsightsAsk)
+        // The server switches it on; the person switches away and back without closing the app.
+        backend.insights = InsightsStatus(on: false, offered: true, askAgain: true)
+        await model.refreshPrompts()
+        XCTAssertTrue(model.showInsightsAsk, "asked on return, not only after a fresh start")
+    }
+
     func testSettingsSwitchTurnsInsightsOff() async {
         let backend = FakeBackend()
         backend.insights = InsightsStatus(on: true, offered: true, askAgain: false)
