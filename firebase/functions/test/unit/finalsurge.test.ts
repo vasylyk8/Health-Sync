@@ -154,6 +154,41 @@ describe('connecting Final Surge', () => {
   });
 });
 
+describe('the review account\'s sample plan', () => {
+  const REVIEWER = 'krok-reviewer-directory';
+  async function withSample() {
+    const store = new MemoryPlanStore();
+    store.addUser(REVIEWER);
+    await store.connect(REVIEWER, { login: '', session: null, shareWithAI: true }, NOW);
+    store.conns.get(REVIEWER)!.sample = true;
+    return store;
+  }
+
+  it('survives Disconnect', async () => {
+    const store = await withSample();
+    await expect(disconnectFinalSurge(store, REVIEWER)).resolves.toEqual({ ok: true });
+    expect((await store.getConnection(REVIEWER))?.sample).toBe(true);
+  });
+
+  it('is never replaced by a login and Final Surge is never contacted', async () => {
+    const store = await withSample();
+    const fs = new FakeFinalSurge();
+    let calls = 0;
+    const client = new FinalSurgeClient({ fetchImpl: async (...a: Parameters<typeof fs.fetch>) => { calls++; return fs.fetch(...a); } });
+    const status = await connectFinalSurge({ store, crypter: new FakeCrypter(), client, hit: async () => true, enqueueSync: async () => undefined, now: () => NOW }, REVIEWER, LOGIN, true);
+    expect(status).toMatchObject({ connected: true });
+    expect(calls).toBe(0);
+    expect((await store.getConnection(REVIEWER))?.sample).toBe(true);
+  });
+
+  it('a normal account still disconnects as before', async () => {
+    const { connect, store } = setup();
+    await connect();
+    await disconnectFinalSurge(store, 'u1');
+    expect(await store.getConnection('u1')).toBeNull();
+  });
+});
+
 describe('syncing the plan', () => {
   let env: ReturnType<typeof setup>;
   beforeEach(async () => {
