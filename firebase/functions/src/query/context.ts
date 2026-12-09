@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { LIMITS, shortName } from '../config.js';
 import { covers, type BlobStore, type MetaStore, type TypeManifest } from '../store/types.js';
 import { lit } from './duck.js';
+import type { PlanReader } from './plans.js';
 
 export class ToolError extends Error {
   constructor(readonly code: 'not_found' | 'too_large' | 'bad_request' | 'no_data' | 'unavailable' | 'category_disabled', message: string) {
@@ -20,6 +21,8 @@ export interface QueryDeps {
   now: () => number;
   /** Default timezone (the phone's current zone). */
   tz: string;
+  /** The user's training plan (Final Surge), when the server has it configured. */
+  plans?: PlanReader;
 }
 
 /** Conservative completeness: an earlier accepted page may still be in flight.

@@ -3,8 +3,16 @@
 Lets a KROK user connect Final Surge so their AI assistant can see the workouts a coach planned and compare them with what Apple Health recorded.
 
 ## Status
-- **Step 1 (this change): connect, sync, store.** Server switch `FINAL_SURGE_ENABLED` is off; the owner's account (label in `FINAL_SURGE_TESTERS`, default `be6b008f`) sees it first.
-- **Step 2 (next): AI tools** `get_planned_workouts` and `compare_plan_to_actual`, behind a new OAuth scope `training:plans:read` (not in the defaults) and the in-app "Let AI assistants see my plan" switch (also enforced for private links, which skip scope checks). Built once `finalsurge-shapes` shows the real field names.
+- **Step 1: connect, sync, store.** Live. Server switch `FINAL_SURGE_ENABLED` is off; the owner's account (label in `FINAL_SURGE_TESTERS`, default `be6b008f`) sees it first.
+- **Step 2: AI tools** `get_planned_workouts` and `compare_plan_to_actual` (`src/query/plans.ts`, reader in `src/finalsurge/plan.ts`).
+  - Registered on the AI server only for accounts the feature is offered to, so the public tool list and instructions are unchanged until `FINAL_SURGE_ENABLED` is on (then update `mcp-docs.html`, `PUBLIC_MCP_RELEASE.md` and the tool count).
+  - Permission: the existing `health:workouts:read` (like `get_race_goal` reusing `health:daily:read`, so existing Claude/ChatGPT connections work without reconnecting), plus the in-app "Let AI assistants see my plan" switch, checked on every call for OAuth and private links alike. A separate OAuth scope was planned, but Claude asks only for the default scopes, so a non-default scope would have hidden the plan from Claude users.
+  - Only coach plans are returned: Final Surge's list also holds activities a watch uploaded, which are left out (Apple Health is the record of what was done).
+  - Matching is by calendar day and sport; several candidates are `unresolved`, never guessed. Comparison is whole-workout; step-level checks point the assistant to `workout_splits` / `workout_hr_zones`.
+
+## Real data shape (owner's account, field names and formats only)
+- List row: `key`, `workout_date` (`YYYY-MM-DDT00:00:00`), `workout_time`, `name`, `description` (coach text), `workout_status_text` (`Planned`/`Completed`), `coach_assigned`, `is_race`, `MapURL` (a signed link that changes on every request: dropped before hashing and storage), `Activities[]` with `activity_type_name` (Run, Walk, Swim, Bike, Rest Day, Cross Training, Strength Training), `activity_sub_type_name`, `planned_amount` + `planned_amount_type` (km), `planned_duration` (seconds), and the recorded values and `Laps[]` of completed activities.
+- Steps (`WorkoutBuilderGet`): `{ success, data: null }` when a workout has none; otherwise `target_options[].steps[]` with `type` step/repeat, `intensity` WARMUP/ACTIVE/REST/COOLDOWN, `durationType` TIME/DISTANCE/OPEN, `duration` `m:ss`/`h:mm:ss`, `durationDist` + `distUnit` (m/km/mi), `repeats`, `comments`, `target[]` (`targetType` open/hr/pace, `targetLow`/`targetHigh` as text, `targetOption` min/km), and `data[]` for the steps inside a repeat.
 
 ## How it works
 - Final Surge has **no public API**. KROK uses the JSON API of Final Surge's own web app (`https://beta.finalsurge.com/api`): `POST /login`, `GET /WorkoutList`, `GET /WorkoutBuilderGet`. These are undocumented and may change; the client (`firebase/functions/src/finalsurge/client.ts`) treats anything unexpected as `changed`.
