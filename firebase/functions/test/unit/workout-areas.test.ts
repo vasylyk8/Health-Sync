@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AREA_CELL_DEG, AREA_REGION_DEG, aggregateSquares, routeSquares } from '../../src/insights/areas.js';
+import { AREA_CELL_DEG, AREA_PERSON_DEG, aggregateSquares, routeSquares } from '../../src/insights/areas.js';
 
 // A straight 3 km run due north from 43.65,-79.38 (one point every ~11 m).
 const run = (lat0: number, lon0: number, km: number) => {
@@ -20,12 +20,10 @@ describe('rough workout areas', () => {
     expect(routeSquares({ t: [0, 1], lat: [null, null], lon: [null, null] }, AREA_CELL_DEG).size).toBe(0);
   });
 
-  it('keeps only squares with at least 5 different people and stores no individual data', () => {
+  it('keeps 1 km squares only with at least 3 different people; 5 km squares per person', () => {
     const person = () => new Map([['4365:-7938', 2], ['4400:-7900', 1]]);
-    const four = aggregateSquares([person(), person(), person(), person()], AREA_CELL_DEG);
-    expect(four).toEqual([]);
-    const five = aggregateSquares([person(), person(), person(), person(), new Map([['4365:-7938', 1]])], AREA_CELL_DEG);
-    expect(five).toEqual([{ lat: 43.655, lon: -79.375, people: 5, workouts: 9 }]);
-    expect(aggregateSquares(Array.from({ length: 5 }, () => new Map([['436:-794', 1]])), AREA_REGION_DEG)[0]).toEqual({ lat: 43.65, lon: -79.35, people: 5, workouts: 5 });
+    expect(aggregateSquares([person(), person()], AREA_CELL_DEG)).toEqual([]);
+    expect(aggregateSquares([person(), person(), new Map([['4365:-7938', 1]])], AREA_CELL_DEG)).toEqual([{ lat: 43.655, lon: -79.375, people: 3, workouts: 5 }]);
+    expect(aggregateSquares([new Map([['873:-1588', 4]])], AREA_PERSON_DEG, 1)).toEqual([{ lat: 43.68, lon: -79.38, people: 1, workouts: 4 }]);
   });
 });

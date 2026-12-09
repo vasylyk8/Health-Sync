@@ -56,7 +56,7 @@ function buildServer(db: Firestore, insights: boolean): McpServer {
   if (!insights) return server;
   register('audience_overview', 'Who opted in: overview', 'How many people said yes to "Help us build a better KROK", and across them: age bands, sex, sports, weekly training hours, running volume, source apps and devices, assistants and question frequency.',
     {}, () => audienceOverview(db));
-  register('workout_areas', 'Where opted-in people work out', 'Rough areas (squares of about 1 km and 10 km) where people who agreed to share rough workout areas work out, last 12 months. Only squares with at least 5 different people; route starts and finishes left out; counts only.',
+  register('workout_areas', 'Where opted-in people work out', 'Rough areas where people who agreed to share rough workout areas work out, last 12 months: squares of about 1 km (only where at least 3 different people worked out) and about 5 km (all). Route starts and finishes left out; counts only. One person\'s own 5 km areas are in user_detail.',
     {}, () => workoutAreas(db));
   register('user_list', 'People who opted in', 'One row per person who said yes, by random label (never an account ID): age, sex, sports, weekly training hours, assistants, last active, questions in the last 28 days. Optional filters. Each call is recorded.',
     { sport: z.string().max(40).optional(), assistant: z.enum(['claude', 'chatgpt']).optional(), sex: z.string().max(20).optional(), min_age: z.number().int().min(0).max(120).optional(),

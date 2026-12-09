@@ -9,15 +9,18 @@ import type { BlobStore, MetaStore, UserDoc } from '../store/types.js';
 import { log } from '../log.js';
 
 /**
- * Rough areas where people who said yes to the current "Help us build a better KROK" notice work out: a grid of
- * about 1 km (and a coarser one of about 10 km), counting distinct people per square over the last year. The first and
- * last 500 m of every route are dropped (where people live or work), routes shorter than 1 km are skipped, and a square
- * is kept only when at least AREA_MIN_PEOPLE different people worked out in it. Only squares and counts are stored
- * (analyticsAreas/latest): never routes, points, times or who was where.
+ * Rough areas where people who said yes to the current "Help us build a better KROK" notice work out, over the last
+ * year. The first and last 500 m of every route are dropped (where people live or work) and routes shorter than 1 km
+ * are skipped. Two levels (owner decision, 9 Dec 2026):
+ * - about 1 km squares (0.01°: ~1.1 km north-south, ~0.8 km east-west in Toronto), only for everyone together and only
+ *   where at least AREA_MIN_PEOPLE different people worked out (analyticsAreas/latest);
+ * - about 5 km squares (0.05°: ~5.5 km by ~4 km in Toronto) per person, in that person's insights profile
+ *   (workoutAreasKm5), and summed over everyone in analyticsAreas/latest.
+ * Never routes, points or times.
  */
 export const AREA_CELL_DEG = 0.01;
-export const AREA_REGION_DEG = 0.1;
-export const AREA_MIN_PEOPLE = 5;
+export const AREA_PERSON_DEG = 0.05;
+export const AREA_MIN_PEOPLE = 3;
 export const AREA_TRIM_M = 500;
 export const AREA_WINDOW_DAYS = 365;
 
@@ -48,13 +51,13 @@ export function routeSquares(route: RoutePoints, deg: number, trim = AREA_TRIM_M
 }
 
 export interface AreaSquare { lat: number; lon: number; people: number; workouts: number }
-export interface WorkoutAreas { builtAt: number; windowDays: number; minPeople: number; peopleWithRoutes: number; squaresKm1: AreaSquare[]; squaresKm10: AreaSquare[] }
+export interface WorkoutAreas { builtAt: number; windowDays: number; minPeople: number; peopleWithRoutes: number; squaresKm1: AreaSquare[]; squaresKm5: AreaSquare[] }
 
 /** Per person: workouts per square. Returns only squares with at least `min` people; centres are rounded. */
 export function aggregateSquares(perPerson: Map<string, number>[], deg: number, min = AREA_MIN_PEOPLE): AreaSquare[] {
   const people = new Map<string, number>(), workouts = new Map<string, number>();
   for (const squares of perPerson) for (const [k, n] of squares) { people.set(k, (people.get(k) ?? 0) + 1); workouts.set(k, (workouts.get(k) ?? 0) + n); }
-  const digits = deg >= 0.1 ? 2 : 3;
+  const digits = deg >= 0.05 ? 2 : 3;
   const round = (v: number) => Number(v.toFixed(digits));
   return [...people].filter(([, n]) => n >= min).map(([k, n]) => {
     const [a, b] = k.split(':').map(Number) as [number, number];
@@ -68,32 +71,42 @@ export interface AreaJobDeps { db: Firestore; meta: MetaStore; data: BlobStore }
 export async function buildWorkoutAreas(d: AreaJobDeps, now = Date.now()): Promise<WorkoutAreas> {
   const snap = await d.db.collection('users').where('insights.on', '==', true).get();
   const since = now - AREA_WINDOW_DAYS * 86_400_000;
-  const km1: Map<string, number>[] = [], km10: Map<string, number>[] = [];
+  const km1: Map<string, number>[] = [], km5: Map<string, number>[] = [];
   for (const doc of snap.docs) {
     const user = doc.data() as UserDoc;
     if (user.deleting || !INSIGHTS_AREA_NOTICES.has(user.insights?.noticeVersion ?? '') || isInternal({ uid: doc.id, analytics: user.analytics })) continue;
     try {
       const docs = (await d.meta.listWorkoutData(doc.id)).filter((w) => w.streams.route && (w.firstT ?? 0) >= since);
       if (!docs.length) continue;
-      const fine = new Map<string, number>(), coarse = new Map<string, number>();
+      const fine = new Map<string, number>(), person = new Map<string, number>();
       await withDuck(async (c, dir) => {
         const q: QueryDeps = { uid: doc.id, meta: d.meta, data: d.data, now: () => now, tz: user.tz ?? 'UTC' };
         for (const w of docs) {
           const route = await loadRoute(c, dir, q, w).catch(() => null);
           if (!route) continue;
           for (const k of routeSquares(route, AREA_CELL_DEG)) fine.set(k, (fine.get(k) ?? 0) + 1);
-          for (const k of routeSquares(route, AREA_REGION_DEG)) coarse.set(k, (coarse.get(k) ?? 0) + 1);
+          for (const k of routeSquares(route, AREA_PERSON_DEG)) person.set(k, (person.get(k) ?? 0) + 1);
         }
       }, { memoryLimit: '512MB' });
-      if (fine.size || coarse.size) { km1.push(fine); km10.push(coarse); }
+      if (!fine.size && !person.size) continue;
+      km1.push(fine); km5.push(person);
+      // This person's own ~5 km areas, added to their profile only while their consent (to a notice with areas) still holds.
+      const own = aggregateSquares([person], AREA_PERSON_DEG, 1).map(({ lat, lon, workouts }) => ({ lat, lon, workouts }));
+      const userRef = d.db.collection('users').doc(doc.id), profileRef = userRef.collection('insights').doc('profile');
+      await d.db.runTransaction(async (tx) => {
+        const [fresh, profile] = await Promise.all([tx.get(userRef), tx.get(profileRef)]);
+        const f = fresh.data() as UserDoc | undefined;
+        if (!f || f.deleting || f.insights?.on !== true || !INSIGHTS_AREA_NOTICES.has(f.insights.noticeVersion ?? '') || !profile.exists) return;
+        tx.set(profileRef, { workoutAreasKm5: own, workoutAreasNote: 'Squares of about 5 km (0.05°) the person worked out in over the last 12 months (centres, not places they visited); first and last 500 m of every route left out.' }, { merge: true });
+      });
     } catch (err) {
       log.error('workout areas failed', { uid: doc.id, code: (err as { code?: string }).code ?? 'internal' });
     }
   }
   const out: WorkoutAreas = { builtAt: now, windowDays: AREA_WINDOW_DAYS, minPeople: AREA_MIN_PEOPLE, peopleWithRoutes: km1.length,
-    squaresKm1: aggregateSquares(km1, AREA_CELL_DEG), squaresKm10: aggregateSquares(km10, AREA_REGION_DEG) };
+    squaresKm1: aggregateSquares(km1, AREA_CELL_DEG), squaresKm5: aggregateSquares(km5, AREA_PERSON_DEG, 1) };
   await d.db.collection('analyticsAreas').doc('latest').set(out);
-  log.info('workout areas built', { count: out.peopleWithRoutes, op: `km1=${out.squaresKm1.length} km10=${out.squaresKm10.length}` });
+  log.info('workout areas built', { count: out.peopleWithRoutes, op: `km1=${out.squaresKm1.length} km5=${out.squaresKm5.length}` });
   return out;
 }
 
@@ -104,9 +117,9 @@ export async function workoutAreas(db: Firestore) {
     built_at: a ? new Date(a.builtAt).toISOString() : null,
     people_with_routes: a?.peopleWithRoutes ?? 0,
     squares_about_1km: a?.squaresKm1 ?? [],
-    squares_about_10km: a?.squaresKm10 ?? [],
+    squares_about_5km: a?.squaresKm5 ?? [],
     notes: [`Only people who said yes to the notice that includes rough workout areas; internal accounts excluded. Last ${AREA_WINDOW_DAYS} days.`,
-      `A square is listed only when at least ${AREA_MIN_PEOPLE} different people worked out in it; the first and last ${AREA_TRIM_M} m of every route are left out. lat/lon are square centres, not points anyone visited.`,
-      'people = distinct people in the square; workouts = workouts that passed through it. Never use this to look for an individual.'],
+      `About 1 km squares are listed only where at least ${AREA_MIN_PEOPLE} different people worked out; about 5 km squares are listed for everyone (one person's own 5 km areas are in user_detail). The first and last ${AREA_TRIM_M} m of every route are left out. lat/lon are square centres, not points anyone visited.`,
+      'people = distinct people in the square; workouts = workouts that passed through it.'],
   };
 }
