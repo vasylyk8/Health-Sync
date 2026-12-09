@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JS module shared with the monitoring scripts
 import { dailyValue, DAILY_KEYS, hourHrv, MEAL_KCAL, MEAL_PROTEIN, mealOn, PROFILE } from '../../../../scripts/synthetic/data.mjs';
-import { TOOL_NAMES } from '../../src/mcp/server.js';
+import { PLAN_TOOL_NAMES, TOOL_NAMES } from '../../src/mcp/server.js';
 import { startSynthetic } from '../helpers/synthetic.js';
 
 /**
@@ -162,7 +162,8 @@ describe('workout tools', () => {
 
 describe('coverage of the tool list', () => {
   it('every tool the server offers was asked at least once above', () => {
-    const offered = TOOL_NAMES.filter((t: string) => t !== 'get_account');
+    // Plan tools need a Final Surge connection, which the synthetic account is never offered: covered in plans.test.ts.
+    const offered = TOOL_NAMES.filter((t: string) => t !== 'get_account' && !PLAN_TOOL_NAMES.includes(t));
     expect(offered).toEqual(expect.arrayContaining(['get_daily_context', 'get_hourly_series', 'get_recovery', 'get_training_load', 'get_nutrition_log', 'get_profile']));
     expect([...asked].sort()).toEqual(expect.arrayContaining(offered));
   });
