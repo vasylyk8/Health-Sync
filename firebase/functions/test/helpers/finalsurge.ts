@@ -83,6 +83,8 @@ export class FakeFinalSurge {
   tokenSerial = 0;
   validTokens = new Set<string>();
   listShape: 'wrapped' | 'bare' = 'wrapped';
+  /** Extra raw list rows (e.g. ones without a key or date) appended to every listing. */
+  extraRows: unknown[] = [];
 
   fetch: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -103,7 +105,7 @@ export class FakeFinalSurge {
     if (!this.validTokens.has(auth)) return new Response('{}', { status: 401 });
     if (path === '/WorkoutList') {
       const s = url.searchParams.get('startdate')!, e = url.searchParams.get('enddate')!;
-      const rows = this.workouts.filter((w) => w.date >= s && w.date <= e).map((w) => ({ WorkoutKey: w.key, WorkoutDay: `${w.date}T00:00:00`, Name: w.title, Description: 'Coach note' }));
+      const rows = this.workouts.filter((w) => w.date >= s && w.date <= e).map((w) => ({ WorkoutKey: w.key, WorkoutDay: `${w.date}T00:00:00`, Name: w.title, Description: 'Coach note' } as unknown)).concat(this.extraRows);
       return json(this.listShape === 'wrapped' ? { success: true, data: rows } : rows);
     }
     if (path === '/WorkoutBuilderGet') {

@@ -82,10 +82,13 @@ export async function syncUser(deps: SyncDeps, uid: string): Promise<SyncResult>
   }
   const client = deps.client;
   const callsBefore = client.calls;
+  const skippedBefore = client.skipped;
   try {
     const r = await run(deps, guard, conn, sleep, now);
     const result = { ...r, calls: client.calls - callsBefore };
     log.info('finalsurge sync', { uid, result: result.outcome, count: result.upserts, removed: result.deletes, op: conn.initialDone ? 'routine' : 'initial', ms: now() - started, records: result.calls });
+    const skipped = client.skipped - skippedBefore;
+    if (skipped) log.warn('finalsurge rows skipped', { uid, job: 'finalSurgeSync', count: skipped, note: client.skippedFields });
     return result;
   } catch (err) {
     const code: SyncErrorCode = err instanceof FinalSurgeError ? err.code : (err as { name?: string }).name === 'CryptoError' ? 'crypto' : 'internal';
@@ -98,7 +101,9 @@ export async function syncUser(deps: SyncDeps, uid: string): Promise<SyncResult>
     }).catch(() => false);
     // "changed" across many users means Final Surge changed its API: the monitoring alert watches this line.
     const fields = { uid, job: 'finalSurgeSync', code, count: failures, records: client.calls - callsBefore };
-    if (code === 'changed' || code === 'crypto' || code === 'internal') log.warn('finalsurge problem', { ...fields, check: code });
+    // reason: HTTP status, fixed words and field names only (FinalSurgeError.detail), never values.
+    const reason = err instanceof FinalSurgeError ? err.detail : undefined;
+    if (code === 'changed' || code === 'crypto' || code === 'internal') log.warn('finalsurge problem', { ...fields, check: code, note: reason });
     else log.info('finalsurge sync failed', fields);
     return { outcome: reconnect ? 'reconnect' : 'error', code, ...base, calls: client.calls - callsBefore };
   }
@@ -129,9 +134,14 @@ async function run(deps: SyncDeps, guard: SyncGuard, conn: FinalSurgeConnection,
 
   // 1. The full list of the window. Any failure stops the run before anything is deleted.
   const rows = new Map<string, WorkoutRow>();
+  const skippedBefore = client.skipped;
   for (const [s, e] of windows) {
     for (const r of await withSession((sess) => client.listWorkouts(sess, s, e))) rows.set(r.key, r);
     await sleep(SYNC.spacingMs);
+  }
+  // Rows came back but not one could be read: Final Surge changed its format. Stop rather than report an empty plan.
+  if (!rows.size && client.skipped > skippedBefore) {
+    throw new FinalSurgeError('changed', 'No Final Surge workout had a key or date.', undefined, `rows: ${client.skippedFields}`);
   }
   const startDay = windows[0]?.[0] ?? isoDay(startMs), endDay = windows.at(-1)?.[1] ?? isoDay(endMs);
   const stored = new Map((await store.listPlanned(guard.uid, startDay, endDay)).map((d) => [d.key, d]));
@@ -160,7 +170,9 @@ async function run(deps: SyncDeps, guard: SyncGuard, conn: FinalSurgeConnection,
   }
 
   // 3. Workouts the coach removed (or moved out of the window): only after a complete listing.
-  const deletes = [...stored.keys()].filter((k) => !rows.has(k));
+  // A listing that skipped unreadable rows is not complete: a skipped row may be a stored workout, so keep everything.
+  const complete = client.skipped === skippedBefore;
+  const deletes = complete ? [...stored.keys()].filter((k) => !rows.has(k)) : [];
   if (!(await store.writePlanned(guard, upserts, deletes))) return { outcome: 'discarded', upserts: 0, deletes: 0 };
 
   const added = upserts.filter((u) => !stored.has(u.key)).length;
