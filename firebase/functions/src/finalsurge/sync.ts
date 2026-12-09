@@ -7,7 +7,7 @@
  * one list call per month of window plus a few detail calls.
  */
 import { createHash } from 'node:crypto';
-import { FinalSurgeClient, FinalSurgeError, type FinalSurgeSession, type WorkoutRow } from './client.js';
+import { FinalSurgeClient, FinalSurgeError, stepsOf, withoutVolatile, type FinalSurgeSession, type WorkoutRow } from './client.js';
 import type { Crypter } from './crypto.js';
 import { MAX_HISTORY, type FinalSurgeConnection, type PlanStore, type PlannedWorkoutDoc, type SyncErrorCode, type SyncGuard } from './store.js';
 import { log } from '../log.js';
@@ -50,6 +50,28 @@ export function stableHash(v: unknown): string {
     return x;
   };
   return createHash('sha256').update(JSON.stringify(norm(v))).digest('hex').slice(0, 32);
+}
+
+type Version = { date: string; rowJson: string; stepsJson: string | null };
+const parse = (j: string | null): unknown => { try { return j ? JSON.parse(j) : null; } catch { return null; } };
+/** What a version says, ignoring signed links and envelope ids (older versions were stored with them). */
+const fingerprint = (v: Version) => stableHash([v.date, withoutVolatile(parse(v.rowJson)), stepsOf(parse(v.stepsJson))]);
+
+/**
+ * Older versions, newest first, keeping only real edits: an entry identical in content to the version after it is
+ * dropped, so "edited since first seen" means the coach changed something. Kept entries are stored without links.
+ */
+export function realChanges<T extends Version>(current: Version, older: T[]): T[] {
+  const kept: T[] = [];
+  let next = fingerprint(current);
+  for (const v of older) {
+    const f = fingerprint(v);
+    if (f === next) continue;
+    const s = stepsOf(parse(v.stepsJson));
+    kept.push({ ...v, rowJson: capJson(withoutVolatile(parse(v.rowJson))) ?? '{}', stepsJson: s === null ? null : capJson(s) });
+    next = f;
+  }
+  return kept;
 }
 
 function capJson(v: unknown): string | null {
@@ -162,7 +184,8 @@ async function run(deps: SyncDeps, guard: SyncGuard, conn: FinalSurgeConnection,
     const doc: PlannedWorkoutDoc = {
       key: r.key, date: r.date, listHash: hash, rowJson: capJson(r.raw) ?? '{}', stepsJson: capJson(steps),
       firstSeenAt: old?.firstSeenAt ?? at, updatedAt: at,
-      history: old ? [{ changedAt: at, date: old.date, rowJson: old.rowJson, stepsJson: old.stepsJson }, ...old.history].slice(0, MAX_HISTORY) : [],
+      history: old ? realChanges({ date: r.date, rowJson: capJson(r.raw) ?? '{}', stepsJson: capJson(steps) },
+        [{ changedAt: at, date: old.date, rowJson: old.rowJson, stepsJson: old.stepsJson }, ...old.history]).slice(0, MAX_HISTORY) : [],
     };
     // Keep the history bounded in size too (a Firestore document holds at most 1 MiB).
     while (doc.history.length && JSON.stringify(doc).length > 700_000) doc.history.pop();

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AccountError } from '../../src/account.js';
 import { FinalSurgeClient, FinalSurgeError, calendarDate } from '../../src/finalsurge/client.js';
 import { connectFinalSurge, disconnectFinalSurge, finalSurgeOfferedTo, finalSurgeStatus, parseLogin, setFinalSurgeSharing } from '../../src/finalsurge/connect.js';
-import { SYNC, chunks, stableHash, syncUser } from '../../src/finalsurge/sync.js';
+import { SYNC, chunks, realChanges, stableHash, syncUser } from '../../src/finalsurge/sync.js';
 import { FakeCrypter, FakeFinalSurge, MemoryPlanStore } from '../helpers/finalsurge.js';
 
 process.env.HS_LOG = 'off';
@@ -217,6 +217,26 @@ describe('syncing the plan', () => {
     env.fs.extraRows = [{ Title: 'Secret', Notes: 'private' }];
     expect(await env.sync()).toMatchObject({ outcome: 'error', code: 'changed' });
     expect(env.store.conns.get('u1')).toMatchObject({ status: 'error', errorCode: 'changed' });
+  });
+
+  it('ignores signed links that change on every request, and stores no links or empty step answers', async () => {
+    await env.sync();
+    const first = env.fs.calls.length;
+    env.advance(3 * 3_600_000);
+    expect(await env.sync()).toMatchObject({ outcome: 'ok', upserts: 0 });
+    expect(env.fs.calls.slice(first).filter((c) => c === '/WorkoutBuilderGet')).toHaveLength(0);
+    const docs = await env.store.listPlanned('u1');
+    expect(docs.every((d) => !d.rowJson.includes('MapURL') && d.history.length === 0)).toBe(true);
+    expect(docs.some((d) => d.stepsJson === null)).toBe(true);
+  });
+
+  it('keeps only real edits in a workout history, dropping link-only differences', () => {
+    const v = (name: string, map: string, steps: string | null = null) => ({ changedAt: 1, date: '2026-12-09', rowJson: JSON.stringify({ name, MapURL: map }), stepsJson: steps });
+    const envelope = JSON.stringify({ success: true, call_id: 'x', data: null });
+    const kept = realChanges({ date: '2026-12-09', rowJson: '{"name":"Tempo"}', stepsJson: null },
+      [v('Tempo', 'a', envelope), v('Tempo', 'b'), v('Easy', 'c'), v('Easy', 'd', envelope)]);
+    expect(kept).toHaveLength(1);
+    expect(JSON.parse(kept[0]!.rowJson)).toEqual({ name: 'Easy' });
   });
 
   it('keeps every stored workout when a listing had rows it could not read', async () => {

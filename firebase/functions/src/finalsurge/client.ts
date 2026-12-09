@@ -76,6 +76,23 @@ function listIn(json: unknown): unknown[] | null {
   return arrays.length === 1 ? arrays[0] as unknown[] : null;
 }
 
+/**
+ * Drops fields that change on every request without the plan changing: signed links (MapURL and profile pictures,
+ * which also point at a route or a face we do not need) and per-call envelope ids. Hashing and storage both use this.
+ */
+export function withoutVolatile(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(withoutVolatile);
+  if (!isObj(v)) return v;
+  return Object.fromEntries(Object.entries(v).filter(([k]) => !/url$/i.test(k) && k !== 'call_id' && k !== 'server_time').map(([k, x]) => [k, withoutVolatile(x)]));
+}
+
+/** The structured steps inside a WorkoutBuilderGet answer, or null when the workout has none ({ success, data: null }). */
+export function stepsOf(json: unknown): unknown {
+  if (json === null || json === undefined || failed(json)) return null;
+  if (isObj(json) && ('data' in json || 'Data' in json) && (json.data ?? json.Data ?? null) === null) return null;
+  return withoutVolatile(unwrap(json)) ?? null;
+}
+
 function failed(json: unknown): boolean {
   return isObj(json) && (json.success === false || json.Success === false);
 }
@@ -110,7 +127,7 @@ export function parseRow(row: unknown): WorkoutRow | null {
   if ((typeof key !== 'string' && typeof key !== 'number') || !date) return null;
   const k = String(key);
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(k)) return null;
-  return { key: k, date, raw: row };
+  return { key: k, date, raw: withoutVolatile(row) as Obj };
 }
 
 export interface ClientOptions {
@@ -205,7 +222,6 @@ export class FinalSurgeClient {
   /** The structured steps (warm-up, repeats, targets) of one workout, as Final Surge sent them. */
   async getWorkoutSteps(s: FinalSurgeSession, workoutKey: string): Promise<unknown> {
     const json = await this.request('GET', '/WorkoutBuilderGet', { token: s.token, query: { scope: 'USER', scopekey: s.userKey, workout_key: workoutKey, array: 'true', newobject: 'true' } });
-    if (failed(json)) return null; // A workout without structured steps.
-    return unwrap(json) ?? null;
+    return stepsOf(json); // null for a workout without structured steps.
   }
 }
