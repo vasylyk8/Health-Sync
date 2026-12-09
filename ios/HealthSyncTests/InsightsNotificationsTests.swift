@@ -14,6 +14,7 @@ final class InsightsNotificationsTests: XCTestCase {
     func testInsightsScreenShowsOnlyWhenTheServerAsksAndRecordsYes() async {
         let backend = FakeBackend()
         let (model, _) = makeModel(backend)
+        await model.answerNotifications(allow: false)
         await model.refreshStatus()
         model.considerPrompts()
         XCTAssertFalse(model.showInsightsAsk, "an older server (no insights field) never shows the screen")
@@ -54,6 +55,18 @@ final class InsightsNotificationsTests: XCTestCase {
         backend.insights = InsightsStatus(on: false, offered: true, askAgain: true)
         await model.refreshPrompts()
         XCTAssertTrue(model.showInsightsAsk, "asked on return, not only after a fresh start")
+    }
+
+    func testOnboardingAsksForSharingThenNotificationsWithoutAnAssistant() async {
+        let backend = FakeBackend()
+        backend.insights = InsightsStatus(on: false, offered: true, askAgain: true)
+        let (model, _) = makeModel(backend)
+        model.phase = .home
+        await model.refreshPrompts()
+        XCTAssertTrue(model.showInsightsAsk, "first the sharing question")
+        XCTAssertFalse(model.showNotificationsAsk, "never two cards at once")
+        await model.answerInsights(yes: false)
+        XCTAssertTrue(model.showNotificationsAsk, "then notifications, even before an assistant is connected")
     }
 
     func testSettingsSwitchTurnsInsightsOff() async {

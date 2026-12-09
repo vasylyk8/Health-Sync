@@ -269,8 +269,7 @@ final class AppModel: ObservableObject {
             withMotion(Motion.smooth) { phase = .account }
             // The upload starts now, while the person is on the account page.
             start()
-            // "Help us build a better KROK" comes up over the account page, before Sign in with Apple (when the server offers it).
-            Task { await refreshStatus(); considerInsightsAsk() }
+            // "Help us build a better KROK" and notifications are asked on Home, right after Sign in with Apple.
         } catch {
             let ns = error as NSError
             telemetry.nonFatal("connect.\(stage)", code: ns.code)
@@ -899,6 +898,9 @@ final class AppModel: ObservableObject {
             if yes { errorMessage = friendly(error) }
         }
         await refreshStatus()
+        // Onboarding order: Apple Health, Sign in with Apple, this card, then notifications. Give the closing sheet a moment.
+        try? await Task.sleep(for: .milliseconds(600))
+        considerNotificationsAsk()
     }
 
     func noteInsightsDetailsOpened() {
@@ -915,9 +917,9 @@ final class AppModel: ObservableObject {
         await refreshStatus()
     }
 
-    /// The notification pre-prompt: once, on Home, after an assistant is connected.
+    /// The notification pre-prompt: once, on Home, right after sign-up (after "Help us build a better KROK" when that is asked).
     func considerNotificationsAsk() {
-        guard !Self.uiTesting, !isReviewDemo, phase == .home, !showInsightsAsk, !notificationPrefs.asked, providers.contains(where: { isSetUp($0) }) else { return }
+        guard !Self.uiTesting, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !notificationPrefs.asked else { return }
         showNotificationsAsk = true
         reportScreen("notifications")
     }
