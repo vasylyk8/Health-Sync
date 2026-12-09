@@ -1,3 +1,4 @@
+import { detailOf, duplicateOf } from './dedupe.js';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { CATEGORIES, COVERAGE, DAILY_KEY_CATEGORY, DEFAULT_CATEGORIES, EVENT_TYPES, HOURLY_METRICS } from '../config.js';
 import { DAILY_TYPE, WORKOUT_TYPE } from '../ingest/batch.js';
@@ -245,15 +246,22 @@ export async function getNutritionLog(deps: QueryDeps, args: NutritionArgs): Pro
     for (const x of out) {
       const key = `${Math.floor(Number(x.s) / 60_000)}|${x.src ?? ''}`;
       const e = entries.get(key) ?? { time: x.t, source: x.src ?? null, ...(anchor !== null ? { minutes_before_workout: round((anchor - Number(x.s)) / 60_000, 0) } : {}) };
-      e[`${String(x.agg).replace(/^Dietary/, '')}${x.u ? ` (${x.u})` : ''}`] = tidyMetric(x.v);
+      // Several foods logged in the same minute by one app are one entry: their amounts add up, none is dropped.
+      const name = `${String(x.agg).replace(/^Dietary/, '')}${x.u ? ` (${x.u})` : ''}`;
+      const sums = (e._sums ?? {}) as Record<string, number>;
+      sums[name] = (sums[name] ?? 0) + Number(x.v);
+      e._sums = sums;
       entries.set(key, e);
     }
-    const list = [...entries.values()].slice(0, 300);
+    const all = [...entries.values()].map(({ _sums, ...e }) => ({ ...e, ...Object.fromEntries(Object.entries(_sums as Record<string, number>).map(([k, v]) => [k, tidyMetric(v)])) }));
+    const truncated = all.length > MAX_NUTRITION_ENTRIES;
+    const list = all.slice(0, MAX_NUTRITION_ENTRIES);
     return {
-      ...envelope(deps, [['_events_nutrition', man]], !!man, [
+      ...envelope(deps, [['_events_nutrition', man]], !truncated && isComplete(man, a, b, deps.now()), [
         'Entries are what the user logged in a nutrition app; many people log only some meals, so totals can be incomplete. Daily totals are in get_daily_context (group nutrition).',
+        ...(truncated ? [`Only the first ${MAX_NUTRITION_ENTRIES} of ${all.length} entries are shown (oldest first). Ask for a shorter range to see the rest.`] : []),
       ]),
-      timezone: tz, count: list.length, entries: list,
+      timezone: tz, count: list.length, total_entries: all.length, truncated, entries: list,
     };
   });
 }
@@ -353,7 +361,8 @@ export async function getRecovery(deps: QueryDeps, args: RecoveryArgs): Promise<
       };
     }
     return {
-      ...envelope(deps, [...mans, ['_hourly', hourlyMan]], true, [
+      // Complete only when the daily rows of the whole baseline window and the overnight hourly values are synced.
+      ...envelope(deps, [...mans, ['_hourly', hourlyMan]], isComplete(mans.find(([t]) => t === DAILY_TYPE)?.[1] ?? null, s, e, deps.now(), true) && (!nightRows.length || isComplete(hourlyMan, s - DAY_MS, e, deps.now(), true)), [
         `Each value is compared with this user's own average and spread over the previous ${windowDays} days (needs about 14+ days). The labels and z-scores describe statistical differences from a personal baseline, not clinical reference ranges, a recovery score or readiness to exercise. Differences alone do not establish their cause.`,
         'sleepHrAvg, sleepHrMin and hrvOvernight are derived from hourly values between bedtime and wake time (accurate to about an hour).',
       ]),
@@ -361,6 +370,8 @@ export async function getRecovery(deps: QueryDeps, args: RecoveryArgs): Promise<
     };
   });
 }
+
+const MAX_NUTRITION_ENTRIES = 300;
 
 // ---------------------------------------------------------------------------------------------
 // Training load
@@ -377,7 +388,10 @@ export async function getTrainingLoad(deps: QueryDeps, args: LoadArgs): Promise<
     const first = new Date(Date.parse(end + 'T00:00:00Z') - (n + WARMUP) * DAY_MS).toISOString().slice(0, 10);
     const [a, b] = await localRangeToUtc(c, tz, first, end);
     const man = await loadType(c, dir, deps, WORKOUT_TYPE, [a - DAY_MS * 2, b], 'w', { what: 'raw', budget: { bytes: 0 } });
-    const ws = await rows(c, `SELECT strftime(${localTs('s', tz)}, '%Y-%m-%d') AS d, extra FROM w WHERE k = 'w' AND s >= ${a} AND s < ${b} ORDER BY s`);
+    const allWs = await rows(c, `SELECT id, s, e, src, strftime(${localTs('s', tz)}, '%Y-%m-%d') AS d, extra FROM w WHERE k = 'w' AND s >= ${a} AND s < ${b} ORDER BY s`);
+    // A workout recorded by two sources (Watch + phone app) adds its load once.
+    const dup = duplicateOf(allWs.map((x) => { const ex = parseExtra(x.extra); return { id: String(x.id), s: Number(x.s), e: Number(x.e), activity: String(ex.actName ?? ''), source: x.src === null ? null : String(x.src), detail: detailOf(ex) }; }));
+    const ws = allWs.filter((x) => !dup.has(String(x.id)));
     const { byDay } = await dailyMaps(c, dir, deps, cats, a - DAY_MS, b, first, end);
     const observedRest = mean([...byDay.values()].map((m) => m.restingHr).filter((x): x is number => typeof x === 'number'));
     const rest = args.resting_hr ?? observedRest ?? 60;
@@ -422,6 +436,7 @@ export async function getTrainingLoad(deps: QueryDeps, args: LoadArgs): Promise<
         'Load per workout is a heart-rate based training impulse (TRIMP) using resting and maximum heart rate; workouts without heart rate fall back to Apple\'s effort score x duration. CTL and ATL are 42-day and 7-day smoothed load estimates; TSB = CTL - ATL. They are not measurements of actual fitness, fatigue, injury risk or readiness to exercise. No training or treatment recommendation is supplied.',
         'Apple\'s own Training Load number is not readable by apps, so this is an independent estimate.',
         'Days without recorded workouts and workouts without usable heart rate or effort are assigned zero load in this model; this does not prove inactivity. Observed workout maximum heart rate is not necessarily physiological maximum heart rate. Without supplied or observed parameters, defaults are 190 bpm maximum and 60 bpm resting heart rate. The default TRIMP coefficient is 1.92; the explicit female formula uses 1.67. Sex is not inferred.',
+        ...(dup.size ? [`${dup.size} duplicate recording(s) of the same workout (two sources) were counted once.`] : []),
         ...(hint ? [hint] : []),
       ]),
       inputs: { resting_hr: round(rest, 0), resting_hr_source: args.resting_hr !== undefined ? 'given' : observedRest !== null ? 'mean recorded resting heart rate' : 'default 60 (ask the user)', trimp_coefficient: k, trimp_coefficient_source: args.sex ? 'sex-specific formula selected by user' : 'default formula coefficient (sex not inferred)', max_hr: round(maxHr, 0), max_hr_source: args.max_hr ? 'given' : observedMax >= 120 ? 'highest workout max heart rate seen' : 'default 190 (ask the user)', workouts_by_basis: basis },

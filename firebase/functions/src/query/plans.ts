@@ -105,6 +105,16 @@ const sportMatches = (sport: string | null, activity: string) => {
 
 type AppleWorkout = { id: string; start: string; end: string; activity: string; duration_min: number | null; distance_km: number | null; avg_hr: number | null; max_hr: number | null; source: string };
 
+/** UTC bounds of a local calendar day, widened by an hour on each side for daylight-saving changes. */
+function dayBoundsUtc(day: string, tz: string): [number, number] {
+  const noon = Date.parse(day + 'T12:00:00Z');
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(noon);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  const offset = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute')) - noon;
+  const start = Date.parse(day + 'T00:00:00Z') - offset;
+  return [start - 3_600_000, start + DAY_MS + 3_600_000];
+}
+
 const localDay = (ms: number, tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
 const paceText = (minPerKm: number) => { const s = Math.round(minPerKm * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} /km`; };
 const pct = (actual: number, planned: number) => Math.round(((actual - planned) / planned) * 1000) / 10;
@@ -136,6 +146,22 @@ export async function comparePlanToActual(q: QueryDeps, args: { start_date: stri
   const recorded = await getWorkouts(q, { start_date: start, end_date: end, timezone: tz, limit: 300 });
   const workouts = (recorded.workouts as AppleWorkout[]) ?? [];
   const today = localDay(q.now(), tz);
+  // "Nothing recorded" is only a fact when the recorded workouts for that day are all here: not when the list was cut
+  // off before that day, and not while the period is not fully synced. Otherwise the day is unknown, never "missed".
+  const lastListed = recorded.truncated === true && workouts.length ? workouts[workouts.length - 1]!.start.slice(0, 10) : null;
+  // A day is known when the phone's synced workout ranges cover all of it and it ended before the last check. A sync
+  // older than a day does not make settled past days unknown (the review account's fixtures are years old).
+  const cov = (recorded.coverage as { syncedRanges?: { from: string; to: string }[]; lastCheckedAt?: string | null }[] | undefined)?.[0];
+  const ranges = (cov?.syncedRanges ?? []).map((r) => [r.from === 'beginning' ? 0 : Date.parse(r.from), Date.parse(r.to)] as const);
+  const checked = cov?.lastCheckedAt ? Date.parse(cov.lastCheckedAt) : 0;
+  const synced = (day: string): boolean => {
+    const [a, b] = dayBoundsUtc(day, tz);
+    return b <= checked && ranges.some(([from, to]) => from <= a && b <= to);
+  };
+  const unknownWhy = (day: string): string | null =>
+    lastListed !== null && day > lastListed ? 'The recorded-workout list was cut off before this day; ask for a shorter range.'
+      : !synced(day) ? 'Recorded workouts for this day are not fully synced yet, so a missing workout cannot be confirmed.'
+      : null;
 
   const used = new Set<string>();
   const days = [...new Set(list.map((p) => p.date))];
@@ -149,14 +175,16 @@ export async function comparePlanToActual(q: QueryDeps, args: { start_date: stri
       const seenMs = Date.parse(plan.first_seen_at);
       const lateNote = seenMs > conn.connectedAt + DAY_MS && localDay(seenMs, tz) > day ? { plan_first_seen_after_the_day: true } : {};
       if (plan.is_rest_day) {
-        results.push({ ...base, ...lateNote, match: day > today ? 'upcoming' : recToday.length ? 'workouts_on_rest_day' : 'rest_day_kept', recorded: recToday.map((w) => ({ workout_id: w.id, activity: w.activity })) });
+        const why = day <= today && !recToday.length ? unknownWhy(day) : null;
+        results.push({ ...base, ...lateNote, match: day > today ? 'upcoming' : recToday.length ? 'workouts_on_rest_day' : why ? 'unknown' : 'rest_day_kept', ...(why ? { reason: why } : {}), recorded: recToday.map((w) => ({ workout_id: w.id, activity: w.activity })) });
         continue;
       }
       // Same sport on the same day. Two plans or two recordings of one sport on a day are not guessed between.
       const sameSportPlans = plansToday.filter((p) => !p.is_rest_day && SPORTS.find(([fs]) => p.sport && fs.test(p.sport)) === SPORTS.find(([fs]) => plan.sport && fs.test(plan.sport)));
       const candidates = recToday.filter((w) => sportMatches(plan.sport, w.activity));
       if (!candidates.length) {
-        results.push({ ...base, ...lateNote, match: day >= today ? 'upcoming' : 'no_recorded_workout',
+        const why = day < today ? unknownWhy(day) : null;
+        results.push({ ...base, ...lateNote, match: day >= today ? 'upcoming' : why ? 'unknown' : 'no_recorded_workout', ...(why ? { reason: why } : {}),
           ...(recToday.length ? { other_workouts_that_day: recToday.map((w) => ({ workout_id: w.id, activity: w.activity })) } : {}) });
         continue;
       }
@@ -180,7 +208,7 @@ export async function comparePlanToActual(q: QueryDeps, args: { start_date: stri
     ...sync.notes,
     ...recorded.notes.filter((n) => !n.startsWith('raw_data')),
     'Plans come from Final Surge; recorded workouts come from Apple Health and are the record of what was done. They are matched by calendar day and sport only.',
-    'match: matched (one plan, one recorded workout), unresolved (several candidates: ask the user which one, do not guess), no_recorded_workout (past day, nothing recorded for that sport), upcoming (today or later), rest_day_kept / workouts_on_rest_day.',
+    'match: matched (one plan, one recorded workout), unresolved (several candidates: ask the user which one, do not guess), no_recorded_workout (past day, recorded workouts complete, nothing of that sport), unknown (recorded workouts for that day are incomplete or cut off: do not call it missed or kept), upcoming (today or later), rest_day_kept / workouts_on_rest_day.',
     'comparison is whole-workout only (distance, duration, average pace and heart rate). Planned step targets are listed for context; whether each interval hit its target needs the step-level data: use workout_splits or workout_hr_zones on the workout_id.',
     'plan_first_seen_after_the_day: the plan appeared in Final Surge after its day (not part of the history imported at connection), so it may have been written after the workout.',
     TEXT_NOTE,
@@ -189,11 +217,12 @@ export async function comparePlanToActual(q: QueryDeps, args: { start_date: stri
     dataAsOf: recorded.dataAsOf, complete: sync.complete && recorded.complete, coverage: recorded.coverage, notes, timezone: tz,
     plan_source: 'Final Surge', actual_source: 'Apple Health',
     summary: {
-      planned: results.filter((r) => r.match !== 'rest_day_kept' && r.match !== 'workouts_on_rest_day').length,
+      planned: list.filter((p) => !p.is_rest_day).length,
       matched: results.filter((r) => r.match === 'matched').length,
       unresolved: results.filter((r) => r.match === 'unresolved').length,
       no_recorded_workout: results.filter((r) => r.match === 'no_recorded_workout').length,
       upcoming: results.filter((r) => r.match === 'upcoming').length,
+      unknown: results.filter((r) => r.match === 'unknown').length,
       unplanned_workouts: unplanned.length,
     },
     days: results, unplanned_workouts: unplanned,

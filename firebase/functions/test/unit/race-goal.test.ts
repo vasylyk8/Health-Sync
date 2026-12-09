@@ -43,10 +43,12 @@ describe('get_race_goal', () => {
     const [marathon, trot] = r.races as Record<string, unknown>[];
     expect(marathon).toMatchObject({ raceId: 'chicago-marathon-2026', goalTime: '3:30:00', goalSeconds: 12_600, daysUntilRace: 7, goalPacePerKm: '4:59', goalPacePerMile: '8:01' });
     expect(trot).toMatchObject({ goalTime: '0:25:00', daysUntilRace: 53 });
-    expect(trot).not.toHaveProperty('goalPacePerKm');
+    // A 5K's distance is known from its id, so its even pace is given too (1500 s / 5 km = 5:00 per km).
+    expect(trot).toMatchObject({ distanceM: 5_000, goalPacePerKm: '5:00' });
+    expect(marathon).toMatchObject({ distanceM: 42_195 });
     expect(JSON.stringify(r.notes)).toMatch(/not a measured/);
     // Points readiness questions at assess_race_readiness while a race is still ahead.
-    expect(JSON.stringify(r.notes)).toMatch(/call assess_race_readiness/);
+    expect(JSON.stringify(r.notes)).toMatch(/assess_race_readiness gives/);
   });
 
   it('does not point at the readiness tool when there is no race ahead', async () => {
@@ -85,8 +87,8 @@ describe('readiness pointer in the tools a model reaches for first', () => {
     const q = await setup('2024-07-13');
     const w = await getWorkouts(q, { start_date: '2024-06-01', end_date: '2024-06-30' });
     const l = await getTrainingLoad(q, { end_date: '2024-06-30' });
-    expect(JSON.stringify(w.notes)).toMatch(/call assess_race_readiness/);
-    expect(JSON.stringify(l.notes)).toMatch(/call assess_race_readiness/);
+    expect(JSON.stringify(w.notes)).toMatch(/assess_race_readiness gives/);
+    expect(JSON.stringify(l.notes)).toMatch(/assess_race_readiness gives/);
   });
   it('stays silent without a marathon ahead, and never fails the tool', async () => {
     const { getWorkouts } = await import('../../src/query/workouts.js');
