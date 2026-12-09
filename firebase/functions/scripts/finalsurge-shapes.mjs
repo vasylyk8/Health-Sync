@@ -47,3 +47,27 @@ for (const doc of snap.docs) {
   print('list row fields:', rows);
   print('step detail fields:', steps);
 }
+
+// Which list fields differ between a workout's current and previous stored version (names and counts only).
+for (const doc of snap.docs) {
+  const uid = doc.ref.parent.parent.id;
+  if (!labels.includes(label(uid))) continue;
+  const plans = await db.collection(`users/${uid}/plannedWorkouts`).get();
+  const diff = new Map();
+  const flat = (v, path, out) => {
+    if (v !== null && typeof v === 'object') { for (const [k, x] of Object.entries(v)) flat(x, path ? `${path}.${Array.isArray(v) ? '[]' : k}` : k, out); }
+    else out.push([path, JSON.stringify(v)]);
+    return out;
+  };
+  for (const p of plans.docs) {
+    const d = p.data();
+    if (!d.history?.length) continue;
+    const a = new Map(flat(JSON.parse(d.rowJson), '', []).map(([k, v], i) => [`${k}#${i}`, v]));
+    const b = new Map(flat(JSON.parse(d.history[0].rowJson), '', []).map(([k, v], i) => [`${k}#${i}`, v]));
+    const changed = new Set();
+    for (const k of new Set([...a.keys(), ...b.keys()])) if (a.get(k) !== b.get(k)) changed.add(k.replace(/#\d+$/, ''));
+    for (const k of changed) diff.set(k, (diff.get(k) ?? 0) + 1);
+  }
+  console.log(`\naccount ${label(uid)}: list fields that changed between stored versions`);
+  for (const [k, n] of [...diff.entries()].sort((x, y) => y[1] - x[1])) console.log(`    ${k}  x${n}`);
+}
