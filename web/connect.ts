@@ -38,7 +38,18 @@ function setUpNewUser() {
 }
 setUpNewUser();
 
+/** Opened directly, not from an assistant: show the setup help at once, without waiting for sign-in to load. */
+function showDirectVisit() {
+  status.textContent = 'To connect, start in ChatGPT or Claude and select Connect. New to KROK? Set it up first.';
+  document.querySelector<HTMLElement>('#set-up-done')!.hidden = true;
+  document.querySelector<HTMLElement>('#expiry-note')!.hidden = true;
+  document.querySelector<HTMLElement>('#come-back')!.textContent = 'When your workouts have synced, start the connection in ChatGPT or Claude.';
+  newUser.hidden = false;
+}
+if (!request) showDirectVisit();
+
 async function start() {
+  if (!request) return;
   const configResponse = await fetch('/__/firebase/init.json');
   if (!configResponse.ok) throw new Error('KROK sign-in is not configured. Please try again later.');
   const config = await configResponse.json();
@@ -49,14 +60,6 @@ async function start() {
   let appleRedirectFailed = false;
   try { await getRedirectResult(auth); }
   catch { appleRedirectFailed = true; }
-  if (!request) {
-    status.textContent = 'To connect, start in ChatGPT or Claude and select Connect. New to KROK? Set it up first.';
-    document.querySelector<HTMLElement>('#set-up-done')!.hidden = true;
-    document.querySelector<HTMLElement>('#expiry-note')!.hidden = true;
-    document.querySelector<HTMLElement>('#come-back')!.textContent = 'When your workouts have synced, start the connection in ChatGPT or Claude.';
-    newUser.hidden = false;
-    return;
-  }
   const infoResponse = await fetch(`/oauth/request/${encodeURIComponent(request)}`);
   const info = await infoResponse.json();
   if (!infoResponse.ok) throw new Error(info.message ?? 'This request expired. Start again in your assistant.');
@@ -94,7 +97,7 @@ async function start() {
     wasSignedIn = !!user;
     status.textContent = user ? 'Signed in. Tap Allow access to finish connecting.'
       : appleRedirectFailed ? 'Apple sign-in did not complete. Try signing in again, or cancel and restart the connection in your assistant. If Apple shows a different app, cancel and contact KROK support.'
-      : 'Already use KROK? Sign in with Apple, using the Apple Account from the KROK app. Reviewers: use the test account below.';
+      : 'Already use KROK? Sign in with Apple, using the Apple Account from the KROK app. Reviewers: open the test account section below.';
   };
   onAuthStateChanged(auth, updateUser);
   signIn.onclick = async () => {

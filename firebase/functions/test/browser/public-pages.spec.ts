@@ -31,7 +31,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         });
       });
       page.on('console', (message) => { if (message.text().startsWith('CSP violation:')) violations.push(message.text()); });
-      for (const route of ['/', '/support', '/privacy', '/mcp-docs', '/404']) {
+      for (const route of ['/', '/setup', '/android', '/support', '/privacy', '/terms', '/404']) {
         const response = await page.goto(base + route);
         expect(response?.status()).toBe(200);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -42,11 +42,37 @@ for (const colorScheme of ['light', 'dark'] as const) {
         expect(await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor))
           .toBe(colorScheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(20, 20, 20)');
         if (route === '/') {
-          await expect(page.getByRole('link', { name: 'Connect your assistant' })).toHaveAttribute('href', '/mcp-docs');
-          if (width === 390) await page.screenshot({ path: `test-results/public-home-${colorScheme}.png`, fullPage: true });
+          await expect(page.getByRole('link', { name: 'Already use KROK? Set up your assistant →' }).first()).toHaveAttribute('href', '/setup');
+          await expect(page.getByRole('link', { name: 'Download on the App Store' }).first()).toHaveAttribute('href', '/go/ios?src=home');
+          // The QR code is only for wide screens with a mouse; phones get the button alone.
+          await expect(page.locator('.qr-desktop')).toBeVisible({ visible: width === 1440 });
+          if (width !== 320) await page.screenshot({ path: `test-results/public-home-${colorScheme}-${width}.png`, fullPage: true });
+        }
+        if (route === '/setup') {
+          await expect(page.locator('#claude-url')).toHaveText('https://krok-1d60a.firebaseapp.com/mcp');
+          if (width !== 320) await page.screenshot({ path: `test-results/public-setup-${colorScheme}-${width}.png`, fullPage: true });
         }
       }
       expect(violations).toEqual([]);
     });
   }
 }
+
+test('homepage and setup page count one anonymous visit, and the copy button copies the Claude URL', async ({ page, context }) => {
+  const beacons: unknown[] = [];
+  await page.route('**/oauth/demand/page', async (route) => { beacons.push(route.request().postDataJSON()); await route.fulfill({ status: 204 }); });
+  await page.goto(base + '/');
+  await expect.poll(() => beacons).toEqual([{ page: 'home' }]);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await page.goto(base + '/setup');
+  await page.getByRole('button', { name: 'Copy' }).click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://krok-1d60a.firebaseapp.com/mcp');
+  await expect.poll(() => beacons).toEqual([{ page: 'home' }, { page: 'setup' }, { action: 'copy', what: 'claude_url' }]);
+  for (const body of beacons) expect(JSON.stringify(body)).not.toMatch(/Mozilla|request|@/);
+});
+
+test('/mcp-docs permanently redirects to /setup in Hosting', () => {
+  const hosting = JSON.parse(readFileSync('../firebase.json', 'utf8')).hosting;
+  expect(hosting.redirects).toContainEqual({ source: '/mcp-docs', destination: '/setup', type: 301 });
+});

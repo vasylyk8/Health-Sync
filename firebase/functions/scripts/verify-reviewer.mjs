@@ -51,6 +51,7 @@ async function connect(provider, scope, testWrongPassword = false) {
   await page.goto(base + '/authorize?' + new URLSearchParams({ client_id: registration.client_id, redirect_uri: callback,
     response_type: 'code', resource, code_challenge: challenge, code_challenge_method: 'S256', scope, state }));
   await page.locator('#consent').waitFor({ state: 'visible', timeout: 60_000 });
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill(email);
   if (testWrongPassword) {
     await page.getByLabel('Password', { exact: true }).fill(password + '-invalid');

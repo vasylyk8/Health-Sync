@@ -70,6 +70,7 @@ async function begin(page: Page, scopes = DEFAULT_SCOPES, name = 'Claude') {
   await expect(page.locator('#consent')).toBeVisible();
 }
 async function signIn(page: Page) {
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill(reviewer);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in with test account' }).click();
@@ -168,6 +169,7 @@ test('expired browser binding gives actionable recovery and no consent controls'
 });
 test('wrong reviewer password stays signed out with a recoverable error', async ({ page }) => {
   await begin(page);
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill(reviewer);
   await page.getByLabel('Password', { exact: true }).fill('wrong-password');
   await page.getByRole('button', { name: 'Sign in with test account' }).click();
@@ -177,6 +179,7 @@ test('wrong reviewer password stays signed out with a recoverable error', async 
 
 test('ordinary Firebase password accounts cannot authorize health access without the reviewer claim', async ({ page }) => {
   await begin(page);
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill('ordinary@example.test');
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in with test account' }).click();
@@ -291,5 +294,6 @@ test('the Android page signs people up without a connection attempt', async ({ p
   await page.getByRole('button', { name: 'Email me if Android launches' }).click();
   await expect(page.locator('.waitlist-done')).toBeVisible();
   expect(demandCalls.find((c) => c.op === 'signup')!.body).toMatchObject({ email: 'walker@example.com', surface: 'android_page', source: 'samsung', request: null });
+  expect(demandCalls.find((c) => c.op === 'page')!.body).toEqual({ page: 'android' });
   await page.screenshot({ path: 'test-results/android-page.png', fullPage: true });
 });

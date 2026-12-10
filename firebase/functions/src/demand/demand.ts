@@ -27,7 +27,11 @@ const MIN_FILL_MS = 1_500;
 export const CHOICES = ['iphone', 'android'] as const;
 export const SOURCES = ['garmin', 'samsung', 'pixel_fitbit', 'other_app', 'phone_only'] as const;
 /** Where an App Store button or QR code was. Anything else is counted as "other". */
-export const STORE_LINKS = ['connect_qr', 'connect_link', 'connect_mobile', 'home', 'setup', 'other'] as const;
+export const STORE_LINKS = ['connect_qr', 'connect_link', 'connect_mobile', 'home', 'home_qr', 'home_bottom', 'header', 'setup', 'other'] as const;
+/** Website pages whose visits are added to daily totals (by device class only). */
+export const PAGES = ['home', 'setup', 'android'] as const;
+/** Copy buttons on the website. */
+export const COPIES = ['claude_url'] as const;
 export const SURFACES = ['connect', 'android_page'] as const;
 export type Device = 'iphone' | 'android' | 'computer';
 
@@ -108,6 +112,21 @@ export class DemandStore {
     await this.addDaily({ appStore: { [key]: FieldValue.increment(1) } });
   }
 
+  /** A website page visit, added to the day's total for that page and device class. Nothing else about the visit is kept. */
+  async countPage(page: string, userAgent: string | undefined): Promise<boolean> {
+    const key = pick(PAGES, page);
+    if (!key) return false;
+    await this.addDaily({ pages: { [`${key}_${deviceOf(userAgent)}`]: FieldValue.increment(1) } });
+    return true;
+  }
+
+  async countCopy(what: string): Promise<boolean> {
+    const key = pick(COPIES, what);
+    if (!key) return false;
+    await this.addDaily({ copies: { [key]: FieldValue.increment(1) } });
+    return true;
+  }
+
   /** One merge write: nested maps of increments plus the day's own fields. */
   private async addDaily(fields: Record<string, Record<string, FieldValue>>) {
     const date = dayKey(this.now());
@@ -169,6 +188,15 @@ export function createDemandRouter(store: DemandStore, limiter: RateLimiter, all
     res.status(204).end();
   });
 
+  app.post('/oauth/demand/page', async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (fromOurPages(req) && await limiter.hit('demand_page', 600, 60_000).catch(() => false)) {
+      if (body.action === 'copy') await store.countCopy(String(body.what ?? '')).catch(swallow('copy'));
+      else await store.countPage(String(body.page ?? ''), req.headers['user-agent']).catch(swallow('page'));
+    }
+    res.status(204).end();
+  });
+
   app.post('/oauth/demand/signup', async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (!fromOurPages(req)) { res.status(403).json({ error: 'forbidden', message: 'Open this page on the KROK website to sign up.' }); return; }
@@ -199,7 +227,7 @@ const EMAIL_GOAL = 30;
 
 export interface DemandSummaryInput {
   attempts: Attempt[];
-  daily: { appStore?: Record<string, number>; signups?: Record<string, number>; sources?: Record<string, number> }[];
+  daily: { appStore?: Record<string, number>; signups?: Record<string, number>; sources?: Record<string, number>; pages?: Record<string, number>; copies?: Record<string, number> }[];
   newEmails: { surface: string; assistant: string }[];
   emailsOnList: number;
 }
@@ -220,13 +248,21 @@ export function summarizeDemand(start: string, end: string, input: DemandSummary
     else if (a.connected) outcomes.connected_existing_user++;
     else outcomes.no_action++;
   }
-  const appStore: Record<string, number> = {}, signupsElsewhere: Record<string, number> = {};
+  const appStore: Record<string, number> = {}, signupsElsewhere: Record<string, number> = {}, copies: Record<string, number> = {};
+  const visits: Record<string, Record<Device | 'total', number>> = {};
+  for (const p of PAGES) visits[p] = { total: 0, iphone: 0, android: 0, computer: 0 };
   for (const d of input.daily) {
+    for (const [k, v] of Object.entries(d.pages ?? {})) {
+      const [page, dev] = k.split('_') as [string, Device];
+      if (visits[page] && dev in visits[page]) { visits[page][dev] += v; visits[page].total += v; }
+    }
+    for (const [k, v] of Object.entries(d.copies ?? {})) add(copies, k, v);
     for (const [k, v] of Object.entries(d.appStore ?? {})) add(appStore, k, v);
     for (const [k, v] of Object.entries(d.signups ?? {})) if (k !== 'connect') add(signupsElsewhere, k, v);
     for (const [k, v] of Object.entries(d.sources ?? {})) add(sources, k, v);
   }
   const chose = outcomes.chose_iphone + outcomes.chose_android;
+  const homeVisits = visits.home?.total ?? 0;
   const newBySurface: Record<string, number> = {}, newByAssistant: Record<string, number> = {};
   for (const e of input.newEmails) { add(newBySurface, e.surface); add(newByAssistant, e.assistant); }
   const notes = [
@@ -234,6 +270,7 @@ export function summarizeDemand(start: string, end: string, input: DemandSummary
     'The phone split covers only new visitors who chose a phone; existing users who signed in straight away are left out of it.',
     'This is a floor, not real Android demand: the ChatGPT directory listing says "Apple Health", so most Android users never reach the connect page.',
     'Website visits are anonymous, so internal tests and reviewers cannot be told apart from real visitors here.',
+    'Website visits are page loads, not people: a reload or a second visit counts again.',
     'Emails are counted, never listed. Sign-ups are not confirmed by email, so a few may be mistyped or fake.',
   ];
   if (chose < 50) notes.push(`Small sample: ${chose} phone choices. Treat the split as an anecdote.`);
@@ -257,6 +294,12 @@ export function summarizeDemand(start: string, end: string, input: DemandSummary
       what_records_their_workouts: sources,
     },
     app_store_redirects: appStore,
+    website: {
+      page_visits: visits,
+      claude_url_copies: copies.claude_url ?? 0,
+      home_app_store_taps_per_visit: homeVisits
+        ? Math.round((((appStore.home ?? 0) + (appStore.home_qr ?? 0) + (appStore.home_bottom ?? 0)) / homeVisits) * 1000) / 1000 : null,
+    },
     decision_rule: {
       rule: `Review at 6 weeks, then monthly. ${EMAIL_GOAL} emails on the list starts a small feasibility test with about 5 Android volunteers on their own devices; a beta only if their data is good enough. If most use Garmin, consider a direct Garmin connection instead of an Android app. Thin numbers mean "inconclusive", not "no demand".`,
       emails_on_list: input.emailsOnList,

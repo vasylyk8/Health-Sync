@@ -30,6 +30,9 @@
     "public": "hosting",
     "ignore": ["firebase.json", "**/node_modules/**", "**/.git/**", "**/.env*", "**/.DS_Store"],
     "cleanUrls": true,
+    "redirects": [
+      { "source": "/mcp-docs", "destination": "/setup", "type": 301 }
+    ],
     "headers": [
       {
         "source": "/.well-known/openai-apps-challenge",
