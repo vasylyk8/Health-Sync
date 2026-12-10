@@ -26,7 +26,8 @@ const users = (await db.collection("users").select("analytics", "tz", "deleting"
 const calls = new Map();
 for (const r of (await db.collection("accessLog").select("uid", "ok", "at", "complete").get()).docs) { const l = calls.get(r.get("uid")) ?? []; l.push({ ok: r.get("ok"), at: r.get("at"), complete: r.get("complete") }); calls.set(r.get("uid"), l); }
 const ver = new Map();
-for (const e of (await db.collection("productEvents").select("uid", "appVersion", "at").get()).docs) { const v = e.get("appVersion"); if (!v) continue; const p = ver.get(e.get("uid")); if (!p || e.get("at") > p.at) ver.set(e.get("uid"), { v, at: e.get("at") }); }
+const opened = new Map();
+for (const e of (await db.collection("productEvents").select("uid", "appVersion", "at", "name").get()).docs) { if (e.get("name") === "app_opened" && typeof e.get("at") === "number" && e.get("at") > (opened.get(e.get("uid")) ?? 0)) opened.set(e.get("uid"), e.get("at")); const v = e.get("appVersion"); if (!v) continue; const p = ver.get(e.get("uid")); if (!p || e.get("at") > p.at) ver.set(e.get("uid"), { v, at: e.get("at") }); }
 const fs = new Set((await db.collectionGroup("integrations").get()).docs.filter((d) => d.id === "finalsurge").map((d) => d.ref.parent.parent.id));
 const days = { [yesterday]: { newPeople: 0, questions: 0, askers: new Set(), calls: 0, failed: 0, complete: 0, withCompleteness: 0, shareYes: 0, shareNotNow: 0 }, [dayBefore]: { newPeople: 0, questions: 0, askers: new Set(), calls: 0, failed: 0, complete: 0, withCompleteness: 0, shareYes: 0, shareNotNow: 0 } };
 for (const d of users) {
@@ -52,7 +53,7 @@ for (const d of users) {
     firstQHours: typeof a.activatedAt === "number" ? Math.max(0, Math.round((a.activatedAt - s) / 360000) / 10) : null,
     storedMB: Math.round(bytes / 1e5) / 10, share: d.get("insights.on") ? "yes" : d.get("insights.declines") ? "not now" : "not asked",
     failed: r.filter((x) => !x.ok).length, missingPct: okc.length ? Math.round(100 * okc.filter((x) => x.complete === false).length / okc.length) : null,
-    lastSync: d.get("lastVisibleAt") ? dkey(d.get("lastVisibleAt")) : null, finalSurge: fs.has(d.id), notifications: !!d.get("push.token") }));
+    lastSync: d.get("lastVisibleAt") ? dkey(d.get("lastVisibleAt")) : null, finalSurge: fs.has(d.id), notifications: !!d.get("push.token"), lastOpened: opened.has(d.id) ? dkey(opened.get(d.id)) : null }));
 }
 console.log("META " + JSON.stringify({ tz: TZ, today, yesterday, dayBefore, people: users.length }));
 for (const [k, a] of Object.entries(days)) console.log("DAY " + JSON.stringify({ day: k, newPeople: a.newPeople, questions: a.questions, peopleWhoAsked: a.askers.size, calls: a.calls, failed: a.failed, completePct: a.withCompleteness ? Math.round(100 * a.complete / a.withCompleteness) : null, shareYes: a.shareYes, shareNotNow: a.shareNotNow }));
