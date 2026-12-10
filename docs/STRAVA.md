@@ -14,7 +14,7 @@ Sends a KROK user's new workouts from Apple Health to their own Strava account, 
 ## How it works (server, `firebase/functions/src/strava/`)
 - **Connect:** `stravaConnectStart` (callable) checks the athlete cap (`STRAVA_ATHLETE_CAP`, default 10, counts every connected KROK account including the owner) and returns Strava's authorize URL with scope `activity:write` only and a single-use state (10 minutes, stored hashed). `stravaCallback` (`/strava/callback` on the OAuth host) consumes the state, exchanges the code, checks `activity:write` was granted (otherwise revokes), stores the tokens encrypted with Cloud KMS (`krok/strava-token`, bound to the uid), drops the athlete profile, and redirects to `krok-strava://done?status=ok|cancelled|expired|missing_write_scope|error`. No tokens in the URL.
 - **Tokens:** refreshed 5 minutes before expiry under a 20-second lease; Strava rotates refresh tokens, so the newest pair is always written before use. A refused refresh sets status `reconnect`.
-- **Upload:** the phone builds the FIT file and calls `stravaUpload` (runs as `krok-strava-push`, the only identity that can decrypt tokens). The server checks the workout against the copy already synced to KROK (never trusts the phone): ended after connecting, type allowed, source allowed, no overlap with a Strava-written or (skip toggle on) Apple workout. Rules for sources are in `shared/strava-sources.json`, shared with the phone.
+- **Upload:** the phone builds the FIT file and calls `stravaUpload` (runs as `krok-strava-push`, the only identity that can decrypt tokens). The server checks the workout against the copy already synced to KROK (never trusts the phone): ended after connecting, type allowed, source allowed, no overlap with a Strava-written workout. Apple Workout app and Fitness+ workouts are sent like any other (the "skip Apple workouts" switch was removed: a person who sees duplicates turns off one of the two imports). Rules for sources are in `shared/strava-sources.json`, shared with the phone.
 - **Never sent:** workouts Strava itself wrote into Apple Health, and manual Health app entries. Unknown sources are held during the pilot.
 - **Delivery states:** `claimed → posted → processed | duplicate | failed | delivery_unknown`. A send whose answer was lost becomes `delivery_unknown` and is **never re-sent automatically** (Strava may have created it); the app says "Check Strava". Status is checked at +2 s and +5 s, then by Cloud Task (`stravaPollTask`, 15 s → 30 min backoff).
 - **Kept:** KROK's own delivery record (workout id, connection, state, time handed over). The Strava upload id is cleared once settled and within 24 h at the latest (`stravaCleanup`, daily); Strava's 7-day cache limit (§6.2). No Strava activity id is ever stored.
@@ -65,8 +65,8 @@ Subject: Write-only upload integration for KROK: policy questions
 ## Real-phone checklist (owner, Strava profile visibility set to "Only Me" while testing)
 1. Record one of each: Watch Workout app run, iPhone Workout app walk, a Fitness+ workout, a workout from another Watch app, one from another iPhone app, let Strava write one activity into Apple Health, add one manual workout in the Health app. I read their sources (no values) to fix the source rules.
 2. A workout from another app reaches Strava within about 15 minutes; distance, time, elevation, heart rate and calories match KROK.
-3. With "Skip Apple workouts" on, a Watch run is not sent.
-4. With it off and Strava's own Apple Health import on: note what Strava does (duplicate or not), in both orders.
+3. A Watch run is sent.
+4. With Strava's own Apple Health import also on: note what Strava does (duplicate or not), in both orders.
 5. Lock the phone right after a workout; airplane mode; reopen later. It is sent once.
 6. Disconnect, then check KROK is gone from Strava → Settings → My Apps.
 

@@ -52,8 +52,7 @@ struct StravaStatus: Decodable, Equatable, Sendable {
         /// "all" or "types".
         var mode: String
         var types: [String]
-        var skipAppleNative: Bool
-        static let defaults = Settings(mode: "all", types: [], skipAppleNative: true)
+        static let defaults = Settings(mode: "all", types: [])
     }
     /// KROK's own record of a workout handed to Strava. `state`: claimed, posted, processed, duplicate, failed, delivery_unknown.
     struct Delivery: Decodable, Equatable, Sendable {

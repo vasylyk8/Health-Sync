@@ -196,10 +196,10 @@ final class AppModel: ObservableObject {
     /// Analytics is deliberately fail-open and never delays a product action. Events are queued on the phone and sent
     /// in order; one that cannot be sent now (offline, the app closes) is sent on a later open or sync.
     private func reportProductEvent(_ name: String, outcome: String? = nil, durationMs: Int? = nil, uploadedBatches: Int? = nil, pendingBatches: Int? = nil,
-                                    extra: [String: String]? = nil, osMajor: Int? = nil, skipAppleNative: Bool? = nil) {
+                                    extra: [String: String]? = nil, osMajor: Int? = nil) {
         productEvents.append(ProductEventPayload(id: UUID().uuidString.lowercased(), name: name, appVersion: appVersion, channel: BuildChannel.current,
                                                  outcome: outcome, durationMs: durationMs, uploadedBatches: uploadedBatches, pendingBatches: pendingBatches, createdAt: Date(),
-                                                 extra: extra, osMajor: osMajor, skipAppleNative: skipAppleNative))
+                                                 extra: extra, osMajor: osMajor))
         flushProductEvents()
     }
 
@@ -900,6 +900,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var stravaPendingTypes: [String] = []
     /// The person's own workout types, most frequent first.
     @Published private(set) var stravaUserTypes: [String] = []
+    /// Reading the person's workout types from Apple Health (a spinner under "Choose workout types").
+    @Published private(set) var stravaTypesLoading = false
+    /// The latest settings change; an older server answer arriving late does not undo a newer tap.
+    private var stravaSettingsSeq = 0
     private var observingRoutes = false
 
     var strava: StravaStatus? { status.strava }
@@ -913,7 +917,7 @@ final class AppModel: ObservableObject {
         var config: StravaPushConfig?
         if let s = status.strava, s.connected, let gen = s.connGen, let at = s.connectedAt {
             let set = s.settings ?? .defaults
-            config = StravaPushConfig(connGen: gen, connectedAtMs: Int64(at), mode: set.mode, types: set.types, skipAppleNative: set.skipAppleNative,
+            config = StravaPushConfig(connGen: gen, connectedAtMs: Int64(at), mode: set.mode, types: set.types,
                                       insightsOn: insightsOn, needsReconnect: s.needsReconnect)
             if s.needsReconnect, defaults.integer(forKey: Self.stravaReconnectReportedKey) != gen {
                 defaults.set(gen, forKey: Self.stravaReconnectReportedKey)
@@ -958,6 +962,8 @@ final class AppModel: ObservableObject {
     }
 
     func loadStravaTypes() async {
+        stravaTypesLoading = true
+        defer { stravaTypesLoading = false }
         let found = (try? await stravaHealth.workoutTypes()) ?? []
         // Chosen types stay listed even when Apple Health no longer has one of them.
         stravaUserTypes = found + stravaSettings.types.filter { !found.contains($0) }.sorted()
@@ -1011,12 +1017,19 @@ final class AppModel: ObservableObject {
         guard next != stravaSettings else { return }
         // The types on screen count as seen: a later workout of an unticked one is skipped without asking.
         if next.mode == "types", let push = stravaPush { await push.noteKnownTypes(stravaUserTypes) }
+        // The screen follows the tap at once; the server's answer then replaces it (or the change is undone).
+        let previous = stravaSettings
+        status.strava?.settings = next
+        stravaSettingsSeq += 1
+        let seq = stravaSettingsSeq
         do {
-            status.strava = try await backend.setStravaSettings(next)
-            reportProductEvent("strava_settings_changed", extra: ["stravaMode": next.mode, "typesBucket": Self.stravaTypesBucket(next.types.count)],
-                               skipAppleNative: next.skipAppleNative)
+            let answer = try await backend.setStravaSettings(next)
+            reportProductEvent("strava_settings_changed", extra: ["stravaMode": next.mode, "typesBucket": Self.stravaTypesBucket(next.types.count)])
+            guard seq == stravaSettingsSeq else { return }
+            status.strava = answer
             await applyStravaStatus()
         } catch {
+            if seq == stravaSettingsSeq { status.strava?.settings = previous }
             errorMessage = friendly(error)
         }
     }

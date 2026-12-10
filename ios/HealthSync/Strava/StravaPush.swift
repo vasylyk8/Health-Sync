@@ -7,7 +7,6 @@ struct StravaPushConfig: Codable, Equatable, Sendable {
     /// "all" or "types".
     var mode: String
     var types: [String]
-    var skipAppleNative: Bool
     /// "Help us build a better KROK" is on: only then is the sport group added to the analytics event.
     var insightsOn: Bool
     var needsReconnect: Bool
@@ -51,7 +50,6 @@ enum StravaLocalDecision: Equatable, Sendable {
         case .send: return "queued"
         case .skip("strava_origin"): return "blocked_strava_origin"
         case .skip("manual_entry"): return "blocked_manual"
-        case .skip("apple_native"): return "skipped_apple_native"
         case .skip: return "skipped_type"
         case .hold("new_type"): return "held_new_type"
         case .hold("unknown_source"): return "held_unknown_source"
@@ -161,7 +159,6 @@ actor StravaPush {
         if config.mode == "types" && !config.types.contains(w.actName) {
             return knownTypes.contains(w.actName) ? .skip("type_not_selected") : .hold("new_type")
         }
-        if w.source == .appleNative && config.skipAppleNative { return .skip("apple_native") }
         if w.source == .unknown { return .hold("unknown_source") }
         if rules.fitSport(actName: w.actName, indoor: w.indoor) == nil { return .hold("unsupported_type") }
         return .send

@@ -62,8 +62,9 @@ function parseStravaStream(name: ProductEventName, raw: Record<string, unknown>)
   }
   switch (name) {
     case 'strava_settings_changed': {
-      if (typeof raw.skipAppleNative !== 'boolean') throw new AnalyticsEventError('invalid-argument', `${name} requires skipAppleNative as true or false.`);
-      return { stravaMode: oneOf(raw, 'stravaMode', STRAVA_MODES, name), typesBucket: oneOf(raw, 'typesBucket', STRAVA_TYPE_BUCKETS, name), skipAppleNative: raw.skipAppleNative };
+      // skipAppleNative: sent by app 1.2.3 only; checked, then dropped (the setting no longer exists).
+      if (raw.skipAppleNative !== undefined && typeof raw.skipAppleNative !== 'boolean') throw new AnalyticsEventError('invalid-argument', `${name} takes skipAppleNative as true or false.`);
+      return { stravaMode: oneOf(raw, 'stravaMode', STRAVA_MODES, name), typesBucket: oneOf(raw, 'typesBucket', STRAVA_TYPE_BUCKETS, name) };
     }
     case 'strava_push_decision':
       return { decision: oneOf(raw, 'decision', STRAVA_DECISIONS, name), ...(raw.category !== undefined ? { category: oneOf(raw, 'category', STRAVA_CATEGORIES, name) } : {}) };

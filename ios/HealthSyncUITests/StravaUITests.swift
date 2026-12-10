@@ -40,7 +40,7 @@ final class StravaUITests: XCTestCase {
         let app = launch(["-strava"])
         openSheet(app)
         // What is sent and to whom comes before the connect button.
-        XCTAssertTrue(app.staticTexts[Self.consentWho].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "stravaConsent0").waitForExistence(timeout: 5))
         let connect = app.buttons["stravaConnect"]
         scrollTo(app, connect)
         connect.tap()
@@ -54,14 +54,9 @@ final class StravaUITests: XCTestCase {
         XCTAssertTrue(scrollTo(app, running))
         XCTAssertTrue(scrollTo(app, app.switches["stravaType.Cycling"]))
         XCTAssertFalse(app.switches["stravaType.Downhill Skiing"].exists)
-
-        // Turning off the Apple skip shows the duplicate warning.
-        let skip = app.switches["stravaSkipApple"]
-        scrollTo(app, skip)
-        XCTAssertTrue(skip.waitForExistence(timeout: 5))
-        // The switch itself sits at the right end of the row.
-        skip.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        XCTAssertTrue(app.staticTexts[Self.duplicateWarning].waitForExistence(timeout: 5))
+        // The Apple-workout switch is gone, and nothing is sent yet, so no empty "Recent" list.
+        XCTAssertFalse(app.switches["stravaSkipApple"].exists)
+        XCTAssertFalse(app.staticTexts["RECENT"].exists || app.staticTexts["Recent"].exists)
 
         let disconnect = app.buttons["stravaDisconnect"]
         scrollTo(app, disconnect)
@@ -69,14 +64,14 @@ final class StravaUITests: XCTestCase {
         let confirm = app.sheets.buttons["Disconnect"].exists ? app.sheets.buttons["Disconnect"] : app.buttons["Disconnect"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
-        XCTAssertTrue(app.staticTexts[Self.consentWho].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "stravaConsent0").waitForExistence(timeout: 5))
         XCTAssertTrue(scrollTo(app, app.buttons["stravaConnect"]))
     }
 
     func testFullPilotSaysSo() {
         let app = launch(["-stravaFull"])
         openSheet(app)
-        XCTAssertTrue(app.staticTexts[Self.consentWho].waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "stravaConsent0").waitForExistence(timeout: 5))
         let connect = app.buttons["stravaConnect"]
         XCTAssertTrue(scrollTo(app, connect))
         connect.tap()
@@ -87,7 +82,4 @@ final class StravaUITests: XCTestCase {
         XCTAssertTrue(error.waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "stravaStatus").exists)
     }
-
-    static let consentWho = "Who gets it: Strava, Inc. in the United States. Strava decides how it uses your workouts under its own privacy policy."
-    static let duplicateWarning = "Turn off Strava’s own Apple Health upload in the Strava app, or you may get duplicate workouts or lose Fitness+ details."
 }

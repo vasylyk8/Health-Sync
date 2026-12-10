@@ -20,11 +20,9 @@ export interface StravaSettings {
   mode: PushMode;
   /** Apple activity names (as the phone sends them in actName) the user ticked; used when mode is "types". */
   types: string[];
-  /** Skip workouts from Apple's Workout app and Fitness+, which Strava imports itself. */
-  skipAppleNative: boolean;
 }
 
-export const DEFAULT_SETTINGS: StravaSettings = { mode: 'all', types: [], skipAppleNative: true };
+export const DEFAULT_SETTINGS: StravaSettings = { mode: 'all', types: [] };
 
 export interface StravaConnection {
   provider: 'strava';

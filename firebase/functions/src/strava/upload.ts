@@ -40,7 +40,7 @@ export interface WorkoutLookup {
 
 export type Decision =
   | { send: true; indoor: boolean; source: SourceClass }
-  | { send: false; why: 'before_connect' | 'type_not_selected' | 'apple_native_skipped' | 'strava_origin' | 'manual_entry' | 'unknown_source' | 'overlaps_strava_copy' | 'overlaps_apple_workout' };
+  | { send: false; why: 'before_connect' | 'type_not_selected' | 'strava_origin' | 'manual_entry' | 'unknown_source' | 'overlaps_strava_copy' };
 
 const OVERLAP = 0.5;
 const overlaps = (a: WorkoutFacts, b: WorkoutFacts) => Math.min(a.e, b.e) - Math.max(a.s, b.s) > OVERLAP * Math.min(a.e - a.s, b.e - b.s);
@@ -53,15 +53,12 @@ export function decide(target: WorkoutFacts, neighbours: WorkoutFacts[], conn: P
   if (source === 'manualEntry') return { send: false, why: 'manual_entry' };
   if (target.e <= conn.connectedAt) return { send: false, why: 'before_connect' };
   if (settings.mode === 'types' && !settings.types.includes(target.actName)) return { send: false, why: 'type_not_selected' };
-  if (source === 'appleNative' && settings.skipAppleNative) return { send: false, why: 'apple_native_skipped' };
   if (source === 'unknown') return { send: false, why: 'unknown_source' };
   for (const n of neighbours) {
     if (n.id === target.id || !overlaps(target, n)) continue;
     const c = classifySource(n.bid, n.metadata);
     // Strava already has this session (Strava wrote its copy to Apple Health).
     if (c === 'stravaOrigin') return { send: false, why: 'overlaps_strava_copy' };
-    // Strava imports the Apple Workout recording of the same session itself.
-    if (c === 'appleNative' && settings.skipAppleNative && n.actName === target.actName) return { send: false, why: 'overlaps_apple_workout' };
   }
   return { send: true, indoor: truthy(target.metadata.HKIndoorWorkout), source };
 }

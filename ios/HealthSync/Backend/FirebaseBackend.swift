@@ -74,7 +74,6 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         if let pending = event.pendingBatches { payload["pendingBatches"] = pending }
         for (key, value) in event.extra ?? [:] { payload[key] = value }
         if let osMajor = event.osMajor { payload["osMajor"] = osMajor }
-        if let skip = event.skipAppleNative { payload["skipAppleNative"] = skip }
         _ = try await call("recordProductEvent", payload)
     }
 
@@ -146,7 +145,7 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
     }
 
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus {
-        let data = try await call("setStravaSettings", ["mode": settings.mode, "types": settings.types, "skipAppleNative": settings.skipAppleNative])
+        let data = try await call("setStravaSettings", ["mode": settings.mode, "types": settings.types])
         guard let data else { throw BackendError.badResponse }
         return try JSONDecoder().decode(StravaStatus.self, from: JSONSerialization.data(withJSONObject: data))
     }

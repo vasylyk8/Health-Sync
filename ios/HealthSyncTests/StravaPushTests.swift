@@ -55,8 +55,8 @@ final class StravaPushTests: XCTestCase {
 
     private var connectedAtMs: Int64 { Int64(clock.now().timeIntervalSince1970 * 1000) - 3_600_000 }
 
-    private func config(mode: String = "all", types: [String] = [], skipApple: Bool = true, gen: Int = 1, insights: Bool = false) -> StravaPushConfig {
-        StravaPushConfig(connGen: gen, connectedAtMs: connectedAtMs, mode: mode, types: types, skipAppleNative: skipApple, insightsOn: insights, needsReconnect: false)
+    private func config(mode: String = "all", types: [String] = [], gen: Int = 1, insights: Bool = false) -> StravaPushConfig {
+        StravaPushConfig(connGen: gen, connectedAtMs: connectedAtMs, mode: mode, types: types, insightsOn: insights, needsReconnect: false)
     }
 
     /// A workout that ended `minutesAgo` minutes before the clock.
@@ -87,19 +87,18 @@ final class StravaPushTests: XCTestCase {
         XCTAssertEqual(log.events.first { $0.0 == "strava_push_decision" }?.1["category"], "ride")
     }
 
-    func testStravaManualAndAppleWorkoutsAreNotSent() async {
-        await push.update(config: config(skipApple: true))
-        health.list = [workout("S", source: .stravaOrigin), workout("M", source: .manualEntry), workout("W", source: .appleNative)]
+    func testStravaAndManualWorkoutsAreNotSent() async {
+        await push.update(config: config())
+        health.list = [workout("S", source: .stravaOrigin), workout("M", source: .manualEntry)]
         await run()
         XCTAssertEqual(backend.stravaUploads, [])
-        let s = await item("S"), m = await item("M"), w = await item("W")
+        let s = await item("S"), m = await item("M")
         XCTAssertEqual(s?.reason, "strava_origin")
         XCTAssertEqual(m?.reason, "manual_entry")
-        XCTAssertEqual(w?.reason, "apple_native")
     }
 
-    func testAppleWorkoutsAreSentWhenSkipIsOff() async {
-        await push.update(config: config(skipApple: false))
+    func testAppleWorkoutsAreSentLikeAnyOther() async {
+        await push.update(config: config())
         health.list = [workout("W", source: .appleNative)]
         await run()
         XCTAssertEqual(backend.stravaUploads, ["W"])

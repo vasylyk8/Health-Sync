@@ -231,7 +231,7 @@ describe('Strava connect', () => {
     expect(() => parseSettings({ mode: 'some' })).toThrow(AccountError);
     expect(() => parseSettings({ types: [1] })).toThrow(AccountError);
     expect(() => parseSettings({ types: ['a\u0000'] })).toThrow(AccountError);
-    expect(parseSettings({ mode: 'types', types: ['Running', 'Cycling', 'Running'] })).toEqual({ mode: 'types', types: ['Cycling', 'Running'], skipAppleNative: true });
+    expect(parseSettings({ mode: 'types', types: ['Running', 'Cycling', 'Running'] })).toEqual({ mode: 'types', types: ['Cycling', 'Running'] });
     await expect(setStravaSettings(t.store, 'u1', { mode: 'all' })).rejects.toMatchObject({ code: 'failed-precondition' });
     await t.connect();
     const st = await setStravaSettings(t.store, 'u1', { mode: 'types', types: ['Cycling'], skipAppleNative: false });
@@ -362,20 +362,18 @@ describe('Strava push rules', () => {
     expect(decide(workout({ metadata: { HKIndoorWorkout: 1 } }), [], conn, all)).toMatchObject({ send: true, indoor: true });
   });
   it('never sends Strava copies or manual entries', () => {
-    expect(decide(workout({ bid: 'com.strava.stravaride' }), [], conn, { ...all, skipAppleNative: false })).toEqual({ send: false, why: 'strava_origin' });
+    expect(decide(workout({ bid: 'com.strava.stravaride' }), [], conn, all)).toEqual({ send: false, why: 'strava_origin' });
     expect(decide(workout({ bid: 'com.apple.Health' }), [], conn, all)).toEqual({ send: false, why: 'manual_entry' });
   });
   it('sends nothing recorded before connecting', () => {
     expect(decide(workout({ e: conn.connectedAt }), [], conn, all)).toEqual({ send: false, why: 'before_connect' });
   });
   it('follows the chosen types', () => {
-    expect(decide(workout(), [], conn, { mode: 'types', types: ['Cycling'], skipAppleNative: true })).toEqual({ send: false, why: 'type_not_selected' });
-    expect(decide(workout(), [], conn, { mode: 'types', types: ['Running'], skipAppleNative: true }).send).toBe(true);
+    expect(decide(workout(), [], conn, { mode: 'types', types: ['Cycling'] })).toEqual({ send: false, why: 'type_not_selected' });
+    expect(decide(workout(), [], conn, { mode: 'types', types: ['Running'] }).send).toBe(true);
   });
-  it('skips Apple workouts only while the toggle is on', () => {
-    const w = workout({ bid: 'com.apple.health.ABC' });
-    expect(decide(w, [], conn, all)).toEqual({ send: false, why: 'apple_native_skipped' });
-    expect(decide(w, [], conn, { ...all, skipAppleNative: false }).send).toBe(true);
+  it('sends Apple workouts like any other', () => {
+    expect(decide(workout({ bid: 'com.apple.health.ABC' }), [], conn, all)).toEqual({ send: true, indoor: false, source: 'appleNative' });
   });
   it('holds unknown sources', () => {
     expect(decide(workout({ bid: null }), [], conn, all)).toEqual({ send: false, why: 'unknown_source' });
@@ -384,8 +382,7 @@ describe('Strava push rules', () => {
     const copy = workout({ id: 'other', bid: 'com.strava.stravaride', s: NOW - 55 * MIN, e: NOW - 12 * MIN });
     expect(decide(workout(), [copy], conn, all)).toEqual({ send: false, why: 'overlaps_strava_copy' });
     const watch = workout({ id: 'w', bid: 'com.apple.health.X', s: NOW - 58 * MIN });
-    expect(decide(workout(), [watch], conn, all)).toEqual({ send: false, why: 'overlaps_apple_workout' });
-    expect(decide(workout(), [watch], conn, { ...all, skipAppleNative: false }).send).toBe(true);
+    expect(decide(workout(), [watch], conn, all).send).toBe(true);
     const brief = workout({ id: 'b', bid: 'com.strava.stravaride', s: NOW - 20 * MIN, e: NOW - 15 * MIN + 1 });
     expect(decide(workout(), [{ ...brief, s: NOW - 11 * MIN, e: NOW - 5 * MIN }], conn, all).send).toBe(true);
   });
@@ -639,8 +636,9 @@ describe('Strava usage analytics', async () => {
     expect(parseProductEvent({ name: 'screen_viewed', screen: 'strava' })).toMatchObject({ screen: 'strava' });
     expect(parseProductEvent({ name: 'strava_connect_started' })).toEqual({ name: 'strava_connect_started' });
     expect(parseProductEvent({ name: 'strava_connect_result', answer: 'capacity_full' })).toMatchObject({ answer: 'capacity_full' });
-    expect(parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'types', typesBucket: '2-3', skipAppleNative: true }))
-      .toMatchObject({ stravaMode: 'types', typesBucket: '2-3', skipAppleNative: true });
+    expect(parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'types', typesBucket: '2-3' })).toMatchObject({ stravaMode: 'types', typesBucket: '2-3' });
+    // App 1.2.3 still sends the removed setting: accepted, not kept.
+    expect(parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '0', skipAppleNative: true })).not.toHaveProperty('skipAppleNative');
     expect(parseProductEvent({ name: 'strava_push_decision', decision: 'queued', category: 'run' })).toMatchObject({ decision: 'queued', category: 'run' });
     expect(parseProductEvent({ name: 'strava_new_type_prompt', answer: 'timeout' })).toMatchObject({ answer: 'timeout' });
     expect(parseProductEvent({ name: 'strava_disconnected', reason: 'reconnect_needed' })).toMatchObject({ reason: 'reconnect_needed' });
@@ -649,7 +647,7 @@ describe('Strava usage analytics', async () => {
   it('refuses free text, Strava outcomes, wrong fields and server-only events from the app', () => {
     expect(() => parseProductEvent({ name: 'strava_push_decision', decision: 'processed' })).toThrow(/decision/);
     expect(() => parseProductEvent({ name: 'strava_push_decision', decision: 'queued', category: 'Morning run in Hyde Park' })).toThrow(/category/);
-    expect(() => parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '0' })).toThrow(/skipAppleNative/);
+    expect(() => parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '0', skipAppleNative: 'yes' })).toThrow(/skipAppleNative/);
     expect(() => parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '7', skipAppleNative: true })).toThrow(/typesBucket/);
     expect(() => parseProductEvent({ name: 'strava_connect_started', decision: 'queued' })).toThrow(/does not accept decision/);
     expect(() => parseProductEvent({ name: 'app_opened', category: 'run' })).toThrow(/does not accept category/);

@@ -177,13 +177,17 @@ struct ConnectView: View {
             }
             .padding(.top, showRecentReady ? 16 : 24)
             .padding(.bottom, model.finalSurgeOffered || model.stravaOffered ? 12 : 24)
-            if model.finalSurgeOffered {
-                FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.showFinalSurge = true }
-                    .padding(.bottom, model.stravaOffered ? 12 : 24)
-            }
-            if model.stravaOffered {
-                StravaPill(status: model.strava ?? .notConnected, waiting: !model.stravaPendingTypes.isEmpty) { model.showStrava = true }
-                    .padding(.bottom, 24)
+            // Training plan and Strava share one row (each full width when it is the only one offered).
+            if model.finalSurgeOffered || model.stravaOffered {
+                HStack(spacing: 12) {
+                    if model.finalSurgeOffered {
+                        FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.showFinalSurge = true }
+                    }
+                    if model.stravaOffered {
+                        StravaPill(status: model.strava ?? .notConnected, waiting: !model.stravaPendingTypes.isEmpty) { model.showStrava = true }
+                    }
+                }
+                .padding(.bottom, 24)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -309,7 +313,8 @@ struct FinalSurgePill: View {
     }
 }
 
-/// Strava as a full-width pill: "Send workouts to Strava", "Strava ✓", or a nudge (connect again, a question waiting).
+/// Strava as a pill that just says "Strava": with a check mark once connected, an orange mark when it needs the person
+/// (connect again, a question waiting). VoiceOver reads the full sentence.
 struct StravaPill: View {
     let status: StravaStatus
     let waiting: Bool
@@ -323,15 +328,20 @@ struct StravaPill: View {
         return Copy.Strava.name
     }
 
+    private var needsAttention: Bool { status.connected && (status.needsReconnect || waiting) }
+
     var body: some View {
         Button(action: action) {
-            if ok {
-                HStack(spacing: 8) {
-                    Text(Copy.Strava.name).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: 8) {
+                Text(Copy.Strava.name).lineLimit(1).minimumScaleFactor(0.8)
+                if ok {
                     CheckBadge(size: 22)
+                } else if needsAttention {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)
                 }
-            } else {
-                Text(label).lineLimit(1).minimumScaleFactor(0.8)
             }
         }
         .buttonStyle(PillButtonStyle(kind: .outline, horizontalPadding: 12))

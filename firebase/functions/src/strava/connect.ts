@@ -32,7 +32,8 @@ export interface StravaStatus {
   connectedAt: number | null;
   /** The connection's number: the phone sends it with each upload, so a file built for an earlier connection is refused. */
   connGen: number | null;
-  settings: StravaSettings | null;
+  /** skipAppleNative is always false; app 1.2.3 cannot read settings without it. */
+  settings: (StravaSettings & { skipAppleNative: false }) | null;
   /** The latest deliveries (newest first): KROK's own record, no Strava data. */
   recent: { workoutId: string; state: DeliveryState; reason: FailReason | null; handedAt: number | null; updatedAt: number }[];
 }
@@ -41,7 +42,7 @@ export async function stravaStatus(store: StravaStore, uid: string, offered: boo
   const c = await store.getConnection(uid);
   if (!c) return { offered, connected: false, status: null, connectedAt: null, connGen: null, settings: null, recent: [] };
   const recent = (await store.recentDeliveries(uid, 20)).map((d: Delivery) => ({ workoutId: d.workoutId, state: d.state, reason: d.reason, handedAt: d.handedAt, updatedAt: d.updatedAt }));
-  return { offered: true, connected: true, status: c.status, connectedAt: c.connectedAt, connGen: c.connGen, settings: c.settings, recent };
+  return { offered: true, connected: true, status: c.status, connectedAt: c.connectedAt, connGen: c.connGen, settings: { mode: c.settings.mode, types: c.settings.types, skipAppleNative: false }, recent };
 }
 
 export interface ConnectStartDeps {
@@ -139,15 +140,14 @@ export function parseSettings(value: unknown): StravaSettings {
   if (!Array.isArray(types) || types.length > MAX_TYPES || !types.every((t) => typeof t === 'string' && t.length >= 1 && t.length <= 80 && !CONTROL.test(t))) {
     throw bad('types must be a list of workout type names.');
   }
-  const skip = v.skipAppleNative ?? DEFAULT_SETTINGS.skipAppleNative;
-  if (typeof skip !== 'boolean') throw bad('skipAppleNative must be true or false.');
-  return { mode: mode as PushMode, types: [...new Set(types as string[])].sort(), skipAppleNative: skip };
+  // skipAppleNative (app 1.2.3) is ignored: Apple workouts are sent like any other.
+  return { mode: mode as PushMode, types: [...new Set(types as string[])].sort() };
 }
 
 export async function setStravaSettings(store: StravaStore, uid: string, value: unknown, now = Date.now()): Promise<StravaStatus> {
   const s = parseSettings(value);
   if (!(await store.setSettings(uid, s, now))) throw new AccountError('failed-precondition', 'Connect Strava first.');
-  log.info('strava settings', { uid, mode: s.mode, count: s.types.length, skip: s.skipAppleNative });
+  log.info('strava settings', { uid, mode: s.mode, count: s.types.length });
   return stravaStatus(store, uid, true);
 }
 
