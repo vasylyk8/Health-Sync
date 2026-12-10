@@ -50,7 +50,7 @@ for path in ['/', '/support', '/privacy', '/setup', '/mcp-docs', '/connect', '/a
         assert '2ndOp Inc' in html and 'Public assistant connections' in html
         assert 'support@2ndopinions.ai' in html
     if path == '/terms':
-        assert 'KROK Terms of Service' in html and 'October 2, 2026' in html
+        assert 'KROK Terms of Service' in html and '10 December 2026' in html
         assert '2ndOp Inc' in html and 'people aged 16 or older' in html
         assert '1 Yule Ave' not in html and 'vasylyk@outlook.com' not in html
         assert 'draft terms' not in html and 'Items for publisher/legal approval' not in html
