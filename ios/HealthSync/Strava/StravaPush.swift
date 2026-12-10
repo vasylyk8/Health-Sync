@@ -303,15 +303,18 @@ actor StravaPush {
         guard let sport = rules.fitSport(actName: w.actName, indoor: w.indoor) else { return true }
         // Outdoor GPS workouts: wait (up to 15 minutes from first seen) for Apple Health to save the route.
         if !w.indoor && Self.routeTypes.contains(w.actName) && now().timeIntervalSince(item.firstSeen) < Self.routeWait {
-            switch try? await health.hasRoute(w.id) {
-            case .some(.some(false)):
-                change(item.id) { $0.state = .waiting; $0.reason = "waiting_route"; $0.nextTry = item.firstSeen.addingTimeInterval(Self.routeWait) }
-                return true
-            case .some(.none):
-                change(item.id) { $0.state = .skipped; $0.reason = "not_found" }
-                return true
-            default:
-                break // has a route, or Apple Health could not answer: read it below.
+            // Apple Health could not answer: read the workout below anyway.
+            var routeAnswer: Bool?? = .some(true)
+            do { routeAnswer = .some(try await health.hasRoute(w.id)) } catch {}
+            if let answer = routeAnswer {
+                if answer == nil {
+                    change(item.id) { $0.state = .skipped; $0.reason = "not_found" }
+                    return true
+                }
+                if answer == false {
+                    change(item.id) { $0.state = .waiting; $0.reason = "waiting_route"; $0.nextTry = item.firstSeen.addingTimeInterval(Self.routeWait) }
+                    return true
+                }
             }
         }
 
