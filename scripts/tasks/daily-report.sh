@@ -20,7 +20,7 @@ const today = dkey(now), yesterday = dkey(now - DAY), dayBefore = dkey(now - 2 *
 const label = (u) => createHash("sha256").update(u).digest("hex").slice(0, 8);
 const internal = (id, a) => /^(krok-reviewer-|synthetic-)/.test(id) || a?.internal === true || a?.channel === "debug";
 const since = (a) => !a || a.restoredAt !== undefined ? NaN : Math.min(...[a.appleLinkedAt, a.assistantConnectedAt, a.activatedAt].filter((x) => typeof x === "number"));
-const users = (await db.collection("users").select("analytics", "tz", "deleting", "insights", "lastVisibleAt", "connections").get()).docs
+const users = (await db.collection("users").select("analytics", "tz", "deleting", "insights", "lastVisibleAt", "connections", "push.token").get()).docs
   .filter((d) => !d.get("deleting") && !internal(d.id, d.get("analytics")) && Number.isFinite(since(d.get("analytics"))))
   .sort((a, b) => since(a.get("analytics")) - since(b.get("analytics")));
 const calls = new Map();
@@ -52,7 +52,7 @@ for (const d of users) {
     firstQHours: typeof a.activatedAt === "number" ? Math.max(0, Math.round((a.activatedAt - s) / 360000) / 10) : null,
     storedMB: Math.round(bytes / 1e5) / 10, share: d.get("insights.on") ? "yes" : d.get("insights.declines") ? "not now" : "not asked",
     failed: r.filter((x) => !x.ok).length, missingPct: okc.length ? Math.round(100 * okc.filter((x) => x.complete === false).length / okc.length) : null,
-    lastSync: d.get("lastVisibleAt") ? dkey(d.get("lastVisibleAt")) : null, finalSurge: fs.has(d.id) }));
+    lastSync: d.get("lastVisibleAt") ? dkey(d.get("lastVisibleAt")) : null, finalSurge: fs.has(d.id), notifications: !!d.get("push.token") }));
 }
 console.log("META " + JSON.stringify({ tz: TZ, today, yesterday, dayBefore, people: users.length }));
 for (const [k, a] of Object.entries(days)) console.log("DAY " + JSON.stringify({ day: k, newPeople: a.newPeople, questions: a.questions, peopleWhoAsked: a.askers.size, calls: a.calls, failed: a.failed, completePct: a.withCompleteness ? Math.round(100 * a.complete / a.withCompleteness) : null, shareYes: a.shareYes, shareNotNow: a.shareNotNow }));
