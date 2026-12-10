@@ -37,7 +37,7 @@ for path in ['/', '/support', '/privacy', '/setup', '/mcp-docs', '/connect', '/a
         assert 'App Store link coming soon' not in html
         assert 'iPhone' in html and 'Apple Health' in html
     if path == '/':
-        assert 'Exact answers about your workouts, in ChatGPT or Claude.' in html and '/site.js' in html
+        assert 'Your Apple Health, meet your AI.' in html and '/site.js' in html
     if path in ['/setup', '/mcp-docs']:
         # /mcp-docs is the old address (OAuth metadata and directory listings may still use it); it redirects to /setup.
         assert 'Set up KROK in ChatGPT or Claude' in html and 'https://krok-1d60a.firebaseapp.com/mcp' in html
