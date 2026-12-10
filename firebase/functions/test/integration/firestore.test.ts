@@ -757,6 +757,11 @@ describe('feedback', () => {
     await registerDevice(db, 'casual', 'UTC');
     await accessCalls('top', [0, 4, 9], now);
     await accessCalls('casual', [0, 0.01, 20], now);
+    // Active enough, but the account is only 5 days old: not yet.
+    await db.collection('users').doc('top').update({ createdAt: now - 5 * DAY });
+    expect(await topUserAsk(db, 'top', now)).toBe(false);
+    await db.collection('users').doc('top').update({ createdAt: now - 7 * DAY });
+    await db.collection('users').doc('casual').update({ createdAt: now - 30 * DAY });
     expect(await topUserAsk(db, 'top', now)).toBe(true);
     expect(await topUserAsk(db, 'casual', now)).toBe(false);
     await snoozeTopUserAsk(db, 'top', now);
@@ -783,5 +788,19 @@ describe('feedback', () => {
     expect((await db.collection('analyticsAccess').where('tool', '==', 'feedback').get()).size).toBe(1);
     await purgeUserData({ db, incoming: new DirBlobs(), data: new DirBlobs(), deleteAuthUser: async () => undefined }, 'writer');
     expect((await listFeedback(db, 30, now + 2)).total).toBe(1);
+  });
+
+  it('adds the reply email asked after sending, to that message of that account only', async () => {
+    const { sendFeedback, addFeedbackEmail, listFeedback } = await import('../../src/feedback/feedback.js');
+    const now = Date.now();
+    await registerDevice(db, 'asker', 'UTC');
+    const { id } = await sendFeedback(db, 'asker', { kind: 'message', text: 'Add Garmin please' }, now);
+    expect(id).toMatch(/^[A-Za-z0-9]+$/);
+    await expect(addFeedbackEmail(db, 'someone-else', { id, replyEmail: 'me@example.com' })).rejects.toMatchObject({ code: 'not-found' });
+    await expect(addFeedbackEmail(db, 'asker', { id, replyEmail: 'not an email' })).rejects.toMatchObject({ code: 'invalid-argument' });
+    await expect(addFeedbackEmail(db, 'asker', { id: '../x', replyEmail: 'me@example.com' })).rejects.toMatchObject({ code: 'invalid-argument' });
+    await addFeedbackEmail(db, 'asker', { id, replyEmail: ' me@example.com ' });
+    const list = await listFeedback(db, 30, now + 1);
+    expect(list.messages.find((m) => m.text === 'Add Garmin please')).toMatchObject({ replyEmail: 'me@example.com' });
   });
 });

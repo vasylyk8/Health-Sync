@@ -25,6 +25,8 @@ export const TOP_USER_WINDOW_DAYS = 14;
 /** "Not now" on the card hides it this long; after TOP_USER_MAX_LATERS of them it is never shown again. */
 export const TOP_USER_LATER_DAYS = 14;
 export const TOP_USER_MAX_LATERS = 2;
+/** The card waits until the account (made when the app is first opened) is at least this many days old. */
+export const TOP_USER_MIN_ACCOUNT_DAYS = 7;
 
 export interface FeedbackDoc {
   kind: FeedbackKind;
@@ -64,6 +66,7 @@ export async function topUserAsk(db: Firestore, uid: string, now = Date.now()): 
     const ask = user.topUserAsk;
     if (user.deleting || ask?.answeredAt || (ask?.laters ?? 0) >= TOP_USER_MAX_LATERS) return false;
     if (ask?.laterAt && now - ask.laterAt < TOP_USER_LATER_DAYS * DAY_MS) return false;
+    if (typeof user.createdAt === 'number' && now - user.createdAt < TOP_USER_MIN_ACCOUNT_DAYS * DAY_MS) return false;
     return await isTopUser(db, uid, user.tz, now);
   } catch (err) {
     log.warn('top user check failed', { uid, code: (err as { code?: string }).code ?? 'internal' });
@@ -90,7 +93,7 @@ export function parseFeedback(value: unknown): { kind: FeedbackKind; text: strin
 }
 
 /** Stores one message. A top-user answer also closes the card for good. */
-export async function sendFeedback(db: Firestore, uid: string, value: unknown, now = Date.now()): Promise<{ sent: true }> {
+export async function sendFeedback(db: Firestore, uid: string, value: unknown, now = Date.now()): Promise<{ sent: true; id: string }> {
   const input = parseFeedback(value);
   const userRef = db.collection('users').doc(uid);
   const user = await userRef.get();
@@ -99,12 +102,32 @@ export async function sendFeedback(db: Firestore, uid: string, value: unknown, n
   const doc: FeedbackDoc = { kind: input.kind, text: input.text, at: now, topUser, ref: randomBytes(4).toString('hex'),
     ...(input.replyEmail ? { replyEmail: input.replyEmail } : {}), ...(input.appVersion ? { appVersion: input.appVersion } : {}) };
   const batch = db.batch();
-  batch.set(userRef.collection('feedback').doc(), doc);
+  const docRef = userRef.collection('feedback').doc();
+  batch.set(docRef, doc);
   if (input.kind === 'top_user' && user.exists) batch.update(userRef, { 'topUserAsk.answeredAt': now });
   await batch.commit();
   // Never the text or the email.
   log.info('feedback received', { uid, kind: input.kind, withEmail: !!input.replyEmail });
-  return { sent: true };
+  return { sent: true, id: docRef.id };
+}
+
+const FEEDBACK_ID_RE = /^[A-Za-z0-9]{1,64}$/;
+
+/** The optional reply email, asked after the message was sent: added to that message only. */
+export async function addFeedbackEmail(db: Firestore, uid: string, value: unknown): Promise<{ ok: true }> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AccountError('invalid-argument', 'Send an object.');
+  const raw = value as Record<string, unknown>;
+  const extra = Object.keys(raw).filter((k) => !['id', 'replyEmail'].includes(k));
+  if (extra.length) throw new AccountError('invalid-argument', `Unsupported field: ${extra[0]}`);
+  if (typeof raw.id !== 'string' || !FEEDBACK_ID_RE.test(raw.id)) throw new AccountError('invalid-argument', 'id is invalid.');
+  const replyEmail = typeof raw.replyEmail === 'string' ? raw.replyEmail.trim() : '';
+  if (!EMAIL_RE.test(replyEmail) || replyEmail.length > 254) throw new AccountError('invalid-argument', 'This email address does not look right.');
+  const ref = db.collection('users').doc(uid).collection('feedback').doc(raw.id);
+  const snap = await ref.get();
+  if (!snap.exists) throw new AccountError('not-found', 'Message not found.');
+  await ref.update({ replyEmail });
+  log.info('feedback email added', { uid });
+  return { ok: true };
 }
 
 /** "Not now" on the top-user card. */
@@ -134,7 +157,7 @@ export async function listFeedback(db: Firestore, days: number, now = Date.now()
   return {
     period_days: days, total: messages.length, from_top_users: messages.filter((m) => m.fromTopUser).length, messages,
     notes: ['Messages people sent from the KROK app. They may contain health details: do not copy them anywhere else.',
-      'replyEmail is set only when the person ticked "Email me about this"; use it only to answer that message, from support@2ndopinions.ai.',
-      `A top user used KROK on at least ${TOP_USER_MIN_DAYS} different days in the ${TOP_USER_WINDOW_DAYS} days before sending.`],
+      'replyEmail is set only when the person chose to add an email after sending; use it only to answer that message, from support@2ndopinions.ai.',
+      `A top user used KROK on at least ${TOP_USER_MIN_DAYS} different days in the ${TOP_USER_WINDOW_DAYS} days before sending; the card is shown only to accounts at least ${TOP_USER_MIN_ACCOUNT_DAYS} days old.`],
   };
 }

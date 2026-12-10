@@ -1144,14 +1144,19 @@ final class AppModel: ObservableObject {
     }
 
     /// Sends a message ("message") or the top-user answer ("top_user"). Returns whether it was sent; never logs the text.
-    func sendFeedback(kind: String, text: String, replyEmail: String?) async -> Bool {
+    /// Sends the message; returns its id (for the optional email asked afterwards), or nil if it could not be sent.
+    func sendFeedback(kind: String, text: String) async -> String? {
         do {
-            try await backend.sendFeedback(kind: kind, text: text, replyEmail: replyEmail, appVersion: appVersion)
+            let id = try await backend.sendFeedback(kind: kind, text: text, appVersion: appVersion)
             if kind == "top_user" { status.topUserAsk = false }
-            return true
+            return id
         } catch {
-            return false
+            return nil
         }
+    }
+
+    func addFeedbackEmail(id: String, email: String) async -> Bool {
+        do { try await backend.addFeedbackEmail(id: id, email: email); return true } catch { return false }
     }
 
     func snoozeTopUserAsk() async {

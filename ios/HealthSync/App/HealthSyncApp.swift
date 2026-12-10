@@ -138,13 +138,13 @@ struct RootView: View {
                 .environmentObject(model)
                 .interactiveDismissDisabled()
         }
-        // The one-question card for top users ("What feature should we build next?"), when the server asks.
+        // The one-question card for top users ("What should we build next?"), when the server asks.
         .sheet(isPresented: $model.showTopUserAsk) {
             TopUserAskView()
                 .environmentObject(model)
                 .interactiveDismissDisabled()
         }
-        // "Message us" (menu, Home and the welcome screen).
+        // "Message us" (the speech-bubble button on Home).
         .sheet(isPresented: $model.showMessageUs) {
             MessageUsView().environmentObject(model)
         }
