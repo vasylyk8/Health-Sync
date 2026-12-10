@@ -41,6 +41,9 @@ function run(d) {
   const summary = {
     k: 'w', id, s, e: s + total * 1000, act: 37, actName: 'Running', dur: total, en: km * 70, dist: km * 1000, hrAvg: 145, hrMax: 150, src: 'Apple Watch', dev: 'Watch',
     stats: { HeartRate: { avg: 145, min: 140, max: 150, u: 'count/min' } },
+    // 1 Jan 2024 was run as a structured workout (1 km warm-up, 3 km steady, 1 km cool-down), matching the review
+    // account's sample plan: the watch records one interval per step.
+    ...(dateOf(d) === '2024-01-01' && km === 5 ? { acts: [[0, 360], [360, 1440], [1440, 1800]].map(([a, b]) => ({ act: 37, actName: 'Running', s: s + a * 1000, e: s + b * 1000 })) } : {}),
   };
   const gen = Date.now();
   const hrT = [], hrV = [];

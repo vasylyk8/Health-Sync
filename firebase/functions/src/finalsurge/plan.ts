@@ -34,6 +34,8 @@ export interface PlanTarget {
   high: string | number | null;
   unit: string | null;
   zone: number | null;
+  /** True when the service stored the range high-to-low (e.g. 152-148) and it was put in order. */
+  order_fixed?: true;
 }
 
 export interface PlanStep {
@@ -58,7 +60,12 @@ function target(t: unknown): PlanTarget | null {
   if (!type || type === 'open') return null;
   const zone = t.zoneBased === true ? num(t.zone) : null;
   const low = str(t.targetLow), high = str(t.targetHigh);
-  if (type === 'hr') return { type: 'heart_rate', low: num(low), high: num(high), unit: 'bpm', zone };
+  if (type === 'hr') {
+    const a = num(low), b = num(high);
+    // Final Surge keeps a range typed high-to-low as written (seen: 152-148). A range is the same either way round.
+    if (a !== null && b !== null && a > b) return { type: 'heart_rate', low: b, high: a, unit: 'bpm', zone, order_fixed: true };
+    return { type: 'heart_rate', low: a, high: b, unit: 'bpm', zone };
+  }
   if (type === 'pace') return { type: 'pace', low, high, unit: str(t.targetOption) ?? null, zone };
   return { type, low, high, unit: str(t.targetOption), zone };
 }
@@ -110,6 +117,8 @@ export interface PlannedWorkout {
   planned_duration_s: number | null;
   /** Whole-workout target (e.g. heart rate or pace) when the coach set one. */
   workout_target: string | null;
+  /** A heart-rate range written in the coach's notes (e.g. "пульс 136-144"), only when it is unambiguous. */
+  notes_hr_target: { low: number; high: number; unit: 'bpm'; from: 'coach_notes'; text: string } | null;
   steps: PlanStep[];
   first_seen_at: string;
   edits_since_first_seen: number;
@@ -145,10 +154,29 @@ export function toPlannedWorkout(d: PlannedWorkoutDoc): PlannedWorkout {
     planned_distance: amount !== null && amount > 0 && unit ? { value: amount, unit, meters: UNIT_M[unit] ? round(amount * UNIT_M[unit]!, 0) : null } : null,
     planned_duration_s: (() => { const s = num(act.planned_duration); return s !== null && s > 0 ? s : null; })(),
     workout_target: option ? str(option.target) : null,
+    notes_hr_target: hrFromNotes(str(row.description)),
     steps: option && Array.isArray(option.steps) ? option.steps.map((s) => step(s)).filter((s): s is PlanStep => s !== null) : [],
     first_seen_at: new Date(d.firstSeenAt).toISOString(),
     edits_since_first_seen: d.history.length,
   };
+}
+
+/**
+ * A heart-rate range in a coach's free text: a heart-rate word (pulse, HR, heart rate, пульс, ЧСС, Puls...) followed
+ * closely by two numbers in 60-220 bpm. Only one such range may appear; anything else returns null and the note stays
+ * text for the assistant to read.
+ */
+const HR_WORD = /(heart\s*rate|pulse|\bhr\b|\bbpm\b|пульс\w*|чсс|\bpuls\b|\bfc\b|frecuencia cardiaca|fréquence cardiaque)/iu;
+const HR_RANGE = new RegExp(String.raw`${HR_WORD.source}[^\d\n]{0,15}(\d{2,3})\s*(?:-|–|—|to|до|bis|a)\s*(\d{2,3})`, 'giu');
+export function hrFromNotes(text: string | null): PlannedWorkout['notes_hr_target'] {
+  if (!text) return null;
+  const found = [...text.matchAll(HR_RANGE)];
+  if (found.length !== 1) return null;
+  const m = found[0]!;
+  let low = Number(m[2]), high = Number(m[3]);
+  if (low > high) [low, high] = [high, low];
+  if (low < 60 || high > 220 || high - low > 60) return null;
+  return { low, high, unit: 'bpm', from: 'coach_notes', text: m[0].trim() };
 }
 
 /** Total planned time and distance of the structured steps (repeats multiplied), when every step has one. */

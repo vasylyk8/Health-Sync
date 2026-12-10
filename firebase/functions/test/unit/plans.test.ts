@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { isPlan, stepTotals, toPlannedWorkout, clockSeconds } from '../../src/finalsurge/plan.js';
 import type { PlannedWorkoutDoc } from '../../src/finalsurge/store.js';
 import { comparePlanToActual, getPlannedWorkouts } from '../../src/query/plans.js';
+import { compareWorkoutIntervals, flattenSteps } from '../../src/query/intervals.js';
+import { hrFromNotes } from '../../src/finalsurge/plan.js';
 import { ToolError, type QueryDeps } from '../../src/query/context.js';
 import { PLAN_TOOL_NAMES, PLAN_INSTRUCTIONS, TOOL_NAMES, toolScopes } from '../../src/mcp/server.js';
 import { topicOf } from '../../src/analytics/topics.js';
@@ -137,7 +139,9 @@ describe('get_planned_workouts', () => {
     const r = await getPlannedWorkouts(stale.q, { start_date: '2026-12-01', end_date: '2027-03-01' });
     expect(r.complete).toBe(false);
     expect(r.notes.join(' ')).toMatch(/reconnect Final Surge/);
-    expect(r.notes.join(' ')).toMatch(/6 weeks ahead/);
+    // Connected 40 days ago, last sync 2 days ago: read ahead to the later of connect + 42 days and last sync + 28 days.
+    expect(r.notes.join(' ')).toMatch(/read up to 2027-01-04/);
+    expect(r.coverage).toEqual([expect.objectContaining({ type: 'TrainingPlan', syncedRanges: [{ from: '2025-10-30', to: '2027-01-04' }], stale: true })]);
     await expect(getPlannedWorkouts(stale.q, { start_date: '2026-01-01', end_date: '2026-12-31' })).rejects.toMatchObject({ code: 'bad_request' });
   });
 });
@@ -230,7 +234,7 @@ describe('compare_plan_to_actual', () => {
 
 describe('plan tools on the AI server', () => {
   it('are listed for everyone, use the workouts permission and count as workout questions', () => {
-    expect(PLAN_TOOL_NAMES).toEqual(['get_planned_workouts', 'compare_plan_to_actual']);
+    expect(PLAN_TOOL_NAMES).toEqual(['get_planned_workouts', 'compare_plan_to_actual', 'compare_workout_intervals']);
     // Listed for every account: ChatGPT keeps one tool list for all users.
     expect(TOOL_NAMES).toEqual(expect.arrayContaining(PLAN_TOOL_NAMES));
     for (const name of PLAN_TOOL_NAMES) {
@@ -269,6 +273,15 @@ describe('sample plan on the review account', () => {
     expect(by['2024-01-03']).toMatchObject({ match: 'no_recorded_workout' });
   });
 
+  it('lets reviewers try the interval comparison on the Monday run', async () => {
+    const { env, q } = await sample();
+    // 17:00 UTC is 18:00 in Berlin, still 1 January. Steps: 1 km warm-up, 3 km steady, 1 km cool-down.
+    await structuredRun(env, wid(9), '2024-01-01', [[1000, 360, 140], [3000, 1080, 145], [1000, 360, 150]]);
+    const r = await compareWorkoutIntervals(q, { workout_id: wid(9), timezone: 'Europe/Berlin' });
+    expect(r).toMatchObject({ status: 'aligned', plan_id: 'plan-2024-01-01', summary: { intervals_compared: 3, hr_targets_checked: 2, avg_hr_within_target: 2 } });
+    expect(r.notes.join(' ')).toMatch(/sample/);
+  });
+
   it('is never synced with Final Surge', async () => {
     const { env, store } = await sample();
     const fs = new FakeFinalSurge();
@@ -276,5 +289,91 @@ describe('sample plan on the review account', () => {
     expect(r.outcome).toBe('skipped');
     expect(fs.calls).toEqual([]);
     expect(await store.dueConnections(NOW, 10)).toEqual([]);
+  });
+});
+
+
+/** Reps of 1 km with recoveries of 500 m, run as a structured workout: the watch records one interval per step. */
+const REPS = {
+  target_options: [{ name: 'Reps', target: 'hr', steps: [
+    { type: 'step', intensity: 'WARMUP', durationType: 'DISTANCE', durationDist: 1, distUnit: 'km', target: [hr('130', '145')], comments: null },
+    { type: 'repeat', repeats: 2, durationType: 'OPEN', data: [
+      { type: 'step', intensity: 'ACTIVE', durationType: 'DISTANCE', durationDist: 1, distUnit: 'km', target: [hr('165', '175')], comments: null },
+      { type: 'step', intensity: 'REST', durationType: 'DISTANCE', durationDist: 500, distUnit: 'm', target: [hr('152', '148')], comments: null },
+    ] },
+    { type: 'step', intensity: 'COOLDOWN', durationType: 'DISTANCE', durationDist: 1, distUnit: 'km', target: [], comments: null },
+  ] }],
+};
+
+/** One recorded run: per interval [metres, seconds, heart rate]; distance every 10 s, heart rate every 5 s. */
+async function structuredRun(env: Env, id: string, day: string, parts: [number, number, number][], withActs = true) {
+  const t0 = Date.parse(`${day}T07:00:00Z`);
+  const acts: { act: number; actName: string; s: number; e: number }[] = [];
+  const dt: number[] = [], dv: number[] = [], ht: number[] = [], hv: number[] = [];
+  let t = t0;
+  for (const [m, sec, bpm] of parts) {
+    acts.push({ act: 37, actName: 'Running', s: t, e: t + sec * 1000 });
+    for (let k = 10; k <= sec; k += 10) { dt.push(t + k * 1000); dv.push((m * 10) / sec); }
+    for (let k = 0; k < sec; k += 5) { ht.push(t + k * 1000); hv.push(bpm); }
+    t += sec * 1000;
+  }
+  const total = parts.reduce((x, [m]) => x + m, 0);
+  await upload(env, { type: 'HKWorkoutTypeIdentifier', caughtUp: true }, [{ k: 'w', id, s: t0, e: t, act: 37, actName: 'Running', dur: (t - t0) / 1000, en: 500, dist: total, hrAvg: 155, hrMax: 172, src: 'Apple Watch', bid: 'com.apple.health', ...(withActs ? { acts } : {}) }]);
+  const gen = Date.parse(`${day}T12:00:00Z`);
+  await upload(env, { type: '_wstream', mode: 'workoutdata' }, [
+    { k: 'ws', wid: id, st: 'DistanceWalkingRunning', gen, u: 'm', t: dt, v: dv },
+    { k: 'ws', wid: id, st: 'HeartRate', gen, u: 'count/min', t: ht, v: hv },
+    { k: 'wd', wid: id, gen, expected: { DistanceWalkingRunning: dt.length, HeartRate: ht.length } },
+  ]);
+}
+
+describe('compare_workout_intervals', () => {
+  it('expands repeats in order and puts a high-to-low heart-rate range in order', () => {
+    const steps = flattenSteps(toPlannedWorkout(doc('R1', row({ date: '2026-12-01' }), REPS)).steps);
+    expect(steps.map((x) => x.label)).toEqual(['warmup', 'repeat 1 of 2, active', 'repeat 1 of 2, rest', 'repeat 2 of 2, active', 'repeat 2 of 2, rest', 'cooldown']);
+    expect(steps[2]!.hr).toEqual({ low: 148, high: 152, order_fixed: true });
+  });
+
+  it('pairs every planned step with the interval the watch recorded and checks each target', async () => {
+    const { env, store, guard, q } = await setup();
+    await store.writePlanned(guard, [doc('R1', row({ date: '2026-12-01', name: 'Reps' }), REPS)], []);
+    // Rep 2 runs too hard (180 bpm); everything else is on target.
+    await structuredRun(env, wid(1), '2026-12-01', [[1000, 360, 140], [1000, 240, 170], [500, 180, 150], [1000, 236, 180], [500, 180, 150], [1000, 360, 135]]);
+    const r = await compareWorkoutIntervals(q, { workout_id: wid(1), timezone: 'UTC' });
+    expect(r).toMatchObject({ status: 'aligned', plan_id: 'R1', planned_steps: 6, recorded_intervals: 6, summary: { intervals_compared: 6, hr_targets_checked: 5, avg_hr_within_target: 4 } });
+    const iv = r.intervals as Record<string, Record<string, unknown>>[];
+    expect(iv[1]).toMatchObject({ step: 'repeat 1 of 2, active', actual: { distance_m: 1000, moving_s: 240, avg_pace: '4:00 /km', avg_hr: 170 }, vs_plan: { distance_difference_pct: 0, time_in_hr_target_pct: 100, avg_hr_vs_target: 'within' } });
+    expect(iv[3]).toMatchObject({ actual: { avg_hr: 180 }, vs_plan: { time_above_hr_target_pct: 100, avg_hr_vs_target: 'above' } });
+    expect(iv[2]!.planned).toMatchObject({ hr_target_bpm: { low: 148, high: 152, order_fixed: true } });
+    expect(iv[5]!.vs_plan).not.toHaveProperty('avg_hr_vs_target');
+  });
+
+  it('says when the counts differ and when the run has no interval markers, without guessing', async () => {
+    const { env, store, guard, q } = await setup();
+    await store.writePlanned(guard, [doc('R1', row({ date: '2026-12-01' }), REPS), doc('R2', row({ date: '2026-12-02' }), REPS)], []);
+    await structuredRun(env, wid(1), '2026-12-01', [[1000, 360, 140], [1000, 240, 170], [500, 180, 150]]);
+    const short = await compareWorkoutIntervals(q, { workout_id: wid(1), timezone: 'UTC' });
+    expect(short).toMatchObject({ status: 'counts_differ', summary: { intervals_compared: 3, planned_steps_without_interval: 3 } });
+    expect(short.notes.join(' ')).toMatch(/paired in order/);
+    await structuredRun(env, wid(2), '2026-12-02', [[4000, 1200, 150]], false);
+    expect(await compareWorkoutIntervals(q, { workout_id: wid(2), timezone: 'UTC' })).toMatchObject({ status: 'no_interval_markers', intervals: [] });
+  });
+});
+
+describe('heart rate written in the coach notes', () => {
+  it('reads one clear range and leaves anything ambiguous as text', () => {
+    expect(hrFromNotes('пульс 136-144')).toMatchObject({ low: 136, high: 144, from: 'coach_notes' });
+    expect(hrFromNotes('Easy, HR 152–148')).toMatchObject({ low: 148, high: 152 });
+    expect(hrFromNotes('пульс 136-144, потім пульс 150-160')).toBeNull();
+    expect(hrFromNotes('10x400 in 90-95 seconds')).toBeNull();
+    expect(hrFromNotes('ЧСС до 150')).toBeNull();
+  });
+
+  it('is checked against the average heart rate when the plan has no structured target', async () => {
+    const { env, store, guard, q } = await setup();
+    await store.writePlanned(guard, [doc('E1', row({ date: '2026-12-01', km: 12, description: 'пульс 136-144' }))], []);
+    await workouts(env, [{ id: wid(1), day: '2026-12-01', act: 'Running', min: 70, km: 12, hr: 141 }]);
+    const r = await comparePlanToActual(q, { start_date: '2026-12-01', end_date: '2026-12-01', timezone: 'UTC' });
+    expect((r.days as Record<string, unknown>[])[0]).toMatchObject({ comparison: { planned_hr_target_from_notes: { low: 136, high: 144 }, actual_avg_hr_vs_notes_target: 'within' } });
   });
 });

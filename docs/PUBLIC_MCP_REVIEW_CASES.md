@@ -12,6 +12,7 @@ Use a dedicated synthetic reviewer account populated with `scripts/synthetic/dat
 
 6. **Training plan.** Prompt: "What did my coach plan for January 1-7, 2024?" Expected: `get_planned_workouts`, `start_date=2024-01-01`, `end_date=2024-01-07`. The review account holds a sample Final Surge plan (`scripts/synthetic/reviewer-plan.mjs`): 5 workouts, an easy 5 km on Monday, a rest day on Tuesday, "Intervals 5 x 1 km" on Wednesday with a 15:00 warm-up, 5 repeats of 1 km at 165-175 bpm with 2:00 recoveries and a 10:00 cool-down, core and hips on Friday, a 12 km long run on Sunday. The answer says it is a sample plan.
 7. **Plan versus recorded.** Prompt: "Compare my training plan with my workouts for January 1-7, 2024." Expected: `compare_plan_to_actual` with those dates and `timezone=Europe/Berlin`. Monday is matched (planned 5 km / 30 min, recorded 5 km / 30 min), Tuesday's rest day was kept, Wednesday's intervals and Sunday's long run have no recorded workout. No numbers are invented for missed sessions.
+8. **Interval by interval.** Prompt: "Did I hit each step of my planned run on January 1, 2024?" Expected: `compare_workout_intervals` with the 1 January run's `workout_id` (from `get_workouts`). The run was recorded as a structured workout: status `aligned`, three intervals (1 km warm-up, 3 km steady, 1 km cool-down), each with planned and actual distance, pace and heart rate; both heart-rate targets met on average. The answer says the plan is a sample.
 
 ## Three negative cases
 
