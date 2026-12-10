@@ -15,8 +15,8 @@ import { log } from '../log.js';
  */
 
 export const APP_STORE_URL = 'https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913';
-/** App Store Connect campaign provider token. Empty until the owner provides it; links then carry no campaign. */
-export const APP_STORE_PROVIDER_TOKEN = '';
+/** App Store Connect campaign provider token: every counted link carries ct=<button>, so App Store Connect shows installs per button. */
+export const APP_STORE_PROVIDER_TOKEN = '127201509';
 /** The wording version people agreed to; bump when the sign-up notice or privacy section changes. */
 export const CONSENT_VERSION = '2026-12-10';
 export const WAITLIST_TTL_MS = 365 * 86_400_000;

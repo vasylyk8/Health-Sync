@@ -13,8 +13,8 @@ describe('Android demand helpers', () => {
     expect(normalizeEmail('  Runner@Example.COM ')).toBe('runner@example.com');
     for (const bad of ['', 'nope', 'a@b', 'a b@c.de', 'a@b.c,d@e.fg', 42, null, `${'a'.repeat(250)}@x.com`]) expect(normalizeEmail(bad)).toBeNull();
   });
-  it('links to the App Store without a campaign until the provider token is set', () => {
-    expect(appStoreUrl('connect_qr')).toBe(APP_STORE_URL);
+  it('tags App Store links with the campaign provider token and the button', () => {
+    expect(appStoreUrl('connect_qr')).toBe(`${APP_STORE_URL}?pt=127201509&ct=connect_qr&mt=8`);
   });
   it('splits phone choices among new visitors only and keeps existing users apart', () => {
     const at = 1;
@@ -69,7 +69,7 @@ describe('Android demand routes', () => {
     calls.length = 0;
     const r = await fetch(`${base}/go/ios?src=connect_qr`, { redirect: 'manual' });
     expect(r.status).toBe(302);
-    expect(r.headers.get('location')).toBe(APP_STORE_URL);
+    expect(r.headers.get('location')).toBe(`${APP_STORE_URL}?pt=127201509&ct=connect_qr&mt=8`);
     expect(calls).toEqual([{ op: 'store', args: ['connect_qr'] }]);
     allow = false;
     expect((await fetch(`${base}/go/ios?src=junk`, { redirect: 'manual' })).status).toBe(302);
