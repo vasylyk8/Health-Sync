@@ -107,3 +107,24 @@ button:not(:disabled):active,.action:active{transform:scale(.97)}
 .js .reveal.in li:nth-child(4){transition-delay:.18s}
 .js .reveal.in li:nth-child(5){transition-delay:.24s}
 }
+
+/* New-visitor paths and the Android sign-up (connect page, /android). */
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 8px}
+.choices button{min-height:56px;font-weight:600;border:1px solid var(--line)}
+.choices button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+#new-user h3,#android-path h3{font-size:20px;margin:16px 0 8px}
+.qr{margin:8px 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.qr img{width:168px;height:168px;border-radius:12px;background:#fff;padding:6px}
+.qr figcaption{max-width:28ch;font-size:15px}
+#set-up-sign-in{background:#000;color:#fff;min-height:56px;width:100%}
+.sources{border:0;padding:0;margin:8px 0 12px}
+.sources legend{padding:0;margin-bottom:8px;font-weight:600}
+.sources label{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;margin:0 8px 8px 0;border:1px solid var(--line);border-radius:999px;font-size:15px;cursor:pointer}
+.sources label:has(input:checked){border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.sources input{position:absolute;opacity:0;width:1px;height:1px}
+.sources label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:3px}
+.waitlist-form label[for]{display:block;font-weight:600;margin-bottom:4px}
+.waitlist-message:empty{display:none}
+.waitlist-message{color:var(--ink);font-weight:500}
+.waitlist-done{padding:12px 16px;border-radius:16px;border:1px solid var(--ink);font-weight:500}
+.trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}

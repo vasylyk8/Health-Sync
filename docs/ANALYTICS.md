@@ -91,7 +91,8 @@ Run the `analytics-internal` task (via `bootstrap`). It lists people by label (f
 - `retention`: mature W1/W4 cohorts.
 - `reliability`: sync and MCP outcomes and duration.
 - `data_integrity`: record check by data type, uploads check, stored-data snapshot and the problems found per day.
-- `usage_patterns`: for everyone, no individual rows: questions by topic, how often people ask, screens viewed, prompt answers, notification taps and exit reasons (up to 90 days, read live).
+- `usage_patterns`: for everyone, no individual rows: estimated questions (grouped like `usage_overview`: calls under 3 minutes apart are one question) by topic, how often people ask, screens viewed, prompt answers, notification taps and exit reasons (up to 90 days, read live). A question that touched several topics counts once under each.
+- `android_demand`: the Android demand test (up to 400 days, read live). See "Android demand test" below.
 - Only while `INSIGHTS_ENABLED` is on, and only for people who said yes: `audience_overview` (consent rate and aggregates), `user_list` (one row per person by label, with filters) and `user_detail` (one person's full profile by label). No account IDs are ever returned. Before switching insights on, rotate the link.
 - Only while `INSIGHTS_ENABLED` is on: `workout_areas`, the rough areas where opted-in people work out over the last 12 months (first and last 500 m of every route removed): squares of about 1 km only where at least 3 different people worked out, and squares of about 5 km for everyone. Each person's own 5 km squares are in their profile (`workoutAreasKm5`, via `user_detail`). Built daily after the profiles (`src/insights/areas.ts`), only from people who said yes to notice 2026-12-09 or later.
 - `metric_definition`: exact meaning and denominator (product and cost metrics).
@@ -126,3 +127,14 @@ Treat it like a password. Rotate and immediately revoke the previous link with `
 `scripts/tasks/deploy.sh` provisions the token, bootstraps rollups, and calls the live connector during smoke testing. Unit tests cover the strict event boundary, cohort math and MCP separation. Emulator tests cover transactions, deletion and server-only rules.
 
 To stop access immediately, run the rotation task and do not install the replacement link. Removing the Hosting rewrite/function disables the connector without affecting customer health connectors or synced data.
+
+## Android demand test
+
+Measures whether new visitors want Android before anyone builds it (`src/demand/demand.ts`, `web/waitlist.ts`).
+
+- **Connect page.** Existing users see "Sign in with Apple" first. New visitors on a computer are asked "Which phone will you use with KROK?"; on an iPhone they go straight to the App Store button, on an Android phone straight to the sign-up. The iPhone path has a QR code (`hosting/qr-ios.svg`, which opens `/go/ios?src=connect_qr`) and an "I've set up the app – Sign in with Apple" button. Connection requests stay open 30 minutes (was 10) so new users can finish without going back to the assistant.
+- **What is recorded.** One `demandAttempts` document per connection attempt, keyed by a hash of the OAuth request ID: assistant (from our own request record), device class (iphone / android / computer from the user agent; nothing else kept), chosen phone, optional workout source, whether an email was left and whether the connection finished. Deleted after 400 days. `demandDaily/{date}` holds daily totals of App Store redirects per button (`/go/ios?src=...`), sign-ups per page and workout sources from the Android page.
+- **Android list.** `androidWaitlist/{hash of email}`: email, page, assistant, consent wording version, date; deleted 12 months after sign-up (Firestore TTL). Never linked to an account or attempt; the workout-source answer is not stored with it. Single opt-in (no confirmation email yet): before anything is sent, set up confirmation and email only confirmed addresses. To delete one person on request, delete their document.
+- **No cookies, browser storage or IPs.** Rate limits are global (Firestore `rateLimits`), plus a hidden spam field and a minimum fill time.
+- **Reading it.** `android_demand` reports attempts by assistant and device, outcomes (existing user connected, chose iPhone, chose iPhone then connected, chose Android, left an email, no action), the Android share of phone choices among new visitors, list size, workout sources, App Store redirects and the decision rule. The ChatGPT listing says "Apple Health", so the Android share is a floor. Anonymous pages cannot exclude internal visits.
+- **App Store campaigns.** `/go/ios` redirects with `pt=127201509` (provider token from App Store Connect) and `ct=<button>`, so App Store Connect → Analytics → Campaigns shows installs per button.
