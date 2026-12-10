@@ -221,14 +221,21 @@ enum FITEncoder {
         if !power.isEmpty { fields.append((7, .uint16)) }
 
         // Timer events: start, stop_all/start around each pause, stop_all at the end.
-        let pauses = input.pauses
-            .map { (s: max($0.startMs, input.startMs), e: min($0.endMs, input.endMs)) }
-            .filter { $0.e > $0.s }
-            .sorted { a, b in a.s != b.s ? a.s < b.s : a.e < b.e }
+        var pauses: [(s: Int64, e: Int64)] = []
+        for p in input.pauses {
+            let ps: Int64 = max(p.startMs, input.startMs)
+            let pe: Int64 = min(p.endMs, input.endMs)
+            if pe > ps { pauses.append((s: ps, e: pe)) }
+        }
+        pauses.sort { (a: (s: Int64, e: Int64), b: (s: Int64, e: Int64)) -> Bool in
+            if a.s != b.s { return a.s < b.s }
+            return a.e < b.e
+        }
         var events: [(sec: Int64, type: Int64)] = [(S, 0)]
         for p in pauses { events.append((floorDiv(p.s, 1000), 4)); events.append((floorDiv(p.e, 1000), 0)) }
         events.append((E, 4))
-        let pausedMs = pauses.reduce(Int64(0)) { $0 + ($1.e - $1.s) }
+        var pausedMs: Int64 = 0
+        for p in pauses { pausedMs += p.e - p.s }
         let elapsedMs = input.endMs - input.startMs
         let timerMs = max(0, elapsedMs - pausedMs)
 
