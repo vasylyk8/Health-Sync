@@ -1,5 +1,7 @@
 # Audit request: adding Intervals.icu and TrainingPeaks training plans to KROK
 
+> Historical: this prompt audited plan v1. Plan v2 (docs/plans/PLAN_SERVICES_BUILD_PLAN.md) takes in the audit results.
+
 You are a senior engineer and product-risk reviewer. Please audit the build plan below **before any code is written**. Be blunt. I want the problems, not praise.
 
 ## Context

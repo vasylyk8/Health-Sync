@@ -1,109 +1,103 @@
-# Build plan: Intervals.icu and TrainingPeaks training plans
+# Build plan: Intervals.icu training plans (TrainingPeaks parked)
 
-Status: proposal, not built. Written 10 Dec 2026. Owner decisions are marked **(owner)**.
+Status: proposal v2, not built. 10 Dec 2026. v1 was audited by two outside AIs (ChatGPT, Gemini); this version takes their findings in. Owner decisions are marked **(owner)**.
 
 ## Goal
-Let a KROK user connect **Intervals.icu** and/or **TrainingPeaks** (as well as Final Surge) so their AI assistant can read the workouts their coach planned and compare them with what Apple Health recorded. The existing tools stay the same: `get_planned_workouts`, `compare_plan_to_actual`, `compare_workout_intervals`.
+Let a KROK user connect **Intervals.icu** (as well as Final Surge) so their assistant can read the workouts their coach planned and compare them with what Apple Health recorded, through the existing tools `get_planned_workouts`, `compare_plan_to_actual` and `compare_workout_intervals`.
 
-## Decisions already made
-- **(owner)** Build both. TrainingPeaks goes first through the same **unofficial login** approach as Final Surge, and the owner applies for TrainingPeaks partner access at the same time. When partner access is granted, KROK moves to the official OAuth API.
-- **(owner)** A user can connect **several plan services at once**. Plans are shown together and each carries its `source`.
-- **(owner)** No test accounts with a coach's plan exist yet. Real-data checks wait until the owner creates them (Phase 0).
-- Intervals.icu uses its **official OAuth API** (it is open to commercial apps, needs no approval, and is free).
+## Decisions
+- **(owner)** Build Intervals.icu through its official OAuth API.
+- **(owner, after audit)** **No unofficial TrainingPeaks login**, and no test login against TrainingPeaks either. Apply for official partner access now; TrainingPeaks becomes its own project if and when TrainingPeaks approves. Reasons: TrainingPeaks' terms (28 Jul 2026) forbid automated access; the Apple developer account is shared with another app; and it would likely sink the partner application.
+- **(owner)** A user may connect several plan services at once. Same-day, same-sport plans from different services are never merged or picked between (see Design).
+- **Needed from the owner later:** one ChatGPT tool-description update (see "Tool wording"). It needs an OpenAI re-review, which is the owner's call.
 
-## What the research found (sources at the end)
-
-### Intervals.icu
-- Size: says 160,000+ athletes (undated, self-reported). It said 100,000+ in 2024.
-- API: public and free; its API terms (effective 23 Oct 2025) are reported to allow "any lawful purpose, including commercial use". OAuth 2.0 scopes include `CALENDAR:READ`, `ACTIVITY:READ`, `WELLNESS:READ` and `SETTINGS:READ`. The owner registers the app while logged in to Intervals.icu (`intervals.icu/oauth/apply`, or the Settings page in newer posts). Redirect URIs must match exactly; no wildcards. Reported: no refresh token (long-lived token); token endpoint path differs between sources (`/api/oauth/token` vs `/api/v1/oauth/token`).
-- Planned workouts: `GET /api/v1/athlete/{id}/events?oldest=YYYY-MM-DD&newest=YYYY-MM-DD&category=WORKOUT`. Each event has `name`, `description`, `start_date_local`, `type`, `moving_time`, `distance`, `icu_training_load` and `workout_doc` (parsed steps with nested repeats and targets as % FTP / % HR / % pace). `resolve=true` turns % targets into watts/bpm/pace using the athlete's thresholds. A coach writes into the athlete's own calendar, so the athlete's token sees coach plans.
-- Rate limits (forum draft, may have changed): 100 requests per user per day (floor 5,000/day for the app), 15-minute limit of 1/8 of that, 10/s per IP, HTTP 429 + `Retry-After`.
-- **Garmin restriction:** after Garmin's new developer terms (Oct 2026), Intervals.icu's founder said Garmin-sourced data will likely be blocked or "stubbed" in its API. Planned workouts created in Intervals.icu are not Garmin data, so plans should be unaffected. Unverified.
-- **Overlap:** Intervals.icu now has its own official connector for Claude/ChatGPT (reported to need the $4/month Supporter plan). KROK's value for these users is plan **compared with Apple Health/Apple Watch**, which the official connector does not have.
-
-### TrainingPeaks
-- Size: about 1.8M Android installs (third-party estimate), the market leader. Garmin bought it on 22 Jul 2026.
-- **Official partner API (to use later):** the request page currently says TrainingPeaks is **not accepting new API partners** while it does maintenance (no date given). It doesn't accept personal-use requests. OAuth 2.0 code flow; production `https://oauth.trainingpeaks.com/OAuth/Authorize` and `/oauth/token`; access token about 600 s plus a refresh token; a sandbox that resets weekly; credentials are promoted to production after a validation review.
-  - `GET /v2/workouts/{start}/{end}` (scope `workouts:read`), max 45 days per call. Fields for all athletes include `Title`, `Description` (with `includeDescription=true`), `WorkoutDay`, `WorkoutType`, `TotalTimePlanned`, `DistancePlanned`, `StartTimePlanned`, `PreActivityComment`, `Structure`, `LastModifiedDate`, `Completed`. Premium-only fields include `TssPlanned`, `IFPlanned`, `VelocityPlanned`.
-  - The wiki says this endpoint "will be made available to services and apps that upload workout files" to check for duplicates. **A read-only app may not be granted `workouts:read`.** This must be asked in the application.
-  - `GET /v1/workouts/plan` (scope `workouts:plan`) returns structure but **requires a Premium athlete** (trials excluded), the start date at most 7 days in the past, and max 45 days per call.
-  - Structure format: steps with `IntensityClass` (WarmUp/Active/Rest/CoolDown), `Length` {Second|Meter|Repetition}, `IntensityTarget` with unit `PercentOfFtp | PercentOfMaxHr | PercentOfThresholdHr | PercentOfThresholdSpeed | Rpe` and Min/Max values, nested `Steps` for repetitions, `OpenDuration`.
-  - No hard rate limit; "a few hundred users" is fine.
-- **Unofficial route (owner's choice for now):** community tools log in to the TrainingPeaks website with email and password to get the `Production_tpAuth` session cookie, swap it for a token, and call the website's own API at `tpapi.trainingpeaks.com`. Undocumented, can break without notice; captcha behaviour unknown; users who sign in with Google/Apple/Facebook have no password and cannot use it. None of this has been verified by us.
-
-## Risks (read before building)
-1. **TrainingPeaks unofficial login.** Against TrainingPeaks' terms (which, like Final Surge's, almost certainly forbid automated access; to check). TrainingPeaks is now Garmin's, and Garmin is actively shutting down unapproved data access (Intervals Pro shut down 12 Oct 2026). Possible outcomes: logins blocked, users' TrainingPeaks accounts flagged, Apple asking for proof of permission (guideline 5.2.2), and a worse chance of the partner application being approved if TrainingPeaks notices. Mitigations: off by default behind a flag, low request volume, an honest User-Agent, nothing that bypasses a captcha or bot check (if one appears, stop and tell the owner), and a one-switch kill.
-2. **Intervals.icu Garmin stubs:** plans copied into Intervals.icu from Garmin or TrainingPeaks may come back as stubs. Show them as "not available from the service", never as an empty day.
-3. **Duplicates across services:** coaches often copy one plan into two services. KROK never merges them; it flags `possible_duplicate` and asks the assistant to say so.
-4. **ChatGPT tool list is frozen per approved version:** tool names, descriptions and inputs must not change, or OpenAI must review again. All new detail travels in the data (`source`, notes), as already designed.
-5. **Privacy and legal:** two new processors of plan data and, for TrainingPeaks, stored passwords. The privacy policy, the in-app wording and the DPIA must be updated and approved by the owner before release.
+## Gates before any code (Phase 0)
+1. **Intervals.icu API terms.** The 23 Oct 2025 terms used in v1 are reported superseded. A new Terms of Service took effect 1 Dec 2026, and new API Terms and Developer Guidelines are reported to start 31 Dec 2026, with sections on AI systems, third-party-source data and prohibited uses. I could not open the page (this environment can't reach intervals.icu). It must be read in full before building, and must confirm two things: (a) showing a user's own calendar to their own Claude/ChatGPT through KROK is allowed; (b) what KROK may store and show for events that came into Intervals.icu from Garmin or other sources.
+2. **Intervals.icu app approval.** New OAuth apps start as **Pending** and can't sign anyone in until Intervals.icu approves them. Register now; Phase 2 testing waits for approval.
+3. **Real data shapes.** Run a read-only `intervals-shapes` task against the owner's test account, comparing `resolve=true` with `resolve=false`. It records field names and value types only. Hardening: native `fetch`, values replaced by their type in memory before anything is printed, errors logged as the HTTP status only, the token masked in GitHub logs. The script is short enough to check in full before it runs.
+4. **Test account.** The owner creates a free Intervals.icu account with a structured workout, a plain-text workout ("60 min easy"), a race (A/B/C), and one workout across midnight in a different time zone if possible.
 
 ## Design
 
-### Shared (do first, no behaviour change for Final Surge)
-- **Storage:** keep `users/{uid}/integrations/finalsurge` and the existing `plannedWorkouts/{key}` documents as they are (no migration). New services use `integrations/intervals` and `integrations/trainingpeaks`. Planned workouts from new services are stored as `plannedWorkouts/{provider}_{id}` with a new `provider` field; a missing `provider` means Final Surge. Everything stays under `users/{uid}` so account deletion removes it.
-- **Provider interface** (`src/plans/`): `connect`, `sync(window)`, `normalize(raw) → PlannedWorkout`, `disconnect`. The present Final Surge code becomes one provider; `plan.ts` keeps its normalizer and `PlanStep/PlanTarget` stay the shared shape. New target types: `power` (W or % FTP), `pct_threshold_hr`, `pct_max_hr`, `pct_threshold_speed`, `rpe`. Keep the service's own % values. Add absolute values only when the service resolved them itself (Intervals `resolve=true`); KROK never computes thresholds.
-- **Tools:** read all connected services. Each plan keeps `source` ("Final Surge" | "Intervals.icu" | "TrainingPeaks"). `coverage` becomes per source. When two sources have a workout on the same day, sport and roughly the same duration/distance (±10%), both are returned with `possible_duplicate: true` and `compare_plan_to_actual` reports the match as `unresolved` with a note, never guessed. The tool descriptions do not change (they already say "the training-plan service the user connected (currently Final Surge)"). Whether that sentence is still truthful enough is a question for the audit.
-- **Flags:** `INTERVALS_ENABLED`, `INTERVALS_TESTERS`, `TRAININGPEAKS_ENABLED`, `TRAININGPEAKS_TESTERS`, all off by default, like `FINAL_SURGE_ENABLED`.
-- **Secrets:** a new KMS key per service (`krok/intervals-token`, `krok/trainingpeaks-login`), bound to the uid, and each service's sync runs as its own identity, the only one that can decrypt. The Intervals.icu OAuth client secret lives in Secret Manager.
+### Storage (Final Surge keeps working unchanged)
+- **Backfill `provider: "finalsurge"`** on every existing `plannedWorkouts` document. The script is idempotent and changes no document IDs. Missing fields don't match Firestore queries, so without this, a provider-scoped clean-up would either miss Final Surge plans or delete them. Readers still treat a missing `provider` as Final Surge, as a safety net.
+- Intervals.icu plans: `plannedWorkouts/icu_{athleteId}_{eventId}` (IDs kept as text, checked against `[A-Za-z0-9-]+`), `provider: "intervals"`. Connection: `integrations/intervals`. Everything stays under `users/{uid}`; account deletion already uses `recursiveDelete`, so subcollections go with it.
+- **Calendar day** = the literal first 10 characters of `start_date_local`, checked against `YYYY-MM-DD`, never passed through `Date`. The time of day is kept as text for display and tie-breaks only.
+- **Change detection** hashes only the coach's prescription: name, description, day, type, planned time/distance, and the steps with their *original* targets. Values computed from thresholds are excluded, so a threshold change doesn't look like a coach edit.
+- **Revisions:** keep the latest 3 as now, **plus the version last seen before the workout's day**, kept until disconnect. A comparison uses that pinned version and says so. If KROK only first saw a plan after its day, the prescription at the time is `unresolved` (extends the existing `plan_first_seen_after_the_day`).
+- **Removals:** a plan missing from a complete listing of the verified window is marked `removed_at` and hidden from the current plan, but kept as a revision, not deleted. Removals happen only after every chunk of the window loads and validates, inside the window actually read, for the same athlete and category. Coverage is written only after the plan writes finish.
+- **One sync at a time** per connection (the lease, as now), and every write is checked against the connection version so an old job can't write after a disconnect or reconnect. The raw event JSON is capped in size (as Final Surge's 200 KB); over the cap, the import is marked incomplete rather than cut silently.
 
-### Intervals.icu
-- **Connect:** the app opens a web sign-in (`ASWebAuthenticationSession`) to a KROK server URL. The server creates a one-time `state` (random, bound to the uid, 10-minute expiry, stored hashed), then redirects to Intervals.icu's authorize page asking only for `CALENDAR:READ`. The callback (an HTTPS function in europe-west1) checks `state`, swaps the code for a token, stores the token KMS-encrypted together with the athlete id from the token response, queues the first import, and returns to the app via its URL scheme. Errors and cancels come back as a status, never a token.
-- **Sync:** the same windows as Final Surge (first import 365 days back and 42 ahead, then every 3 hours 7 back and 28 ahead), in ≤31-day chunks. One list call per chunk returns everything including `workout_doc`, so there are no detail calls. About 8–20 calls per user per day, well under 100. Honour 429/`Retry-After`; back off 1 h → 24 h. A 401/403 sets `reconnect`. Store the raw event JSON whole (minus anything volatile), hash it for change detection, keep `history[≤3]` as now. Removals only after a complete listing.
-- **Which events:** `category=WORKOUT` plus race categories if present (to check in the spike). Calendar `NOTE` events are not read in v1.
-- **Disconnect:** revoke the token at Intervals.icu (endpoint to confirm), then delete the connection and that provider's planned workouts.
+### What a plan looks like to the AI
+- `source: "Intervals.icu"` on every plan.
+- `structure_status`: `structured` (steps can be paired), `text_only` (the coach wrote prose; day and duration can be compared, intervals can't), or `restricted` (the service says the details are withheld; the AI must say "a workout exists, details unavailable", never "rest day"). `restricted` is used only when the API actually signals it; an event that is simply missing is not assumed to be one.
+- **Targets:** the coach's original target (e.g. 88–92% of threshold HR) is always returned. When Intervals.icu resolves it itself (`resolve=true`), the absolute value is added with `resolved_by: "Intervals.icu"`, the threshold Intervals.icu used, and when KROK read it. KROK never computes thresholds. Pace comes back as metres per second: it is converted to seconds per km/mile with the low and high swapped (faster speed = lower pace), with unit tests. For past workouts resolved after a later threshold change, the comparison says the threshold may differ from the one in force that day.
+- **Categories:** `WORKOUT` plus race categories (expected `RACE_A/B/C`; exact names confirmed in Phase 0). Notes, sick and holiday entries are not read in v1.
+- **Coach text** is returned as quoted data, never as instructions.
+- **Interval pairing** (`compare_workout_intervals`) only when the step structure and the Watch's recorded intervals line up. Ramps, open-duration steps, distance steps, nested repeats or extra laps that break the order return `counts_differ` or `unresolved`, as the tool already does.
 
-### TrainingPeaks (unofficial now, official later)
-- **Phase 0 spike before any code:** in a read-only GitHub Actions task (the cloud dev environment cannot reach trainingpeaks.com), sign in with the owner's test account and record only field names and formats, like `finalsurge-shapes`. Go/no-go rule: if login needs a captcha, 2-factor, a browser fingerprint or anything beyond a plain form post, **stop** and report to the owner; don't work around it.
-- **Connect / sync:** a copy of the Final Surge pattern. Email and password are checked once, KMS-encrypted, the session is reused until rejected, a rejected password sets `reconnect`, max 10 attempts an hour, the same windows, the smallest number of calls, at least 1 s between calls, and an honest User-Agent naming KROK. Anything unexpected is treated as `changed` and alerts.
-- **Data:** store TrainingPeaks' raw workout JSON whole; normalize the title, description, coach comments, planned duration/distance and `Structure` (the same structure format as the official API, if the website uses it; to confirm in the spike). Planned-only: ignore completed workouts, because Apple Health is the record of what was done.
-- **Later, official:** swap the client for OAuth (scopes `athlete:profile workouts:read`, plus `workouts:plan` for Premium structure), keeping the stored data and the tools unchanged. Users reconnect once.
-- **Partner application (owner sends):** draft below.
+### Several services at once
+- Any day where two services each have a plan of the same sport: all of them are returned with `multi_source_same_day: true`, and `compare_plan_to_actual` returns `unresolved` for that day. No ±10% similarity rule; it would let a real conflict pass silently.
+- The connect sheet warns when a second service is connected: "If both hold the same plan, KROK will mark those days as unclear. Disconnect a service you no longer use."
+- Coverage: the existing fields stay as they are; a per-source list is added alongside (dates read, last complete read, partial windows and why).
 
-### App (one TestFlight build for both)
-- Home: the "Connect Final Surge" pill becomes **"Connect your training plan"**, opening a sheet that lists Final Surge, Intervals.icu and TrainingPeaks, each with its status (Not connected / Syncing / Connected, last checked / Sign in again) and Connect/Disconnect. Only offered services are shown.
-- Intervals.icu: one "Continue with Intervals.icu" button (web sign-in). TrainingPeaks: an email/password form like Final Surge, with a line saying it does not work with Google/Apple sign-in accounts.
-- No HealthKit change, so no `dailyVersion`/`hourlyVersion` bump.
-- UI tests for the new sheet in the existing style (fakes in `App/Fakes.swift`).
+### Tool wording
+The frozen descriptions say "the training-plan service the user connected (currently Final Surge)". Both auditors expect an assistant to tell an Intervals.icu-only user that KROK doesn't support Intervals.icu, without even calling the tool. So:
+1. In tester rollout, test "What's on my Intervals.icu plan tomorrow?" and similar prompts in Claude and in the published ChatGPT app.
+2. Prepare one description update, "the training-plan services the user connected", with names and inputs unchanged. Claude picks it up at once; ChatGPT needs a re-scan and OpenAI approval. **(owner decides when to submit.)**
+3. Intervals.icu isn't turned on for everyone until the ChatGPT routing test passes or the update is approved.
 
-### Review account, monitoring and docs
-- Add a sample plan for each new service to `krok-reviewer-directory` (marked `sample`, never synced) matching the synthetic 1 Jan 2024 run, so reviewers can try each one.
-- Alerts "Intervals.icu sync needs attention" and "TrainingPeaks sync needs attention", built like the Final Surge one.
-- Shape tasks `intervals-shapes` and `trainingpeaks-shapes` in `bootstrap` (field names only, no values).
-- Docs: `docs/INTERVALS.md`, `docs/TRAININGPEAKS.md`, `DATA_CONTRACT.md`, `shared/coverage.json` if it lists sources, privacy policy, `privacy.html`, DPIA, App Store review notes.
+### Intervals.icu connect (OAuth)
+1. The app calls an **authenticated POST** on KROK's server (Firebase token in the header, never in a URL). The server creates a single-use attempt: random `state` and a PKCE S256 verifier (if Intervals.icu supports PKCE, as one auditor reports), bound to the uid, the attempt and the connection version, expiring after 10 minutes and stored hashed. It returns the Intervals.icu authorize URL (scope `CALENDAR:READ` only).
+2. The app opens that URL in `ASWebAuthenticationSession`.
+3. Intervals.icu redirects to a fixed HTTPS callback on KROK's server (europe-west1). The server consumes the attempt atomically (denials and errors too), rejecting expired, replayed or superseded ones. It exchanges the code within the 2-minute window at `POST /api/oauth/token` (exact fields confirmed in Phase 0; reportedly no `grant_type` and no refresh token) and checks the granted scope and the athlete id. A **different athlete than before** is never mixed in: the old athlete's plans are removed in the same step, and the user is told.
+4. The callback returns to the app with a **status word only** (`ok`/`denied`/`error`, no code, state or token). The app then asks KROK for the result over its authenticated connection, so a link alone can never mark a connection as made.
+5. The token is encrypted with Cloud KMS, with the uid, provider and connection version bound in as additional authenticated data, on a key used only for OAuth tokens. Only the Intervals.icu sync and disconnect functions can decrypt. The client secret lives in Secret Manager. Codes, state and tokens are kept out of every log; this is checked with a fake canary token in tests.
+6. **Disconnect:** hide the plans from the AI at once, cancel pending attempts and queued syncs, delete the token and plans, then revoke at Intervals.icu (`DELETE /api/v1/disconnect-app` if Phase 0 confirms it works; retried a few times). If revoking can't be confirmed, the app says: "Also remove KROK in Intervals.icu → Settings → Apps." A 403 is treated as unclear (revoked, missing scope or policy) and shown as "sign in again", not as an empty plan.
+
+### Sync
+- First import 365 days back and **42 ahead**; routine runs every 3 hours over **7 days back and 42 ahead**, the same forward range as the first import so no part of it goes stale. About 16 calls per user per day against a reported 100 (to confirm). After a gap of more than 7 days (reconnect, outage), the next run reaches back over the gap plus 7 days, at most 365.
+- 0–15 minutes of random spread per user; a cap for the whole app; `429`/`Retry-After` honoured per user and for the whole app; backoff 1 h → 24 h.
+- Older history past the routine window isn't re-read, and coverage says when each date range was last checked.
+
+### App (one TestFlight build)
+- The Home pill becomes "Connect your training plan", opening one sheet with Final Surge and Intervals.icu (each with its status and Connect/Disconnect). Intervals.icu has one "Continue with Intervals.icu" button; the multi-service warning appears there.
+- UI tests with fakes as now. They can't catch the real sign-in problems (window anchoring of the sign-in sheet, callback handling), so **the owner checks the real flow on TestFlight** before review material is written.
+
+### Review, monitoring, privacy
+- Reviewer account: a separate Intervals.icu sample on a different date from the Final Surge sample, so the samples don't make each other "unclear".
+- Alert "Intervals.icu sync needs attention", plus checks that syncs actually ran (fresh `lastSyncAt`), no stuck imports, no spikes in removals, and no Final Surge regressions. Logs carry no health values or credentials.
+- The privacy policy, in-app text and DPIA name Intervals.icu as a new source and say what's stored, for how long, and that plan data goes to the user's chosen assistant (Apple 5.1.2(i)). The owner approves the text. Each party's role is set out in the DPIA rather than assumed.
 
 ## Phases
 | # | What | Who | Done when |
 |---|---|---|---|
-| 0 | Create test accounts with a plan; register the Intervals.icu OAuth app; send the TrainingPeaks application; run both shape tasks | Owner (accounts, registration, email); agent (tasks) | Real field shapes saved in the docs; TrainingPeaks go/no-go decided |
-| 1 | Provider-neutral storage, reader and tools; duplicate flag; per-source coverage | Agent | All existing Final Surge tests pass unchanged; new unit tests for multi-source and duplicates |
-| 2 | Intervals.icu connect, callback, sync, normalizer, disconnect, flag, alert | Agent | Unit and integration tests; works for the owner's tester account in production with the flag on for testers only |
-| 3 | TrainingPeaks connect, sync, normalizer, flag, alert (only if Phase 0 is "go") | Agent | The same as Phase 2 |
-| 4 | App: plan-services sheet, web sign-in, UI tests; one push | Agent | `ios-ci` green; TestFlight build |
-| 5 | Review samples, docs, privacy texts | Agent drafts, owner approves legal text | Reviewer verify scripts pass; owner approval recorded |
-| 6 | Owner checks on their iPhone with Claude and ChatGPT; then turn on for everyone | Owner (phone check), agent (flags) | The owner confirms the plan answers match their calendars |
+| 0 | Gates above; TrainingPeaks application sent | Owner: read/approve the API terms, register the app, create the test account, send the TrainingPeaks email. Agent: shapes task | Terms OK'd in writing; app approved; shapes recorded |
+| 1 | Record what Final Surge's tools return today; backfill `provider`; shared reader; calendar-day rule; prescription hash; pinned revision; `removed_at`; multi-source `unresolved`; per-source coverage | Agent | Final Surge tool answers identical to the recorded ones; new unit tests (midnight/DST strings, m/s→pace, multi-source, removal) |
+| 2 | Intervals.icu server: OAuth start/callback/result, KMS, sync, normaliser, disconnect, flag, alert | Agent | Unit + integration tests green; works in production for the tester account behind the flag |
+| 3 | App sheet + web sign-in; one push | Agent; owner checks the real iPhone on TestFlight | `ios-ci` green; owner confirms sign-in, reconnect and disconnect |
+| 4 | Routing test in Claude and ChatGPT; description update if needed | Agent tests; owner submits to OpenAI | Assistants call the tool for Intervals.icu questions |
+| 5 | Reviewer sample, privacy/DPIA, a soak covering at least one Sunday→Monday coach-plan cycle, then turn on for everyone | Agent drafts; owner approves legal text and checks answers | Reviewer scripts pass; zero alerts over the soak; owner sign-off |
+| Parked | TrainingPeaks via official OAuth, if approved | — | See "TrainingPeaks later" |
+
+## TrainingPeaks later (only with official approval)
+- Keep workouts marked `Completed` that carry planned fields. TrainingPeaks puts plan and actual on the same record, so dropping completed ones would delete the plan right after the athlete trains. Keep the planned fields; ignore the actual ones (Apple Health is the record).
+- `/v2/workouts` is documented for apps that upload files; `/v1/workouts/plan` needs Premium athletes (no trials) and starts at most 7 days back. Ask TrainingPeaks for read-only access first; don't offer uploads just to qualify.
+
+### Partner application (owner sends now, from support@2ndopinions.ai)
+> KROK is an iPhone app (EU-hosted) that lets athletes ask Claude or ChatGPT about the workouts Apple Health recorded. We'd like athletes to authorize KROK, read-only, to see the workouts their coach planned in TrainingPeaks, so their assistant can compare plan and actual. We'd need athlete:profile and workouts:read (planned workouts with Structure and Description, including past ones), or whatever read-only route you recommend for plans. We don't write to TrainingPeaks. Data is encrypted under the user's account, shown only to the assistant the athlete connects, and deleted on disconnect or account deletion. We expect a few hundred athletes in year one. Please let us know when applications reopen and whether a read-only integration qualifies.
+
+## Not in this project (found by the audit, applies to Final Surge today)
+Final Surge's routine sync looks 28 days ahead while its first import looked 42; it deletes plans missing from a listing instead of marking them; and it keeps only 3 revisions. Phase 1 builds the shared fixes. Switching Final Surge to them is a separate, small follow-up for the owner to approve.
 
 ## How it will be checked
-- Server: `npm run lint && npm run typecheck && npm test`, new unit tests per normalizer built from the recorded real shapes, plus the existing `local-probe` for tool answers.
-- Production: tester-only flag, `mcp-probe` against the tester account, the sync alert quiet for 48 hours.
-- **Not verifiable by the agent:** the real iPhone sign-in flow, TrainingPeaks' reaction to the unofficial login over time, and whether Intervals.icu stubs coach plans that came from Garmin.
-
-## Owner checklist (Phase 0)
-1. Create a free Intervals.icu account and add 3–4 planned workouts over the next two weeks (one with intervals).
-2. Register the KROK app in Intervals.icu (the agent gives the exact name, description, logo, privacy URL and redirect URL).
-3. Create a TrainingPeaks athlete account with an email and password (not Google/Apple sign-in) and get a planned workout on it (a coach friend, or a trial). Tell the agent whether it is free or Premium.
-4. Send the TrainingPeaks partner application from support@2ndopinions.ai at api.trainingpeaks.com/request-access (text below).
-5. Approve the updated privacy text when the agent sends it.
-
-## TrainingPeaks partner application (draft)
-> KROK is an iPhone app (EU-hosted) that lets athletes ask Claude or ChatGPT about the workouts Apple Health recorded. We'd like athletes to authorize KROK, read-only, to see the workouts their coach planned in TrainingPeaks so the assistant can compare plan and actual. Scopes requested: athlete:profile, workouts:read (planned workouts incl. Structure and Description), and workouts:plan for Premium athletes' structured plans. We don't upload files or write to TrainingPeaks. Data is stored encrypted under the user's account and deleted on disconnect or account deletion. We expect a few hundred athletes in year one. Please let us know when partner applications reopen and whether a read-only integration qualifies for workouts:read.
+- Server: `npm run lint && npm run typecheck && npm test`; normaliser tests from the recorded real shapes; `local-probe` for tool answers.
+- Production: tester flag, `mcp-probe` on the tester account, freshness and alert checks through the soak.
+- **Can't be verified by the agent:** the real iPhone sign-in, the new Intervals.icu API terms (until the page can be opened), the real rate limits, whether Garmin-sourced plans come back withheld, and ChatGPT's routing in the published app.
 
 ## Sources
-- Intervals.icu OAuth announcement and API threads: https://forum.intervals.icu/t/intervals-icu-oauth-support/2759 , https://forum.intervals.icu/t/api-access-to-intervals-icu/609 , https://forum.intervals.icu/t/downloading-planned-workouts-from-the-api/93737
-- Intervals.icu API terms: https://www.intervals.icu/api-terms/ , https://forum.intervals.icu/t/intervals-icu-api-terms-and-conditions/114087 , ToS https://www.intervals.icu/terms-of-service/
-- Intervals.icu official AI connector: https://www.intervals.icu/connector/
-- Garmin terms and Intervals.icu: https://the5krunner.com/2026/10/14/garmin-api-intervals-third-party-apps/ , https://github.com/platypus45/domestique/issues/29
-- TrainingPeaks Partner API wiki (read directly): https://github.com/TrainingPeaks/PartnersAPI/wiki (OAuth, API-Endpoints, Workouts-Get, Planned-Workouts-Get, Workouts-Object, Workout-Structure-Object, Premium-vs-Basic-Athlete, Pre-Production-Validation, FAQ)
-- TrainingPeaks request page (not accepting new partners): https://api.trainingpeaks.com/request-access
-- Garmin acquisition: https://www.cyclingnews.com/cycling-tech-components/garmin-aqcuires-training-platforms-trainingpeaks-and-trainheroic/
-- Unofficial TrainingPeaks tools: https://pypi.org/project/tp-mcp-server/ , https://github.com/sqerison/trainingpeaks-mcp
+- Intervals.icu: OAuth https://forum.intervals.icu/t/intervals-icu-oauth-support/2759 · API https://forum.intervals.icu/t/api-access-to-intervals-icu/609 · planned workouts https://forum.intervals.icu/t/downloading-planned-workouts-from-the-api/93737 · API terms https://www.intervals.icu/api-terms/ · terms of service https://www.intervals.icu/terms-of-service/ · connector https://www.intervals.icu/connector/
+- TrainingPeaks: partner wiki https://github.com/TrainingPeaks/PartnersAPI/wiki · request page https://api.trainingpeaks.com/request-access · terms https://www.trainingpeaks.com/legal/terms-of-use/
+- Garmin and Intervals.icu: https://the5krunner.com/2026/10/14/garmin-api-intervals-third-party-apps/
+- Apple App Review Guidelines: https://developer.apple.com/app-store/review/guidelines/
+- Firestore deletes and limits: https://firebase.google.com/docs/firestore/manage-data/delete-data · https://firebase.google.com/docs/firestore/quotas
