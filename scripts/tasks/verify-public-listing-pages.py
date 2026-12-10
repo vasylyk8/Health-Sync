@@ -19,7 +19,7 @@ def read(path, expected_status=200):
         assert response.status == expected_status
         return response.read(), {name.lower(): value for name, value in response.headers.items()}
 
-for path in ['/', '/support', '/privacy', '/mcp-docs', '/connect', '/android', '/terms', '/contact-cleanup-missing-page']:
+for path in ['/', '/support', '/privacy', '/setup', '/mcp-docs', '/connect', '/android', '/terms', '/contact-cleanup-missing-page']:
     content, headers = read(path, 404 if path == '/contact-cleanup-missing-page' else 200)
     html = content.decode()
     assert 'KROK' in html and '/icon.png' in html
@@ -31,13 +31,16 @@ for path in ['/', '/support', '/privacy', '/mcp-docs', '/connect', '/android', '
         script_sources = headers['content-security-policy'].split('script-src ', 1)[1].split(';', 1)[0].split()
         assert 'https://apis.google.com' in script_sources, 'Firebase redirect helper blocked by deployed script policy'
     assert headers['x-content-type-options'] == 'nosniff'
-    if path in ['/', '/connect', '/mcp-docs']:
+    if path in ['/', '/connect', '/setup', '/mcp-docs']:
         # App Store buttons go through the counted redirect /go/ios (checked below), not straight to Apple.
         assert 'data-krok-download="app-store"' in html and '/go/ios?src=' in html
         assert 'App Store link coming soon' not in html
         assert 'iPhone' in html and 'Apple Health' in html
     if path == '/':
-        assert 'Your Apple Health, meet your AI.' in html
+        assert 'Exact answers about your workouts, in ChatGPT or Claude.' in html and '/site.js' in html
+    if path in ['/setup', '/mcp-docs']:
+        # /mcp-docs is the old address (OAuth metadata and directory listings may still use it); it redirects to /setup.
+        assert 'Set up KROK in ChatGPT or Claude' in html and 'https://krok-1d60a.firebaseapp.com/mcp' in html
     if path == '/android':
         assert 'Email me if Android launches' in html and '/privacy#android-list' in html
     if path == '/support':
@@ -55,7 +58,7 @@ for path in ['/', '/support', '/privacy', '/mcp-docs', '/connect', '/android', '
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
-for src in ['connect_qr', 'home']:
+for src in ['connect_qr', 'home', 'home_qr', 'header']:
     try:
         urllib.request.build_opener(_NoRedirect).open(base + '/go/ios?src=' + src, timeout=30)
         raise AssertionError('/go/ios did not redirect')

@@ -44,7 +44,7 @@ async function oauthCredentials() {
     cookie: (_key: string, value: string) => { cookie = value; },
     redirect: (_status: number, location: string) => { request = new URL(location).searchParams.get('request')!; },
   } as unknown as Response);
-  const redirect = new URL(await oauth.finishConsent(request, cookie, 'oauth-user', true, false));
+  const redirect = new URL(await oauth.finishConsent(request, cookie, 'oauth-user', true));
   const credentials = await oauth.exchangeAuthorizationCode(client, redirect.searchParams.get('code')!, undefined, callback, new URL(oauth.resource));
   return { oauth, client, credentials };
 }
@@ -631,6 +631,13 @@ describe('Android demand test', () => {
     await demand.countStoreLink('connect_qr');
     await demand.countStoreLink('connect_qr');
     await demand.countStoreLink('<script>');
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)';
+    expect(await demand.countPage('home', iphone)).toBe(true);
+    await demand.countPage('home', iphone);
+    await demand.countPage('setup', desktop);
+    expect(await demand.countPage('admin', desktop)).toBe(false);
+    expect(await demand.countCopy('claude_url')).toBe(true);
+    expect(await demand.countCopy('other')).toBe(false);
 
     const attempt = (await db.doc(`demandAttempts/${hashToken(request)}`).get()).data()!;
     expect(attempt).toMatchObject({ assistant: 'chatgpt', device: 'android', choice: 'android', source: 'samsung', signedUp: true });
@@ -647,6 +654,11 @@ describe('Android demand test', () => {
     expect(r.connect_page.outcomes).toMatchObject({ chose_android: 1, android_email_left: 1, connected_existing_user: 1 });
     expect(r.android_list).toMatchObject({ new_emails_in_period: 2, emails_on_list_now: 2, what_records_their_workouts: { samsung: 1, garmin: 1 } });
     expect(r.app_store_redirects).toEqual({ connect_qr: 2, other: 1 });
+    expect(r.website.page_visits.home).toEqual({ total: 2, iphone: 2, android: 0, computer: 0 });
+    expect(r.website.page_visits.setup?.computer).toBe(1);
+    expect(r.website.claude_url_copies).toBe(1);
+    const day = (await db.doc('demandDaily/2026-12-10').get()).data()!;
+    expect(JSON.stringify(day)).not.toMatch(/Mozilla|admin/);
     expect(JSON.stringify(r)).not.toMatch(/example\.com/);
   });
 });

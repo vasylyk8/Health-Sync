@@ -285,7 +285,8 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
         let complete: boolean | undefined;
         try {
           if (identity) {
-            const required = [...toolScopes(tool.name), ...(tool.name === 'get_workout_route' && args?.include_full_route === true ? ['health:routes:full'] : [])];
+            // Exact start/end points need no extra permission (owner decision, Dec 2026): route read access plus the user's explicit request.
+            const required = toolScopes(tool.name);
             if (required.some((s) => !identity.scopes.includes(s))) {
               return { isError: true, content: [{ type: 'text' as const, text: 'This connection does not have permission for that data. Reconnect KROK and grant the required permissions.' }],
                 _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${deps.oauth?.issuer}.well-known/oauth-protected-resource/mcp", error="insufficient_scope", scope="${required.join(' ')}"`] } };

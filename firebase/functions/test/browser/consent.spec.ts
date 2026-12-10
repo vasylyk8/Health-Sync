@@ -70,13 +70,14 @@ async function begin(page: Page, scopes = DEFAULT_SCOPES, name = 'Claude') {
   await expect(page.locator('#consent')).toBeVisible();
 }
 async function signIn(page: Page) {
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill(reviewer);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in with test account' }).click();
   await expect(page.getByRole('button', { name: 'Allow access' })).toBeEnabled();
 }
 
-test('consent renders safely on mobile, requires sign-in and makes exact routes opt-in', async ({ page }) => {
+test('consent renders safely on mobile, requires sign-in and asks no separate exact-route question', async ({ page }) => {
   await begin(page, [...DEFAULT_SCOPES, 'health:routes:full'], '<img src=x onerror=alert(1)>');
   await expect(page.locator('#client')).toContainText('<img src=x onerror=alert(1)>');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connect KROK to Claude');
@@ -84,7 +85,8 @@ test('consent renders safely on mobile, requires sign-in and makes exact routes 
   await expect(page.locator('#new-user')).toContainText('Which phone will you use with KROK?');
   await expect(page.locator('#client img')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Allow access' })).toBeDisabled();
-  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.locator('#permissions')).toContainText('hidden unless you ask for them');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/consent-mobile.png', fullPage: true });
 });
@@ -168,6 +170,7 @@ test('expired browser binding gives actionable recovery and no consent controls'
 });
 test('wrong reviewer password stays signed out with a recoverable error', async ({ page }) => {
   await begin(page);
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill(reviewer);
   await page.getByLabel('Password', { exact: true }).fill('wrong-password');
   await page.getByRole('button', { name: 'Sign in with test account' }).click();
@@ -177,6 +180,7 @@ test('wrong reviewer password stays signed out with a recoverable error', async 
 
 test('ordinary Firebase password accounts cannot authorize health access without the reviewer claim', async ({ page }) => {
   await begin(page);
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill('ordinary@example.test');
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in with test account' }).click();
@@ -291,5 +295,6 @@ test('the Android page signs people up without a connection attempt', async ({ p
   await page.getByRole('button', { name: 'Email me if Android launches' }).click();
   await expect(page.locator('.waitlist-done')).toBeVisible();
   expect(demandCalls.find((c) => c.op === 'signup')!.body).toMatchObject({ email: 'walker@example.com', surface: 'android_page', source: 'samsung', request: null });
+  expect(demandCalls.find((c) => c.op === 'page')!.body).toEqual({ page: 'android' });
   await page.screenshot({ path: 'test-results/android-page.png', fullPage: true });
 });

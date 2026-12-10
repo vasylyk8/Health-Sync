@@ -55,7 +55,7 @@ Encryption in transit and at rest, per-assistant private links that can be revok
 ## Public assistant connections
 Public MCP connections use Sign in with Apple and a read-only authorization page identifying the assistant and requested permissions. Access credentials expire after 15 minutes; rotating refresh credentials keep an approved connection working for up to 30 days before you authorize it again. We store hashes of these credentials and the associated permission grant. Disconnecting an assistant invalidates its OAuth grants immediately. Deleting your account removes its grants and credentials as well as its health data.
 
-Detailed sensitive health events and personal profile details require separate requested permissions in addition to the data groups you enabled in KROK. Exact route endpoints require a separate, unchecked-by-default consent option as well as an explicit tool request. Existing private-link connections remain supported; they do not gain the scope restrictions of OAuth, so disconnect them if you no longer use them. Deleting your server data does not delete copies already received by an assistant.
+Detailed sensitive health events and personal profile details require separate requested permissions in addition to the data groups you enabled in KROK. Existing private-link connections remain supported; they do not gain the scope restrictions of OAuth, so disconnect them if you no longer use them. Deleting your server data does not delete copies already received by an assistant.
 
 ## Children
 KROK is not intended for children under 16.

@@ -10,3 +10,4 @@ ios/Gemfile.lock
 __pycache__/
 firebase/hosting/connect.js
 firebase/hosting/android.js
+firebase/hosting/site.js

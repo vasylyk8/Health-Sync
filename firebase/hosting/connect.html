@@ -1,7 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connect KROK</title><link rel="stylesheet" href="/style.css"><script type="module" src="/connect.js"></script></head>
-<body><header class="top"><a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">KROK</a><nav aria-label="Main"><a href="/mcp-docs">Connect</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav></header>
+<title>Connect KROK to ChatGPT or Claude</title>
+<meta name="description" content="Sign in with Apple to let ChatGPT or Claude read your KROK data, read-only. New to KROK? Set up the free iPhone app first.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#3a3a3c"><link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/style.css"><script type="module" src="/connect.js"></script></head>
+<body><header class="top"><a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">KROK</a><nav aria-label="Main"><a href="/setup">Set up</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav></header>
 <main><h1 id="title">Connect KROK to your assistant</h1><ol id="progress" class="progress" aria-label="Progress" hidden><li id="step-signin" class="current"><span>1</span>Sign in with Apple</li><li id="step-allow"><span>2</span>Allow access</li></ol>
 <p id="status" role="status" aria-live="polite">Loading sign-in…</p>
 <button id="sign-in" type="button" hidden>Sign in with Apple</button>
@@ -11,7 +14,7 @@
 <div id="iphone-path" hidden><h3>Set up KROK on your iPhone</h3>
 <figure id="qr" class="qr" hidden><img src="/qr-ios.svg" width="168" height="168" alt="QR code that opens KROK on the App Store"><figcaption>Scan with your iPhone camera to open the App Store.</figcaption></figure>
 <p><a id="store-link" class="action" href="/go/ios?src=connect_link" target="_blank" rel="noopener" data-krok-download="app-store">Get KROK free on the App Store</a></p>
-<ol class="steps"><li>Open KROK and connect Apple Health.</li><li>Sign in with Apple in the app.</li><li id="come-back">When your workouts have synced, come back to this page.</li></ol>
+<ol class="steps"><li>Open KROK and connect Apple Health. When iOS asks, tap <strong>Turn On All</strong>. KROK only reads your data; it never changes it.</li><li>Sign in with Apple in the app.</li><li id="come-back">When your workouts have synced, come back to this page.</li></ol>
 <p id="set-up-done"><button id="set-up-sign-in" type="button">I've set up the app – Sign in with Apple</button></p>
 <p id="expiry-note" class="small">If this page has expired by then, go back to <span class="assistant-name">your assistant</span> and select Connect again.</p>
 <p class="center"><button class="link" type="button" data-show="android">Using Android instead?</button></p></div>
@@ -32,14 +35,13 @@
 </section>
 <section id="consent" class="card" hidden><h2>Allow <span id="assistant">your assistant</span> to read your data?</h2>
 <p id="client"></p><p id="permissions"></p>
-<p id="full-route-option" hidden><label><input id="full-routes" type="checkbox"> Also allow exact start/end locations when I request them.</label></p>
 <p class="small">Read-only. Your assistant uses what it reads under its own terms. Disconnect or delete your data in KROK anytime.</p>
 <div class="actions"><button id="approve" type="button" disabled>Allow access</button><button id="deny" type="button">Cancel</button></div>
 <p class="center"><button id="switch-account" class="link" type="button" hidden>Use a different account</button></p>
-<section id="reviewer" class="reviewer" aria-labelledby="reviewer-title"><h3 id="reviewer-title">Reviewing KROK? Use the test account</h3>
+<details id="reviewer" class="reviewer"><summary id="reviewer-title">Reviewing KROK? Use the test account</summary>
 <p class="small">For App Review and directory reviewers: no iPhone, Apple Account or verification code needed. Enter the test credentials from the review notes.</p>
 <form id="reviewer-form"><p><label>Email <input id="reviewer-email" type="email" autocomplete="username" required></label></p>
-<p><label>Password <input id="reviewer-password" type="password" autocomplete="current-password" required></label></p><button type="submit">Sign in with test account</button></form></section>
+<p><label>Password <input id="reviewer-password" type="password" autocomplete="current-password" required></label></p><button type="submit">Sign in with test account</button></form></details>
 </section>
-<p class="small"><a href="/privacy">Privacy policy</a> · <a href="/mcp-docs">Connection instructions</a></p></main>
+<p class="small"><a href="/privacy">Privacy policy</a> · <a href="/setup">Connection instructions</a></p></main>
 <footer class="foot">© 2ndOp Inc · <a href="/support">Support</a> · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms</a></footer></body></html>

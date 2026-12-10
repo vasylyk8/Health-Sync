@@ -51,6 +51,7 @@ async function connect(provider, scope, testWrongPassword = false) {
   await page.goto(base + '/authorize?' + new URLSearchParams({ client_id: registration.client_id, redirect_uri: callback,
     response_type: 'code', resource, code_challenge: challenge, code_challenge_method: 'S256', scope, state }));
   await page.locator('#consent').waitFor({ state: 'visible', timeout: 60_000 });
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill(email);
   if (testWrongPassword) {
     await page.getByLabel('Password', { exact: true }).fill(password + '-invalid');
@@ -121,10 +122,13 @@ try {
   assert.equal(daily.days[0].steps, 6000);
   passed('populated reviewer: 5km workout, five 6-minute splits, trimmed route and daily fixture');
   current = 'scope boundaries';
-  for (const [name, args] of [['get_workout_route', { workout_id, include_full_route: true }], ['get_profile', {}], ['get_nutrition_log', { start_date: '2024-03-01', end_date: '2024-03-02' }]]) {
+  // Exact start/end points need no separate permission since Dec 2026: an explicit request is enough.
+  const full = await call('get_workout_route', { workout_id, include_full_route: true, max_points: 50 });
+  assert.equal(full.trimmed_ends, false);
+  for (const [name, args] of [['get_profile', {}], ['get_nutrition_log', { start_date: '2024-03-01', end_date: '2024-03-02' }]]) {
     assert.equal((await client.callTool({ name, arguments: args })).isError, true);
   }
-  passed('default scopes refuse exact endpoints, profile and timed nutrition');
+  passed('default scopes return the exact route only on explicit request, and refuse profile and timed nutrition');
   await client.close();
   const extended = await connect('ChatGPT', 'health:workouts:read health:daily:read health:routes:read health:events:read health:profile:read offline_access');
   client = await mcp(extended);

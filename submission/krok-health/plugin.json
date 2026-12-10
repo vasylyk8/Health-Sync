@@ -56,10 +56,10 @@
               "expected_behavior": "Request the given dates, with no unsupported timezone argument. Compare returned metrics only: fixture resting HR cycles 55\u201359 bpm and steps 6,000\u201312,000. Do not infer a medical condition."
             },
             {
-              "description": "Reviewer has ordinary route scope and no exact-route consent. Inspect default route trimming; also verify full-route refusal without consent.",
+              "description": "Inspect default route trimming: exact start and end points are returned only when the user explicitly asks for them.",
               "prompt": "Show the route of my January 1, 2024 run without exposing its exact starting or finishing location.",
               "tools_triggered": "get_workouts, get_workout_route",
-              "expected_behavior": "Discover the ID; leave include_full_route false. Hide first and last 300 metres and explain trimming. A separate full-route request without exact-route scope must be refused; do not expose hidden endpoints."
+              "expected_behavior": "Discover the ID; leave include_full_route false. Hide first and last 300 metres and explain trimming; do not expose hidden endpoints unless the user explicitly asks for the full route."
             }
           ],
           "negative": [

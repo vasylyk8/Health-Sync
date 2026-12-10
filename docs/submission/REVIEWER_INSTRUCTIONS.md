@@ -17,7 +17,7 @@ Test account
 
 Steps
 1. Add KROK (https://krok-1d60a.firebaseapp.com/mcp) and start the connection. A KROK page opens.
-2. On that page, ignore "Sign in with Apple". Under "Reviewing KROK? Use the test account", enter the email and password above and press "Sign in with test account".
+2. On that page, ignore "Sign in with Apple". Open "Reviewing KROK? Use the test account", enter the email and password above and press "Sign in with test account".
 3. Press "Allow access". You return to the assistant, connected.
 
 Sample data covers January 2024 (timezone Europe/Berlin). Ask about dates in that range, for example:

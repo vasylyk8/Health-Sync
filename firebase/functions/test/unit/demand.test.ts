@@ -42,6 +42,21 @@ describe('Android demand helpers', () => {
     expect(r.notes.join(' ')).toMatch(/Small sample: 3 phone choices/);
     expect(JSON.stringify(r)).not.toMatch(/@/);
   });
+  it('adds website visits by page and device, and App Store taps per homepage visit', () => {
+    const r = summarizeDemand('2026-12-01', '2026-12-31', {
+      attempts: [],
+      daily: [
+        { pages: { home_iphone: 6, home_computer: 2, setup_android: 1, junk_iphone: 5 }, copies: { claude_url: 2 }, appStore: { home: 1, home_qr: 1 } },
+        { pages: { home_android: 2 }, appStore: { home_bottom: 1, header: 4 } },
+      ],
+      newEmails: [], emailsOnList: 0,
+    });
+    expect(r.website.page_visits.home).toEqual({ total: 10, iphone: 6, android: 2, computer: 2 });
+    expect(r.website.page_visits.setup).toEqual({ total: 1, iphone: 0, android: 1, computer: 0 });
+    expect(r.website.claude_url_copies).toBe(2);
+    expect(r.website.home_app_store_taps_per_visit).toBe(0.3);
+    expect(r.connect_page.android_share_of_phone_choices).toBeNull();
+  });
 });
 
 describe('Android demand routes', () => {
@@ -51,6 +66,8 @@ describe('Android demand routes', () => {
     attemptEvent: async (...args: unknown[]) => { calls.push({ op: 'event', args }); return true; },
     signUp: async (...args: unknown[]) => { calls.push({ op: 'signup', args }); },
     countStoreLink: async (...args: unknown[]) => { calls.push({ op: 'store', args }); },
+    countPage: async (...args: unknown[]) => { calls.push({ op: 'page', args }); return true; },
+    countCopy: async (...args: unknown[]) => { calls.push({ op: 'copy', args }); return true; },
     markConnected: async () => undefined,
   } as unknown as DemandStore;
   let allow = true;
@@ -82,6 +99,15 @@ describe('Android demand routes', () => {
     expect(calls).toHaveLength(0);
     expect((await post('/oauth/demand/event', { request: 'r', kind: 'choice', value: 'android' })).status).toBe(204);
     expect(calls[0]).toMatchObject({ op: 'event', args: ['r', 'choice', 'android', expect.any(String)] });
+  });
+
+  it('counts website visits and copy taps only from our own pages', async () => {
+    calls.length = 0;
+    expect((await post('/oauth/demand/page', { page: 'home' }, { Origin: 'https://evil.test' })).status).toBe(204);
+    expect(calls).toHaveLength(0);
+    expect((await post('/oauth/demand/page', { page: 'home' })).status).toBe(204);
+    expect((await post('/oauth/demand/page', { action: 'copy', what: 'claude_url' })).status).toBe(204);
+    expect(calls).toEqual([{ op: 'page', args: ['home', expect.any(String)] }, { op: 'copy', args: ['claude_url'] }]);
   });
 
   it('stores real sign-ups and quietly drops bots', async () => {

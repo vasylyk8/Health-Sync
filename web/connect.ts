@@ -7,7 +7,6 @@ const signIn = document.querySelector<HTMLButtonElement>('#sign-in')!;
 const approve = document.querySelector<HTMLButtonElement>('#approve')!;
 const deny = document.querySelector<HTMLButtonElement>('#deny')!;
 const request = new URL(location.href).searchParams.get('request');
-const fullRoutes = document.querySelector<HTMLInputElement>('#full-routes')!;
 const newUser = document.querySelector<HTMLElement>('#new-user')!;
 
 /**
@@ -38,7 +37,18 @@ function setUpNewUser() {
 }
 setUpNewUser();
 
+/** Opened directly, not from an assistant: show the setup help at once, without waiting for sign-in to load. */
+function showDirectVisit() {
+  status.textContent = 'To connect, start in ChatGPT or Claude and select Connect. New to KROK? Set it up first.';
+  document.querySelector<HTMLElement>('#set-up-done')!.hidden = true;
+  document.querySelector<HTMLElement>('#expiry-note')!.hidden = true;
+  document.querySelector<HTMLElement>('#come-back')!.textContent = 'When your workouts have synced, start the connection in ChatGPT or Claude.';
+  newUser.hidden = false;
+}
+if (!request) showDirectVisit();
+
 async function start() {
+  if (!request) return;
   const configResponse = await fetch('/__/firebase/init.json');
   if (!configResponse.ok) throw new Error('KROK sign-in is not configured. Please try again later.');
   const config = await configResponse.json();
@@ -49,14 +59,6 @@ async function start() {
   let appleRedirectFailed = false;
   try { await getRedirectResult(auth); }
   catch { appleRedirectFailed = true; }
-  if (!request) {
-    status.textContent = 'To connect, start in ChatGPT or Claude and select Connect. New to KROK? Set it up first.';
-    document.querySelector<HTMLElement>('#set-up-done')!.hidden = true;
-    document.querySelector<HTMLElement>('#expiry-note')!.hidden = true;
-    document.querySelector<HTMLElement>('#come-back')!.textContent = 'When your workouts have synced, start the connection in ChatGPT or Claude.';
-    newUser.hidden = false;
-    return;
-  }
   const infoResponse = await fetch(`/oauth/request/${encodeURIComponent(request)}`);
   const info = await infoResponse.json();
   if (!infoResponse.ok) throw new Error(info.message ?? 'This request expired. Start again in your assistant.');
@@ -71,8 +73,7 @@ async function start() {
   const extras = [scopes.includes('health:events:read') && 'nutrition entries', scopes.includes('health:profile:read') && 'health profile (age, sex)']
     .filter(Boolean).join(' and ');
   document.querySelector<HTMLElement>('#permissions')!.textContent =
-    `Reads the Apple Health data you chose to sync in KROK: workouts, daily summaries and GPS routes (first and last 300 m hidden)${extras ? `, plus ${extras} if you turned them on` : ''}.`;
-  document.querySelector<HTMLElement>('#full-route-option')!.hidden = !info.scopes.includes('health:routes:full');
+    `Reads the Apple Health data you chose to sync in KROK: workouts, daily summaries and GPS routes (first and last 300 m hidden unless you ask for them)${extras ? `, plus ${extras} if you turned them on` : ''}.`;
   const consent = document.querySelector<HTMLElement>('#consent')!;
   consent.hidden = false;
   signIn.hidden = false;
@@ -94,7 +95,7 @@ async function start() {
     wasSignedIn = !!user;
     status.textContent = user ? 'Signed in. Tap Allow access to finish connecting.'
       : appleRedirectFailed ? 'Apple sign-in did not complete. Try signing in again, or cancel and restart the connection in your assistant. If Apple shows a different app, cancel and contact KROK support.'
-      : 'Already use KROK? Sign in with Apple, using the Apple Account from the KROK app. Reviewers: use the test account below.';
+      : 'Already use KROK? Sign in with Apple, using the Apple Account from the KROK app. Reviewers: open the test account section below.';
   };
   onAuthStateChanged(auth, updateUser);
   signIn.onclick = async () => {
@@ -111,7 +112,7 @@ async function start() {
       const token = accepted ? await auth.currentUser?.getIdToken(true) : undefined;
       const response = await fetch('/oauth/consent', { method: 'POST', headers: {
         'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      }, body: JSON.stringify({ request, approve: accepted, fullRoutes: fullRoutes.checked }) });
+      }, body: JSON.stringify({ request, approve: accepted }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message ?? 'Could not authorize access. Try again.');
       location.assign(body.redirect);

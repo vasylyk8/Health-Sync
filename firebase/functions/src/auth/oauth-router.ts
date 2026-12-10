@@ -77,7 +77,7 @@ export function createOAuthRouter(provider: KrokOAuth, verifyLogin: (token: stri
         if (!identity.apple && !identity.reviewer) { res.status(403).json({ error: 'access_denied', message: 'Use Sign in with Apple to connect your KROK account.' }); return; }
         uid = identity.uid;
       }
-      const redirect = await provider.finishConsent(body.request, cookie(req), uid, body.approve, body.fullRoutes === true);
+      const redirect = await provider.finishConsent(body.request, cookie(req), uid, body.approve);
       if (body.approve && onConnected) await onConnected(body.request).catch(() => undefined);
       res.clearCookie(CONSENT_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
       res.json({ redirect });
@@ -91,9 +91,9 @@ export function createOAuthRouter(provider: KrokOAuth, verifyLogin: (token: stri
   app.get('/.well-known/oauth-authorization-server', (_req, res) => res.json(metadata));
   app.get('/.well-known/oauth-protected-resource', (_req, res) => res.json({ resource: provider.resource,
     authorization_servers: [provider.issuer], scopes_supported: OAUTH_SCOPES,
-    resource_documentation: `${provider.issuer}mcp-docs`, resource_policy_uri: `${provider.issuer}privacy` }));
+    resource_documentation: `${provider.issuer}setup`, resource_policy_uri: `${provider.issuer}privacy` }));
   app.use(mcpAuthRouter({ provider, issuerUrl: new URL(provider.issuer), resourceServerUrl: new URL(provider.resource),
-    serviceDocumentationUrl: new URL(`${provider.issuer}mcp-docs`), scopesSupported: OAUTH_SCOPES,
+    serviceDocumentationUrl: new URL(`${provider.issuer}setup`), scopesSupported: OAUTH_SCOPES,
     resourceName: 'KROK Apple Health', clientRegistrationOptions: { clientSecretExpirySeconds: 0 } }));
   app.use((_req, res) => res.status(404).json({ error: 'not_found' }));
   app.use((error: { status?: number }, _req: Request, res: express.Response, _next: express.NextFunction) => {
