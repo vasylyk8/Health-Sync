@@ -113,6 +113,7 @@
       { "source": "/register", "function": { "functionId": "authorization", "region": "europe-west1" } },
       { "source": "/revoke", "function": { "functionId": "authorization", "region": "europe-west1" } },
       { "source": "/oauth/**", "function": { "functionId": "authorization", "region": "europe-west1" } },
+      { "source": "/strava/callback", "function": { "functionId": "stravaCallback", "region": "europe-west1" } },
       {
         "source": "/mcp/**",
         "function": {

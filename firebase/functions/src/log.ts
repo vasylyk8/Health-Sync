@@ -8,6 +8,8 @@ const SAFE_KEYS = new Set([
   'uid', 'batchId', 'type', 'result', 'records', 'reason', 'tool', 'provider', 'ms', 'bytes',
   'status', 'files', 'partition', 'job', 'count', 'code', 'op', 'removed', 'generation',
   'mode', 'readMs', 'uploadMs', 'types', 'note', 'check', 'date',
+  // Strava push: KROK enums and percentages only (never tokens, ids from Strava or workout values).
+  'why', 'state', 'short', 'daily', 'skip',
 ]);
 
 function emit(severity: string, message: string, fields: Fields = {}) {

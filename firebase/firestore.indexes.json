@@ -40,6 +40,11 @@
     { "collectionGroup": "integrations", "fieldPath": "session", "indexes": [] },
     { "collectionGroup": "plannedWorkouts", "fieldPath": "rowJson", "indexes": [] },
     { "collectionGroup": "plannedWorkouts", "fieldPath": "stepsJson", "indexes": [] },
-    { "collectionGroup": "plannedWorkouts", "fieldPath": "history", "indexes": [] }
+    { "collectionGroup": "plannedWorkouts", "fieldPath": "history", "indexes": [] },
+    { "collectionGroup": "integrations", "fieldPath": "provider", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
+    { "collectionGroup": "integrations", "fieldPath": "tokens", "indexes": [] },
+    { "collectionGroup": "stravaOAuthStates", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "stravaDeliveries", "fieldPath": "upload", "indexes": [] },
+    { "collectionGroup": "stravaDeliveries", "fieldPath": "claimedAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "DESCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] }
   ]
 }

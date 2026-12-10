@@ -22,6 +22,8 @@ jobs:
       BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+      STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+      STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
     steps:
       - if: env.HAS_GCP != 'true'
         run: echo "::notice::Google Cloud secrets not set yet (docs/SETUP.md). Skipping deploy."
