@@ -56,7 +56,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava)
         }
     }
 
@@ -78,6 +78,36 @@ final class FakeBackend: Backend, @unchecked Sendable {
             s.shareWithAI = on
             finalSurge = s
             return s
+        }
+    }
+
+    /// Strava (UI tests: `-strava` offers it, `-stravaFull` makes the pilot full). Connecting succeeds at once.
+    var strava: StravaStatus?
+    var stravaFull = false
+    private(set) var stravaUploads: [String] = []
+    /// What `stravaUpload` answers (unit tests set it).
+    var stravaAnswer: StravaUploadAnswer = .sent("posted")
+    func stravaConnectStart() async throws -> StravaConnectStart {
+        if stravaFull { return .capacityFull }
+        lock.withLock {
+            strava = StravaStatus(offered: true, connected: true, status: "ok", connectedAt: Date().timeIntervalSince1970 * 1000, connGen: 1,
+                                  settings: .defaults, recent: [])
+        }
+        return .url(URL(string: "krok-strava://done?status=ok")!)
+    }
+    func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus {
+        try lock.withLock {
+            guard var s = strava, s.connected else { throw BackendError.badResponse }
+            s.settings = settings
+            strava = s
+            return s
+        }
+    }
+    func disconnectStrava() async throws { lock.withLock { strava = .notConnected } }
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String) async throws -> StravaUploadAnswer {
+        lock.withLock {
+            stravaUploads.append(workoutId)
+            return stravaAnswer
         }
     }
 
@@ -121,4 +151,12 @@ final class FakeHealthSource: HealthSource, @unchecked Sendable {
 enum FakeFinalSurgeError: LocalizedError {
     case badLogin
     var errorDescription: String? { "Final Surge did not accept this email and password." }
+}
+
+/// Strava's view of Apple Health in UI tests: a few workout types, no workouts.
+struct FakeStravaHealth: StravaHealth {
+    func workouts(endedAfter: Date) async throws -> [StravaWorkout] { [] }
+    func hasRoute(_ workoutId: String) async throws -> Bool? { nil }
+    func fitInput(_ workout: StravaWorkout, sport: (sport: Int, subSport: Int)) async throws -> FITInput? { nil }
+    func workoutTypes() async throws -> [String] { ["Running", "Strength Training", "Cycling"] }
 }

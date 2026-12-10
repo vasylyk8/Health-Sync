@@ -151,6 +151,96 @@ enum Copy {
         static let done = "Done"
     }
 
+    enum Strava {
+        static let name = "Strava"
+        static let connectRow = "Send workouts to Strava"
+        static let pendingRow = "Strava: a workout needs your answer"
+        static let reconnectRow = "Strava: connect again"
+        static let title = "Strava"
+        static let intro = "KROK can send your new workouts from Apple Health to Strava automatically, including workouts recorded by other apps, which Strava doesn’t pick up from Apple Health on its own."
+        static let compatible = "Compatible with Strava"
+        static let connect = "Connect with Strava"
+        static let connecting = "Connecting…"
+        static let consentTitle = "Before you connect"
+        static let consentWhat = "What is sent: for each new workout, its type, times, GPS route, heart rate, power, cadence, distance, elevation and calories."
+        static let consentWho = "Who gets it: Strava, Inc. in the United States. Strava decides how it uses your workouts under its own privacy policy."
+        static let consentAuto = "When: automatically, a few minutes after each new workout. Workouts from before you connect are never sent."
+        static let consentVisibility = "Who sees them on Strava: your Strava default. Check it in Strava under Settings › Privacy Controls › Activities before you connect."
+        static let consentStop = "How to stop: disconnect here at any time. Workouts already on Strava stay there; delete them in Strava."
+        static let consentFooter = "By connecting, you agree that KROK sends these health and location details to Strava."
+        static let sendTitle = "What KROK sends"
+        static let allWorkouts = "All workouts"
+        static let chooseTypes = "Choose workout types"
+        static let typesFooter = "Your own workout types, most frequent first. When you record a new type, KROK asks before sending it."
+        static let noTypes = "Your workout types appear here once KROK has read your workouts."
+        static let skipApple = "Skip Apple workouts that Strava can import"
+        static let skipAppleOnFooter = "Strava already imports workouts recorded by Apple’s Workout app and Fitness+ from Apple Health."
+        static let skipAppleOffFooter = "Turn off Strava’s own Apple Health upload in the Strava app, or you may get duplicate workouts or lose Fitness+ details."
+        static let waitingTitle = "Needs your answer"
+        static func askType(_ type: String) -> String { "Send \(type) workouts to Strava?" }
+        static let askFooter = "If you don’t answer within 7 days, KROK doesn’t send it."
+        static let yes = "Send"
+        static let no = "Don’t send"
+        static let recentTitle = "Recent workouts"
+        static let noRecent = "New workouts appear here once KROK sends them."
+        static let editsFooter = "Changes you make in Apple Health after a workout was sent don’t reach Strava."
+        static let disconnect = "Disconnect Strava"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "KROK stops sending workouts and removes its access to your Strava account. Workouts already on Strava stay there."
+        static let reconnectNeeded = "Strava no longer accepts KROK’s access. Connect again to keep sending workouts."
+        static let connected = "Connected. New workouts are sent automatically."
+        static let capacityFull = "Sending to Strava is in a small test and is full right now. Please try again later."
+        static let done = "Done"
+
+        /// The connect page's answer, in plain words (nil for success and for a cancel).
+        static func connectMessage(_ result: String) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "expired": return "That took too long. Please try connecting again."
+            case "missing_write_scope": return "Strava didn’t give KROK permission to upload workouts. Connect again and leave “Upload your activities” ticked."
+            case "capacity_full": return capacityFull
+            default: return "Couldn’t connect to Strava. Please try again."
+            }
+        }
+
+        /// One line per workout in the recent list (KROK's own record, never Strava's data).
+        static func state(_ state: String, reason: String?) -> String {
+            switch state {
+            case "processed": return "On Strava"
+            case "duplicate": return "Already on Strava"
+            case "claimed", "posted": return "Sending…"
+            case "delivery_unknown": return "Check Strava: KROK isn’t sure it arrived"
+            case "failed": return "Strava couldn’t take this workout"
+            default: return "Sending…"
+            }
+        }
+
+        /// Why a workout is waiting or was not sent (the phone's own reasons).
+        static func local(_ reason: String?) -> String {
+            switch reason {
+            case "new_type": return "Waiting for your answer"
+            case "unknown_source": return "Not sent: KROK can’t tell which app recorded it yet"
+            case "unsupported_type": return "Not sent: this workout type isn’t supported yet"
+            case "strava_origin": return "Not sent: it came from Strava"
+            case "manual_entry": return "Not sent: entered by hand"
+            case "apple_native", "apple_native_skipped": return "Skipped: Strava imports Apple workouts itself"
+            case "type_not_selected": return "Skipped: type not chosen"
+            case "no_answer": return "Skipped: no answer within 7 days"
+            case "waiting_route": return "Waiting for the GPS route"
+            case "not_synced_yet": return "Waiting for KROK’s sync"
+            case "not_synced": return "Not sent: it never reached KROK’s server"
+            case "file_rejected": return "Not sent: KROK couldn’t build a correct file"
+            case "not_found": return "Not sent: no longer in Apple Health"
+            case "before_connect": return "Not sent: recorded before you connected"
+            case "overlaps_strava_copy", "overlaps_apple_workout": return "Skipped: already on Strava"
+            default: return "Waiting to send"
+            }
+        }
+
+        static func notificationTitle(_ type: String) -> String { askType(type) }
+        static let notificationBody = "It’s a new workout type for KROK. Tap to choose."
+    }
+
     enum Settings {
         static let title = "Settings"
         static let insightsToggle = "Help us build a better KROK"

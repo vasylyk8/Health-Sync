@@ -74,6 +74,7 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         if let pending = event.pendingBatches { payload["pendingBatches"] = pending }
         for (key, value) in event.extra ?? [:] { payload[key] = value }
         if let osMajor = event.osMajor { payload["osMajor"] = osMajor }
+        if let skip = event.skipAppleNative { payload["skipAppleNative"] = skip }
         _ = try await call("recordProductEvent", payload)
     }
 
@@ -135,6 +136,27 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
 
     func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus {
         try Self.decodeFinalSurge(await call("setFinalSurgeSharing", ["on": on]))
+    }
+
+    func stravaConnectStart() async throws -> StravaConnectStart {
+        let d = try await call("stravaConnectStart", [:]) as? [String: Any]
+        if d?["blocked"] as? String == "capacity_full" { return .capacityFull }
+        guard let text = d?["url"] as? String, let url = URL(string: text), url.scheme == "https" else { throw BackendError.badResponse }
+        return .url(url)
+    }
+
+    func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus {
+        let data = try await call("setStravaSettings", ["mode": settings.mode, "types": settings.types, "skipAppleNative": settings.skipAppleNative])
+        guard let data else { throw BackendError.badResponse }
+        return try JSONDecoder().decode(StravaStatus.self, from: JSONSerialization.data(withJSONObject: data))
+    }
+
+    func disconnectStrava() async throws {
+        _ = try await call("disconnectStrava", [:])
+    }
+
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String) async throws -> StravaUploadAnswer {
+        try StravaUploadAnswer.parse(await call("stravaUpload", ["workoutId": workoutId, "connGen": connGen, "startHint": startHint, "fitGzip": fitGzip]))
     }
 
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {

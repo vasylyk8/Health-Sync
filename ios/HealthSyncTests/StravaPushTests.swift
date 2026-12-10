@@ -1,0 +1,268 @@
+import XCTest
+@testable import HealthSync
+
+/// The automatic Strava push on the phone, with a fake Apple Health, a fake server and a settable clock.
+final class StravaPushTests: XCTestCase {
+    private final class Health: StravaHealth, @unchecked Sendable {
+        let lock = NSLock()
+        var list: [StravaWorkout] = []
+        var routes: [String: Bool] = [:]
+        var reads = 0
+        func workouts(endedAfter: Date) async throws -> [StravaWorkout] {
+            lock.withLock { list.filter { Double($0.endMs) / 1000 >= endedAfter.timeIntervalSince1970 } }
+        }
+        func hasRoute(_ id: String) async throws -> Bool? {
+            lock.withLock { list.contains { $0.id == id } ? (routes[id] ?? true) : nil }
+        }
+        func fitInput(_ w: StravaWorkout, sport: (sport: Int, subSport: Int)) async throws -> FITInput? {
+            lock.withLock { reads += 1 }
+            return FITInput(sport: sport.sport, subSport: sport.subSport, startMs: w.startMs, endMs: w.endMs, tzOffsetS: 0, pauses: [], route: [],
+                            hr: [], power: [], cadence: [], distance: [], totals: .init())
+        }
+    }
+
+    private final class Clock: @unchecked Sendable {
+        let lock = NSLock()
+        var t = Date(timeIntervalSince1970: 1_780_000_000)
+        func now() -> Date { lock.withLock { t } }
+        func advance(_ s: TimeInterval) { lock.withLock { t = t.addingTimeInterval(s) } }
+    }
+
+    private final class Log: @unchecked Sendable {
+        let lock = NSLock()
+        var events: [(String, [String: String])] = []
+        var asked: [String] = []
+    }
+
+    private var health: Health!
+    private var backend: FakeBackend!
+    private var clock: Clock!
+    private var log: Log!
+    private var store: MemoryStravaPushStore!
+    private var push: StravaPush!
+
+    override func setUp() {
+        health = Health()
+        backend = FakeBackend()
+        clock = Clock()
+        log = Log()
+        store = MemoryStravaPushStore()
+        let clock = self.clock!, log = self.log!
+        push = StravaPush(health: health, backend: backend, store: store, rules: .bundled, now: { clock.now() },
+                          report: { name, props in log.lock.withLock { log.events.append((name, props)) } },
+                          ask: { type in log.lock.withLock { log.asked.append(type) } })
+    }
+
+    private var connectedAtMs: Int64 { Int64(clock.now().timeIntervalSince1970 * 1000) - 3_600_000 }
+
+    private func config(mode: String = "all", types: [String] = [], skipApple: Bool = true, gen: Int = 1, insights: Bool = false) -> StravaPushConfig {
+        StravaPushConfig(connGen: gen, connectedAtMs: connectedAtMs, mode: mode, types: types, skipAppleNative: skipApple, insightsOn: insights, needsReconnect: false)
+    }
+
+    /// A workout that ended `minutesAgo` minutes before the clock.
+    private func workout(_ id: String, _ act: String = "Running", source: StravaSourceClass = .thirdParty, indoor: Bool = false, minutesAgo: Double = 5) -> StravaWorkout {
+        let end = Int64((clock.now().timeIntervalSince1970 - minutesAgo * 60) * 1000)
+        return StravaWorkout(id: id, startMs: end - 1_800_000, endMs: end, actName: act, source: source, indoor: indoor)
+    }
+
+    private func run() async { await push.run(deadline: clock.now().addingTimeInterval(60)) }
+    private func item(_ id: String) async -> StravaPushItem? { await push.items().first { $0.id == id } }
+
+    func testThirdPartyWorkoutIsSentOnceOnly() async {
+        await push.update(config: config())
+        health.list = [workout("A")]
+        await run()
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["A"])
+        let a = await item("A")
+        XCTAssertEqual(a?.state, .sent)
+        XCTAssertEqual(log.events.filter { $0.0 == "strava_push_decision" }.map { $0.1["decision"] }, ["queued"])
+        XCTAssertNil(log.events.first?.1["category"], "no sport group without the insights opt-in")
+    }
+
+    func testCategoryOnlyWithInsightsOptIn() async {
+        await push.update(config: config(insights: true))
+        health.list = [workout("A", "Cycling")]
+        await run()
+        XCTAssertEqual(log.events.first { $0.0 == "strava_push_decision" }?.1["category"], "ride")
+    }
+
+    func testStravaManualAndAppleWorkoutsAreNotSent() async {
+        await push.update(config: config(skipApple: true))
+        health.list = [workout("S", source: .stravaOrigin), workout("M", source: .manualEntry), workout("W", source: .appleNative)]
+        await run()
+        XCTAssertEqual(backend.stravaUploads, [])
+        let s = await item("S"), m = await item("M"), w = await item("W")
+        XCTAssertEqual(s?.reason, "strava_origin")
+        XCTAssertEqual(m?.reason, "manual_entry")
+        XCTAssertEqual(w?.reason, "apple_native")
+    }
+
+    func testAppleWorkoutsAreSentWhenSkipIsOff() async {
+        await push.update(config: config(skipApple: false))
+        health.list = [workout("W", source: .appleNative)]
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["W"])
+    }
+
+    func testUnknownSourceAndUnsupportedTypeAreHeld() async {
+        await push.update(config: config())
+        health.list = [workout("U", source: .unknown), workout("T", "Swim Bike Run")]
+        await run()
+        XCTAssertEqual(backend.stravaUploads, [])
+        let u = await item("U"), t = await item("T")
+        XCTAssertEqual(u?.state, .held)
+        XCTAssertEqual(u?.reason, "unknown_source")
+        XCTAssertEqual(t?.reason, "unsupported_type")
+    }
+
+    func testWorkoutsFromBeforeTheConnectionAreNeverSent() async {
+        await push.update(config: config())
+        health.list = [workout("OLD", minutesAgo: 120)]
+        await run()
+        XCTAssertEqual(backend.stravaUploads, [])
+        let old = await item("OLD")
+        XCTAssertNil(old)
+    }
+
+    func testNewTypeIsHeldAskedOnceThenSentOnYes() async {
+        await push.update(config: config(mode: "types", types: ["Running"]))
+        health.list = [workout("R"), workout("K1", "Downhill Skiing"), workout("K2", "Downhill Skiing", minutesAgo: 3)]
+        await run()
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["R"])
+        XCTAssertEqual(log.asked, ["Downhill Skiing"])
+        let pending = await push.pendingTypes()
+        XCTAssertEqual(pending, ["Downhill Skiing"])
+        await push.answer(type: "Downhill Skiing", send: true)
+        await run()
+        XCTAssertEqual(Set(backend.stravaUploads), ["R", "K1", "K2"])
+        XCTAssertTrue(log.events.contains { $0.0 == "strava_new_type_prompt" && $0.1["answer"] == "yes" })
+    }
+
+    func testNewTypeAnsweredNoIsSkippedAndNotAskedAgain() async {
+        await push.update(config: config(mode: "types", types: ["Running"]))
+        health.list = [workout("K1", "Yoga")]
+        await run()
+        await push.answer(type: "Yoga", send: false)
+        health.list.append(workout("K2", "Yoga", minutesAgo: 1))
+        await run()
+        XCTAssertEqual(backend.stravaUploads, [])
+        XCTAssertEqual(log.asked, ["Yoga"])
+        let k2 = await item("K2")
+        XCTAssertEqual(k2?.reason, "type_not_selected")
+    }
+
+    func testNoAnswerWithinSevenDaysSkips() async {
+        await push.update(config: config(mode: "types", types: []))
+        health.list = [workout("K", "Rowing")]
+        await run()
+        clock.advance(7 * 86_400 + 60)
+        await run()
+        let k = await item("K")
+        XCTAssertEqual(k?.state, .skipped)
+        XCTAssertEqual(k?.reason, "no_answer")
+        XCTAssertTrue(log.events.contains { $0.0 == "strava_new_type_prompt" && $0.1["answer"] == "timeout" })
+    }
+
+    func testWaitsForTheRouteThenSendsAsSoonAsItArrives() async {
+        await push.update(config: config())
+        health.list = [workout("R", minutesAgo: 1)]
+        health.routes["R"] = false
+        await run()
+        XCTAssertEqual(backend.stravaUploads, [])
+        let r = await item("R")
+        XCTAssertEqual(r?.reason, "waiting_route")
+        clock.advance(60)
+        health.routes["R"] = true
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["R"])
+    }
+
+    func testSendsWithoutRouteAfterFifteenMinutes() async {
+        await push.update(config: config())
+        health.list = [workout("R", minutesAgo: 1)]
+        health.routes["R"] = false
+        await run()
+        clock.advance(16 * 60)
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["R"])
+    }
+
+    func testIndoorWorkoutDoesNotWaitForARoute() async {
+        await push.update(config: config())
+        health.list = [workout("I", indoor: true, minutesAgo: 1)]
+        health.routes["I"] = false
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["I"])
+    }
+
+    func testServerNotReadyRetriesLaterNotSooner() async {
+        await push.update(config: config())
+        backend.stravaAnswer = .retry("not_synced_yet", afterMs: 120_000)
+        health.list = [workout("A")]
+        await run()
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["A"])
+        backend.stravaAnswer = .sent("posted")
+        clock.advance(121)
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["A", "A"])
+        let a = await item("A")
+        XCTAssertEqual(a?.state, .sent)
+    }
+
+    func testReconnectStopsSending() async {
+        await push.update(config: config())
+        backend.stravaAnswer = .reconnect
+        health.list = [workout("A"), workout("B", minutesAgo: 2)]
+        await run()
+        XCTAssertEqual(backend.stravaUploads.count, 1)
+        await run()
+        XCTAssertEqual(backend.stravaUploads.count, 1, "nothing more until the person connects again")
+    }
+
+    func testANewConnectionStartsOver() async {
+        await push.update(config: config(gen: 1))
+        health.list = [workout("A")]
+        await run()
+        await push.update(config: config(gen: 2))
+        let items = await push.items()
+        XCTAssertTrue(items.isEmpty)
+        await push.update(config: nil)
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["A"], "nothing is sent while disconnected")
+    }
+
+    func testDeletedWorkoutIsDropped() async {
+        await push.update(config: config(mode: "types", types: []))
+        health.list = [workout("A", "Rowing")]
+        await run()
+        health.list = []
+        await push.answer(type: "Rowing", send: true)
+        await run()
+        XCTAssertEqual(backend.stravaUploads, [])
+        let a = await item("A")
+        XCTAssertEqual(a?.reason, "not_found")
+    }
+
+    func testCategories() {
+        XCTAssertEqual(StravaPush.category("Running"), "run")
+        XCTAssertEqual(StravaPush.category("Cycling"), "ride")
+        XCTAssertEqual(StravaPush.category("Hiking"), "walk_hike")
+        XCTAssertEqual(StravaPush.category("Swimming"), "swim")
+        XCTAssertEqual(StravaPush.category("Traditional Strength Training"), "strength")
+        XCTAssertEqual(StravaPush.category("Yoga"), "other")
+    }
+
+    func testFileStoreRoundTrip() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let file = FileStravaPushStore(directory: dir)
+        var s = StravaPushState()
+        s.knownTypes = ["Running"]
+        file.save(s)
+        XCTAssertEqual(FileStravaPushStore(directory: dir).load(), s)
+        let excluded = try dir.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
+        XCTAssertEqual(excluded, true)
+    }
+}

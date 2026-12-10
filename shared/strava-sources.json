@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Which Apple Health workouts KROK may push to Strava. Read by the server (firebase/functions/src/strava/classify.ts) and the phone (ios/HealthSync/Strava/SourceClassifier.swift); both are tested against the cases below. Bundle ids are case-sensitive. The apple-native prefixes are UNVERIFIED until the owner's real-device fixtures confirm them (docs/STRAVA.md).",
+  "about": "Which Apple Health workouts KROK may push to Strava. Read by the server (firebase/functions/src/strava/classify.ts) and the phone (ios/HealthSync/Strava/StravaRules.swift); both are tested against the cases below. Bundle ids are case-sensitive. The apple-native prefixes are UNVERIFIED until the owner's real-device fixtures confirm them (docs/STRAVA.md).",
   "rules": {
     "stravaOrigin": { "bundlePrefixes": ["com.strava"] },
     "manualEntry": { "bundleExact": ["com.apple.Health"], "metadataTrue": ["HKWasUserEntered"] },

@@ -30,6 +30,8 @@ export interface StravaStatus {
   connected: boolean;
   status: ConnStatus | null;
   connectedAt: number | null;
+  /** The connection's number: the phone sends it with each upload, so a file built for an earlier connection is refused. */
+  connGen: number | null;
   settings: StravaSettings | null;
   /** The latest deliveries (newest first): KROK's own record, no Strava data. */
   recent: { workoutId: string; state: DeliveryState; reason: FailReason | null; handedAt: number | null; updatedAt: number }[];
@@ -37,9 +39,9 @@ export interface StravaStatus {
 
 export async function stravaStatus(store: StravaStore, uid: string, offered: boolean): Promise<StravaStatus> {
   const c = await store.getConnection(uid);
-  if (!c) return { offered, connected: false, status: null, connectedAt: null, settings: null, recent: [] };
+  if (!c) return { offered, connected: false, status: null, connectedAt: null, connGen: null, settings: null, recent: [] };
   const recent = (await store.recentDeliveries(uid, 20)).map((d: Delivery) => ({ workoutId: d.workoutId, state: d.state, reason: d.reason, handedAt: d.handedAt, updatedAt: d.updatedAt }));
-  return { offered: true, connected: true, status: c.status, connectedAt: c.connectedAt, settings: c.settings, recent };
+  return { offered: true, connected: true, status: c.status, connectedAt: c.connectedAt, connGen: c.connGen, settings: c.settings, recent };
 }
 
 export interface ConnectStartDeps {

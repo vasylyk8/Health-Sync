@@ -52,7 +52,7 @@ const SIZE: Record<number, number> = { [U8]: 1, [U16]: 2, [U32]: 4, [S32]: 4, [E
 const round = (x: number) => Math.floor(x + 0.5);
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 /** A rounded value, or null (written as the field's invalid value) when it does not fit the field: never squeezed in. */
-const fit = (x: number | null, lo: number, hi: number) => { if (x === null) return null; const r = round(x); return r >= lo && r <= hi ? r : null; };
+const fit = (x: number | null, lo: number, hi: number) => { if (x === null || !Number.isFinite(x)) return null; const r = round(x); return r >= lo && r <= hi ? r : null; };
 const fitTime = (unixS: number) => unixS - FIT_EPOCH_S;
 
 const CRC_TABLE = [0x0000, 0xcc01, 0xd801, 0x1400, 0xf001, 0x3c00, 0x2800, 0xe401, 0xa001, 0x6c00, 0x7800, 0xb401, 0x5000, 0x9c01, 0x8801, 0x4400];
@@ -122,10 +122,15 @@ function distanceAt(samples: { s: number; e: number; m: number }[], T: number): 
 
 export function encodeFit(input: FitInput): Uint8Array {
   const S = Math.floor(input.startMs / 1000), E = Math.floor(input.endMs / 1000);
-  const route = [...input.route].sort((a, b) => a.t - b.t);
-  const bySec = (xs: { t: number; v: number }[]) => [...xs].sort((a, b) => a.t - b.t).map((x) => ({ sec: Math.floor(x.t / 1000), v: x.v }));
+  // Every sort breaks ties on all fields, so the phone's encoder (whose sort is not stable) orders exactly the same way.
+  const finite = Number.isFinite;
+  const route = input.route
+    .filter((p) => finite(p.lat) && finite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180)
+    .map((p) => ({ t: p.t, lat: p.lat, lon: p.lon, alt: p.alt !== null && finite(p.alt) ? p.alt : null }))
+    .sort((a, b) => a.t - b.t || a.lat - b.lat || a.lon - b.lon || (a.alt ?? -1e9) - (b.alt ?? -1e9));
+  const bySec = (xs: { t: number; v: number }[]) => xs.filter((x) => finite(x.v)).sort((a, b) => a.t - b.t || a.v - b.v).map((x) => ({ sec: Math.floor(x.t / 1000), v: x.v }));
   const hr = bySec(input.hr), power = bySec(input.power), cadence = bySec(input.cadence);
-  const distance = [...input.distance].filter((d) => d.e > d.s && d.m >= 0).sort((a, b) => a.s - b.s || a.e - b.e);
+  const distance = [...input.distance].filter((d) => d.e > d.s && finite(d.m) && d.m >= 0).sort((a, b) => a.s - b.s || a.e - b.e || a.m - b.m);
 
   // The record timeline: one per second of the route, else one per second with a reading, else start and end.
   const points = new Map<number, { lat: number; lon: number; alt: number | null }>();
@@ -152,7 +157,7 @@ export function encodeFit(input: FitInput): Uint8Array {
   // Timer events: start, stop_all/start around each pause, stop_all at the end.
   const pauses = [...input.pauses]
     .map((p) => ({ s: Math.max(p.startMs, input.startMs), e: Math.min(p.endMs, input.endMs) }))
-    .filter((p) => p.e > p.s).sort((a, b) => a.s - b.s);
+    .filter((p) => p.e > p.s).sort((a, b) => a.s - b.s || a.e - b.e);
   const events: { sec: number; type: number }[] = [{ sec: S, type: 0 }];
   for (const p of pauses) events.push({ sec: Math.floor(p.s / 1000), type: 4 }, { sec: Math.floor(p.e / 1000), type: 0 });
   events.push({ sec: E, type: 4 });

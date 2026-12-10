@@ -1,6 +1,6 @@
 /**
  * Which recorder wrote a workout to Apple Health, for the Strava push (docs/STRAVA.md). The rules live in
- * shared/strava-sources.json so the phone (SourceClassifier.swift) applies exactly the same ones; both are tested
+ * shared/strava-sources.json so the phone (ios/HealthSync/Strava/StravaRules.swift) applies exactly the same ones; both are tested
  * against the cases in that file.
  *
  *   stravaOrigin  Strava's own write-back to Apple Health: never pushed (it would go back to Strava).

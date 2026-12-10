@@ -54,6 +54,9 @@ struct ConnectView: View {
         .sheet(isPresented: $model.showFinalSurge) {
             FinalSurgeSheet().environmentObject(model)
         }
+        .sheet(isPresented: $model.showStrava) {
+            StravaSheet().environmentObject(model)
+        }
         .sheet(isPresented: $model.showBenchmark, onDismiss: { model.finishSpeedTest() }) {
             speedTest
         }
@@ -173,9 +176,13 @@ struct ConnectView: View {
                 }
             }
             .padding(.top, showRecentReady ? 16 : 24)
-            .padding(.bottom, model.finalSurgeOffered ? 12 : 24)
+            .padding(.bottom, model.finalSurgeOffered || model.stravaOffered ? 12 : 24)
             if model.finalSurgeOffered {
                 FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.showFinalSurge = true }
+                    .padding(.bottom, model.stravaOffered ? 12 : 24)
+            }
+            if model.stravaOffered {
+                StravaPill(status: model.strava ?? .notConnected, waiting: !model.stravaPendingTypes.isEmpty) { model.showStrava = true }
                     .padding(.bottom, 24)
             }
         }
@@ -299,6 +306,38 @@ struct FinalSurgePill: View {
         .accessibilityLabel(ok ? "\(Copy.FinalSurge.name), \(Copy.Home.connected)" : status.needsReconnect ? Copy.FinalSurge.reconnectRow : Copy.FinalSurge.connectRow)
         .accessibilityHint("Opens your training plan settings")
         .accessibilityIdentifier("finalSurge")
+    }
+}
+
+/// Strava as a full-width pill: "Send workouts to Strava", "Strava ✓", or a nudge (connect again, a question waiting).
+struct StravaPill: View {
+    let status: StravaStatus
+    let waiting: Bool
+    let action: () -> Void
+
+    private var ok: Bool { status.connected && !status.needsReconnect && !waiting }
+    private var label: String {
+        if !status.connected { return Copy.Strava.connectRow }
+        if status.needsReconnect { return Copy.Strava.reconnectRow }
+        if waiting { return Copy.Strava.pendingRow }
+        return Copy.Strava.name
+    }
+
+    var body: some View {
+        Button(action: action) {
+            if ok {
+                HStack(spacing: 8) {
+                    Text(Copy.Strava.name).lineLimit(1).minimumScaleFactor(0.8)
+                    CheckBadge(size: 22)
+                }
+            } else {
+                Text(label).lineLimit(1).minimumScaleFactor(0.8)
+            }
+        }
+        .buttonStyle(PillButtonStyle(kind: .outline, horizontalPadding: 12))
+        .accessibilityLabel(ok ? "\(Copy.Strava.name), \(Copy.Home.connected)" : label)
+        .accessibilityHint("Opens your Strava settings")
+        .accessibilityIdentifier("strava")
     }
 }
 

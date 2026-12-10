@@ -6,7 +6,8 @@ Sends a KROK user's new workouts from Apple Health to their own Strava account, 
 
 ## Status (Dec 2026)
 - **Server:** built, tested with a fake Strava, deployed **switched off** (`STRAVA_ENABLED=false`). Offered only to the owner's account (`STRAVA_TESTERS`, hashed label). Never to the synthetic monitor.
-- **iPhone:** not built yet (FIT file builder, push queue, Strava screen).
+- **iPhone:** written, not yet compiled or tested (no Swift in the build cloud; `ios-ci` runs only on a pull request or `main`). `ios/HealthSync/Strava/` holds the source rules, the FIT encoder (byte-for-byte port of the server's, checked against `shared/strava-fit-fixtures.json`), the Apple Health reader and the push queue; `Views/StravaSheet.swift` is the screen. Hidden unless the server offers Strava to the account.
+- **Phone push, in short:** after each sync, workout wake-up, route wake-up, phone unlock and background refresh, the phone looks at workouts that ended after connecting (last 8 days at most), applies the same rules as the server, waits up to 15 minutes for an outdoor route, builds the file and hands it to `stravaUpload`. A new type in "Choose" mode is held and asked about once (notification plus the Strava screen); no answer in 7 days means not sent. Its queue is a file excluded from backups, holding ids, type names and times only.
 - **Not verified:** anything against real Strava (strava.com is blocked from the build cloud), Apple bundle ids of each recorder, Strava's duplicate behaviour, calories meaning. Settled by the owner's real-phone checklist below.
 - **Release gate:** stays owner-only until the real-phone checklist passes, the legal wording below is approved, and Strava's answer to Q1 is not a no.
 
