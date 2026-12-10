@@ -22,9 +22,12 @@ final class StravaUITests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
-    private func scrollTo(_ app: XCUIApplication, _ e: XCUIElement) {
+    /// Rows below the fold of a Form are not in the accessibility tree until scrolled to (smaller phones).
+    @discardableResult
+    private func scrollTo(_ app: XCUIApplication, _ e: XCUIElement) -> Bool {
         var tries = 0
-        while !e.isHittable && tries < 6 { app.swipeUp(); tries += 1 }
+        while !(e.exists && e.isHittable) && tries < 8 { app.swipeUp(); tries += 1 }
+        return e.waitForExistence(timeout: 2)
     }
 
     func testStravaIsHiddenUntilOffered() {
@@ -48,8 +51,8 @@ final class StravaUITests: XCTestCase {
         scrollTo(app, choose)
         choose.tap()
         let running = app.switches["stravaType.Running"]
-        XCTAssertTrue(running.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.switches["stravaType.Cycling"].exists)
+        XCTAssertTrue(scrollTo(app, running))
+        XCTAssertTrue(scrollTo(app, app.switches["stravaType.Cycling"]))
         XCTAssertFalse(app.switches["stravaType.Downhill Skiing"].exists)
 
         // Turning off the Apple skip shows the duplicate warning.
@@ -66,17 +69,22 @@ final class StravaUITests: XCTestCase {
         let confirm = app.sheets.buttons["Disconnect"].exists ? app.sheets.buttons["Disconnect"] : app.buttons["Disconnect"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
-        XCTAssertTrue(app.buttons["stravaConnect"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[Self.consentWho].waitForExistence(timeout: 5))
+        XCTAssertTrue(scrollTo(app, app.buttons["stravaConnect"]))
     }
 
     func testFullPilotSaysSo() {
         let app = launch(["-stravaFull"])
         openSheet(app)
+        XCTAssertTrue(app.staticTexts[Self.consentWho].waitForExistence(timeout: 5))
         let connect = app.buttons["stravaConnect"]
-        XCTAssertTrue(connect.waitForExistence(timeout: 5))
-        scrollTo(app, connect)
+        XCTAssertTrue(scrollTo(app, connect))
         connect.tap()
-        XCTAssertTrue(element(app, "stravaError").waitForExistence(timeout: 5))
+        // The message sits at the top of the sheet.
+        let error = element(app, "stravaError")
+        var tries = 0
+        while !error.exists && tries < 8 { app.swipeDown(); tries += 1 }
+        XCTAssertTrue(error.waitForExistence(timeout: 5))
         XCTAssertFalse(element(app, "stravaStatus").exists)
     }
 
