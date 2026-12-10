@@ -130,6 +130,13 @@ Publishing a batch is one Firestore transaction that checks the user's `generati
 - `users/{uid}/plannedWorkouts/{workoutKey}`: `{ key, date (calendar day, YYYY-MM-DD, never timezone-converted), listHash, rowJson, stepsJson, firstSeenAt, updatedAt, history[≤3] }`. `rowJson`/`stepsJson` are Final Surge's own JSON, kept whole; `history` holds earlier versions after coach edits.
 - Written only by the sync (first import: 365 days back, 42 ahead; then every 3 h: 7 back, 28 ahead). Every write is a transaction that checks the account's `generation`, `deleting` and the connection's `connVersion`, so nothing survives a disconnect, reconnect or deletion that started meanwhile. A workout is removed only after a complete listing of the window.
 
+### Strava push (not read by any AI tool; docs/STRAVA.md)
+- `users/{uid}/integrations/strava`: `{ provider, connGen, tokens, status (ok|reconnect), connectedAt, settings {mode all|types, types[], skipAppleNative}, refreshLeaseUntil, updatedAt }`. `tokens` is a Cloud KMS ciphertext (`krok/strava-token`, bound to the uid) of the access/refresh pair; only `krok-strava-push` can decrypt. No Strava athlete profile is stored.
+- `users/{uid}/stravaDeliveries/{workoutId}`: KROK's own delivery record `{ workoutId, connGen, state (claimed|posted|processed|duplicate|failed|delivery_unknown), reason, claimedAt, handedAt, updatedAt, upload {id, at} | absent }`. The Strava upload id is removed once settled, and by the daily cleanup after 24 h at the latest. No Strava activity id is stored.
+- `stravaOAuthStates/{sha256(state)}`: single-use connect attempt, expires after 10 minutes (TTL `expireAt`).
+- Eligibility is decided on the server from the synced workout summary (`src`, `bid`, `extra.md`, times, type) with the rules in `shared/strava-sources.json`. Workouts written by Strava (`com.strava*`) and manual Health entries are never sent. Workouts Strava wrote into Apple Health stay visible to the AI tools like any other Apple Health data (pending Strava's answer to Q4).
+- Disconnect and account deletion revoke the tokens at Strava (retried task) before the documents are deleted.
+
 ### Visible vs accepted
 The phone's upload ack only means **accepted**. "Synced" in the app and every tool's coverage come from `visibleAt`/coverage, set only when the manifest is published.
 
@@ -144,7 +151,7 @@ The phone's upload ack only means **accepted**. "Synced" in the app and every to
 ## 6. Deletion ("Delete all my data")
 1. The callable sets `users/{uid}.deleting=true`, bumps `generation` and deletes all token hashes (connectors stop immediately).
 2. It enqueues a Cloud Tasks job (retried until success) that deletes `incoming/{uid}/`, `data/{uid}/` (including raw streams), all Firestore docs under `users/{uid}` (manifests, workout indexes and linked analytics milestones), product events, access-log entries, the account id in analytics day sets, and finally the Auth user. Before that, when deletion begins, the account's identifier-free share of the last 40 days of aggregate counts is added to `analyticsAdjustments` so recent totals do not shift.
-3. Ingestion checks `deleting`/`generation` inside its publish transaction and discards late work. The Final Surge sync does the same, and its data (encrypted login, plans) lives under `users/{uid}`, so step 2 removes it. Disconnecting Final Surge alone deletes the login and every plan at once.
+3. Ingestion checks `deleting`/`generation` inside its publish transaction and discards late work. The Final Surge sync does the same, and its data (encrypted login, plans) lives under `users/{uid}`, so step 2 removes it. Strava tokens are revoked at Strava first, then removed the same way. Disconnecting Final Surge alone deletes the login and every plan at once.
 4. Storage soft-delete is disabled on the bucket, so deleted objects are gone. The privacy policy states deletion completes within 24 h.
 5. One-off migration: `scripts/tasks/cleanup-legacy` removes the data types of the previous app version (after backing them up for 14 days).
 
