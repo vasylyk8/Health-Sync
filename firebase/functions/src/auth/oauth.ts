@@ -13,7 +13,8 @@ export const OAUTH_SCOPES = ['health:workouts:read', 'health:daily:read', 'healt
 export const DEFAULT_SCOPES = ['health:workouts:read', 'health:daily:read', 'health:routes:read', 'offline_access'];
 const ACCESS_MS = 15 * 60_000;
 const GRANT_MS = 30 * 86_400_000;
-const REQUEST_MS = 10 * 60_000;
+// Long enough for a new user to install the app, connect Apple Health and come back to this page (was 10 minutes).
+const REQUEST_MS = 30 * 60_000;
 // Firebase Hosting forwards only __session to rewritten Cloud Functions.
 export const CONSENT_COOKIE = '__session';
 

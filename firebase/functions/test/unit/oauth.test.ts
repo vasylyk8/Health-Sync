@@ -66,8 +66,12 @@ describe('KROK OAuth identity and credential lifecycle', () => {
     const p = await begin();
     await expect(oauth.finishConsent(p.id, p.csrf, 'someone-else', true, false)).rejects.toThrow(/iPhone/);
   });
+  it('keeps a connection request open for 30 minutes, long enough to set up the app', async () => {
+    const p = await begin(); now += 25 * 60_000;
+    await expect(oauth.describeRequest(p.id, p.csrf)).resolves.toMatchObject({ provider: expect.any(String) });
+  });
   it('refuses expired pending requests and codes', async () => {
-    const p = await begin(); now += 11 * 60_000;
+    const p = await begin(); now += 31 * 60_000;
     await expect(oauth.describeRequest(p.id, p.csrf)).rejects.toThrow(/expired/);
     const p2 = await begin();
     const url = new URL(await oauth.finishConsent(p2.id, p2.csrf, uid, true, false));

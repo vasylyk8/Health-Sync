@@ -11,7 +11,9 @@ const cookie = (req: Request): string => {
   return found?.slice(CONSENT_COOKIE.length + 1) ?? '';
 };
 
-export function createOAuthRouter(provider: KrokOAuth, verifyLogin: (token: string) => Promise<LoginIdentity>, limiter: RateLimiter) {
+/** `onConnected` is told (best effort) when an assistant connection was approved, for the Android demand test's counts. */
+export function createOAuthRouter(provider: KrokOAuth, verifyLogin: (token: string) => Promise<LoginIdentity>, limiter: RateLimiter,
+  onConnected?: (request: string) => Promise<void>) {
   const app = express();
   app.disable('x-powered-by');
   // Cloud Run appends a trusted hop. Do not trust the leftmost, client-supplied IP.
@@ -76,6 +78,7 @@ export function createOAuthRouter(provider: KrokOAuth, verifyLogin: (token: stri
         uid = identity.uid;
       }
       const redirect = await provider.finishConsent(body.request, cookie(req), uid, body.approve, body.fullRoutes === true);
+      if (body.approve && onConnected) await onConnected(body.request).catch(() => undefined);
       res.clearCookie(CONSENT_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
       res.json({ redirect });
     } catch (error) {

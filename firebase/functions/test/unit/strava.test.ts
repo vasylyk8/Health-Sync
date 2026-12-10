@@ -197,7 +197,7 @@ describe('Strava connect', () => {
   it('reports a cancelled approval', async () => {
     const t = setup();
     const state = await begin(t);
-    expect((await handleStravaCallback({ store: t.store, client: t.client, crypter: t.crypter }, { state, error: 'access_denied' })).outcome).toBe('cancelled');
+    expect((await handleStravaCallback({ store: t.store, client: t.client, crypter: t.crypter, now: () => NOW }, { state, error: 'access_denied' })).outcome).toBe('cancelled');
     expect(t.store.conns.size).toBe(0);
   });
 

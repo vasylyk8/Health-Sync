@@ -1,5 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore';
-import { isInternal } from '../analytics/rollup.js';
+import { QUESTION_GAP_MS, isInternal } from '../analytics/rollup.js';
 import { AnalyticsQueryError } from '../analytics/query.js';
 import { TOPICS } from '../analytics/topics.js';
 import type { UserDoc } from '../store/types.js';
@@ -145,21 +145,13 @@ export async function usagePatterns(db: Firestore, start: string, end: string) {
   if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) throw new AnalyticsQueryError('bad_request', 'start_date must be on or before end_date.');
   if (e - s > 90 * DAY_MS) throw new AnalyticsQueryError('bad_request', 'At most 90 days (the access log keeps 90 days).');
   const [access, users] = await Promise.all([
-    db.collection('accessLog').where('at', '>=', s).where('at', '<', e).select('uid', 'ok', 'topic').get(),
-    db.collection('users').select('analytics').get(),
+    db.collection('accessLog').where('at', '>=', s).where('at', '<', e).select('uid', 'ok', 'topic', 'at').get(),
+    db.collection('users').select('analytics', 'deleting').get(),
   ]);
   const internal = new Set(users.docs.filter((d) => isInternal({ uid: d.id, analytics: d.get('analytics') as UserDoc['analytics'] })).map((d) => d.id));
-  const topics: Record<string, number> = Object.fromEntries(TOPICS.map((t) => [t, 0]));
-  const perPerson = new Map<string, number>();
-  let untagged = 0;
-  for (const d of access.docs) {
-    const uid = String(d.get('uid'));
-    if (internal.has(uid) || d.get('ok') !== true) continue;
-    perPerson.set(uid, (perPerson.get(uid) ?? 0) + 1);
-    const t = d.get('topic');
-    if (typeof t === 'string' && t in topics) topics[t]!++; else untagged++;
-  }
-  const counts = [...perPerson.values()];
+  // Same people as usage_overview: known accounts that are not internal and not being deleted.
+  const real = new Set(users.docs.filter((d) => !internal.has(d.id) && d.get('deleting') !== true).map((d) => d.id));
+  const q = summarizeQuestions(access.docs.map((d) => ({ uid: String(d.get('uid')), at: Number(d.get('at')), ok: d.get('ok') === true, topic: d.get('topic') })).filter((r) => real.has(r.uid)));
   const weeks = (e - s) / (7 * DAY_MS);
   const bucket = (n: number) => { const w = n / weeks; return w < 1 ? 'under 1 a week' : w < 3 ? '1-3 a week' : w < 7 ? '3-7 a week' : '7+ a week'; };
   const events = await db.collection('productEvents').where('at', '>=', s).where('at', '<', e).select('uid', 'name', 'screen', 'answer', 'reason', 'type').get();
@@ -171,16 +163,50 @@ export async function usagePatterns(db: Firestore, start: string, end: string) {
   };
   return {
     period: { start, end, timezone: 'UTC' },
-    questions: sum(counts),
-    activePeople: counts.length,
-    topics: Object.fromEntries(Object.entries(topics).sort((a, b) => b[1] - a[1])),
-    questionsBeforeTopicTracking: untagged,
-    frequency: tally(counts.map(bucket)),
+    questions: q.questions,
+    activePeople: q.activePeople,
+    topics: Object.fromEntries(Object.entries(q.topics).sort((a, b) => b[1] - a[1])),
+    questionsBeforeTopicTracking: q.untagged,
+    frequency: tally([...q.perPerson.values()].map(bucket)),
     screens: by('screen_viewed', 'screen'),
     insightsAnswers: by('insights_answered', 'answer'),
     notificationAnswers: by('notifications_answered', 'answer'),
     notificationsOpened: by('notification_opened', 'type'),
     exitReasons: by('exit_reason', 'reason'),
-    notes: ['Topics are worked out from which KROK tool the assistant used, never from the question text. Internal accounts excluded.'],
+    notes: ['Questions are estimated as in usage_overview: one person\'s tool calls less than 3 minutes apart are one question.',
+      'Topics are worked out from which KROK tool the assistant used, never from the question text. A question that touched several topics counts once under each, so topics can add up to more than questions. Internal accounts excluded.'],
   };
+}
+
+interface AccessCall { uid: string; at: number; ok: boolean; topic?: unknown }
+
+/**
+ * Groups tool calls into estimated questions exactly as the daily rollup does (calls under QUESTION_GAP_MS apart are
+ * one question), then counts questions per person and per topic. Only successful calls contribute a topic.
+ */
+export function summarizeQuestions(calls: AccessCall[]) {
+  const topics: Record<string, number> = Object.fromEntries(TOPICS.map((t) => [t, 0]));
+  const byUid = new Map<string, AccessCall[]>();
+  for (const c of calls) { const l = byUid.get(c.uid) ?? []; l.push(c); byUid.set(c.uid, l); }
+  const perPerson = new Map<string, number>();
+  let questions = 0, untagged = 0, activePeople = 0;
+  for (const [uid, rows] of byUid) {
+    rows.sort((a, b) => a.at - b.at);
+    if (rows.some((r) => r.ok)) activePeople++;
+    let seen: Set<string> | null = null, anyOk = false, prev = -Infinity;
+    const close = () => {
+      if (!seen) return;
+      questions++; perPerson.set(uid, (perPerson.get(uid) ?? 0) + 1);
+      if (seen.size) for (const t of seen) topics[t]!++;
+      else if (anyOk) untagged++;
+    };
+    for (const r of rows) {
+      if (r.at - prev > QUESTION_GAP_MS) { close(); seen = new Set(); anyOk = false; }
+      anyOk ||= r.ok;
+      if (r.ok && typeof r.topic === 'string' && r.topic in topics) seen!.add(r.topic);
+      prev = r.at;
+    }
+    close();
+  }
+  return { questions, activePeople, topics, untagged, perPerson };
 }
