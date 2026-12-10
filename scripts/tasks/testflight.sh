@@ -3,8 +3,7 @@
 source "$(dirname "$0")/lib.sh"
 : "${BUNDLE_ID:?}" "${APPLE_TEAM_ID:?}" "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}" "${ASC_KEY_P8:?}"
 cd "$ROOT/ios"
-sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-xcodebuild -version
+source "$ROOT/scripts/ci/select-xcode.sh"
 command -v xcodegen >/dev/null || brew install xcodegen
 command -v bundle >/dev/null || gem install bundler --no-document
 

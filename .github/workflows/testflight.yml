@@ -12,7 +12,20 @@ concurrency:
   group: testflight
   cancel-in-progress: false
 jobs:
+  # Seconds on Linux before a Mac is taken: Apple refuses builds for an already approved version.
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: App version is still open for TestFlight builds
+        env:
+          BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: python3 scripts/tasks/app-version-check.py
   upload:
+    needs: version
     runs-on: macos-latest
     timeout-minutes: 90
     env:
@@ -42,5 +55,4 @@ jobs:
           ruby-version: '3.3'
       - if: env.HAS_SECRETS == 'true'
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           scripts/tasks/testflight.sh
