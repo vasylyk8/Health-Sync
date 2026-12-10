@@ -66,7 +66,7 @@ describe('KROK Analytics MCP', () => {
   it('is a separate aggregate-only read-only connector', async () => {
     const client = await connect();
     const tools = await client.listTools();
-    expect(tools.tools.map((t) => t.name).sort()).toEqual(['activation_funnel', 'android_demand', 'cost_overview', 'cost_trend', 'data_integrity', 'metric_definition', 'reliability', 'retention', 'strava_overview', 'usage_overview', 'usage_patterns']);
+    expect(tools.tools.map((t) => t.name).sort()).toEqual(['activation_funnel', 'android_demand', 'cost_overview', 'cost_trend', 'data_integrity', 'feedback', 'metric_definition', 'reliability', 'retention', 'strava_overview', 'usage_overview', 'usage_patterns']);
     expect(tools.tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
     expect(client.getInstructions()).toMatch(/aggregate product-usage/);
     expect(client.getInstructions()).toMatch(/never contains Apple Health values/);
@@ -78,7 +78,7 @@ describe('KROK Analytics MCP', () => {
     const client = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['audience_overview', 'user_list', 'user_detail', 'usage_patterns', 'workout_areas']));
-    expect(names).toHaveLength(15);
+    expect(names).toHaveLength(16);
     const text = client.getInstructions() ?? '';
     expect(text).toMatch(/only people who said yes/);
     expect(text).not.toMatch(/never contains Apple Health values/);

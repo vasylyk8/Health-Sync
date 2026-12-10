@@ -94,6 +94,8 @@ struct ConnectView: View {
                     Button { model.showSettings = true } label: { Label(Copy.Menu.settings, systemImage: "gearshape") }
                         .accessibilityIdentifier("settingsMenu")
                 }
+                Button { model.openMessageUs() } label: { Label(Copy.Feedback.menu, systemImage: "envelope") }
+                    .accessibilityIdentifier("messageUsMenu")
                 Link(destination: Theme.supportURL) { Label(Copy.Menu.help, systemImage: "questionmark.circle") }
                 Link(destination: Theme.privacyURL) { Label(Copy.Menu.privacy, systemImage: "hand.raised") }
                 if !model.appleAccountLinked && !model.isReviewDemo {
@@ -184,6 +186,18 @@ struct ConnectView: View {
             if model.stravaOffered {
                 StravaPill(status: model.strava ?? .notConnected, waiting: !model.stravaPendingTypes.isEmpty) { model.showStrava = true }
                     .padding(.bottom, 24)
+            }
+            if !model.isReviewDemo {
+                Button { model.openMessageUs() } label: {
+                    Text(Copy.Feedback.homeLink)
+                        .smallText()
+                        .foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .padding(.top, -16)
+                .padding(.bottom, 4)
+                .accessibilityIdentifier("messageUsHome")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

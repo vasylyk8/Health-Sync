@@ -12,6 +12,7 @@ import { workoutAreas } from '../insights/areas.js';
 import { audienceOverview, userDetail, userList, usagePatterns } from '../insights/owner.js';
 import { androidDemand } from '../demand/demand.js';
 import { stravaOverview } from './strava.js';
+import { listFeedback } from '../feedback/feedback.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('UTC date, YYYY-MM-DD');
 const output = z.object({}).passthrough();
@@ -59,6 +60,8 @@ function buildServer(db: Firestore, insights: boolean): McpServer {
     { start_date: date, end_date: date }, (a) => androidDemand(db, String(a.start_date), String(a.end_date)));
   register('strava_overview', 'Strava push (pilot)', 'How people use automatic push to Strava, up to 90 days: funnel from the Strava screen to connecting to the first workout handed over, handovers per person and week, why workouts were or were not queued, settings chosen, answers to new-type prompts, retries before handover and disconnects. KROK\'s own events only: what Strava did with an upload is not included. Groups under 5 people are withheld.',
     { start_date: date, end_date: date }, (a) => stravaOverview(db, String(a.start_date), String(a.end_date)));
+  register('feedback', 'Messages from people', 'Messages people sent from the KROK app ("Message us" and the top-user card asking what to build next), newest first: text, whether the sender was a top user, the reply email only if they asked for a reply, and app version. Never an account ID. Each call is recorded.',
+    { days: z.number().int().min(1).max(365).optional() }, (a) => listFeedback(db, (a.days as number | undefined) ?? 30));
   if (!insights) return server;
   register('audience_overview', 'Who opted in: overview', 'How many people said yes to "Help us build a better KROK", and across them: age bands, sex, sports, weekly training hours, running volume, source apps and devices, assistants and question frequency.',
     {}, () => audienceOverview(db));

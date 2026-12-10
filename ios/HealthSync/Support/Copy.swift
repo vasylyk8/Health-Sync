@@ -119,6 +119,29 @@ enum Copy {
         static let done = "Done"
     }
 
+    /// "Message us" and the top-user card. Short, plain words: many people read them in a second language.
+    enum Feedback {
+        static let menu = "Message us"
+        static let homeLink = "Questions or ideas? Message us"
+        static let welcomeLink = "Questions? Message us"
+        static let title = "Message us"
+        static let body = "Questions, problems or ideas? Tell us."
+        static let placeholder = "Your message"
+        static let topTitle = "You are a top KROK user"
+        static let topBody = "Thank you for using KROK so much. What feature should we build next?"
+        static let topPlaceholder = "Your idea"
+        static let emailToggle = "Email me about this"
+        static let emailPlaceholder = "Your email"
+        static let noHealthDetails = "Please don't write health details."
+        static let send = "Send"
+        static let notNow = "Not now"
+        static let cancel = "Cancel"
+        static let thanks = "Thank you! We read every message."
+        static let done = "Done"
+        static let failed = "Could not send. Check your connection and try again."
+        static let badEmail = "Please check your email address."
+    }
+
     enum Notifications {
         static let title = "Get a nudge from KROK"
         static let body = "We'll let you know when a workout is ready to ask your AI about, if syncing stops, and when we add something new."

@@ -32,6 +32,8 @@ const integ = (await db.collectionGroup("integrations").get()).docs;
 const fs = new Set(integ.filter((d) => d.id === "finalsurge").map((d) => d.ref.parent.parent.id));
 // Strava: only whether a connection exists and if it needs reconnecting. Nothing from Strava itself is read.
 const strava = new Map(integ.filter((d) => d.id === "strava").map((d) => [d.ref.parent.parent.id, d.get("status") === "reconnect" ? "reconnect" : "ok"]));
+// Messages from "Message us" and the top-user card: counts only, never the text (read it with the feedback analytics tool).
+const feedback = (await db.collectionGroup("feedback").where("at", ">=", now - 3 * DAY).select("at", "topUser").get()).docs.map((f) => ({ at: f.get("at"), top: f.get("topUser") === true }));
 const days = { [yesterday]: { newPeople: 0, questions: 0, askers: new Set(), calls: 0, failed: 0, complete: 0, withCompleteness: 0, shareYes: 0, shareNotNow: 0 }, [dayBefore]: { newPeople: 0, questions: 0, askers: new Set(), calls: 0, failed: 0, complete: 0, withCompleteness: 0, shareYes: 0, shareNotNow: 0 } };
 for (const d of users) {
   const a = d.get("analytics") ?? {}, s = since(a), r = (calls.get(d.id) ?? []).sort((x, y) => x.at - y.at);
@@ -53,11 +55,14 @@ for (const d of users) {
     qToday: qStarts.filter((t) => dkey(t) === today).length, q7: qStarts.filter((t) => t >= now - 7 * DAY).length, qTotal: qStarts.length,
     qYesterday: qStarts.filter((t) => dkey(t) === yesterday).length, qDayBefore: qStarts.filter((t) => dkey(t) === dayBefore).length,
     daysSinceSignup: daysSince, activeDays: new Set(qStarts.map(dkey)).size,
+    // Top user (🔥): used KROK on at least 3 different days in the last 14 (src/feedback/feedback.ts; the app uses the person own time zone).
+    activeDays14: new Set(r.filter((x) => x.ok && x.at >= now - 14 * DAY && dkey(x.at) > dkey(now - 14 * DAY)).map((x) => dkey(x.at))).size,
     firstQHours: typeof a.activatedAt === "number" ? Math.max(0, Math.round((a.activatedAt - s) / 360000) / 10) : null,
     storedMB: Math.round(bytes / 1e5) / 10, share: d.get("insights.on") ? "yes" : d.get("insights.declines") ? "not now" : "not asked",
     failed: r.filter((x) => !x.ok).length, missingPct: okc.length ? Math.round(100 * okc.filter((x) => x.complete === false).length / okc.length) : null,
     lastSync: d.get("lastVisibleAt") ? dkey(d.get("lastVisibleAt")) : null, finalSurge: fs.has(d.id), notifications: !!d.get("push.token"), strava: strava.get(d.id) ?? null, lastOpened: opened.has(d.id) ? dkey(opened.get(d.id)) : null }));
 }
 console.log("META " + JSON.stringify({ tz: TZ, today, yesterday, dayBefore, people: users.length }));
-for (const [k, a] of Object.entries(days)) console.log("DAY " + JSON.stringify({ day: k, newPeople: a.newPeople, questions: a.questions, peopleWhoAsked: a.askers.size, calls: a.calls, failed: a.failed, completePct: a.withCompleteness ? Math.round(100 * a.complete / a.withCompleteness) : null, shareYes: a.shareYes, shareNotNow: a.shareNotNow }));
+for (const [k, a] of Object.entries(days)) console.log("DAY " + JSON.stringify({ day: k, newPeople: a.newPeople, questions: a.questions, peopleWhoAsked: a.askers.size, calls: a.calls, failed: a.failed, completePct: a.withCompleteness ? Math.round(100 * a.complete / a.withCompleteness) : null, shareYes: a.shareYes, shareNotNow: a.shareNotNow,
+  messages: feedback.filter((f) => dkey(f.at) === k).length, messagesFromTopUsers: feedback.filter((f) => f.top && dkey(f.at) === k).length }));
 '

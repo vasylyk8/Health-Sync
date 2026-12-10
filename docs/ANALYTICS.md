@@ -60,6 +60,19 @@ When it is asked: right after Sign in with Apple during onboarding (before the n
 - Profile: built for one person right after they say yes (`buildInsightsProfileTask`, queued by `setInsightsConsent`, and again an hour later while a new sign-up's history uploads), and rebuilt for everyone by the daily `buildInsightsProfiles` job (06:30 America/Toronto, follows daylight saving, ahead of the 07:00 Toronto report). Queueing never fails the answer; a failed build is retried twice, then left to the daily job. Both write `users/{uid}/insights/profile` for consenting, non-internal, non-deleting people: age, sex, height; latest weight and body fat and weekly weight for 52 weeks; sessions, km and hours per sport per week (12 weeks) and 52-week totals (the same session from two sources counted once, the Watch wins); running pace and heart rate per week; sleep, resting HR, HRV, VO2 max and steps; source apps and device types from workouts (Apple's own sources named by device type, never the device's name); usage (sign-up, last active, assistants, questions per week, topics, app opens, app version, region bucket, iOS version). Missing values are null, never zero. Never included: cycle data, routes or streams, nutrition. Consent is re-checked in a transaction before each write.
 - Turning it off deletes the profile in the same transaction; deleting the account deletes the profile and consent log with the user.
 
+## Messages and top users
+
+- **Top user** (🔥 in the daily report): used KROK (a successful AI data call) on at least 3 different days in the last 14, in the person's own time zone (`TOP_USER_MIN_DAYS`, `TOP_USER_WINDOW_DAYS` in `src/feedback/feedback.ts`). Chosen on 10 Dec 2026 to cover about a quarter of people (6 of 27 then). Days, not question counts: one long chat cannot make someone a top user.
+- **Message us** (••• menu, bottom of Home, welcome screen) and the **top-user card** ("What feature should we build next?", shown once to top users; "Not now" waits 14 days, never after the second) call `sendFeedback`. Stored in `users/{uid}/feedback/{id}` (deleted with the account): text (max 2,000 characters), date, kind, app version, whether the sender was a top user, a random `ref`, and the reply email only if the person ticked "Email me about this". The text and email never go to logs, analytics or the daily report (counts only).
+- The owner reads messages with the `feedback` analytics tool (no account IDs; each call is recorded in `analyticsAccess`).
+- `getStatus` returns `topUserAsk`; screens `message_us` and `top_user` are counted with `screen_viewed`.
+
+## Why syncs fail
+
+`sync_finished` with outcome `error` carries `errorKind` from a fixed list (`health_locked`, `health_denied`, `network`, `auth`, `server`, `upload`, `other`; never the error text). `reliability` reports `sync_failure_reasons` (`offline`, those kinds, or `not_reported` from app versions before this field). `health_locked` means iOS ran the sync while the phone was locked, when Apple Health cannot be read.
+
+The install funnel counts the two Health steps as reached when an install's first batch synced: app versions before 1.1 did not report them, which made the drop before Apple Health look much larger than it was.
+
 ## Storage and deletion
 
 - One-time milestones live on `users/{uid}.analytics` and are deleted with the account. App events and MCP access logs expire after 90 days.

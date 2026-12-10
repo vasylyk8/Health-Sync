@@ -56,7 +56,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, topUserAsk: topUserAsk)
         }
     }
 
@@ -125,6 +125,19 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {
         lock.withLock { pushSettings.append((token, clearToken, sync, workout, news)) }
     }
+    /// What `status()` reports for the top-user card; nil (an older server) by default.
+    var topUserAsk: Bool?
+    private(set) var feedback: [(kind: String, text: String, replyEmail: String?)] = []
+    private(set) var topUserSnoozes = 0
+    var feedbackFails = false
+    func sendFeedback(kind: String, text: String, replyEmail: String?, appVersion: String) async throws {
+        try lock.withLock {
+            if feedbackFails { throw BackendError.badResponse }
+            feedback.append((kind, text, replyEmail))
+            if kind == "top_user" { topUserAsk = false }
+        }
+    }
+    func snoozeTopUserCard() async throws { lock.withLock { topUserSnoozes += 1; topUserAsk = false } }
 
     func signOut() async {}
 
