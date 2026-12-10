@@ -7,7 +7,6 @@ const signIn = document.querySelector<HTMLButtonElement>('#sign-in')!;
 const approve = document.querySelector<HTMLButtonElement>('#approve')!;
 const deny = document.querySelector<HTMLButtonElement>('#deny')!;
 const request = new URL(location.href).searchParams.get('request');
-const fullRoutes = document.querySelector<HTMLInputElement>('#full-routes')!;
 const newUser = document.querySelector<HTMLElement>('#new-user')!;
 
 /**
@@ -74,8 +73,7 @@ async function start() {
   const extras = [scopes.includes('health:events:read') && 'nutrition entries', scopes.includes('health:profile:read') && 'health profile (age, sex)']
     .filter(Boolean).join(' and ');
   document.querySelector<HTMLElement>('#permissions')!.textContent =
-    `Reads the Apple Health data you chose to sync in KROK: workouts, daily summaries and GPS routes (first and last 300 m hidden)${extras ? `, plus ${extras} if you turned them on` : ''}.`;
-  document.querySelector<HTMLElement>('#full-route-option')!.hidden = !info.scopes.includes('health:routes:full');
+    `Reads the Apple Health data you chose to sync in KROK: workouts, daily summaries and GPS routes (first and last 300 m hidden unless you ask for them)${extras ? `, plus ${extras} if you turned them on` : ''}.`;
   const consent = document.querySelector<HTMLElement>('#consent')!;
   consent.hidden = false;
   signIn.hidden = false;
@@ -114,7 +112,7 @@ async function start() {
       const token = accepted ? await auth.currentUser?.getIdToken(true) : undefined;
       const response = await fetch('/oauth/consent', { method: 'POST', headers: {
         'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      }, body: JSON.stringify({ request, approve: accepted, fullRoutes: fullRoutes.checked }) });
+      }, body: JSON.stringify({ request, approve: accepted }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message ?? 'Could not authorize access. Try again.');
       location.assign(body.redirect);

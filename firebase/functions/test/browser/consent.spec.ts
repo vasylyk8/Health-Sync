@@ -77,7 +77,7 @@ async function signIn(page: Page) {
   await expect(page.getByRole('button', { name: 'Allow access' })).toBeEnabled();
 }
 
-test('consent renders safely on mobile, requires sign-in and makes exact routes opt-in', async ({ page }) => {
+test('consent renders safely on mobile, requires sign-in and asks no separate exact-route question', async ({ page }) => {
   await begin(page, [...DEFAULT_SCOPES, 'health:routes:full'], '<img src=x onerror=alert(1)>');
   await expect(page.locator('#client')).toContainText('<img src=x onerror=alert(1)>');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connect KROK to Claude');
@@ -85,7 +85,8 @@ test('consent renders safely on mobile, requires sign-in and makes exact routes 
   await expect(page.locator('#new-user')).toContainText('Which phone will you use with KROK?');
   await expect(page.locator('#client img')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Allow access' })).toBeDisabled();
-  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.locator('#permissions')).toContainText('hidden unless you ask for them');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/consent-mobile.png', fullPage: true });
 });

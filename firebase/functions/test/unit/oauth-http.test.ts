@@ -187,6 +187,17 @@ describe('Public OAuth HTTP boundary', () => {
       }
     } finally { await client.close(); }
   });
+  it('lets an ordinary connection ask for the exact route without a separate permission', async () => {
+    const credentials = await token();
+    const client = new Client({ name: 'test', version: '1' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${credentials.access_token}` } } }));
+    try {
+      const result = await client.callTool({ name: 'get_workout_route', arguments: { workout_id: 'missing-workout-0001', include_full_route: true } });
+      // The tool runs (and reports the unknown workout) instead of refusing for lack of permission.
+      expect(result._meta ?? {}).not.toHaveProperty('mcp/www_authenticate');
+      expect(JSON.stringify(result.content)).not.toMatch(/does not have permission/);
+    } finally { await client.close(); }
+  });
   it('separates sensitive event and profile permission from workout-only grants', () => {
     expect(TOOL_NAMES.every((name) => toolScopes(name).length > 0)).toBe(true);
     expect(() => toolScopes('undeclared_future_tool')).toThrow(/Declare OAuth permissions/);

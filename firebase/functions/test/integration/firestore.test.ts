@@ -44,7 +44,7 @@ async function oauthCredentials() {
     cookie: (_key: string, value: string) => { cookie = value; },
     redirect: (_status: number, location: string) => { request = new URL(location).searchParams.get('request')!; },
   } as unknown as Response);
-  const redirect = new URL(await oauth.finishConsent(request, cookie, 'oauth-user', true, false));
+  const redirect = new URL(await oauth.finishConsent(request, cookie, 'oauth-user', true));
   const credentials = await oauth.exchangeAuthorizationCode(client, redirect.searchParams.get('code')!, undefined, callback, new URL(oauth.resource));
   return { oauth, client, credentials };
 }

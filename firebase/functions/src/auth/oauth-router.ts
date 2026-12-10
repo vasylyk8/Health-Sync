@@ -77,7 +77,7 @@ export function createOAuthRouter(provider: KrokOAuth, verifyLogin: (token: stri
         if (!identity.apple && !identity.reviewer) { res.status(403).json({ error: 'access_denied', message: 'Use Sign in with Apple to connect your KROK account.' }); return; }
         uid = identity.uid;
       }
-      const redirect = await provider.finishConsent(body.request, cookie(req), uid, body.approve, body.fullRoutes === true);
+      const redirect = await provider.finishConsent(body.request, cookie(req), uid, body.approve);
       if (body.approve && onConnected) await onConnected(body.request).catch(() => undefined);
       res.clearCookie(CONSENT_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/' });
       res.json({ redirect });
