@@ -12,6 +12,7 @@ import { stateKey, DEFAULT_SETTINGS } from '../../src/strava/store.js';
 import { accessToken, openTokens, sealTokens, StravaGone } from '../../src/strava/tokens.js';
 import { cleanUpDeliveries, decide, parseUploadRequest, pollUpload, POLL_BACKOFF_S, relayUpload, type WorkoutFacts } from '../../src/strava/upload.js';
 import { readStravaSecret, resetStravaSecretCache } from '../../src/strava/secret.js';
+import { encodeFit, type FitInput } from '../../src/strava/fit.js';
 import { FakeCrypter } from '../helpers/finalsurge.js';
 import { FakeStrava, MemoryStravaStore } from '../helpers/strava.js';
 
@@ -24,10 +25,10 @@ const SHARED = JSON.parse(readFileSync(new URL('../../../../shared/strava-source
   cases: { name: string; bid: string | null; metadata: Record<string, unknown>; expect: string }[];
 };
 
-function fitFile(size = 64): Buffer {
-  const b = Buffer.alloc(size);
-  b[0] = 14; b.write('.FIT', 8, 'latin1');
-  return b;
+/** A real FIT file of the default test workout (a 50-minute run, no measurements). */
+function fitFile(over: Partial<FitInput> = {}): Buffer {
+  return Buffer.from(encodeFit({ sport: 1, subSport: 0, startMs: NOW - 60 * MIN, endMs: NOW - 10 * MIN, tzOffsetS: 0, pauses: [], route: [], hr: [],
+    power: [], cadence: [], distance: [], totals: { distanceM: null, kcal: null, ascentM: null, avgHr: null, maxHr: null }, ...over }));
 }
 const fitGzip = (b = fitFile()) => gzipSync(b).toString('base64');
 
@@ -449,8 +450,35 @@ describe('Strava upload relay', () => {
     const t = setup();
     await t.connect();
     t.workouts.set(WID, { target: workout({ metadata: { HKIndoorWorkout: true } }), neighbours: [] });
-    await relayUpload(t.relayDeps(), 'u1', upload());
+    await relayUpload(t.relayDeps(), 'u1', upload(1, WID, fitGzip(fitFile({ subSport: 1 }))));
     expect(t.strava.uploads[0]!.trainer).toBe(true);
+  });
+
+  it('refuses a file that does not describe the synced workout, before anything is claimed or sent', async () => {
+    const t = setup();
+    await t.connect();
+    t.workouts.set(WID, { target: workout({ distM: 10_000 }), neighbours: [] });
+    const cases: [Partial<FitInput>, string][] = [
+      [{ startMs: NOW - 70 * MIN }, 'start'], [{ endMs: NOW - 5 * MIN }, 'length'], [{ sport: 2 }, 'sport'],
+      [{ totals: { distanceM: 9_000, kcal: null, ascentM: null, avgHr: null, maxHr: null } }, 'distance'], [{}, 'no distance'],
+    ];
+    for (const [over] of cases) expect(await relayUpload(t.relayDeps(), 'u1', upload(1, WID, fitGzip(fitFile(over))))).toEqual({ result: 'skipped', why: 'file_rejected' });
+    const broken = fitFile({ totals: { distanceM: 10_000, kcal: null, ascentM: null, avgHr: null, maxHr: null } });
+    broken[broken.length - 1] ^= 0xff;
+    expect(await relayUpload(t.relayDeps(), 'u1', upload(1, WID, fitGzip(broken)))).toEqual({ result: 'skipped', why: 'file_rejected' });
+    expect(t.strava.uploads).toHaveLength(0);
+    expect(await t.store.getDelivery('u1', WID)).toBeNull();
+    const good = fitFile({ totals: { distanceM: 10_040, kcal: 500, ascentM: 12, avgHr: 150, maxHr: 170 } });
+    expect(await relayUpload(t.relayDeps(), 'u1', upload(1, WID, fitGzip(good)))).toMatchObject({ result: 'sent' });
+  });
+
+  it('holds workout types the pilot cannot send', async () => {
+    const t = setup();
+    await t.connect();
+    t.workouts.set(WID, { target: workout({ actName: 'Swim Bike Run' }), neighbours: [] });
+    expect(await relayUpload(t.relayDeps(), 'u1', upload())).toEqual({ result: 'skipped', why: 'unsupported_type' });
+    t.workouts.set(WID, { target: workout({ actName: 'Swimming', metadata: { HKIndoorWorkout: 1 } }), neighbours: [] });
+    expect(await relayUpload(t.relayDeps(), 'u1', upload())).toEqual({ result: 'skipped', why: 'unsupported_type' });
   });
 
   it('refuses an old connection or a disconnected account', async () => {

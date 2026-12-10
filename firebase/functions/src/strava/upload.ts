@@ -12,6 +12,7 @@ import { gunzipSync } from 'node:zlib';
 import { AccountError } from '../account.js';
 import type { Crypter } from '../finalsurge/crypto.js';
 import { classifySource, type SourceClass } from './classify.js';
+import { checkFit, fitSport } from './fit.js';
 import { StravaError, type StravaClient, type UploadState } from './client.js';
 import { FINAL_STATES, type ConnGuard, type Delivery, type StravaConnection, type StravaSettings, type StravaStore } from './store.js';
 import { accessToken, StravaGone } from './tokens.js';
@@ -28,6 +29,8 @@ export interface WorkoutFacts {
   actName: string;
   bid: string | null;
   metadata: Record<string, unknown>;
+  /** Apple's total distance in metres, when the workout has one (the file must agree with it). */
+  distM?: number | null;
 }
 
 export interface WorkoutLookup {
@@ -84,7 +87,7 @@ export function parseUploadRequest(value: unknown): UploadRequest {
 export type UploadAnswer =
   | { result: 'sent'; state: Delivery['state'] }
   | { result: 'already'; state: Delivery['state'] }
-  | { result: 'skipped'; why: Exclude<Decision, { send: true }>['why'] }
+  | { result: 'skipped'; why: Exclude<Decision, { send: true }>['why'] | 'unsupported_type' | 'file_rejected' }
   | { result: 'retry'; why: 'not_synced_yet' | 'rate_limited' | 'strava_unavailable' | 'busy'; afterMs: number }
   | { result: 'reconnect' }
   | { result: 'disconnected' };
@@ -123,6 +126,14 @@ export async function relayUpload(deps: UploadDeps, uid: string, value: unknown)
   if (!decision.send) {
     log.info('strava skipped', { uid, why: decision.why });
     return { result: 'skipped', why: decision.why };
+  }
+
+  // Garmin's decoder must read the file, and it must describe this workout (start, length, sport, distance).
+  if (!fitSport(found.target.actName, decision.indoor)) return { result: 'skipped', why: 'unsupported_type' };
+  const fitCheck = checkFit(req.fit, { startMs: found.target.s, endMs: found.target.e, actName: found.target.actName, indoor: decision.indoor, distanceM: found.target.distM ?? null });
+  if (!fitCheck.ok) {
+    log.warn('strava problem', { uid, check: 'fit_rejected', why: fitCheck.problem });
+    return { result: 'skipped', why: 'file_rejected' };
   }
 
   const claim = await deps.store.claim(g, req.workoutId, deps.now());

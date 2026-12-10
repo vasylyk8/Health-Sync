@@ -1,0 +1,332 @@
+{
+ "about": "Apple workout name (WorkoutNames.swift, the server's actName) -> FIT sport, outdoor subSport, indoor subSport (Garmin FIT profile numbers). Names not listed are sent as generic (0/0). 'unsupported' are held on the phone and refused by the server. Strava's naming of each FIT sport is UNVERIFIED; checked on the owner's phone.",
+ "unsupported": [
+  "Swim Bike Run",
+  "Transition"
+ ],
+ "unsupportedIndoor": [
+  "Swimming"
+ ],
+ "sports": {
+  "Running": {
+   "sport": 1,
+   "subSport": 0,
+   "indoorSubSport": 1
+  },
+  "Track And Field": {
+   "sport": 1,
+   "subSport": 4,
+   "indoorSubSport": 4
+  },
+  "Wheelchair Run Pace": {
+   "sport": 66,
+   "subSport": 0,
+   "indoorSubSport": 87
+  },
+  "Wheelchair Walk Pace": {
+   "sport": 65,
+   "subSport": 0,
+   "indoorSubSport": 86
+  },
+  "Cycling": {
+   "sport": 2,
+   "subSport": 0,
+   "indoorSubSport": 6
+  },
+  "Hand Cycling": {
+   "sport": 2,
+   "subSport": 12,
+   "indoorSubSport": 88
+  },
+  "Walking": {
+   "sport": 11,
+   "subSport": 0,
+   "indoorSubSport": 27
+  },
+  "Hiking": {
+   "sport": 17,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Swimming": {
+   "sport": 5,
+   "subSport": 18,
+   "indoorSubSport": 17
+  },
+  "Rowing": {
+   "sport": 15,
+   "subSport": 0,
+   "indoorSubSport": 14
+  },
+  "Paddle Sports": {
+   "sport": 19,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Elliptical": {
+   "sport": 4,
+   "subSport": 15,
+   "indoorSubSport": 15
+  },
+  "Stair Climbing": {
+   "sport": 4,
+   "subSport": 16,
+   "indoorSubSport": 16
+  },
+  "Stairs": {
+   "sport": 4,
+   "subSport": 16,
+   "indoorSubSport": 16
+  },
+  "Traditional Strength Training": {
+   "sport": 10,
+   "subSport": 20,
+   "indoorSubSport": 20
+  },
+  "Functional Strength Training": {
+   "sport": 10,
+   "subSport": 20,
+   "indoorSubSport": 20
+  },
+  "Core Training": {
+   "sport": 10,
+   "subSport": 20,
+   "indoorSubSport": 20
+  },
+  "HIIT": {
+   "sport": 10,
+   "subSport": 70,
+   "indoorSubSport": 70
+  },
+  "Mixed Cardio": {
+   "sport": 10,
+   "subSport": 26,
+   "indoorSubSport": 26
+  },
+  "Jump Rope": {
+   "sport": 10,
+   "subSport": 26,
+   "indoorSubSport": 26
+  },
+  "Step Training": {
+   "sport": 10,
+   "subSport": 26,
+   "indoorSubSport": 26
+  },
+  "Cross Training": {
+   "sport": 10,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Yoga": {
+   "sport": 10,
+   "subSport": 43,
+   "indoorSubSport": 43
+  },
+  "Pilates": {
+   "sport": 10,
+   "subSport": 44,
+   "indoorSubSport": 44
+  },
+  "Barre": {
+   "sport": 10,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Flexibility": {
+   "sport": 10,
+   "subSport": 19,
+   "indoorSubSport": 19
+  },
+  "Mind And Body": {
+   "sport": 10,
+   "subSport": 19,
+   "indoorSubSport": 19
+  },
+  "Preparation And Recovery": {
+   "sport": 10,
+   "subSport": 19,
+   "indoorSubSport": 19
+  },
+  "Cooldown": {
+   "sport": 10,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Tai Chi": {
+   "sport": 10,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Cross Country Skiing": {
+   "sport": 12,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Downhill Skiing": {
+   "sport": 13,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Snowboarding": {
+   "sport": 14,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Climbing": {
+   "sport": 31,
+   "subSport": 0,
+   "indoorSubSport": 68
+  },
+  "Sailing": {
+   "sport": 32,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Surfing Sports": {
+   "sport": 38,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Underwater Diving": {
+   "sport": 53,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Golf": {
+   "sport": 25,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Tennis": {
+   "sport": 8,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Soccer": {
+   "sport": 7,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Basketball": {
+   "sport": 6,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Baseball": {
+   "sport": 49,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "American Football": {
+   "sport": 9,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Cricket": {
+   "sport": 71,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Rugby": {
+   "sport": 72,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Hockey": {
+   "sport": 73,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Lacrosse": {
+   "sport": 74,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Volleyball": {
+   "sport": 75,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Boxing": {
+   "sport": 47,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Kickboxing": {
+   "sport": 47,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Martial Arts": {
+   "sport": 80,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Dance": {
+   "sport": 83,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Cardio Dance": {
+   "sport": 83,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Social Dance": {
+   "sport": 83,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Pickleball": {
+   "sport": 64,
+   "subSport": 84,
+   "indoorSubSport": 84
+  },
+  "Badminton": {
+   "sport": 64,
+   "subSport": 95,
+   "indoorSubSport": 95
+  },
+  "Squash": {
+   "sport": 64,
+   "subSport": 94,
+   "indoorSubSport": 94
+  },
+  "Racquetball": {
+   "sport": 64,
+   "subSport": 96,
+   "indoorSubSport": 96
+  },
+  "Table Tennis": {
+   "sport": 64,
+   "subSport": 97,
+   "indoorSubSport": 97
+  },
+  "Fishing": {
+   "sport": 29,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Hunting": {
+   "sport": 28,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Equestrian Sports": {
+   "sport": 27,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Archery": {
+   "sport": 79,
+   "subSport": 0,
+   "indoorSubSport": 0
+  },
+  "Disc Sports": {
+   "sport": 69,
+   "subSport": 0,
+   "indoorSubSport": 0
+  }
+ }
+}

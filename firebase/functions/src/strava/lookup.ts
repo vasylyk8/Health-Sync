@@ -15,6 +15,7 @@ const AROUND = 3_600_000;
 const facts = (r: ReturnType<typeof toWorkoutRow>): WorkoutFacts => ({
   id: r.id, s: r.s, e: r.e, actName: typeof r.extra.actName === 'string' ? r.extra.actName : 'Unknown', bid: r.bid,
   metadata: r.extra.md && typeof r.extra.md === 'object' ? (r.extra.md as Record<string, unknown>) : {},
+  distM: typeof r.extra.dist === 'number' && Number.isFinite(r.extra.dist) ? r.extra.dist : null,
 });
 
 export class SyncedWorkoutLookup implements WorkoutLookup {
