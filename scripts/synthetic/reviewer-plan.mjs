@@ -1,6 +1,7 @@
 // Sample Final Surge training plan for KROK's dedicated review account only (never a real Final Surge account).
 // It covers the week of the reviewer's synthetic workouts (Mon 1 - Sun 7 Jan 2024, Europe/Berlin): the Monday 5 km run
-// matches its plan, the Wednesday intervals were not recorded, Tuesday is a rest day. The rows use Final Surge's own
+// matches its plan step by step (it was run as a structured workout), the Wednesday intervals were not recorded,
+// Tuesday is a rest day. The rows use Final Surge's own
 // field names and formats (docs/FINAL_SURGE.md), so the same reader serves them.
 // The connection is marked `sample`: it holds no login, the sync never runs for it, and the plan tools say it is a sample.
 
@@ -28,8 +29,14 @@ const INTERVALS = { target_options: [{ name: '5 x 1 km', sport: 'running', targe
   step('COOLDOWN', { time: '10:00' }),
 ] }] };
 
+const EASY = { target_options: [{ name: 'Easy 5 km', sport: 'running', target: 'hr', steps: [
+  step('WARMUP', { km: 1, target: hr(130, 145) }),
+  step('ACTIVE', { km: 3, target: hr(140, 150), note: 'Steady, conversational.' }),
+  step('COOLDOWN', { km: 1 }),
+] }] };
+
 const PLANS = [
-  ['plan-2024-01-01', '2024-01-01', { sport: 'Run', sub: 'Recovery Run', name: 'Easy 5 km', km: 5, seconds: 1800, notes: 'Conversational pace. Keep heart rate under 150.' }],
+  ['plan-2024-01-01', '2024-01-01', { sport: 'Run', sub: 'Recovery Run', name: 'Easy 5 km', km: 5, seconds: 1800, notes: 'Conversational pace. Keep heart rate under 150.' }, EASY],
   ['plan-2024-01-02', '2024-01-02', { sport: 'Rest Day', name: 'Rest' }],
   ['plan-2024-01-03', '2024-01-03', { sport: 'Run', sub: 'Lactate Threshold', name: 'Intervals 5 x 1 km', seconds: 3300, notes: 'Even effort on every repeat.' }, INTERVALS],
   ['plan-2024-01-05', '2024-01-05', { sport: 'Strength Training', name: 'Core and hips', seconds: 2400 }],

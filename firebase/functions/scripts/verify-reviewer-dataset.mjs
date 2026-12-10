@@ -10,6 +10,7 @@ import { FirestoreMeta, GcsBlobs } from '../lib/store/firestore.js';
 import * as workouts from '../lib/query/workouts.js';
 import * as health from '../lib/query/health.js';
 import * as plans from '../lib/query/plans.js';
+import * as intervals from '../lib/query/intervals.js';
 import { FirestorePlanStore } from '../lib/finalsurge/store.js';
 
 const project = process.env.GCP_PROJECT_ID, uid = process.env.KROK_REVIEWER_UID;
@@ -54,6 +55,7 @@ try {
     ['get_nutrition_log', health.getNutritionLog, dates], ['get_profile', health.getProfile, {}],
     ['get_planned_workouts', plans.getPlannedWorkouts, { start_date: '2024-01-01', end_date: '2024-01-07' }],
     ['compare_plan_to_actual', plans.comparePlanToActual, { start_date: '2024-01-01', end_date: '2024-01-07', timezone: 'Europe/Berlin' }],
+    ['compare_workout_intervals', intervals.compareWorkoutIntervals, { workout_id, timezone: 'Europe/Berlin' }],
   ];
   for (const [name, fn, args] of cases) {
     current = name;
@@ -67,6 +69,7 @@ try {
     if (name === 'get_profile') assert.equal(data.profile.dob, '1990-05-01');
     if (name === 'get_planned_workouts') { assert.equal(data.count, 5); assert(data.planned_workouts.some((p) => p.steps?.length === 3)); }
     if (name === 'compare_plan_to_actual') { assert.equal(data.days.find((d) => d.date === '2024-01-01')?.match, 'matched'); assert.equal(data.days.find((d) => d.date === '2024-01-03')?.match, 'no_recorded_workout'); }
+    if (name === 'compare_workout_intervals') { assert.equal(data.status, 'aligned'); assert.equal(data.intervals.length, 3); assert.equal(data.summary.avg_hr_within_target, 2); }
     outcomes.push({ check: name, status: 'passed' });
     console.log('PASS: synthetic production dataset query ' + name);
   }

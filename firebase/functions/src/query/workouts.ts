@@ -412,7 +412,7 @@ export interface CalcContext {
   budget: { bytes: number };
 }
 
-async function calcContext(c: DuckDBConnection, dir: string, deps: QueryDeps, workoutId: string, timezone?: string): Promise<CalcContext> {
+export async function calcContext(c: DuckDBConnection, dir: string, deps: QueryDeps, workoutId: string, timezone?: string): Promise<CalcContext> {
   const found = await findWorkout(c, dir, deps, workoutId, validTz(timezone ?? deps.tz));
   const { man, row } = found;
   const doc = rawDoc(found.doc);
@@ -438,7 +438,7 @@ export async function loadWorkoutSummaries(c: DuckDBConnection, dir: string, dep
   return { man, startUtc, endUtc, workouts: out.map(toWorkoutRow) };
 }
 
-const calcEnvelope = (deps: QueryDeps, ctx: CalcContext, notes: string[] = []) =>
+export const calcEnvelope = (deps: QueryDeps, ctx: CalcContext, notes: string[] = []) =>
   envelope(deps, [[WORKOUT_TYPE, ctx.man]], ctx.doc.rawComplete, ctx.doc.rawComplete ? notes : [...notes, 'Raw data for this workout is still uploading; results may change.']);
 
 export async function hrOf(deps: QueryDeps, ctx: CalcContext): Promise<LoadedStream> {
