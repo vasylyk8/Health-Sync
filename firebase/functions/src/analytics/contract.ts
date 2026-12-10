@@ -31,7 +31,7 @@ export const PRODUCT_EVENTS = [
   'strava_connect_started',
   /** How connecting ended (answer: STRAVA_CONNECT_RESULTS). */
   'strava_connect_result',
-  /** The user changed what is pushed (stravaMode, typesBucket, skipAppleNative). */
+  /** The user changed what is pushed (stravaMode, typesBucket). skipAppleNative: old rows from app 1.2.3 only. */
   'strava_settings_changed',
   /** Answer to "Send <type> workouts to Strava?" (answer: STRAVA_PROMPT_ANSWERS). */
   'strava_new_type_prompt',

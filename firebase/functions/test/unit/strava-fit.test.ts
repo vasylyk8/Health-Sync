@@ -99,7 +99,10 @@ describe('checkFit', () => {
   const bytes = encodeFit(c.input);
 
   it('accepts the file of the synced workout', () => {
-    expect(checkFit(bytes, want)).toEqual({ ok: true, records: 96 });
+    expect(checkFit(bytes, want)).toMatchObject({ ok: true, records: 96, track: expect.any(Array) });
+    const ok = checkFit(bytes, want) as { track: { t: number; d: number | null }[] };
+    expect(ok.track).toHaveLength(96);
+    expect(ok.track.every((p, i) => i === 0 || p.t >= ok.track[i - 1]!.t)).toBe(true);
     expect(checkFit(bytes, { ...want, distanceM: null })).toMatchObject({ ok: true });
   });
 

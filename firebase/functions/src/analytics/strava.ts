@@ -68,7 +68,6 @@ export function summarizeStrava(rows: StravaEventRow[], start: string, end: stri
     latestSettings: {
       mode: breakdown(settings, (r) => r.stravaMode),
       typesChosen: breakdown(settings.filter((r) => r.stravaMode === 'types'), (r) => r.typesBucket),
-      skipAppleWorkouts: breakdown(settings, (r) => (r.skipAppleNative === undefined ? undefined : r.skipAppleNative ? 'on' : 'off')),
     },
     newTypePrompts: breakdown(s.filter((r) => r.name === 'strava_new_type_prompt'), (r) => r.answer),
     preSubmitRetries: breakdown(s.filter((r) => r.name === 'strava_pre_submit_failed'), (r) => r.reason),

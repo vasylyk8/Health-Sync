@@ -51,7 +51,7 @@ export class MemoryStravaStore implements StravaStore {
       if (d.state === 'claimed' && now - d.claimedAt > CLAIM_STALE_MS) { Object.assign(d, { state: 'delivery_unknown', reason: 'timeout', updatedAt: now }); }
       return { claimed: false as const, existing: structuredClone(d) };
     }
-    m.set(wid, { workoutId: wid, connGen: g.connGen, state: 'claimed', reason: null, claimedAt: now, handedAt: null, updatedAt: now, upload: null });
+    m.set(wid, { workoutId: wid, connGen: g.connGen, state: 'claimed', reason: null, claimedAt: now, handedAt: null, updatedAt: now, upload: null, tidyAt: now + 86_400_000 });
     return { claimed: true as const };
   }
   async updateDelivery(g: ConnGuard, wid: string, patch: Partial<Delivery>) {
@@ -62,17 +62,17 @@ export class MemoryStravaStore implements StravaStore {
   }
   async releaseClaim(_g: ConnGuard, wid: string) { const m = this.dels(_g.uid); if (m.get(wid)?.state === 'claimed') m.delete(wid); }
   async recentDeliveries(uid: string, limit: number) { return [...this.dels(uid).values()].sort((a, b) => b.claimedAt - a.claimedAt).slice(0, limit).map((d) => structuredClone(d)); }
-  async staleUploads(before: number, limit: number) {
+  async dueForTidy(now: number, limit: number) {
     const out: { uid: string; delivery: Delivery }[] = [];
     for (const [uid, m] of this.deliveries) for (const d of m.values()) {
-      if (d.claimedAt < before && (d.upload || d.state === 'claimed' || d.state === 'posted')) out.push({ uid, delivery: structuredClone(d) });
+      if (typeof d.tidyAt === 'number' && d.tidyAt <= now) out.push({ uid, delivery: structuredClone(d) });
     }
-    return out.slice(0, limit);
+    return out.sort((x, y) => x.delivery.tidyAt! - y.delivery.tidyAt!).slice(0, limit);
   }
   async deleteStates(uid: string) { for (const [k, s] of this.states) if (s.uid === uid) this.states.delete(k); }
 }
 
-export interface FakeUpload { id: string; externalId: string; trainer: boolean; bytes: number; checks: number }
+export interface FakeUpload { id: string; externalId: string; trainer: boolean; bytes: number; checks: number; name: string | null; description: string | null }
 
 /**
  * A fake Strava. Records every request (method + path); refuses anything outside KROK's endpoint allowlist so a test
@@ -137,7 +137,7 @@ export class FakeStrava {
       if (mode === 'http500') return json({}, 500);
       const id = String(9_000_000_000_000_000n + BigInt(this.uploads.length + 1));
       const file = fd.get('file') as Blob;
-      this.uploads.push({ id, externalId: String(fd.get('external_id')), trainer: fd.get('trainer') === '1', bytes: file.size, checks: 0 });
+      this.uploads.push({ id, externalId: String(fd.get('external_id')), trainer: fd.get('trainer') === '1', bytes: file.size, checks: 0, name: fd.get('name') as string | null, description: fd.get('description') as string | null });
       if (mode === 'duplicate') return json({ id_str: id, error: 'x.fit duplicate of activity 123', status: 'There was an error processing your activity.' }, 201);
       if (mode === 'error') return json({ id_str: id, error: 'Invalid file', status: 'There was an error processing your activity.' }, 201);
       return json(this.processingChecks > 0 ? { id_str: id, error: null, status: 'Your activity is still being processed.', activity_id: null }

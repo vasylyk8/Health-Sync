@@ -7,15 +7,19 @@ import { rows } from '../query/common.js';
 import { loadType, type QueryDeps } from '../query/context.js';
 import { lit, withDuck } from '../query/duck.js';
 import { SELECT_W, toWorkoutRow } from '../query/lookup.js';
+import { classifySource } from './classify.js';
+import type { PastWorkout } from './describe.js';
 import type { WorkoutFacts, WorkoutLookup } from './upload.js';
 
 const DAY = 86_400_000;
 const AROUND = 3_600_000;
+const truthy = (v: unknown) => v === true || v === 1 || v === '1' || v === 'true';
 
 const facts = (r: ReturnType<typeof toWorkoutRow>): WorkoutFacts => ({
   id: r.id, s: r.s, e: r.e, actName: typeof r.extra.actName === 'string' ? r.extra.actName : 'Unknown', bid: r.bid,
   metadata: r.extra.md && typeof r.extra.md === 'object' ? (r.extra.md as Record<string, unknown>) : {},
   distM: typeof r.extra.dist === 'number' && Number.isFinite(r.extra.dist) ? r.extra.dist : null,
+  tz: typeof r.extra.tz === 'string' ? r.extra.tz : null,
 });
 
 export class SyncedWorkoutLookup implements WorkoutLookup {
@@ -32,6 +36,18 @@ export class SyncedWorkoutLookup implements WorkoutLookup {
       if (Math.abs(target.s - startHint) > DAY) return null;
       const near = await rows(c, `${SELECT_W('UTC')} WHERE k = 'w' AND e > ${target.s - AROUND} AND s < ${target.e + AROUND} AND id <> ${lit(workoutId)}`);
       return { target, neighbours: near.map((r) => facts(toWorkoutRow(r))) };
+    }, { memoryLimit: '256MB' });
+  }
+
+  /** The person's workouts of the year before `beforeMs` (titles and the KROK line), without Strava copies or typed entries. */
+  async history(uid: string, beforeMs: number): Promise<PastWorkout[]> {
+    const deps = this.queryDeps(uid);
+    return withDuck(async (c, dir) => {
+      await loadType(c, dir, deps, WORKOUT_TYPE, [beforeMs - 366 * DAY, beforeMs], 'w', { what: 'raw', budget: { bytes: 0 } });
+      const found = await rows(c, `${SELECT_W('UTC')} WHERE k = 'w' AND e <= ${beforeMs} AND s > ${beforeMs - 366 * DAY}`);
+      return found.map((r) => facts(toWorkoutRow(r)))
+        .filter((w) => { const c = classifySource(w.bid, w.metadata); return c !== 'stravaOrigin' && c !== 'manualEntry'; })
+        .map((w) => ({ s: w.s, e: w.e, actName: w.actName, indoor: truthy(w.metadata.HKIndoorWorkout), distM: w.distM ?? null }));
     }, { memoryLimit: '256MB' });
   }
 }

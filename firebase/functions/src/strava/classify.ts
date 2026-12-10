@@ -5,7 +5,7 @@
  *
  *   stravaOrigin  Strava's own write-back to Apple Health: never pushed (it would go back to Strava).
  *   manualEntry   typed into Health (no recording): never pushed.
- *   appleNative   Apple's Workout app or Fitness+: Strava imports these itself; skipped while the user's skip toggle is on.
+ *   appleNative   Apple's Workout app or Fitness+: pushed like any other (Strava may also import it; the user picks one).
  *   thirdParty    any other app: pushed.
  *   unknown       no bundle id, or an Apple source the rules do not know: held during the pilot.
  */

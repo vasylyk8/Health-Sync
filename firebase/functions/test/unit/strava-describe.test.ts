@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { ascent, describeWorkout, kmSplits, type DescribeInput, type PastWorkout, type TrackPoint } from '../../src/strava/describe.js';
+
+const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 11, 10, 12);
+
+/** A steady track: one point per second over `km`, at `secPerKm` (second half optionally faster), altitude from `alt`. */
+function track(km: number, secPerKm: number, opts: { secondHalfSecPerKm?: number; alt?: (m: number) => number | null } = {}): { pts: TrackPoint[]; ms: number } {
+  const pts: TrackPoint[] = [];
+  let t = NOW - 3 * 3_600_000, d = 0;
+  const total = km * 1000;
+  while (d < total) {
+    pts.push({ t, d, alt: opts.alt ? opts.alt(d) : null });
+    const pace = opts.secondHalfSecPerKm && d >= total / 2 ? opts.secondHalfSecPerKm : secPerKm;
+    d = Math.min(total, d + 1000 / pace);
+    t += 1000;
+  }
+  pts.push({ t, d: total, alt: opts.alt ? opts.alt(total) : null });
+  return { pts, ms: t - pts[0]!.t };
+}
+
+function input(over: Partial<DescribeInput> & { km?: number; secPerKm?: number } = {}): DescribeInput {
+  const km = over.km ?? 8, tr = track(km, over.secPerKm ?? 330);
+  const start = tr.pts[0]!.t;
+  return { actName: 'Running', indoor: false, startMs: start, endMs: start + tr.ms, distM: km * 1000, track: tr.pts, history: [], timeZone: 'Europe/Kyiv', ...over };
+}
+
+const run = (daysAgo: number, km: number, minutes = km * 5.5, over: Partial<PastWorkout> = {}): PastWorkout => {
+  const s = NOW - daysAgo * DAY;
+  return { s, e: s + minutes * 60_000, actName: 'Running', indoor: false, distM: km * 1000, ...over };
+};
+
+describe('Strava titles', () => {
+  it('says sport and distance, with no effort words or heart rate', () => {
+    const d = describeWorkout(input(), NOW);
+    expect(d.name).toBe('Run · 8.0 km');
+    expect(`${d.name} ${d.description}`).not.toMatch(/easy|tempo|zone|bpm|heart/i);
+  });
+
+  it('calls it long only against the person\'s own recent runs', () => {
+    const history = [run(3, 8), run(6, 9), run(10, 10), run(13, 8), run(17, 7)];
+    expect(describeWorkout(input({ km: 21, history }), NOW).name).toBe('Long Run · 21.0 km');
+    expect(describeWorkout(input({ km: 21 }), NOW).name).toBe('Run · 21.0 km'); // no history: no claim
+    expect(describeWorkout(input({ km: 12, history }), NOW).name).toBe('Run · 12.0 km'); // under 15 km
+  });
+
+  it('calls it hilly from real climbing, not altitude noise', () => {
+    const hills = track(10, 330, { alt: (m) => 100 + 60 * Math.abs(Math.sin(m / 700)) });
+    const noisy = track(10, 330, { alt: (m) => 100 + (Math.floor(m) % 2) * 2 });
+    const hilly = describeWorkout(input({ km: 10, track: hills.pts, endMs: hills.pts[0]!.t + hills.ms }), NOW).name;
+    expect(hilly).toMatch(/^Hilly Run · 10\.0 km \(\+\d+ m\)$/);
+    expect(describeWorkout(input({ km: 10, track: noisy.pts }), NOW).name).toBe('Run · 10.0 km');
+    expect(ascent(noisy.pts)).toBe(0);
+  });
+
+  it('names indoor and non-distance workouts plainly', () => {
+    expect(describeWorkout(input({ indoor: true }), NOW).name).toBe('Treadmill Run · 8.0 km');
+    const strength = describeWorkout({ ...input(), actName: 'Traditional Strength Training', distM: null, track: [], endMs: input().startMs + 45 * 60_000 }, NOW);
+    expect(strength.name).toBe('Strength · 45 min');
+    expect(strength.description).toMatch(/^KROK: 1st strength session in 30 days\.$/);
+  });
+});
+
+describe('The KROK line', () => {
+  it('always starts with "KROK:" and keeps at most two insights', () => {
+    const d = describeWorkout(input(), NOW);
+    expect(d.description).toMatch(/^KROK: /);
+    expect((d.description!.match(/\./g) ?? []).length).toBeLessThanOrEqual(4);
+  });
+
+  it('says longest since a date only when that date is at least 30 days back', () => {
+    const history = [run(80, 22), run(10, 8), run(5, 9)];
+    const d = describeWorkout(input({ km: 21, history }), NOW);
+    expect(d.description).toMatch(/Longest run since \d+ \w+\./);
+    const recent = describeWorkout(input({ km: 21, history: [run(10, 22)] }), NOW);
+    expect(recent.description).not.toMatch(/Longest/);
+  });
+
+  it('counts two apps recording one run once', () => {
+    const a = run(40, 21), b = { ...run(40, 21.2), s: a.s + 60_000, e: a.e + 60_000 };
+    const d = describeWorkout(input({ km: 21, history: [a, b, run(3, 8)] }), NOW);
+    expect(d.description).toMatch(/Longest run since/);
+  });
+
+  it('notices a negative split, but not on a downhill finish', () => {
+    const neg = track(10, 330, { secondHalfSecPerKm: 310 });
+    const d = describeWorkout(input({ km: 10, track: neg.pts, endMs: neg.pts[0]!.t + neg.ms }), NOW);
+    expect(d.description).toMatch(/2nd half 20 s\/km faster than the 1st\./);
+    const downhill = track(10, 330, { secondHalfSecPerKm: 310, alt: (m) => (m < 5000 ? 200 : 200 - (m - 5000) / 25) });
+    const dd = describeWorkout(input({ km: 10, track: downhill.pts, endMs: downhill.pts[0]!.t + downhill.ms }), NOW);
+    expect(dd.description).not.toMatch(/2nd half/);
+  });
+
+  it('notices even pacing and the fastest km', () => {
+    const d = describeWorkout(input({ km: 8, secPerKm: 300 }), NOW);
+    expect(d.description).toMatch(/All 8 km splits within 1 s of 5:0\d\/km\./);
+    expect(d.description).not.toMatch(/Fastest km/);
+    const uneven = track(6, 300, { secondHalfSecPerKm: 270 });
+    expect(describeWorkout(input({ km: 6, track: uneven.pts, endMs: uneven.pts[0]!.t + uneven.ms }), NOW).description).toMatch(/Fastest km: 4:3\d\/km \(km \d\)\./);
+    expect(kmSplits(track(3, 300).pts)).toHaveLength(3);
+  });
+
+  it('says how often only from same-sport workouts', () => {
+    const history = [run(1, 5), run(3, 5), { ...run(2, 30), actName: 'Cycling' }];
+    expect(describeWorkout(input({ km: 3, history }), NOW).description).toMatch(/3rd run in 7 days\./);
+  });
+
+  it('formats dates in the workout\'s time zone, with the year only when it differs', () => {
+    const lastYear = describeWorkout(input({ km: 21, history: [run(400 - 40, 22), run(3, 8)] }), NOW);
+    expect(lastYear.description).toMatch(/since \d+ \w+ 2025\./);
+  });
+});

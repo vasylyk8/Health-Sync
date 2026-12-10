@@ -17,8 +17,6 @@ struct ProductEventPayload: Codable, Equatable, Sendable {
     var extra: [String: String]? = nil
     /// device_reported only: the iOS major version.
     var osMajor: Int? = nil
-    /// strava_settings_changed only: the "Skip Apple workouts" switch.
-    var skipAppleNative: Bool? = nil
 }
 
 /// Which build this is: "debug" (Xcode), "testflight" (TestFlight and App Review, both have a sandbox receipt) or "appstore".

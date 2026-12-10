@@ -3,7 +3,8 @@
  * workout id; the server decides from its own copy of the workout whether it may go to Strava, claims it (so nothing
  * is sent twice), sends it, and checks the result. Runs as the Strava identity (the only one that can decrypt tokens).
  *
- * Delivery states: claimed -> posted -> processed | duplicate | failed | delivery_unknown.
+ * Delivery states: claimed -> posted -> processed | duplicate | failed | delivery_unknown. After 7 days Strava's answer
+ * (processed, duplicate, failed) is forgotten and only KROK's own record remains: handed.
  * After the file left KROK, a lost answer is delivery_unknown and is never sent again automatically: Strava may have
  * it, and a second copy would be a duplicate on the athlete's feed. Failures before sending free the claim instead, so
  * the phone tries again later.
@@ -12,9 +13,10 @@ import { gunzipSync } from 'node:zlib';
 import { AccountError } from '../account.js';
 import type { Crypter } from '../finalsurge/crypto.js';
 import { classifySource, type SourceClass } from './classify.js';
+import { describeWorkout, type PastWorkout } from './describe.js';
 import { checkFit, fitSport } from './fit.js';
 import { StravaError, type StravaClient, type UploadState } from './client.js';
-import { FINAL_STATES, type ConnGuard, type Delivery, type StravaConnection, type StravaSettings, type StravaStore } from './store.js';
+import { FINAL_STATES, UPLOAD_ID_MAX_MS, type ConnGuard, type Delivery, type StravaConnection, type StravaSettings, type StravaStore } from './store.js';
 import { accessToken, StravaGone } from './tokens.js';
 import { log } from '../log.js';
 
@@ -31,42 +33,54 @@ export interface WorkoutFacts {
   metadata: Record<string, unknown>;
   /** Apple's total distance in metres, when the workout has one (the file must agree with it). */
   distM?: number | null;
+  /** The workout's own time zone (Apple's HKTimeZone), for dates in the KROK line. */
+  tz?: string | null;
 }
 
 export interface WorkoutLookup {
   /** The workout and the others overlapping its time (±1 hour), or null when it has not synced to the server yet. */
   find(uid: string, workoutId: string, startHint: number): Promise<{ target: WorkoutFacts; neighbours: WorkoutFacts[] } | null>;
+  /** The person's earlier workouts (a year), for the title and the KROK line. */
+  history?(uid: string, beforeMs: number): Promise<PastWorkout[]>;
 }
+
+/** How far back the person may send a workout by hand (as Strava's own Apple Health import). */
+export const MANUAL_DAYS = 30;
 
 export type Decision =
   | { send: true; indoor: boolean; source: SourceClass }
-  | { send: false; why: 'before_connect' | 'type_not_selected' | 'apple_native_skipped' | 'strava_origin' | 'manual_entry' | 'unknown_source' | 'overlaps_strava_copy' | 'overlaps_apple_workout' };
+  | { send: false; why: 'before_connect' | 'type_not_selected' | 'strava_origin' | 'manual_entry' | 'unknown_source' | 'overlaps_strava_copy' };
 
 const OVERLAP = 0.5;
 const overlaps = (a: WorkoutFacts, b: WorkoutFacts) => Math.min(a.e, b.e) - Math.max(a.s, b.s) > OVERLAP * Math.min(a.e - a.s, b.e - b.s);
 const truthy = (v: unknown) => v === true || v === 1 || v === '1' || v === 'true';
 
-/** The push rules, from the server's own copy of the workout (the phone applies the same rules first). */
-export function decide(target: WorkoutFacts, neighbours: WorkoutFacts[], conn: Pick<StravaConnection, 'connectedAt'>, settings: StravaSettings): Decision {
+/**
+ * The push rules, from the server's own copy of the workout (the phone applies the same rules first). A workout the
+ * person sends by hand ("Past workouts") may be from before connecting (up to 30 days old) and of any type.
+ */
+export function decide(target: WorkoutFacts, neighbours: WorkoutFacts[], conn: Pick<StravaConnection, 'connectedAt'>, settings: StravaSettings,
+  by: { manual: boolean; now: number } = { manual: false, now: Date.now() }): Decision {
   const source = classifySource(target.bid, target.metadata);
   if (source === 'stravaOrigin') return { send: false, why: 'strava_origin' };
   if (source === 'manualEntry') return { send: false, why: 'manual_entry' };
-  if (target.e <= conn.connectedAt) return { send: false, why: 'before_connect' };
-  if (settings.mode === 'types' && !settings.types.includes(target.actName)) return { send: false, why: 'type_not_selected' };
-  if (source === 'appleNative' && settings.skipAppleNative) return { send: false, why: 'apple_native_skipped' };
+  if (by.manual) {
+    if (target.e <= by.now - MANUAL_DAYS * 86_400_000) return { send: false, why: 'before_connect' };
+  } else {
+    if (target.e <= conn.connectedAt) return { send: false, why: 'before_connect' };
+    if (settings.mode === 'types' && !settings.types.includes(target.actName)) return { send: false, why: 'type_not_selected' };
+  }
   if (source === 'unknown') return { send: false, why: 'unknown_source' };
   for (const n of neighbours) {
     if (n.id === target.id || !overlaps(target, n)) continue;
     const c = classifySource(n.bid, n.metadata);
     // Strava already has this session (Strava wrote its copy to Apple Health).
     if (c === 'stravaOrigin') return { send: false, why: 'overlaps_strava_copy' };
-    // Strava imports the Apple Workout recording of the same session itself.
-    if (c === 'appleNative' && settings.skipAppleNative && n.actName === target.actName) return { send: false, why: 'overlaps_apple_workout' };
   }
   return { send: true, indoor: truthy(target.metadata.HKIndoorWorkout), source };
 }
 
-export interface UploadRequest { workoutId: string; connGen: number; startHint: number; fit: Buffer }
+export interface UploadRequest { workoutId: string; connGen: number; startHint: number; fit: Buffer; manual: boolean }
 
 export function parseUploadRequest(value: unknown): UploadRequest {
   const bad = (m: string) => new AccountError('invalid-argument', m);
@@ -76,11 +90,12 @@ export function parseUploadRequest(value: unknown): UploadRequest {
   if (typeof v.connGen !== 'number' || !Number.isSafeInteger(v.connGen) || v.connGen < 1) throw bad('connGen is required.');
   if (typeof v.startHint !== 'number' || !Number.isFinite(v.startHint)) throw bad('startHint is required.');
   if (typeof v.fitGzip !== 'string' || v.fitGzip.length > MAX_FIT_BYTES * 1.4) throw bad('fitGzip is missing or too large.');
+  if (v.manual !== undefined && typeof v.manual !== 'boolean') throw bad('manual must be true or false.');
   let fit: Buffer;
   try { fit = gunzipSync(Buffer.from(v.fitGzip, 'base64'), { maxOutputLength: MAX_FIT_BYTES }); } catch { throw bad('fitGzip is not a gzip file of acceptable size.'); }
   // A FIT file: 12- or 14-byte header with ".FIT" at bytes 8-11.
   if (fit.length < 14 || fit.toString('latin1', 8, 12) !== '.FIT') throw bad('The file is not a FIT file.');
-  return { workoutId: v.workoutId.toUpperCase(), connGen: v.connGen, startHint: v.startHint, fit };
+  return { workoutId: v.workoutId.toUpperCase(), connGen: v.connGen, startHint: v.startHint, fit, manual: v.manual === true };
 }
 
 /** What the phone is told. `retry` = try again later; anything else is final for this workout. */
@@ -122,7 +137,7 @@ export async function relayUpload(deps: UploadDeps, uid: string, value: unknown)
 
   const found = await deps.lookup.find(uid, req.workoutId, req.startHint);
   if (!found) return { result: 'retry', why: 'not_synced_yet', afterMs: 5 * 60_000 };
-  const decision = decide(found.target, found.neighbours, conn, conn.settings);
+  const decision = decide(found.target, found.neighbours, conn, conn.settings, { manual: req.manual, now: deps.now() });
   if (!decision.send) {
     log.info('strava skipped', { uid, why: decision.why });
     return { result: 'skipped', why: decision.why };
@@ -135,6 +150,18 @@ export async function relayUpload(deps: UploadDeps, uid: string, value: unknown)
     log.warn('strava problem', { uid, check: 'fit_rejected', why: fitCheck.problem });
     return { result: 'skipped', why: 'file_rejected' };
   }
+
+  // Title and KROK line from the user's own Apple Health data. Never logged; a problem here only means Strava's own title.
+  let text: { name: string; description: string | null } | null = null;
+  try {
+    const history = deps.lookup.history ? await deps.lookup.history(uid, found.target.s) : [];
+    const tz = found.target.tz ?? 'UTC';
+    text = describeWorkout({ actName: found.target.actName, indoor: decision.indoor, startMs: found.target.s, endMs: found.target.e,
+      distM: found.target.distM ?? null, track: fitCheck.track, history, timeZone: tz }, deps.now());
+  } catch (err) {
+    log.warn('strava problem', { uid, check: 'describe_failed', code: err instanceof Error ? err.name : 'internal' });
+  }
+  const description = text?.description && conn.settings.krokLine !== false ? text.description : undefined;
 
   const claim = await deps.store.claim(g, req.workoutId, deps.now());
   if (!claim) return { result: 'disconnected' };
@@ -152,7 +179,7 @@ export async function relayUpload(deps: UploadDeps, uid: string, value: unknown)
   const handedAt = deps.now();
   let first: UploadState;
   try {
-    first = await deps.client.upload(token, req.fit, { externalId: `krok-${req.workoutId}`, trainer: decision.indoor });
+    first = await deps.client.upload(token, req.fit, { externalId: `krok-${req.workoutId}`, trainer: decision.indoor, name: text?.name, description });
   } catch (err) {
     if (err instanceof StravaError && (err.code === 'unauthorized' || err.code === 'rate_limited')) {
       // Refused before Strava took the file: safe to try again.
@@ -161,13 +188,13 @@ export async function relayUpload(deps: UploadDeps, uid: string, value: unknown)
       return preSubmitFailure(deps, uid, err);
     }
     if (err instanceof StravaError && err.code === 'bad_request') {
-      await deps.store.updateDelivery(g, req.workoutId, { state: 'failed', reason: 'rejected', handedAt, updatedAt: deps.now() });
+      await deps.store.updateDelivery(g, req.workoutId, { state: 'failed', reason: 'rejected', handedAt, updatedAt: deps.now(), tidyAt: handedAt + UPLOAD_ID_MAX_MS });
       log.info('strava upload', { uid, state: 'failed' });
       await deps.record?.(uid, 'strava_handed_over', { latency: latencyBucket(handedAt - found.target.e) }).catch(() => undefined);
       return { result: 'sent', state: 'failed' };
     }
     // No answer, or a server error: Strava may still have created the activity.
-    await deps.store.updateDelivery(g, req.workoutId, { state: 'delivery_unknown', reason: 'timeout', handedAt, updatedAt: deps.now() });
+    await deps.store.updateDelivery(g, req.workoutId, { state: 'delivery_unknown', reason: 'timeout', handedAt, updatedAt: deps.now(), tidyAt: null });
     log.warn('strava problem', { uid, check: 'delivery_unknown', code: err instanceof StravaError ? err.code : 'internal' });
     await deps.record?.(uid, 'strava_handed_over', { latency: latencyBucket(handedAt - found.target.e) }).catch(() => undefined);
     return { result: 'sent', state: 'delivery_unknown' };
@@ -210,7 +237,7 @@ async function settle(deps: UploadDeps, g: ConnGuard, workoutId: string, first: 
 
 async function finish(store: StravaStore, g: ConnGuard, workoutId: string, st: Exclude<UploadState, { state: 'processing' }>, handedAt: number, now: number) {
   await store.updateDelivery(g, workoutId, {
-    state: st.state, reason: st.state === 'failed' ? st.reason : null, handedAt, updatedAt: now, upload: null,
+    state: st.state, reason: st.state === 'failed' ? st.reason : null, handedAt, updatedAt: now, upload: null, tidyAt: handedAt + UPLOAD_ID_MAX_MS,
   });
   log.info('strava upload', { uid: g.uid, state: st.state });
 }
@@ -230,7 +257,7 @@ export async function pollUpload(deps: PollDeps, uid: string, workoutId: string,
   if (generation === null) return;
   const g: ConnGuard = { uid, generation, connGen };
   const giveUp = async () => {
-    await deps.store.updateDelivery(g, workoutId, { state: 'delivery_unknown', reason: 'timeout', updatedAt: deps.now(), upload: null });
+    await deps.store.updateDelivery(g, workoutId, { state: 'delivery_unknown', reason: 'timeout', updatedAt: deps.now(), upload: null, tidyAt: null });
     log.warn('strava problem', { uid, check: 'poll_gave_up' });
   };
   let st: UploadState;
@@ -249,18 +276,22 @@ export async function pollUpload(deps: PollDeps, uid: string, workoutId: string,
 }
 
 /**
- * Daily clean-up: Strava's upload ids are not kept past 7 days, and claims or posts left behind by a function that
- * stopped become delivery_unknown.
+ * Daily clean-up (each delivery says when it is due: tidyAt). Claims or posts left behind by a function that stopped
+ * become delivery_unknown (KROK's own conclusion). Strava's answers (processed, duplicate, failed and its reason) and
+ * upload ids are not kept past 7 days: they become "handed", KROK's own record that the file was handed over.
  */
 export async function cleanUpDeliveries(store: StravaStore, userGeneration: (uid: string) => Promise<number | null>, now: number): Promise<number> {
-  const old = await store.staleUploads(now - 24 * 3_600_000, 200);
+  const due = await store.dueForTidy(now, 200);
   let n = 0;
-  for (const { uid, delivery } of old) {
+  for (const { uid, delivery } of due) {
     const generation = await userGeneration(uid);
     if (generation === null) continue;
     const g: ConnGuard = { uid, generation, connGen: delivery.connGen };
     const unfinished = delivery.state === 'claimed' || delivery.state === 'posted';
-    await store.updateDelivery(g, delivery.workoutId, unfinished ? { state: 'delivery_unknown', reason: 'timeout', updatedAt: now, upload: null } : { upload: null, updatedAt: now });
+    const fromStrava = delivery.state === 'processed' || delivery.state === 'duplicate' || delivery.state === 'failed';
+    await store.updateDelivery(g, delivery.workoutId, unfinished ? { state: 'delivery_unknown', reason: 'timeout', updatedAt: now, upload: null, tidyAt: null }
+      : fromStrava ? { state: 'handed', reason: null, updatedAt: now, upload: null, tidyAt: null }
+        : { upload: null, updatedAt: now, tidyAt: null });
     n++;
   }
   return n;

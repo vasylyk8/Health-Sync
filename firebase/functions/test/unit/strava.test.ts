@@ -231,11 +231,13 @@ describe('Strava connect', () => {
     expect(() => parseSettings({ mode: 'some' })).toThrow(AccountError);
     expect(() => parseSettings({ types: [1] })).toThrow(AccountError);
     expect(() => parseSettings({ types: ['a\u0000'] })).toThrow(AccountError);
-    expect(parseSettings({ mode: 'types', types: ['Running', 'Cycling', 'Running'] })).toEqual({ mode: 'types', types: ['Cycling', 'Running'], skipAppleNative: true });
+    expect(parseSettings({ mode: 'types', types: ['Running', 'Cycling', 'Running'] })).toEqual({ mode: 'types', types: ['Cycling', 'Running'], krokLine: true });
+    expect(parseSettings({ krokLine: false })).toMatchObject({ krokLine: false });
+    expect(() => parseSettings({ krokLine: 'no' })).toThrow(AccountError);
     await expect(setStravaSettings(t.store, 'u1', { mode: 'all' })).rejects.toMatchObject({ code: 'failed-precondition' });
     await t.connect();
     const st = await setStravaSettings(t.store, 'u1', { mode: 'types', types: ['Cycling'], skipAppleNative: false });
-    expect(st.settings).toEqual({ mode: 'types', types: ['Cycling'], skipAppleNative: false });
+    expect(st.settings).toEqual({ mode: 'types', types: ['Cycling'], krokLine: true, skipAppleNative: false });
     await t.store.connect('u1', 1, 'x', NOW);
     expect(t.store.conns.get('u1')!.settings.types).toEqual(['Cycling']);
   });
@@ -362,20 +364,27 @@ describe('Strava push rules', () => {
     expect(decide(workout({ metadata: { HKIndoorWorkout: 1 } }), [], conn, all)).toMatchObject({ send: true, indoor: true });
   });
   it('never sends Strava copies or manual entries', () => {
-    expect(decide(workout({ bid: 'com.strava.stravaride' }), [], conn, { ...all, skipAppleNative: false })).toEqual({ send: false, why: 'strava_origin' });
+    expect(decide(workout({ bid: 'com.strava.stravaride' }), [], conn, all)).toEqual({ send: false, why: 'strava_origin' });
     expect(decide(workout({ bid: 'com.apple.Health' }), [], conn, all)).toEqual({ send: false, why: 'manual_entry' });
   });
   it('sends nothing recorded before connecting', () => {
     expect(decide(workout({ e: conn.connectedAt }), [], conn, all)).toEqual({ send: false, why: 'before_connect' });
   });
-  it('follows the chosen types', () => {
-    expect(decide(workout(), [], conn, { mode: 'types', types: ['Cycling'], skipAppleNative: true })).toEqual({ send: false, why: 'type_not_selected' });
-    expect(decide(workout(), [], conn, { mode: 'types', types: ['Running'], skipAppleNative: true }).send).toBe(true);
+  it('lets the person send a past workout of any type, but not one older than 30 days or from Strava', () => {
+    const now = NOW;
+    const old = workout({ s: NOW - 10 * 86_400_000, e: NOW - 10 * 86_400_000 + MIN });
+    const types = { mode: 'types' as const, types: ['Cycling'], krokLine: true };
+    expect(decide(old, [], conn, types)).toEqual({ send: false, why: 'before_connect' });
+    expect(decide(old, [], conn, types, { manual: true, now }).send).toBe(true);
+    expect(decide(workout({ s: NOW - 31 * 86_400_000, e: NOW - 31 * 86_400_000 + MIN }), [], conn, all, { manual: true, now })).toEqual({ send: false, why: 'before_connect' });
+    expect(decide(workout({ bid: 'com.strava.stravaride' }), [], conn, all, { manual: true, now })).toEqual({ send: false, why: 'strava_origin' });
   });
-  it('skips Apple workouts only while the toggle is on', () => {
-    const w = workout({ bid: 'com.apple.health.ABC' });
-    expect(decide(w, [], conn, all)).toEqual({ send: false, why: 'apple_native_skipped' });
-    expect(decide(w, [], conn, { ...all, skipAppleNative: false }).send).toBe(true);
+  it('follows the chosen types', () => {
+    expect(decide(workout(), [], conn, { mode: 'types', types: ['Cycling'], krokLine: true })).toEqual({ send: false, why: 'type_not_selected' });
+    expect(decide(workout(), [], conn, { mode: 'types', types: ['Running'], krokLine: true }).send).toBe(true);
+  });
+  it('sends Apple workouts like any other', () => {
+    expect(decide(workout({ bid: 'com.apple.health.ABC' }), [], conn, all)).toEqual({ send: true, indoor: false, source: 'appleNative' });
   });
   it('holds unknown sources', () => {
     expect(decide(workout({ bid: null }), [], conn, all)).toEqual({ send: false, why: 'unknown_source' });
@@ -384,8 +393,7 @@ describe('Strava push rules', () => {
     const copy = workout({ id: 'other', bid: 'com.strava.stravaride', s: NOW - 55 * MIN, e: NOW - 12 * MIN });
     expect(decide(workout(), [copy], conn, all)).toEqual({ send: false, why: 'overlaps_strava_copy' });
     const watch = workout({ id: 'w', bid: 'com.apple.health.X', s: NOW - 58 * MIN });
-    expect(decide(workout(), [watch], conn, all)).toEqual({ send: false, why: 'overlaps_apple_workout' });
-    expect(decide(workout(), [watch], conn, { ...all, skipAppleNative: false }).send).toBe(true);
+    expect(decide(workout(), [watch], conn, all).send).toBe(true);
     const brief = workout({ id: 'b', bid: 'com.strava.stravaride', s: NOW - 20 * MIN, e: NOW - 15 * MIN + 1 });
     expect(decide(workout(), [{ ...brief, s: NOW - 11 * MIN, e: NOW - 5 * MIN }], conn, all).send).toBe(true);
   });
@@ -396,6 +404,8 @@ describe('Strava upload relay', () => {
     expect(() => parseUploadRequest({ ...upload(), workoutId: '../x' })).toThrow(AccountError);
     expect(() => parseUploadRequest({ ...upload(), fitGzip: gzipSync(Buffer.from('not a fit file at all')).toString('base64') })).toThrow(/FIT/);
     expect(() => parseUploadRequest({ ...upload(), fitGzip: 'nope' })).toThrow(AccountError);
+    expect(() => parseUploadRequest({ ...upload(), manual: 'yes' })).toThrow(AccountError);
+    expect(parseUploadRequest({ ...upload(), manual: true }).manual).toBe(true);
     expect(() => parseUploadRequest({ ...upload(), fitGzip: fitGzip(Buffer.concat([fitFile(), Buffer.alloc(9 * 1024 * 1024)])) })).toThrow(AccountError);
     expect(parseUploadRequest({ ...upload(), workoutId: WID.toLowerCase() }).workoutId).toBe(WID);
   });
@@ -571,6 +581,48 @@ describe('Strava upload relay', () => {
     expect(m.get(WID2)).toMatchObject({ state: 'delivery_unknown', upload: null });
   });
 
+  it("forgets Strava's answer after 7 days, keeping only that KROK handed it over", async () => {
+    const t = setup();
+    await t.connect();
+    await relayUpload(t.relayDeps(), 'u1', upload());
+    expect(await cleanUpDeliveries(t.store, t.userGeneration, NOW + 6 * 86_400_000)).toBe(0);
+    expect(await cleanUpDeliveries(t.store, t.userGeneration, NOW + 7 * 86_400_000)).toBe(1);
+    const d = t.store.deliveries.get('u1')!.get(WID)!;
+    expect(d).toMatchObject({ state: 'handed', reason: null, upload: null, handedAt: NOW });
+    expect(await cleanUpDeliveries(t.store, t.userGeneration, NOW + 30 * 86_400_000)).toBe(0);
+  });
+
+  it('names the workout and adds the KROK line, unless the person turned the line off', async () => {
+    const t = setup();
+    await t.connect();
+    await relayUpload(t.relayDeps(), 'u1', upload());
+    expect(t.strava.uploads[0]).toMatchObject({ name: 'Run · 50 min', description: expect.stringMatching(/^KROK: /) });
+    await setStravaSettings(t.store, 'u1', { mode: 'all', krokLine: false });
+    t.workouts.set(WID2, { target: workout({ id: WID2 }), neighbours: [] });
+    await relayUpload(t.relayDeps(), 'u1', upload(1, WID2));
+    expect(t.strava.uploads[1]).toMatchObject({ name: 'Run · 50 min', description: null });
+  });
+
+  it('still sends with Strava\'s own title when the history cannot be read', async () => {
+    const t = setup();
+    await t.connect();
+    const deps = { ...t.relayDeps(), lookup: { ...t.relayDeps().lookup, history: async () => { throw new Error('duck'); } } };
+    expect(await relayUpload(deps, 'u1', upload())).toEqual({ result: 'sent', state: 'processed' });
+    expect(t.strava.uploads[0]).toMatchObject({ name: null, description: null });
+  });
+
+  it('sends a past workout (up to 30 days) only when the person picks it', async () => {
+    const t = setup();
+    await t.connect();
+    const before = workout({ s: NOW - 3 * 86_400_000, e: NOW - 3 * 86_400_000 + 50 * MIN });
+    t.workouts.set(WID, { target: before, neighbours: [] });
+    const hint = { startHint: before.s, fitGzip: fitGzip(fitFile({ startMs: before.s, endMs: before.e })) };
+    expect(await relayUpload(t.relayDeps(), 'u1', { ...upload(), ...hint })).toEqual({ result: 'skipped', why: 'before_connect' });
+    expect(t.strava.uploads).toHaveLength(0);
+    expect(await relayUpload(t.relayDeps(), 'u1', { ...upload(), ...hint, manual: true })).toMatchObject({ result: 'sent' });
+    expect(t.strava.uploads).toHaveLength(1);
+  });
+
   it('turns a claim left by a stopped function into delivery unknown', async () => {
     const t = setup();
     const g = await t.connect();
@@ -639,8 +691,9 @@ describe('Strava usage analytics', async () => {
     expect(parseProductEvent({ name: 'screen_viewed', screen: 'strava' })).toMatchObject({ screen: 'strava' });
     expect(parseProductEvent({ name: 'strava_connect_started' })).toEqual({ name: 'strava_connect_started' });
     expect(parseProductEvent({ name: 'strava_connect_result', answer: 'capacity_full' })).toMatchObject({ answer: 'capacity_full' });
-    expect(parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'types', typesBucket: '2-3', skipAppleNative: true }))
-      .toMatchObject({ stravaMode: 'types', typesBucket: '2-3', skipAppleNative: true });
+    expect(parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'types', typesBucket: '2-3' })).toMatchObject({ stravaMode: 'types', typesBucket: '2-3' });
+    // App 1.2.3 still sends the removed setting: accepted, not kept.
+    expect(parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '0', skipAppleNative: true })).not.toHaveProperty('skipAppleNative');
     expect(parseProductEvent({ name: 'strava_push_decision', decision: 'queued', category: 'run' })).toMatchObject({ decision: 'queued', category: 'run' });
     expect(parseProductEvent({ name: 'strava_new_type_prompt', answer: 'timeout' })).toMatchObject({ answer: 'timeout' });
     expect(parseProductEvent({ name: 'strava_disconnected', reason: 'reconnect_needed' })).toMatchObject({ reason: 'reconnect_needed' });
@@ -649,7 +702,7 @@ describe('Strava usage analytics', async () => {
   it('refuses free text, Strava outcomes, wrong fields and server-only events from the app', () => {
     expect(() => parseProductEvent({ name: 'strava_push_decision', decision: 'processed' })).toThrow(/decision/);
     expect(() => parseProductEvent({ name: 'strava_push_decision', decision: 'queued', category: 'Morning run in Hyde Park' })).toThrow(/category/);
-    expect(() => parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '0' })).toThrow(/skipAppleNative/);
+    expect(() => parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '0', skipAppleNative: 'yes' })).toThrow(/skipAppleNative/);
     expect(() => parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '7', skipAppleNative: true })).toThrow(/typesBucket/);
     expect(() => parseProductEvent({ name: 'strava_connect_started', decision: 'queued' })).toThrow(/does not accept decision/);
     expect(() => parseProductEvent({ name: 'app_opened', category: 'run' })).toThrow(/does not accept category/);

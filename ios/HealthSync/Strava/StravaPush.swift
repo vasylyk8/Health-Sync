@@ -7,7 +7,6 @@ struct StravaPushConfig: Codable, Equatable, Sendable {
     /// "all" or "types".
     var mode: String
     var types: [String]
-    var skipAppleNative: Bool
     /// "Help us build a better KROK" is on: only then is the sport group added to the analytics event.
     var insightsOn: Bool
     var needsReconnect: Bool
@@ -37,6 +36,8 @@ struct StravaPushItem: Codable, Equatable, Sendable {
     var attempts = 0
     /// The analytics decision last reported for this workout (reported again only when it changes).
     var reported: String?
+    /// The person sent it from "Past workouts" (nil on items saved by older versions).
+    var manual: Bool?
 }
 
 /// What the phone does with a new workout, before asking the server (which applies the same rules to its own copy).
@@ -51,7 +52,6 @@ enum StravaLocalDecision: Equatable, Sendable {
         case .send: return "queued"
         case .skip("strava_origin"): return "blocked_strava_origin"
         case .skip("manual_entry"): return "blocked_manual"
-        case .skip("apple_native"): return "skipped_apple_native"
         case .skip: return "skipped_type"
         case .hold("new_type"): return "held_new_type"
         case .hold("unknown_source"): return "held_unknown_source"
@@ -128,6 +128,8 @@ actor StravaPush {
     static let lookBack: TimeInterval = 8 * 86_400
     /// The server has not synced a workout for this long: give up on it.
     static let syncWait: TimeInterval = 3 * 86_400
+    /// "Past workouts": how far back the person may send a workout by hand (as Strava's own Apple Health import).
+    static let pastWindow: TimeInterval = 30 * 86_400
 
     private let health: StravaHealth
     private let backend: Backend
@@ -152,16 +154,16 @@ actor StravaPush {
     }
 
     /// The rules, in the server's order (firebase/functions/src/strava/upload.ts `decide`), for one workout.
-    static func decide(_ w: StravaWorkout, config: StravaPushConfig, knownTypes: [String], rules: StravaRules) -> StravaLocalDecision {
+    /// A workout the person picked by hand is sent whatever its type.
+    static func decide(_ w: StravaWorkout, config: StravaPushConfig, knownTypes: [String], rules: StravaRules, manual: Bool = false) -> StravaLocalDecision {
         switch w.source {
         case .stravaOrigin: return .skip("strava_origin")
         case .manualEntry: return .skip("manual_entry")
         default: break
         }
-        if config.mode == "types" && !config.types.contains(w.actName) {
+        if !manual && config.mode == "types" && !config.types.contains(w.actName) {
             return knownTypes.contains(w.actName) ? .skip("type_not_selected") : .hold("new_type")
         }
-        if w.source == .appleNative && config.skipAppleNative { return .skip("apple_native") }
         if w.source == .unknown { return .hold("unknown_source") }
         if rules.fitSport(actName: w.actName, indoor: w.indoor) == nil { return .hold("unsupported_type") }
         return .send
@@ -210,6 +212,30 @@ actor StravaPush {
         store.load().items.values.sorted { $0.startMs > $1.startMs }
     }
 
+    /// "Past workouts": the last 30 days of workouts that could go to Strava and have not been sent or queued, newest first.
+    func pastWorkouts() async -> [StravaWorkout] {
+        guard store.load().config != nil else { return [] }
+        let found = (try? await health.workouts(endedAfter: now().addingTimeInterval(-Self.pastWindow))) ?? []
+        let items = store.load().items
+        return found.filter { w in
+            guard w.source == .thirdParty || w.source == .appleNative, rules.fitSport(actName: w.actName, indoor: w.indoor) != nil else { return false }
+            guard let item = items[w.id] else { return true }
+            return item.state == .skipped
+        }
+        .sorted { $0.startMs > $1.startMs }
+    }
+
+    /// The person tapped Send on a past workout: it goes now, without waiting for its route (it is old enough).
+    func sendNow(_ w: StravaWorkout) async {
+        guard store.load().config != nil else { return }
+        var s = store.load()
+        let item = StravaPushItem(id: w.id, startMs: w.startMs, endMs: w.endMs, actName: w.actName,
+                                  firstSeen: now().addingTimeInterval(-Self.routeWait), state: .waiting, manual: true)
+        s.items[w.id] = item
+        store.save(s)
+        _ = await step(item, w)
+    }
+
     /// Types waiting for "Send <type> workouts to Strava?".
     func pendingTypes() -> [String] {
         Array(Set(store.load().items.values.filter { $0.state == .held && $0.reason == "new_type" }.map(\.actName))).sorted()
@@ -223,7 +249,10 @@ actor StravaPush {
         guard let config = store.load().config, !config.needsReconnect else { return }
         let start = now()
         let connectedAt = Date(timeIntervalSince1970: Double(config.connectedAtMs) / 1000)
-        let since = max(connectedAt, start.addingTimeInterval(-Self.lookBack))
+        var since = max(connectedAt, start.addingTimeInterval(-Self.lookBack))
+        // A past workout the person sent that still waits for a retry is older: look back far enough for it.
+        let manualIds = Set(store.load().items.values.filter { $0.manual == true && $0.state == .waiting }.map(\.id))
+        if !manualIds.isEmpty { since = min(since, start.addingTimeInterval(-Self.pastWindow)) }
         let found: [StravaWorkout]
         do {
             found = try await health.workouts(endedAfter: since)
@@ -231,7 +260,7 @@ actor StravaPush {
             return // Apple Health is locked or busy: the next wake-up tries again.
         }
         var byId: [String: StravaWorkout] = [:]
-        for w in found where w.endMs > config.connectedAtMs { byId[w.id] = w }
+        for w in found where w.endMs > config.connectedAtMs || manualIds.contains(w.id) { byId[w.id] = w }
 
         var s = store.load()
         guard s.config?.connGen == config.connGen else { return }
@@ -261,7 +290,8 @@ actor StravaPush {
     private func step(_ item: StravaPushItem, _ w: StravaWorkout) async -> Bool {
         let s = store.load()
         guard let config = s.config else { return false }
-        let decision = Self.decide(w, config: config, knownTypes: s.knownTypes, rules: rules)
+        let manual = item.manual == true
+        let decision = Self.decide(w, config: config, knownTypes: s.knownTypes, rules: rules, manual: manual)
         if item.reported != decision.analytics {
             var props = ["decision": decision.analytics]
             if config.insightsOn { props["category"] = Self.category(w.actName) }
@@ -331,7 +361,7 @@ actor StravaPush {
         }
         let gz = Gzip.compress(FITEncoder.encode(input)).base64EncodedString()
         do {
-            let answer = try await backend.stravaUpload(workoutId: w.id, connGen: config.connGen, startHint: w.startMs, fitGzip: gz)
+            let answer = try await backend.stravaUpload(workoutId: w.id, connGen: config.connGen, startHint: w.startMs, fitGzip: gz, manual: manual)
             switch answer {
             case .sent(let state), .already(let state):
                 change(item.id) { $0.state = .sent; $0.reason = state; $0.nextTry = nil }
