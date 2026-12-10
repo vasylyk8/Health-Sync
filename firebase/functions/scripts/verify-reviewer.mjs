@@ -130,7 +130,7 @@ try {
   client = await mcp(extended);
   current = 'tool inventory';
   const tools = (await client.listTools()).tools;
-  assert.equal(tools.length, 20);
+  assert.equal(tools.length, 21);
   assert(!/get_glucose|get_health_events/.test(client.getInstructions() ?? ''));
   for (const name of ['get_glucose', 'get_health_events']) {
     assert(!tools.some((tool) => tool.name === name));
@@ -162,13 +162,15 @@ try {
     // The reviewer's sample Final Surge plan is the week of 1 January 2024.
     get_planned_workouts: { start_date: '2024-01-01', end_date: '2024-01-07' },
     compare_plan_to_actual: { start_date: '2024-01-01', end_date: '2024-01-07', timezone: 'Europe/Berlin' },
+    // The 1 January run was a structured workout matching its sample plan step by step.
+    compare_workout_intervals: { workout_id, timezone: 'Europe/Berlin' },
   };
   assert.deepEqual(new Set(tools.map((t) => t.name)), new Set(Object.keys(inputs)));
   for (const tool of tools) {
     if (inputs[tool.name] === null) { passed('listed read-only MCP tool (no live call, needs a race goal): ' + tool.name); continue; }
     await call(tool.name, inputs[tool.name]); passed('live MCP tool: ' + tool.name);
   }
-  passed('all 20 production tools are listed read-only and respond with supported schemas and read-only annotations');
+  passed('all 21 production tools are listed read-only and respond with supported schemas and read-only annotations');
   current = 'refresh token rotation';
   const refreshed = await formRequest('/token', { grant_type: 'refresh_token', client_id: extended.client_id, refresh_token: extended.refresh_token, resource });
   grants.push({ ...refreshed, client_id: extended.client_id });
