@@ -355,6 +355,7 @@ export const stravaUpload = onCall({ ...callableOpts, serviceAccount: STRAVA_SA,
     store: stravaStore(), crypter: stravaCrypter(), client: await stravaClient(true), userGeneration, now: Date.now,
     lookup: new SyncedWorkoutLookup((u) => ({ uid: u, meta: d.meta, data: d.data, now: Date.now, tz: 'UTC' })),
     enqueuePoll: (u, w, g, delay) => enqueueStravaPoll(u, w, g, delay, 0),
+    record: async (u, name, fields) => { await recordAnalyticsEvent(d.db, u, { name, ...fields }, Date.now(), {}, { server: true }); },
   }, uid, req.data);
 }));
 

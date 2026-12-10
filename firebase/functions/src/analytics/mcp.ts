@@ -10,6 +10,7 @@ import { costOverview, costTrend } from '../costs/query.js';
 import { log } from '../log.js';
 import { workoutAreas } from '../insights/areas.js';
 import { audienceOverview, userDetail, userList, usagePatterns } from '../insights/owner.js';
+import { stravaOverview } from './strava.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('UTC date, YYYY-MM-DD');
 const output = z.object({}).passthrough();
@@ -53,6 +54,8 @@ function buildServer(db: Firestore, insights: boolean): McpServer {
     (a) => metricDefinition(a.name as keyof typeof METRIC_DEFINITIONS));
   register('usage_patterns', 'Question topics and usage patterns', 'For everyone (no individual rows), up to 90 days: questions by topic (worked out from the KROK tool used, never the question text), how often people ask, screens viewed, answers to the insights and notification prompts, notification taps and exit reasons.',
     { start_date: date, end_date: date }, (a) => usagePatterns(db, String(a.start_date), String(a.end_date)));
+  register('strava_overview', 'Strava push (pilot)', 'How people use automatic push to Strava, up to 90 days: funnel from the Strava screen to connecting to the first workout handed over, handovers per person and week, why workouts were or were not queued, settings chosen, answers to new-type prompts, retries before handover and disconnects. KROK\'s own events only: what Strava did with an upload is not included. Groups under 5 people are withheld.',
+    { start_date: date, end_date: date }, (a) => stravaOverview(db, String(a.start_date), String(a.end_date)));
   if (!insights) return server;
   register('audience_overview', 'Who opted in: overview', 'How many people said yes to "Help us build a better KROK", and across them: age bands, sex, sports, weekly training hours, running volume, source apps and devices, assistants and question frequency.',
     {}, () => audienceOverview(db));

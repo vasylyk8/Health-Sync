@@ -584,3 +584,103 @@ describe('Strava firewall', () => {
     }
   });
 });
+
+describe('Strava usage analytics', async () => {
+  const { parseProductEvent, recordProductEvent } = await import('../../src/analytics/events.js');
+  const { summarizeStrava } = await import('../../src/analytics/strava.js');
+  const { stravaCategory } = await import('../../src/analytics/contract.js');
+
+  /** Just enough Firestore for recordProductEvent. */
+  function fakeDb(user: Record<string, unknown> | null) {
+    const docs = new Map<string, Record<string, unknown>>();
+    if (user) docs.set('users/u1', user);
+    const ref = (path: string) => ({ path, get: async () => ({ exists: docs.has(path), data: () => docs.get(path) }) });
+    let n = 0;
+    const db = {
+      collection: (c: string) => ({ doc: (id?: string) => ref(`${c}/${id ?? `auto${n++}`}`) }),
+      runTransaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({
+        get: (r: { get: () => Promise<unknown> }) => r.get(),
+        set: (r: { path: string }, v: Record<string, unknown>) => { docs.set(r.path, v); },
+        update: () => undefined,
+      }),
+    };
+    return { db: db as never, events: () => [...docs].filter(([k]) => k.startsWith('productEvents/')).map(([, v]) => v) };
+  }
+
+  it('accepts only allowlisted Strava properties', () => {
+    expect(parseProductEvent({ name: 'screen_viewed', screen: 'strava' })).toMatchObject({ screen: 'strava' });
+    expect(parseProductEvent({ name: 'strava_connect_started' })).toEqual({ name: 'strava_connect_started' });
+    expect(parseProductEvent({ name: 'strava_connect_result', answer: 'capacity_full' })).toMatchObject({ answer: 'capacity_full' });
+    expect(parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'types', typesBucket: '2-3', skipAppleNative: true }))
+      .toMatchObject({ stravaMode: 'types', typesBucket: '2-3', skipAppleNative: true });
+    expect(parseProductEvent({ name: 'strava_push_decision', decision: 'queued', category: 'run' })).toMatchObject({ decision: 'queued', category: 'run' });
+    expect(parseProductEvent({ name: 'strava_new_type_prompt', answer: 'timeout' })).toMatchObject({ answer: 'timeout' });
+    expect(parseProductEvent({ name: 'strava_disconnected', reason: 'reconnect_needed' })).toMatchObject({ reason: 'reconnect_needed' });
+  });
+
+  it('refuses free text, Strava outcomes, wrong fields and server-only events from the app', () => {
+    expect(() => parseProductEvent({ name: 'strava_push_decision', decision: 'processed' })).toThrow(/decision/);
+    expect(() => parseProductEvent({ name: 'strava_push_decision', decision: 'queued', category: 'Morning run in Hyde Park' })).toThrow(/category/);
+    expect(() => parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '0' })).toThrow(/skipAppleNative/);
+    expect(() => parseProductEvent({ name: 'strava_settings_changed', stravaMode: 'all', typesBucket: '7', skipAppleNative: true })).toThrow(/typesBucket/);
+    expect(() => parseProductEvent({ name: 'strava_connect_started', decision: 'queued' })).toThrow(/does not accept decision/);
+    expect(() => parseProductEvent({ name: 'app_opened', category: 'run' })).toThrow(/does not accept category/);
+    expect(() => parseProductEvent({ name: 'strava_push_decision', decision: 'queued', durationMs: 4 })).toThrow(/only its Strava/);
+    expect(() => parseProductEvent({ name: 'strava_push_decision', decision: 'queued', distanceKm: 10 })).toThrow(/unsupported analytics field/);
+    expect(() => parseProductEvent({ name: 'strava_handed_over', latency: 'under_5m' })).toThrow(/server only/);
+    expect(() => parseProductEvent({ name: 'strava_pre_submit_failed', reason: 'network' })).toThrow(/server only/);
+    expect(parseProductEvent({ name: 'strava_handed_over', latency: 'under_5m' }, { server: true })).toMatchObject({ latency: 'under_5m' });
+    expect(() => parseProductEvent({ name: 'strava_handed_over', latency: 'fast' }, { server: true })).toThrow(/latency/);
+  });
+
+  it('keeps the sport group only for people who opted in to insights', async () => {
+    const off = fakeDb({ generation: 1, analytics: {} });
+    await recordProductEvent(off.db, 'u1', { name: 'strava_push_decision', decision: 'queued', category: 'run' }, 1_000);
+    expect(off.events()[0]).toMatchObject({ name: 'strava_push_decision', decision: 'queued' });
+    expect(off.events()[0]).not.toHaveProperty('category');
+    const on = fakeDb({ generation: 1, analytics: {}, insights: { on: true, at: 1 } });
+    await recordProductEvent(on.db, 'u1', { name: 'strava_push_decision', decision: 'queued', category: 'run' }, 1_000);
+    expect(on.events()[0]).toMatchObject({ category: 'run' });
+  });
+
+  it('stores every Strava stream event and server events', async () => {
+    const f = fakeDb({ generation: 1, analytics: {} });
+    await recordProductEvent(f.db, 'u1', { name: 'strava_connect_started' }, 1_000);
+    await recordProductEvent(f.db, 'u1', { name: 'strava_connect_started' }, 2_000);
+    await recordProductEvent(f.db, 'u1', { name: 'strava_handed_over', latency: 'under_1h' }, 3_000, {}, { server: true });
+    expect(f.events().map((e) => e.name)).toEqual(['strava_connect_started', 'strava_connect_started', 'strava_handed_over']);
+  });
+
+  it('maps Apple activity names to coarse sport groups', () => {
+    expect(stravaCategory('running')).toBe('run');
+    expect(stravaCategory('cycling')).toBe('ride');
+    expect(stravaCategory('hiking')).toBe('walk_hike');
+    expect(stravaCategory('swimming')).toBe('swim');
+    expect(stravaCategory('traditionalStrengthTraining')).toBe('strength');
+    expect(stravaCategory('yoga')).toBe('other');
+  });
+
+  it('summarizes the funnel and withholds groups under 5 people', () => {
+    const day = 86_400_000, rows = [] as Parameters<typeof summarizeStrava>[0];
+    for (let i = 0; i < 7; i++) {
+      const uid = `p${i}`;
+      rows.push({ uid, name: 'screen_viewed', screen: 'strava', at: day });
+      if (i < 6) rows.push({ uid, name: 'strava_connect_started', at: day });
+      if (i < 5) rows.push({ uid, name: 'strava_connect_result', answer: 'ok', at: day });
+      if (i === 5) rows.push({ uid, name: 'strava_connect_result', answer: 'capacity_full', at: day });
+      if (i < 5) { rows.push({ uid, name: 'strava_handed_over', latency: 'under_5m', at: 2 * day }); rows.push({ uid, name: 'strava_handed_over', latency: 'under_5m', at: 9 * day }); }
+      if (i < 5) rows.push({ uid, name: 'strava_push_decision', decision: 'queued', at: 2 * day });
+      if (i === 0) rows.push({ uid, name: 'strava_push_decision', decision: 'held_unknown_source', at: 2 * day });
+    }
+    const out = summarizeStrava(rows, '2026-01-01', '2026-01-14', 14);
+    expect(out.funnel).toEqual({ viewedScreen: 7, startedConnect: 6, connected: 5, firstHandover: 5 });
+    expect(out.handovers.total).toBe(10);
+    expect(out.handovers.perPersonPerWeek).toBe(1);
+    expect(out.capacityFull).toBeNull();
+    expect(out.connectResults).toEqual({ ok: { people: 5, events: 5 }, capacity_full: { people: null, events: null } });
+    expect(out.decisions.queued).toEqual({ people: 5, events: 5 });
+    expect(out.decisions.held_unknown_source).toEqual({ people: null, events: null });
+    expect(out.notes.join(' ')).toMatch(/Small sample/);
+    expect(JSON.stringify({ ...out, notes: [] })).not.toMatch(/processed|duplicate|"p0"/);
+  });
+});
