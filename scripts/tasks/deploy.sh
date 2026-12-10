@@ -41,8 +41,12 @@ firebase_cli target:apply storage incoming "$INCOMING" >/dev/null
 firebase_cli deploy --only firestore,storage --force
 # The first 2nd-gen functions deploy in a project often races Google's own setup (permissions
 # propagating, source bucket creation). Firebase recommends retrying after a few minutes.
+# A missing or invalid parameter fails the same way every time, so it stops at once instead of retrying.
 for attempt in 1 2 3 4; do
-  if firebase_cli deploy --only functions --force; then break; fi
+  if firebase_cli deploy --only functions --force 2>&1 | tee /tmp/functions-deploy.log; then break; fi
+  if grep -qE "have no value for the following environment variables|Failed to validate|Invalid value for" /tmp/functions-deploy.log; then
+    fail "functions deploy rejected the configuration (not retried); see the error above"
+  fi
   [[ $attempt == 4 ]] && fail "functions deploy failed 4 times"
   echo "Functions deploy attempt $attempt failed; retrying in 2 minutes..."; sleep 120
 done

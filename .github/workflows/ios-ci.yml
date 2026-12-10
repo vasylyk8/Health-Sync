@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
     paths: ['ios/**', 'shared/**', '.github/workflows/ios-ci.yml']
+  # Draft pull requests run no Mac jobs: agents push work in progress as a draft and mark it ready once (docs/MAC_RUNNER.md).
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ['ios/**', 'shared/**', '.github/workflows/ios-ci.yml']
 permissions:
   contents: read
@@ -12,8 +14,24 @@ concurrency:
   group: ios-ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Chooses the Mac for the main test job: the KROK laptop runner when it is switched on, online and free, otherwise one
+  # of GitHub's Macs (docs/MAC_RUNNER.md). Never the laptop for a pull request from a fork.
+  runner:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    outputs:
+      mac: ${{ steps.pick.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        env:
+          KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
+          RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        run: python3 scripts/ci/pick-mac.py
   test:
-    runs-on: macos-latest
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.mac) }}
     timeout-minutes: 60
     defaults:
       run:
@@ -26,9 +44,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
-          brew install xcodegen
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install xcodegen
+          "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
       - name: Pick a simulator
         run: |
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
@@ -39,8 +56,15 @@ jobs:
           ruby-version: '3.3'
           bundler-cache: true
           working-directory: ios
-      # Reuses downloaded libraries (Firebase) and their compiled output between builds.
+      # The laptop runner keeps its build products between runs, outside the checkout (which is cleaned each run).
+      - name: Build products folder
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == "self-hosted" ]]; then
+            echo "DERIVED_DATA_PATH=$HOME/krok-ci/DerivedData" >> "$GITHUB_ENV"
+          fi
+      # Reuses downloaded libraries (Firebase) and their compiled output between builds (GitHub's Macs only).
       - uses: actions/cache@v4
+        if: runner.environment == 'github-hosted'
         with:
           path: |
             ios/DerivedData
@@ -82,6 +106,23 @@ jobs:
           d=json.load(sys.stdin)
           for f in d.get('testFailures',[]): print('FAILED', f.get('testName'), '::', f.get('failureText'))
           print('totals', d.get('passedTests'), 'passed', d.get('failedTests'), 'failed')" || true
+      # A test that failed once and passed on its retry (fastlane number_of_retries) is a flaky test: it does not fail
+      # the build, but it is listed here so it gets fixed rather than hidden.
+      - name: Tests that passed only on retry
+        if: success()
+        continue-on-error: true
+        run: |
+          RESULT=$(ls -d fastlane/test_output/*.xcresult | head -1)
+          xcrun xcresulttool get test-results tests --path "$RESULT" --compact | python3 -c "
+          import json,sys
+          def walk(node, path):
+              kids = node.get('children', [])
+              if node.get('nodeType') == 'Test Case':
+                  reps = [k for k in kids if k.get('nodeType') == 'Repetition']
+                  if any(r.get('result') == 'Failed' for r in reps) and node.get('result') != 'Failed':
+                      print('::warning::Flaky test passed only on retry: ' + '/'.join(path + [node.get('name', '?')]))
+              for k in kids: walk(k, path + ([node['name']] if node.get('nodeType') in ('Test Suite',) else []))
+          for n in json.load(sys.stdin).get('testNodes', []): walk(n, [])"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -92,6 +133,7 @@ jobs:
           retention-days: 14
 
   release-collector:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-latest
     timeout-minutes: 30
     defaults:
@@ -105,8 +147,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
-          brew install xcodegen
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          command -v xcodegen >/dev/null || brew install xcodegen
+          "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
           xcodegen generate --spec project.yml
       - name: Verify the shipping collector without diagnostic compilation flags
         run: |

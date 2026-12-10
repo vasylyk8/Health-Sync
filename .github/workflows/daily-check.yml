@@ -3,20 +3,31 @@
 # app builds from them are then ingested by the real server code and queried through the MCP endpoint (job `server`).
 name: daily-check
 on:
+  # Not on merges to main: its six Macs made the TestFlight upload wait (10 Dec 2026). Pull requests that touch the sync
+  # path run the variant the phone ships (Release, width 2 = DailyMetricConcurrency.productionWidth) before merge; the full matrix runs nightly and on demand.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ['.github/workflows/daily-check.yml', 'ios/HealthSync/Health/**', 'ios/HealthSync/Sync/**', 'ios/HealthSync/Diagnostics/**', 'ios/HealthSync/Backend/**', 'firebase/functions/src/ingest/**', 'firebase/functions/src/diagnostics/**', 'ios/HealthSyncUITests/DailyCheckUITests.swift', 'firebase/functions/test/unit/phone-batches.test.ts', 'firebase/functions/test/helpers/synthetic.ts']
+  schedule:
+    - cron: '23 7 * * *'
   push:
-    branches: ['feat/comprehensive-sync-diagnostics', main, 'ops/phone-to-server-check', 'fix/daily-release-build', 'fix/daily-result-retention', 'claude/relaxed-volta-g9ip9f', 'fix/health-completeness-regressions', 'perf/shared-reads-release', 'perf/daily-metric-concurrency', 'perf/phone-sync-comparison']
+    branches: ['feat/comprehensive-sync-diagnostics', 'ops/phone-to-server-check', 'fix/daily-release-build', 'fix/daily-result-retention', 'claude/relaxed-volta-g9ip9f', 'fix/health-completeness-regressions', 'perf/shared-reads-release', 'perf/daily-metric-concurrency', 'perf/phone-sync-comparison']
     paths: ['.github/workflows/daily-check.yml', 'ios/HealthSync/Health/**', 'ios/HealthSync/Sync/**', 'ios/HealthSync/Diagnostics/**', 'ios/HealthSync/Backend/**', 'firebase/functions/src/ingest/**', 'firebase/functions/src/diagnostics/**', 'ios/HealthSyncUITests/DailyCheckUITests.swift', 'firebase/functions/test/unit/phone-batches.test.ts', 'firebase/functions/test/helpers/synthetic.ts']
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: daily-check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
+    if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     # Debug and the optimized Release build the phone runs: they can behave differently.
     strategy:
       fail-fast: false
       matrix:
-        config: [Debug, Release]
-        width: [1, 2, 4]
+        config: ${{ fromJSON(github.event_name == 'pull_request' && '["Release"]' || '["Debug", "Release"]') }}
+        width: ${{ fromJSON(github.event_name == 'pull_request' && '[2]' || '[1, 2, 4]') }}
     runs-on: macos-latest
     timeout-minutes: 40
     defaults:
@@ -32,8 +43,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
-          brew install xcodegen
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          command -v xcodegen >/dev/null || brew install xcodegen
+          "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
       - name: Generate project
         run: xcodegen generate --spec project.yml
       - name: Daily check
@@ -87,8 +98,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: [Debug, Release]
-        width: [1, 2, 4]
+        config: ${{ fromJSON(github.event_name == 'pull_request' && '["Release"]' || '["Debug", "Release"]') }}
+        width: ${{ fromJSON(github.event_name == 'pull_request' && '[2]' || '[1, 2, 4]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -34,12 +34,16 @@ platform :ios do
       # The QA suite reproduces known findings and runs in the qa-ios workflow instead.
       # The launch-speed test runs there too: a simulator cannot measure phone speed.
       skip_testing: ["HealthSyncUITests/QAUITests", "HealthSyncUITests/HealthBenchUITests", "HealthSyncUITests/DailyCheckUITests", "HealthSyncUITests/AuditUITests/testLaunchPerformance"],
-      derived_data_path: "DerivedData",
+      # The laptop runner keeps build products outside the checkout between runs (docs/MAC_RUNNER.md).
+      derived_data_path: ENV.fetch("DERIVED_DATA_PATH", "DerivedData"),
       # No parallel testing: two simulator copies on a 3-core CI Mac made screen tests 5x slower and time out.
       parallel_testing: false,
       output_directory: "fastlane/test_output",
       # Ad-hoc simulator signing keeps entitlements (HealthKit) without an Apple account.
-      xcargs: "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=",
+      xcargs: "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -test-repetition-relaunch-enabled YES",
+      # A failed test runs once more in a fresh app launch; failing twice still fails the build. ios-ci lists every test that
+      # needed the retry, so flaky tests stay visible.
+      number_of_retries: 1,
       fail_build: true
     )
   end
@@ -64,7 +68,9 @@ platform :ios do
     File.write(key_path, ENV.fetch("ASC_KEY_P8"))
     auth = "-allowProvisioningUpdates -authenticationKeyPath #{key_path.shellescape} -authenticationKeyID #{ENV.fetch('ASC_KEY_ID')} -authenticationKeyIssuerID #{ENV.fetch('ASC_ISSUER_ID')}"
 
-    latest = latest_testflight_build_number(api_key: key, app_identifier: bundle, initial_build_number: 0)
+    latest = with_apple_retries("Latest TestFlight build number") do
+      latest_testflight_build_number(api_key: key, app_identifier: bundle, initial_build_number: 0)
+    end
     increment_build_number(xcodeproj: PROJECT, build_number: latest + 1)
 
     if ENV["SIGNING_MODE"] == "xcode"
@@ -99,10 +105,29 @@ platform :ios do
       ipa = Dir[File.join(build_dir, "*.ipa")].first or UI.user_error!("Export produced no .ipa")
     end
     verify_entitlements(ipa)
-    upload_to_testflight(api_key: key, ipa: ipa, app_identifier: bundle, skip_waiting_for_build_processing: false, distribute_external: false)
+    with_apple_retries("TestFlight upload") do
+      upload_to_testflight(api_key: key, ipa: ipa, app_identifier: bundle, skip_waiting_for_build_processing: false, distribute_external: false)
+    end
     add_internal_testers(key)
   ensure
     File.delete(key_path) if key_path && File.exist?(key_path)
+  end
+
+  # App Store Connect sometimes answers with a server error (HTTP 500 on 8 Dec 2026). Retry those twice instead of
+  # rebuilding the app from scratch; anything else (an invalid bundle, a closed version) fails at once.
+  def with_apple_retries(what)
+    attempts = 0
+    begin
+      attempts += 1
+      yield
+    rescue => e
+      transient = e.message.match?(/\b50[0-4]\b|could not be completed|timed out|timeout|connection reset|ECONNRESET/i) &&
+                  !e.message.match?(/bundle is invalid|train version|must contain a higher version/i)
+      raise unless transient && attempts < 3
+      UI.important("#{what}: App Store Connect did not answer (#{e.class}); retrying in #{60 * attempts}s")
+      sleep(60 * attempts)
+      retry
+    end
   end
 
   # Signs the archived app ad-hoc (nested code first) so the archive records its entitlements.

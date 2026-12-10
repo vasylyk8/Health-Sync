@@ -1,0 +1,69 @@
+# Faster iPhone checks: the KROK laptop runner and CI rules
+
+Why: on 10 Dec 2026 a Strava release took 3.5+ hours from "go". Real test time was ~45 min. The rest: GitHub had no
+Mac free (jobs cancelled after 15 min, three times), a TestFlight upload refused for an already-approved version, a
+deploy missing two new settings, Mac jobs cancelled by new pushes, a 6-Mac check on every merge that made TestFlight
+wait, and agents checking back on 40-minute timers.
+
+## What CI does now
+- **Server settings** (`firebase/functions/test/unit/deploy-params.test.ts`, in `server-ci`, which now also runs on
+  `scripts/**`): every `define*` parameter must be written by the `.env` block in `scripts/tasks/deploy.sh`. The deploy
+  no longer retries a configuration error four times.
+- **App version** (`scripts/tasks/app-version-check.py`, job `app-version` in `apple-auth-preflight` on every iOS PR,
+  and job `version` before the TestFlight build): fails in seconds if Apple has already approved `MARKETING_VERSION`.
+  Fix: raise `MARKETING_VERSION` in `ios/project.yml` in the same PR.
+- **Drafts run no Mac jobs**: `ios-ci`, `qa-ios` and `daily-check` start when a PR is opened ready or marked ready.
+- **`daily-check`** no longer runs on merges to `main`. PRs touching the sync path run the variant the phone ships
+  (Release, width 2); the full 6-variant matrix runs nightly (07:23 UTC) and on demand.
+- **Flaky tests**: a failed iPhone test runs once more in a fresh app launch (fastlane `number_of_retries: 1`;
+  xcodebuild `-retry-tests-on-failure -test-iterations 2` in `qa-ios`). Failing twice still fails. `ios-ci` prints a
+  warning for every test that passed only on its retry: fix those, don't ignore them.
+- **No Mac from GitHub** ("The job was not acquired by Runner"): `mac-runner-retry` re-runs the run after 2 minutes,
+  at most twice, only for the latest commit, and only when every failed job got no Mac.
+- **Apple hiccups**: TestFlight retries App Store Connect server errors twice instead of rebuilding.
+- **Xcode is pinned** in `ios/.xcode-version` (`scripts/ci/select-xcode.sh`, no sudo). Change it on purpose, in its
+  own PR, after a green run with the new version.
+
+## The laptop runner
+A spare M1 MacBook Pro registered to this repository as a self-hosted runner (name `krok-laptop`, label `krok-mac`).
+`ios-ci`'s main `test` job uses it when `scripts/ci/pick-mac.py` finds all of: repository variable
+`KROK_MAC_RUNNER=on`, a change from this repository (never a fork), and the laptop online and not busy (read with the
+`RUNNER_STATUS_TOKEN` secret). Otherwise the job goes to GitHub's Macs, so a laptop that is off never blocks anything.
+It keeps its build products in `~/krok-ci/DerivedData` between runs. TestFlight and deploys stay on GitHub's machines:
+no Apple or Google key ever reaches the laptop. `qa-ios` and `release-collector` stay on GitHub for now.
+
+Security: the repository is public. The laptop runs only workflows from this repository's own branches, GitHub requires
+a maintainer's approval before any fork's workflow runs (setting below), and the laptop holds no personal account,
+keys or files. Agents never approve workflow runs from forks.
+
+Switch it off at once: GitHub > Settings > Secrets and variables > Actions > Variables > `KROK_MAC_RUNNER` > `off`.
+
+### Owner setup (once, ~45 min, mostly waiting for downloads)
+On GitHub, in the browser:
+1. Health-Sync > Settings > Actions > General > "Approval for running fork pull request workflows from contributors" >
+   **Require approval for all external contributors** > Save.
+2. github.com/settings/personal-access-tokens/new: name `KROK runner status`, expiration 1 year, Repository access
+   **Only select repositories** > Health-Sync, Permissions > Repository > **Administration: Read-only**. Generate, copy.
+3. Health-Sync > Settings > Secrets and variables > Actions > New repository secret: `RUNNER_STATUS_TOKEN`, paste.
+4. Same page, Variables tab > New repository variable: `KROK_MAC_RUNNER` = `on`.
+
+On the laptop:
+1. Erase it (System Settings > General > Transfer or Reset > Erase All Content and Settings) and set up macOS with an
+   **administrator** account named exactly `runner`. Skip iCloud. Update macOS.
+2. App Store > install **Xcode** (needs an Apple ID for the App Store only). Open Xcode once and let it finish.
+3. System Settings > Users & Groups > Automatically log in as `runner` (turn FileVault off if asked: the laptop holds
+   nothing private). Lock Screen > "Turn display off on power adapter" > **Never**.
+4. GitHub > Health-Sync > Settings > Actions > Runners > New self-hosted runner > macOS. Copy the token from the
+   `./config.sh --url ... --token XXXXX` line (valid 1 hour).
+5. Terminal:
+   `curl -fsSL https://raw.githubusercontent.com/vasylyk8/Health-Sync/main/scripts/mac-runner/setup.sh -o setup.sh && bash setup.sh XXXXX`
+   Enter the Mac password when asked. When it says Done, the runner shows as **Idle** on the Runners page.
+6. Leave it plugged in, lid open, on steady Wi-Fi. After a macOS or Xcode update, tell an agent.
+
+## Rules for agents
+- Push iOS work in progress to a **draft** PR; mark it ready once, when it should pass.
+- Don't push again while Mac checks run unless they already failed.
+- Watch the PR's checks (PR activity events); no long timers. A job cancelled with "not acquired by Runner" is re-run
+  automatically up to twice; after that, re-run it yourself.
+- If `app-version` fails, bump `MARKETING_VERSION` in the same PR. If `deploy-params` fails, add the parameter to the
+  `.env` block in `scripts/tasks/deploy.sh`.
