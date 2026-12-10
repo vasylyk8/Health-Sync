@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { resolveRestoredInstall } from './archive.js';
-import { CHANNELS, ENUM_EVENTS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, SERVER_ONLY_EVENTS, STRAVA_CATEGORIES, STRAVA_DECISIONS, STRAVA_LATENCY, STRAVA_MODES, STRAVA_PRE_SUBMIT_REASONS, STRAVA_STREAM_EVENTS, STRAVA_TYPE_BUCKETS, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome } from './contract.js';
+import { CHANNELS, ENUM_EVENTS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, SERVER_ONLY_EVENTS, STRAVA_CATEGORIES, STRAVA_DECISIONS, STRAVA_LATENCY, STRAVA_MODES, STRAVA_PRE_SUBMIT_REASONS, STRAVA_STREAM_EVENTS, STRAVA_TYPE_BUCKETS, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome, SYNC_ERROR_KINDS, type SyncErrorKind } from './contract.js';
 import type { UserDoc } from '../store/types.js';
 
 const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/;
@@ -16,6 +16,7 @@ export interface ParsedProductEvent {
   appVersion?: string;
   channel?: Channel;
   outcome?: SyncOutcome;
+  errorKind?: SyncErrorKind;
   durationMs?: number;
   uploadedBatches?: number;
   pendingBatches?: number;
@@ -93,7 +94,7 @@ function intField(raw: Record<string, unknown>, key: string, max: number): numbe
 export function parseProductEvent(value: unknown, opts: { server?: boolean } = {}): ParsedProductEvent {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AnalyticsEventError('invalid-argument', 'event must be an object.');
   const raw = value as Record<string, unknown>;
-  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs', 'region', 'osMajor', 'screen', 'answer', 'type', 'reason', ...STRAVA_FIELDS]);
+  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'errorKind', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs', 'region', 'osMajor', 'screen', 'answer', 'type', 'reason', ...STRAVA_FIELDS]);
   const unknown = Object.keys(raw).filter((k) => !allowed.has(k));
   if (unknown.length) throw new AnalyticsEventError('invalid-argument', `unsupported analytics field: ${unknown[0]}`);
   if (typeof raw.name !== 'string' || !(PRODUCT_EVENTS as readonly string[]).includes(raw.name)) {
@@ -141,6 +142,7 @@ export function parseProductEvent(value: unknown, opts: { server?: boolean } = {
     }
     return { ...common, [spec.field]: v };
   }
+  if (name !== 'sync_finished' && raw.errorKind !== undefined) throw new AnalyticsEventError('invalid-argument', `${name} does not accept errorKind.`);
   if (name !== 'device_reported' && (raw.region !== undefined || raw.osMajor !== undefined)) throw new AnalyticsEventError('invalid-argument', `${name} does not accept device properties.`);
   if (name === 'sync_finished') {
     if (typeof raw.outcome !== 'string' || !OUTCOMES.has(raw.outcome as SyncOutcome)) {
@@ -151,7 +153,10 @@ export function parseProductEvent(value: unknown, opts: { server?: boolean } = {
     }
     const uploadedBatches = intField(raw, 'uploadedBatches', MAX_BATCH_COUNT);
     const pendingBatches = intField(raw, 'pendingBatches', MAX_BATCH_COUNT);
-    return { ...common, outcome: raw.outcome as SyncOutcome, durationMs: raw.durationMs,
+    if (raw.errorKind !== undefined && (raw.outcome !== 'error' || typeof raw.errorKind !== 'string' || !(SYNC_ERROR_KINDS as readonly string[]).includes(raw.errorKind))) {
+      throw new AnalyticsEventError('invalid-argument', `errorKind goes with outcome error only and is one of: ${SYNC_ERROR_KINDS.join(', ')}.`);
+    }
+    return { ...common, outcome: raw.outcome as SyncOutcome, durationMs: raw.durationMs, ...(raw.errorKind !== undefined ? { errorKind: raw.errorKind as SyncErrorKind } : {}),
       ...(uploadedBatches !== undefined ? { uploadedBatches } : {}), ...(pendingBatches !== undefined ? { pendingBatches } : {}) };
   }
   if (name === 'device_reported') {
@@ -204,7 +209,7 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
     const event: ProductEvent = { uid, name: parsed.name, at, expireAt: new Date(at + EVENT_TTL_MS),
       ...(parsed.appVersion ? { appVersion: parsed.appVersion } : {}),
       ...(parsed.channel ? { channel: parsed.channel } : {}),
-      ...(parsed.outcome ? { outcome: parsed.outcome } : {}),
+      ...(parsed.outcome ? { outcome: parsed.outcome } : {}), ...(parsed.errorKind ? { errorKind: parsed.errorKind } : {}),
       ...(parsed.durationMs !== undefined ? { durationMs: parsed.durationMs } : {}),
       ...(parsed.uploadedBatches !== undefined ? { uploadedBatches: parsed.uploadedBatches } : {}),
       ...(parsed.pendingBatches !== undefined ? { pendingBatches: parsed.pendingBatches } : {}),

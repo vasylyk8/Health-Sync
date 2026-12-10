@@ -85,6 +85,8 @@ export interface UserDoc {
   insights?: { on: boolean; at: number; noticeVersion?: string; label?: string; declines?: number; declinedAt?: number; withdrawnAt?: number; noticeSeen?: string };
   /** Notification settings from the app. `token` is the FCM token; news needs its own opt-in (newsOptInAt). Deleted with the user doc. */
   push?: { token?: string; sync: boolean; workout: boolean; news: boolean; updatedAt: number; newsOptInAt?: number; lastSyncAlertAt?: number; lastNewsAt?: number };
+  /** The one-question card for top users (feedback/feedback.ts): answered, or "Not now" (how often, and when last). */
+  topUserAsk?: { answeredAt?: number; laterAt?: number; laters?: number };
   oauthEpochs?: Partial<Record<string, number>>;
   oauthProfileId?: string;
   /** Product milestones only. Never contains Health values, free text, or external identity data. */

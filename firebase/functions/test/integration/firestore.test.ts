@@ -744,3 +744,44 @@ describe('Android demand test', () => {
     expect(JSON.stringify(r)).not.toMatch(/example\.com/);
   });
 });
+
+describe('feedback', () => {
+  const accessCalls = async (uid: string, days: number[], now: number) => {
+    for (const d of days) await db.collection('accessLog').add({ uid, ok: true, at: now - d * DAY, tool: 'get_workouts', provider: 'chatgpt' });
+  };
+
+  it('shows the top-user card only to people active on 3+ days in 14, until they answer or say not now twice', async () => {
+    const { topUserAsk, snoozeTopUserAsk, sendFeedback } = await import('../../src/feedback/feedback.js');
+    const now = Date.UTC(2026, 11, 10, 18);
+    await registerDevice(db, 'top', 'UTC');
+    await registerDevice(db, 'casual', 'UTC');
+    await accessCalls('top', [0, 4, 9], now);
+    await accessCalls('casual', [0, 0.01, 20], now);
+    expect(await topUserAsk(db, 'top', now)).toBe(true);
+    expect(await topUserAsk(db, 'casual', now)).toBe(false);
+    await snoozeTopUserAsk(db, 'top', now);
+    expect(await topUserAsk(db, 'top', now + DAY)).toBe(false);
+    expect(await topUserAsk(db, 'top', now + 15 * DAY)).toBe(false); // the calls are older than 14 days by then
+    await accessCalls('top', [0, 1, 2].map((d) => d - 15), now);
+    expect(await topUserAsk(db, 'top', now + 15 * DAY)).toBe(true);
+    await sendFeedback(db, 'top', { kind: 'top_user', text: 'A weekly summary' }, now + 15 * DAY);
+    expect(await topUserAsk(db, 'top', now + 16 * DAY)).toBe(false);
+  });
+
+  it('stores messages under the account, shows the owner no account id, and deletes them with the account', async () => {
+    const { sendFeedback, listFeedback } = await import('../../src/feedback/feedback.js');
+    const now = Date.now();
+    await registerDevice(db, 'writer', 'UTC');
+    await accessCalls('writer', [0, 2, 5], now);
+    await sendFeedback(db, 'writer', { kind: 'message', text: 'Sleep was missing', replyEmail: 'me@example.com', appVersion: '1.3.0' }, now);
+    await sendFeedback(db, 'pre-signup', { kind: 'message', text: 'How do I connect ChatGPT?' }, now);
+    const list = await listFeedback(db, 30, now + 1);
+    expect(list.total).toBe(2);
+    expect(list.messages[0]).toMatchObject({ kind: 'message', text: 'How do I connect ChatGPT?', fromTopUser: false, replyEmail: null });
+    expect(list.messages[1]).toMatchObject({ text: 'Sleep was missing', fromTopUser: true, replyEmail: 'me@example.com', appVersion: '1.3.0' });
+    expect(JSON.stringify(list)).not.toMatch(/writer|pre-signup/);
+    expect((await db.collection('analyticsAccess').where('tool', '==', 'feedback').get()).size).toBe(1);
+    await purgeUserData({ db, incoming: new DirBlobs(), data: new DirBlobs(), deleteAuthUser: async () => undefined }, 'writer');
+    expect((await listFeedback(db, 30, now + 2)).total).toBe(1);
+  });
+});

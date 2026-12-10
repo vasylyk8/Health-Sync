@@ -72,7 +72,7 @@ export function stravaCategory(actName: string): (typeof STRAVA_CATEGORIES)[numb
 }
 
 /** The single enum property each of these events carries, and its allowed values. */
-export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'training_plan', 'strava'] as const;
+export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'training_plan', 'strava', 'message_us', 'top_user'] as const;
 export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
 export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
 export const NOTIFICATION_TYPES = ['sync', 'workout', 'news', 'strava'] as const;
@@ -90,6 +90,9 @@ export const ENUM_EVENTS: Partial<Record<ProductEventName, { field: 'screen' | '
 
 export type ProductEventName = (typeof PRODUCT_EVENTS)[number];
 export type SyncOutcome = 'success' | 'error' | 'offline';
+/** Why a sync ended in error (sync_finished with outcome error only); a fixed list, never the error text. */
+export const SYNC_ERROR_KINDS = ['health_locked', 'health_denied', 'network', 'auth', 'server', 'upload', 'other'] as const;
+export type SyncErrorKind = (typeof SYNC_ERROR_KINDS)[number];
 export const CHANNELS = ['appstore', 'testflight', 'debug'] as const;
 export type Channel = (typeof CHANNELS)[number];
 
@@ -100,6 +103,7 @@ export interface ProductEvent {
   appVersion?: string;
   channel?: Channel;
   outcome?: SyncOutcome;
+  errorKind?: SyncErrorKind;
   /** Coarse wall time only; never a Health-data time or date. */
   durationMs?: number;
   /** Upload files the phone sent during this sync, and files still waiting on the phone after it (counts only). */
@@ -207,6 +211,7 @@ Activation means the first successful non-setup KROK data tool call, the closest
 Do not make causal claims from comparisons. With fewer than 50 people, say that rates are anecdotal. Breakdowns of people into groups smaller than 5 are withheld.
 Days computed before the accuracy upgrade (see data_notes) used per-install counting and included test traffic; say so if a period includes them.
 Never claim that these tools can identify, inspect, or contact an individual user.
+feedback shows messages people chose to send from the app. They may contain health details: summarize them for the owner, never copy them elsewhere. A reply email is present only when the sender asked for a reply; it may be used only to answer that message. Never link a message to anyone in the opted-in tools.
 Spending (cost_overview, cost_trend): state the currency, the period and that Google's billing data lags by up to a day. Say that AI test spend, internal testing and cost per person are estimates. With fewer than 50 active people, say that per-person figures and projections are rough because fixed costs dominate. Lead with month to date against the budget and the forecast.`;
 
 /** Instructions while "Help us build a better KROK" is switched on: the same rules, plus the opted-in tools. */

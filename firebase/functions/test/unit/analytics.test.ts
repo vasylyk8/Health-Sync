@@ -24,6 +24,14 @@ describe('analytics event privacy boundary', () => {
     expect(() => parseProductEvent({ name: 'sync_finished', outcome: 'success' })).toThrow('durationMs');
     expect(() => parseProductEvent({ name: 'app_opened', at: at(0) })).toThrow('unsupported analytics field');
   });
+
+  it('accepts a fixed sync error reason only with an error outcome', () => {
+    expect(parseProductEvent({ name: 'sync_finished', outcome: 'error', errorKind: 'health_locked', durationMs: 900 }))
+      .toEqual({ name: 'sync_finished', outcome: 'error', errorKind: 'health_locked', durationMs: 900 });
+    expect(() => parseProductEvent({ name: 'sync_finished', outcome: 'success', errorKind: 'server', durationMs: 1 })).toThrow('errorKind');
+    expect(() => parseProductEvent({ name: 'sync_finished', outcome: 'error', errorKind: 'HKError 6: locked', durationMs: 1 })).toThrow('errorKind');
+    expect(() => parseProductEvent({ name: 'app_opened', errorKind: 'server' })).toThrow('errorKind');
+  });
 });
 
 describe('analytics cohort rollups', () => {
@@ -31,6 +39,8 @@ describe('analytics cohort rollups', () => {
     const users: AnalyticsUser[] = [
       { uid: 'u1', analytics: { firstOpenedAt: at(0), healthConnectStartedAt: at(0), healthConnectedAt: at(0), appleLinkedAt: at(1), firstSyncReadyAt: at(1), assistantConnectedAt: at(2), activatedAt: at(2), activationProvider: 'claude', appVersion: '1.0.0' } },
       { uid: 'u2', analytics: { firstOpenedAt: at(0), healthConnectStartedAt: at(0), appVersion: '1.0.0' } },
+      // An old app version that never reported the Health steps, but whose data synced.
+      { uid: 'u3', analytics: { firstOpenedAt: at(0), firstSyncReadyAt: at(0), appVersion: '0.9' } },
       { uid: 'deleted', deleting: true, analytics: { firstOpenedAt: at(0), activatedAt: at(0) } },
     ];
     const access: AccessRow[] = [
@@ -42,15 +52,18 @@ describe('analytics cohort rollups', () => {
     const events: ProductEvent[] = [
       { uid: 'u1', name: 'sync_finished', at: at(3), outcome: 'success', durationMs: 500 },
       { uid: 'u2', name: 'sync_finished', at: at(3), outcome: 'offline', durationMs: 700 },
+      { uid: 'u1', name: 'sync_finished', at: at(3), outcome: 'error', errorKind: 'health_locked', durationMs: 50 },
+      { uid: 'u2', name: 'sync_finished', at: at(3), outcome: 'error', durationMs: 60 },
     ];
     const rows = computeDailyRollups(users, access, events, at(0), at(40), at(40));
     const first = rows[0]!;
-    expect(first.cohort.steps).toMatchObject({ first_opened: 2, health_connect_started: 2, health_connected: 1, activated: 1 });
+    expect(first.cohort.steps).toMatchObject({ first_opened: 3, health_connect_started: 3, health_connected: 2, first_sync_ready: 2, activated: 1 });
     expect(first.cohort.byAppVersion['1.0.0']?.first_opened).toBe(2);
+    expect(first.cohort.byAppVersion['0.9']).toMatchObject({ health_connect_started: 1, health_connected: 1, first_sync_ready: 1 });
     const activated = rows.find((r) => r.date === '2026-09-03')!;
     expect(activated.retention).toEqual({ activated: 1, w1Eligible: 1, w1Retained: 1, w4Eligible: 1, w4Retained: 1 });
     const reliability = rows.find((r) => r.date === '2026-09-04')!;
-    expect(reliability.reliability).toMatchObject({ syncAttempts: 2, syncSuccesses: 1, syncFailures: 1 });
+    expect(reliability.reliability).toMatchObject({ syncAttempts: 4, syncSuccesses: 1, syncFailures: 3, syncErrorKinds: { offline: 1, health_locked: 1, not_reported: 1 } });
     expect(reliability.usage).toMatchObject({ calls: 1, successfulCalls: 0, failedCalls: 1, activeUsers: 0 });
     expect(JSON.stringify(rows)).not.toContain('u1');
   });

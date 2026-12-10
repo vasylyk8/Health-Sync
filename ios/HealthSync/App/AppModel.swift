@@ -84,6 +84,11 @@ final class AppModel: ObservableObject {
     /// The notification pre-prompt is on screen.
     @Published var showNotificationsAsk = false
     @Published var showSettings = false
+    /// "Message us" is open.
+    @Published var showMessageUs = false
+    /// The one-question card for top users ("What feature should we build next?") is on screen.
+    @Published var showTopUserAsk = false
+    private var topUserAskedThisLaunch = false
     @Published private(set) var notificationPrefs = NotificationPrefs()
     @Published private(set) var notificationsAuthorized = false
     @Published private(set) var crashReportsOn = true
@@ -627,9 +632,28 @@ final class AppModel: ObservableObject {
                 : "Sync paused. Pull down to try again."
             let duration = Int(max(0, (ProcessInfo.processInfo.systemUptime - syncStarted) * 1_000))
             let uploads = await engine.takeUploadCounts()
-            reportProductEvent("sync_finished", outcome: offline ? "offline" : "error", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending)
+            reportProductEvent("sync_finished", outcome: offline ? "offline" : "error", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending,
+                               extra: offline ? nil : ["errorKind": Self.syncErrorKind(error, healthReadable: UIApplication.shared.isProtectedDataAvailable)])
             return "incomplete (\(offline ? "offline" : "error \((error as NSError).domain) \((error as NSError).code)"))"
         }
+    }
+
+    /// Why a sync failed, as one of the server's fixed reasons (never the error text). "health_locked": iOS ran the sync while
+    /// the phone was locked, when Apple Health cannot be read; it is retried once the phone is unlocked.
+    nonisolated static func syncErrorKind(_ error: Error, healthReadable: Bool) -> String {
+        let e = error as NSError
+        if e.domain == HKErrorDomain {
+            if e.code == HKError.Code.errorDatabaseInaccessible.rawValue { return "health_locked" }
+            if e.code == HKError.Code.errorAuthorizationDenied.rawValue || e.code == HKError.Code.errorAuthorizationNotDetermined.rawValue { return "health_denied" }
+        }
+        if !healthReadable { return "health_locked" }
+        if e.domain == NSURLErrorDomain { return "network" }
+        if error is BackendError { return (error as? BackendError) == .notSignedIn ? "auth" : "server" }
+        let domain = e.domain.lowercased()
+        if domain.contains("functions") { return "server" }
+        if domain.contains("storage") || domain.contains("upload") { return "upload" }
+        if domain.contains("auth") { return "auth" }
+        return "other"
     }
 
     /// While workout details are still uploading, ask iOS for background time to continue. (HealthKit
@@ -1061,11 +1085,43 @@ final class AppModel: ObservableObject {
 
     func considerPrompts() {
         if let card = Self.uiCard {
-            if card == "insights" { showInsightsAsk = true } else if card == "notifications" { showNotificationsAsk = true }
+            if card == "insights" { showInsightsAsk = true } else if card == "notifications" { showNotificationsAsk = true } else if card == "topUser" { showTopUserAsk = true }
             return
         }
         considerInsightsAsk()
         considerNotificationsAsk()
+        considerTopUserAsk()
+    }
+
+    /// The top-user card: when the server asks (a top user who has not answered), at most once per launch and never on top of
+    /// another prompt. "Not now" is counted on the server, which waits 14 days and stops after the second one.
+    func considerTopUserAsk() {
+        guard status.topUserAsk == true, !topUserAskedThisLaunch, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !showMessageUs else { return }
+        topUserAskedThisLaunch = true
+        showTopUserAsk = true
+        reportScreen("top_user")
+    }
+
+    func openMessageUs() {
+        showMessageUs = true
+        reportScreen("message_us")
+    }
+
+    /// Sends a message ("message") or the top-user answer ("top_user"). Returns whether it was sent; never logs the text.
+    func sendFeedback(kind: String, text: String, replyEmail: String?) async -> Bool {
+        do {
+            try await backend.sendFeedback(kind: kind, text: text, replyEmail: replyEmail, appVersion: appVersion)
+            if kind == "top_user" { status.topUserAsk = false }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func snoozeTopUserAsk() async {
+        showTopUserAsk = false
+        status.topUserAsk = false
+        try? await backend.snoozeTopUserCard()
     }
 
     /// Shows "Help us build a better KROK" when the server asks for it: on a fresh start or when the person comes back to the

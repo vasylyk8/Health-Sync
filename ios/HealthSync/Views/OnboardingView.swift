@@ -34,17 +34,28 @@ struct OnboardingView: View {
                 .padding(.horizontal, Theme.margin)
                 .padding(.bottom, onAccount ? 16 : 4)
             if !onAccount {
-                // Visible and plainly labeled: App Review signs in here with the test account (no Apple Account or Health data).
-                Button { showReviewSignIn = true } label: {
-                    Text(Copy.Review.link)
-                        .smallText()
-                        .foregroundStyle(Theme.muted)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
+                HStack(spacing: 8) {
+                    // Visible and plainly labeled: App Review signs in here with the test account (no Apple Account or Health data).
+                    Button { showReviewSignIn = true } label: {
+                        Text(Copy.Review.link)
+                            .smallText()
+                            .foregroundStyle(Theme.muted)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("reviewLink")
+                    // Questions before signing up (the message is sent from this install's anonymous account).
+                    Button { model.openMessageUs() } label: {
+                        Text(Copy.Feedback.welcomeLink)
+                            .smallText()
+                            .foregroundStyle(Theme.muted)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("messageUsWelcome")
                 }
                 .padding(.horizontal, Theme.margin)
                 .padding(.bottom, 8)
-                .accessibilityIdentifier("reviewLink")
             }
         }
         .sheet(isPresented: $showReviewSignIn) { ReviewSignInView() }

@@ -128,9 +128,11 @@ export async function reliability(db: Firestore, startDate: string, endDate: str
     : percentile(rs, 'syncDurationBuckets', 0.95);
   return { period: { start_date: startDate, end_date: endDate, timezone: 'UTC' }, app_version: appVersion ?? null,
     sync: { attempts, successes: syncOk, failures: attempts - syncOk, success_rate: rate(syncOk, attempts), mean_duration_ms: syncN ? Math.round(syncMs / syncN) : null, p95_duration_upper_bound_ms: syncP95 },
+    sync_failure_reasons: appVersion ? null : Object.fromEntries(Object.entries(rs.reduce<Record<string, number>>((m, r) => { for (const [k, v] of Object.entries(r.reliability.syncErrorKinds ?? {})) m[k] = (m[k] ?? 0) + v; return m; }, {})).sort((x, y) => y[1] - x[1])),
     mcp: { calls, successes: mcpOk, failures: calls - mcpOk, success_rate: rate(mcpOk, calls), mean_duration_ms: mcpN ? Math.round(mcpMs / mcpN) : null, p95_duration_upper_bound_ms: percentile(rs, 'mcpDurationBuckets', 0.95) },
     notes: ['Crash-free users remain in Firebase Crashlytics and are not joined to KROK analytics.',
       'Sync attempts made offline are queued on the phone and counted when it is back online (app versions with the event queue).',
+      'sync_failure_reasons: why failed syncs failed. health_locked means iOS ran the sync while the phone was locked, when Apple Health cannot be read (it is retried once unlocked). not_reported comes from app versions that do not send a reason.',
       ...(appVersion ? ['The app-version filter applies to sync only; MCP requests do not carry an app version.'] : [])],
     data_notes: dataNotes(rs), data_fresh_as_of: fresh(rs) };
 }

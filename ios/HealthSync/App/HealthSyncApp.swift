@@ -138,6 +138,16 @@ struct RootView: View {
                 .environmentObject(model)
                 .interactiveDismissDisabled()
         }
+        // The one-question card for top users ("What feature should we build next?"), when the server asks.
+        .sheet(isPresented: $model.showTopUserAsk) {
+            TopUserAskView()
+                .environmentObject(model)
+                .interactiveDismissDisabled()
+        }
+        // "Message us" (menu, Home and the welcome screen).
+        .sheet(isPresented: $model.showMessageUs) {
+            MessageUsView().environmentObject(model)
+        }
         .alert("Something went wrong", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {

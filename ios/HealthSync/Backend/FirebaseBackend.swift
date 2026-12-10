@@ -84,6 +84,16 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("setInsightsConsent", payload)
     }
 
+    func sendFeedback(kind: String, text: String, replyEmail: String?, appVersion: String) async throws {
+        var payload: [String: Any] = ["kind": kind, "text": text, "appVersion": appVersion]
+        if let replyEmail { payload["replyEmail"] = replyEmail }
+        _ = try await call("sendFeedback", payload)
+    }
+
+    func snoozeTopUserCard() async throws {
+        _ = try await call("snoozeTopUserCard", [:])
+    }
+
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {
         var payload: [String: Any] = ["sync": sync, "workout": workout, "news": news]
         if clearToken { payload["token"] = NSNull() } else if let token { payload["token"] = token }
