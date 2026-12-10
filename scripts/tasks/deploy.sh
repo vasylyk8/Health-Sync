@@ -33,6 +33,8 @@ STRAVA_TESTERS=${STRAVA_TESTERS:-be6b008f}
 STRAVA_CLIENT_ID=${STRAVA_CLIENT_ID:-}
 STRAVA_KMS_KEY=$(cat /tmp/strava-key 2>/dev/null || true)
 STRAVA_SA=$(cat /tmp/strava-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
+STRAVA_API_BASE_URL=${STRAVA_API_BASE_URL:-https://www.strava.com/api/v3}
+STRAVA_ATHLETE_CAP=${STRAVA_ATHLETE_CAP:-10}
 ENV
 cd "$ROOT/firebase"
 firebase_cli target:apply storage incoming "$INCOMING" >/dev/null
