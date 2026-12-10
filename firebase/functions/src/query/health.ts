@@ -314,10 +314,12 @@ export async function getRecovery(deps: QueryDeps, args: RecoveryArgs): Promise<
     const s = Date.parse(from + 'T00:00:00Z');
     const e = Date.parse(lastDay + 'T00:00:00Z') + DAY_MS;
     const { byDay, mans } = await dailyMaps(c, dir, deps, cats, s, e, from, lastDay);
-    // The target is the given date, or the latest day that has data.
-    const target = args.date ?? [...byDay.keys()].sort().at(-1) ?? lastDay;
-    const row = byDay.get(target);
-    if (!row) throw new ToolError('no_data', `No daily data for ${target}. The phone may not have synced yet.`);
+    // The target is the given date, or the latest day that has data. A given date the phone has not sent yet (often
+    // "today" or last night, asked before the phone synced) falls back to the latest day with data instead of failing.
+    const latest = [...byDay.keys()].sort().at(-1);
+    const target = args.date && byDay.has(args.date) ? args.date : latest;
+    if (!target) throw new ToolError('no_data', `No daily data for ${args.date ?? lastDay}. The phone may not have synced yet.`);
+    const fellBack = args.date !== undefined && target !== args.date;
     // Overnight heart rate and HRV from the hourly series, between bedtime and wake time of each night.
     const nights: Night[] = [];
     const hourlyMan = await loadType(c, dir, deps, '_hourly', [s - DAY_MS, e], 'hr', { what: 'raw', budget: { bytes: 0 } });
@@ -362,7 +364,8 @@ export async function getRecovery(deps: QueryDeps, args: RecoveryArgs): Promise<
     }
     return {
       // Complete only when the daily rows of the whole baseline window and the overnight hourly values are synced.
-      ...envelope(deps, [...mans, ['_hourly', hourlyMan]], isComplete(mans.find(([t]) => t === DAILY_TYPE)?.[1] ?? null, s, e, deps.now(), true) && (!nightRows.length || isComplete(hourlyMan, s - DAY_MS, e, deps.now(), true)), [
+      ...envelope(deps, [...mans, ['_hourly', hourlyMan]], !fellBack && isComplete(mans.find(([t]) => t === DAILY_TYPE)?.[1] ?? null, s, e, deps.now(), true) && (!nightRows.length || isComplete(hourlyMan, s - DAY_MS, e, deps.now(), true)), [
+        ...(fellBack ? [`No daily data for ${args.date} has reached KROK yet, so this shows the latest day that has it, ${target}. Tell the user, and suggest opening the KROK app on their iPhone to sync.`] : []),
         `Each value is compared with this user's own average and spread over the previous ${windowDays} days (needs about 14+ days). The labels and z-scores describe statistical differences from a personal baseline, not clinical reference ranges, a recovery score or readiness to exercise. Differences alone do not establish their cause.`,
         'sleepHrAvg, sleepHrMin and hrvOvernight are derived from hourly values between bedtime and wake time (accurate to about an hour).',
       ]),

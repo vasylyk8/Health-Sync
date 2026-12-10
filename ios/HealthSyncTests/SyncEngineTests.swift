@@ -406,11 +406,12 @@ final class SyncEngineTests: XCTestCase {
         config.minRefresh = 0
         let (engine, _) = makeEngine(source, up, config: config)
         _ = try await engine.run()
-        XCTAssertEqual(source.dailyRanges.count, 2, "400 days are read a year at a time")
+        XCTAssertEqual(source.dailyRanges.count, 3, "the last few days first, then 400 days a year at a time")
         let first = try XCTUnwrap(source.dailyRanges.first)
-        XCTAssertLessThan(first.from.timeIntervalSinceNow, -399 * 86_400)
+        XCTAssertGreaterThan(first.from.timeIntervalSinceNow, -4 * 86_400 - 1, "recent days are read ahead of the full history")
+        XCTAssertLessThan(source.dailyRanges[1].from.timeIntervalSinceNow, -399 * 86_400)
         _ = try await engine.run()
-        XCTAssertEqual(source.dailyRanges.count, 3)
+        XCTAssertEqual(source.dailyRanges.count, 4)
         let last = try XCTUnwrap(source.dailyRanges.last)
         XCTAssertGreaterThan(last.from.timeIntervalSinceNow, -4 * 86_400 - 1, "later runs only recompute the last few days")
         let statsHeaders = up.uploaded.filter { $0.type == HealthTypes.dailyId }.map { $0.header }
@@ -545,8 +546,7 @@ final class SyncEngineTests: XCTestCase {
         try box.update { $0.dailyFullAt = Date(); $0.dailyVersion = 0 }
         let (engine, _) = makeEngine(source, RecordingUploader(), outbox: box)
         _ = try await engine.run()
-        let first = try XCTUnwrap(source.dailyRanges.first)
-        XCTAssertLessThan(first.from.timeIntervalSinceNow, -399 * 86_400, "the whole history is read again, not just the last days")
+        XCTAssertTrue(source.dailyRanges.contains { $0.from.timeIntervalSinceNow < -399 * 86_400 }, "the whole history is read again, not just the last days")
         XCTAssertEqual(box.state.dailyVersion, SyncEngine.dailyVersion)
     }
 
@@ -593,6 +593,26 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(box.state.detailsDone, ["N1"])
         XCTAssertGreaterThanOrEqual(up.uploaded.count, before + 2, "the summary and the raw data")
         XCTAssertTrue(up.uploaded[before...].contains { $0.type == HealthTypes.streamId })
+    }
+
+    func testBackgroundWakeRefreshesRecentDaysBeforeADueFullPass() async throws {
+        let source = ScriptedSource()
+        source.earliestDaily = Date(timeIntervalSinceNow: -400 * 86_400)
+        source.daily = [["k": "day", "day": "2024-06-20", "m": .object(["steps": 1])]]
+        let up = RecordingUploader()
+        var config = SyncEngine.Config()
+        config.minRefresh = 0
+        let (engine, box) = makeEngine(source, up, config: config)
+        _ = try await engine.run()
+        // A week later the full re-read is due again; a background wake must still send the last few days first.
+        try box.update { $0.dailyFullAt = Date(timeIntervalSinceNow: -8 * 86_400) }
+        let reads = source.dailyRanges.count
+        try await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(5))
+        let wake = Array(source.dailyRanges[reads...])
+        let first = try XCTUnwrap(wake.first)
+        XCTAssertGreaterThan(first.from.timeIntervalSinceNow, -4 * 86_400 - 1, "recent days first")
+        XCTAssertTrue(wake.dropFirst().contains { $0.from.timeIntervalSinceNow < -399 * 86_400 }, "then the full history")
+        XCTAssertGreaterThan(try XCTUnwrap(box.state.dailyFullAt).timeIntervalSinceNow, -60)
     }
 
     func testLostBatchFileDoesNotAdvanceTheAnchor() async throws {
