@@ -178,6 +178,14 @@ enum Copy {
         static let askFooter = "Not sent if you don’t answer within 7 days."
         static let yes = "Send"
         static let no = "Don’t send"
+        static let krokLine = "Add KROK insights"
+        static let krokLineFooter = "KROK names each workout and adds a line like “KROK: Longest run since 12 Aug.”"
+        static let pastRow = "Past workouts"
+        static let pastTitle = "Past workouts"
+        static let pastFooter = "Workouts from the last 30 days. Skip any that Strava already has."
+        static let pastEmpty = "Nothing else to send from the last 30 days."
+        static let pastLoading = "Loading workouts…"
+        static let send = "Send"
         static let recentTitle = "Recent"
         static let disconnect = "Disconnect Strava"
         static let disconnectConfirm = "Disconnect"
@@ -202,6 +210,7 @@ enum Copy {
         static func state(_ state: String, reason: String?) -> String {
             switch state {
             case "processed": return "On Strava"
+            case "handed": return "Sent to Strava"
             case "duplicate": return "Already on Strava"
             case "claimed", "posted": return "Sending…"
             case "delivery_unknown": return "Check Strava: KROK isn’t sure it arrived"

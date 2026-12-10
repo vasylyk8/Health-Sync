@@ -902,6 +902,11 @@ final class AppModel: ObservableObject {
     @Published private(set) var stravaUserTypes: [String] = []
     /// Reading the person's workout types from Apple Health (a spinner under "Choose workout types").
     @Published private(set) var stravaTypesLoading = false
+    /// "Past workouts": the last 30 days that could still be sent, newest first.
+    @Published private(set) var stravaPast: [StravaWorkout] = []
+    @Published private(set) var stravaPastLoading = false
+    /// Past workouts being sent right now (their Send buttons show a spinner).
+    @Published private(set) var stravaSending: Set<String> = []
     /// The latest settings change; an older server answer arriving late does not undo a newer tap.
     private var stravaSettingsSeq = 0
     private var observingRoutes = false
@@ -933,6 +938,7 @@ final class AppModel: ObservableObject {
     private func forgetStrava() {
         let push = stravaPush
         stravaItems = []
+        stravaPast = []
         stravaPendingTypes = []
         Task { await push?.update(config: nil) }
     }
@@ -959,6 +965,23 @@ final class AppModel: ObservableObject {
                 done()
             }
         }
+    }
+
+    func loadStravaPast() async {
+        guard let push = stravaPush else { return }
+        stravaPastLoading = true
+        defer { stravaPastLoading = false }
+        stravaPast = await push.pastWorkouts()
+    }
+
+    /// The person tapped Send on a past workout.
+    func sendStravaPast(_ w: StravaWorkout) async {
+        guard let push = stravaPush, !stravaSending.contains(w.id) else { return }
+        stravaSending.insert(w.id)
+        defer { stravaSending.remove(w.id) }
+        await push.sendNow(w)
+        await refreshStravaItems()
+        stravaPast = await push.pastWorkouts()
     }
 
     func loadStravaTypes() async {

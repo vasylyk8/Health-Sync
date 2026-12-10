@@ -232,7 +232,10 @@ export type FitProblem = 'unreadable' | 'not_activity' | 'start_mismatch' | 'len
 export interface FitExpectation { startMs: number; endMs: number; actName: string; indoor: boolean; distanceM: number | null }
 
 /** Reads the file with Garmin's official decoder and compares its session with the synced workout. */
-export function checkFit(bytes: Uint8Array, want: FitExpectation): { ok: true; records: number } | { ok: false; problem: FitProblem } {
+/** One record of a checked file (for the title and the KROK line): Unix ms, cumulative metres, altitude. */
+export interface FitTrackPoint { t: number; d: number | null; alt: number | null }
+
+export function checkFit(bytes: Uint8Array, want: FitExpectation): { ok: true; records: number; track: FitTrackPoint[] } | { ok: false; problem: FitProblem } {
   let messages: Record<string, Record<string, unknown>[]>;
   try {
     const decoder = new Decoder(Stream.fromByteArray(Array.from(bytes)));
@@ -255,5 +258,10 @@ export function checkFit(bytes: Uint8Array, want: FitExpectation): { ok: true; r
     const got = typeof session.totalDistance === 'number' ? session.totalDistance : null;
     if (got === null || Math.abs(got - want.distanceM) > Math.max(10, want.distanceM * 0.01)) return { ok: false, problem: 'distance_mismatch' };
   }
-  return { ok: true, records: messages.recordMesgs?.length ?? 0 };
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const track = (messages.recordMesgs ?? []).flatMap((r) => {
+    const t = num(r.timestamp);
+    return t === null ? [] : [{ t: (t + FIT_EPOCH_S) * 1000, d: num(r.distance), alt: num(r.enhancedAltitude) ?? num(r.altitude) }];
+  });
+  return { ok: true, records: messages.recordMesgs?.length ?? 0, track };
 }

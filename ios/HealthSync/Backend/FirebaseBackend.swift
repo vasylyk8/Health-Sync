@@ -145,7 +145,7 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
     }
 
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus {
-        let data = try await call("setStravaSettings", ["mode": settings.mode, "types": settings.types])
+        let data = try await call("setStravaSettings", ["mode": settings.mode, "types": settings.types, "krokLine": settings.addsKrokLine])
         guard let data else { throw BackendError.badResponse }
         return try JSONDecoder().decode(StravaStatus.self, from: JSONSerialization.data(withJSONObject: data))
     }
@@ -154,8 +154,8 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectStrava", [:])
     }
 
-    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String) async throws -> StravaUploadAnswer {
-        try StravaUploadAnswer.parse(await call("stravaUpload", ["workoutId": workoutId, "connGen": connGen, "startHint": startHint, "fitGzip": fitGzip]))
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool) async throws -> StravaUploadAnswer {
+        try StravaUploadAnswer.parse(await call("stravaUpload", ["workoutId": workoutId, "connGen": connGen, "startHint": startHint, "fitGzip": fitGzip, "manual": manual]))
     }
 
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {

@@ -42,7 +42,7 @@ export async function stravaStatus(store: StravaStore, uid: string, offered: boo
   const c = await store.getConnection(uid);
   if (!c) return { offered, connected: false, status: null, connectedAt: null, connGen: null, settings: null, recent: [] };
   const recent = (await store.recentDeliveries(uid, 20)).map((d: Delivery) => ({ workoutId: d.workoutId, state: d.state, reason: d.reason, handedAt: d.handedAt, updatedAt: d.updatedAt }));
-  return { offered: true, connected: true, status: c.status, connectedAt: c.connectedAt, connGen: c.connGen, settings: { mode: c.settings.mode, types: c.settings.types, skipAppleNative: false }, recent };
+  return { offered: true, connected: true, status: c.status, connectedAt: c.connectedAt, connGen: c.connGen, settings: { mode: c.settings.mode, types: c.settings.types, krokLine: c.settings.krokLine ?? true, skipAppleNative: false }, recent };
 }
 
 export interface ConnectStartDeps {
@@ -140,14 +140,16 @@ export function parseSettings(value: unknown): StravaSettings {
   if (!Array.isArray(types) || types.length > MAX_TYPES || !types.every((t) => typeof t === 'string' && t.length >= 1 && t.length <= 80 && !CONTROL.test(t))) {
     throw bad('types must be a list of workout type names.');
   }
+  const krokLine = v.krokLine ?? DEFAULT_SETTINGS.krokLine;
+  if (typeof krokLine !== 'boolean') throw bad('krokLine must be true or false.');
   // skipAppleNative (app 1.2.3) is ignored: Apple workouts are sent like any other.
-  return { mode: mode as PushMode, types: [...new Set(types as string[])].sort() };
+  return { mode: mode as PushMode, types: [...new Set(types as string[])].sort(), krokLine };
 }
 
 export async function setStravaSettings(store: StravaStore, uid: string, value: unknown, now = Date.now()): Promise<StravaStatus> {
   const s = parseSettings(value);
   if (!(await store.setSettings(uid, s, now))) throw new AccountError('failed-precondition', 'Connect Strava first.');
-  log.info('strava settings', { uid, mode: s.mode, count: s.types.length });
+  log.info('strava settings', { uid, mode: s.mode, count: s.types.length, krokLine: s.krokLine });
   return stravaStatus(store, uid, true);
 }
 

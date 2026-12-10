@@ -104,6 +104,45 @@ final class StravaPushTests: XCTestCase {
         XCTAssertEqual(backend.stravaUploads, ["W"])
     }
 
+    /// A workout from before connecting is never sent on its own, but the person can send it from "Past workouts".
+    func testPastWorkoutsAreSentOnlyWhenPicked() async {
+        await push.update(config: config(mode: "types", types: ["Cycling"]))
+        let old = workout("P", minutesAgo: 3 * 24 * 60)
+        let strava = workout("S", source: .stravaOrigin, minutesAgo: 2 * 24 * 60)
+        let tooOld = workout("O", minutesAgo: 31 * 24 * 60)
+        health.list = [old, strava, tooOld]
+        await run()
+        XCTAssertEqual(backend.stravaUploads, [], "before connecting: not sent automatically")
+        let past = await push.pastWorkouts()
+        XCTAssertEqual(past.map(\.id), ["P"], "Strava's own copies and workouts over 30 days old are not offered")
+
+        await push.sendNow(old)
+        XCTAssertEqual(backend.stravaUploads, ["P"], "sent although Running is not a chosen type")
+        XCTAssertEqual(backend.stravaManualUploads, ["P"])
+        let p = await item("P")
+        XCTAssertEqual(p?.state, .sent)
+        let after = await push.pastWorkouts()
+        XCTAssertTrue(after.isEmpty, "a sent workout leaves the list")
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["P"], "never sent twice")
+    }
+
+    func testPastWorkoutRetriesUntilTheServerHasIt() async {
+        await push.update(config: config())
+        let old = workout("P", minutesAgo: 5 * 24 * 60)
+        health.list = [old]
+        backend.stravaAnswer = .retry("not_synced_yet", afterMs: 60_000)
+        await push.sendNow(old)
+        let waiting = await item("P")
+        XCTAssertEqual(waiting?.state, .waiting)
+        backend.stravaAnswer = .sent("processed")
+        clock.advance(120)
+        await run()
+        let sent = await item("P")
+        XCTAssertEqual(sent?.state, .sent, "the retry finds the old workout although it is past the normal look-back")
+        XCTAssertEqual(backend.stravaManualUploads, ["P", "P"])
+    }
+
     func testUnknownSourceAndUnsupportedTypeAreHeld() async {
         await push.update(config: config())
         health.list = [workout("U", source: .unknown), workout("T", "Swim Bike Run")]

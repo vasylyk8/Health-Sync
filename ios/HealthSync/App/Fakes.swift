@@ -85,6 +85,8 @@ final class FakeBackend: Backend, @unchecked Sendable {
     var strava: StravaStatus?
     var stravaFull = false
     private(set) var stravaUploads: [String] = []
+    /// Uploads the person picked under "Past workouts".
+    private(set) var stravaManualUploads: [String] = []
     /// What `stravaUpload` answers (unit tests set it).
     var stravaAnswer: StravaUploadAnswer = .sent("posted")
     func stravaConnectStart() async throws -> StravaConnectStart {
@@ -104,9 +106,10 @@ final class FakeBackend: Backend, @unchecked Sendable {
         }
     }
     func disconnectStrava() async throws { lock.withLock { strava = .notConnected } }
-    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String) async throws -> StravaUploadAnswer {
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool) async throws -> StravaUploadAnswer {
         lock.withLock {
             stravaUploads.append(workoutId)
+            if manual { stravaManualUploads.append(workoutId) }
             return stravaAnswer
         }
     }
@@ -153,10 +156,22 @@ enum FakeFinalSurgeError: LocalizedError {
     var errorDescription: String? { "Final Surge did not accept this email and password." }
 }
 
-/// Strava's view of Apple Health in UI tests: a few workout types, no workouts.
+/// Strava's view of Apple Health in UI tests: a few workout types and one run from three days ago (before connecting, so
+/// only "Past workouts" offers it).
 struct FakeStravaHealth: StravaHealth {
-    func workouts(endedAfter: Date) async throws -> [StravaWorkout] { [] }
-    func hasRoute(_ workoutId: String) async throws -> Bool? { nil }
-    func fitInput(_ workout: StravaWorkout, sport: (sport: Int, subSport: Int)) async throws -> FITInput? { nil }
+    static let pastRunId = "0F0F0F0F-0000-4000-8000-000000000001"
+    private static let pastRun: StravaWorkout = {
+        let end = Int64((Date().timeIntervalSince1970 - 3 * 86_400) * 1000)
+        return StravaWorkout(id: pastRunId, startMs: end - 1_800_000, endMs: end, actName: "Running", source: .thirdParty, indoor: false)
+    }()
+    func workouts(endedAfter: Date) async throws -> [StravaWorkout] {
+        Double(Self.pastRun.endMs) / 1000 >= endedAfter.timeIntervalSince1970 ? [Self.pastRun] : []
+    }
+    func hasRoute(_ workoutId: String) async throws -> Bool? { workoutId == Self.pastRunId ? true : nil }
+    func fitInput(_ workout: StravaWorkout, sport: (sport: Int, subSport: Int)) async throws -> FITInput? {
+        guard workout.id == Self.pastRunId else { return nil }
+        return FITInput(sport: sport.sport, subSport: sport.subSport, startMs: workout.startMs, endMs: workout.endMs, tzOffsetS: 0, pauses: [], route: [],
+                        hr: [], power: [], cadence: [], distance: [], totals: .init())
+    }
     func workoutTypes() async throws -> [String] { ["Running", "Strength Training", "Cycling"] }
 }

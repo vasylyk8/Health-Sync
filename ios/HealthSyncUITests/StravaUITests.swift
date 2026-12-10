@@ -57,6 +57,17 @@ final class StravaUITests: XCTestCase {
         // The Apple-workout switch is gone, and nothing is sent yet, so no empty "Recent" list.
         XCTAssertFalse(app.switches["stravaSkipApple"].exists)
         XCTAssertFalse(app.staticTexts["RECENT"].exists || app.staticTexts["Recent"].exists)
+        XCTAssertTrue(scrollTo(app, app.switches["stravaKrokLine"]), "the KROK line can be turned off")
+
+        // Past workouts: the run from before connecting can be sent by hand, then leaves the list.
+        let pastRow = element(app, "stravaPast")
+        XCTAssertTrue(scrollTo(app, pastRow))
+        pastRow.tap()
+        let send = app.buttons["stravaSend.0F0F0F0F-0000-4000-8000-000000000001"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        send.tap()
+        XCTAssertTrue(element(app, "stravaPastEmpty").waitForExistence(timeout: 10))
+        app.navigationBars.buttons.element(boundBy: 0).tap()
 
         let disconnect = app.buttons["stravaDisconnect"]
         scrollTo(app, disconnect)

@@ -20,9 +20,11 @@ export interface StravaSettings {
   mode: PushMode;
   /** Apple activity names (as the phone sends them in actName) the user ticked; used when mode is "types". */
   types: string[];
+  /** Adds the "KROK: …" line to each description (on unless the person turns it off). */
+  krokLine: boolean;
 }
 
-export const DEFAULT_SETTINGS: StravaSettings = { mode: 'all', types: [] };
+export const DEFAULT_SETTINGS: StravaSettings = { mode: 'all', types: [], krokLine: true };
 
 export interface StravaConnection {
   provider: 'strava';
@@ -45,7 +47,8 @@ export type DeliveryState =
   | 'processed'         // on Strava
   | 'duplicate'         // Strava already had this workout
   | 'failed'            // Strava refused it, or it was deleted on Strava before processing finished
-  | 'delivery_unknown'; // sent, but the answer was lost: never re-sent automatically ("Check Strava")
+  | 'delivery_unknown'  // sent, but the answer was lost: never re-sent automatically ("Check Strava")
+  | 'handed';           // handed to Strava; Strava's answer was forgotten after 7 days (KROK's own record only)
 
 export type FailReason = 'rejected' | 'deleted' | 'timeout';
 
@@ -60,9 +63,11 @@ export interface Delivery {
   updatedAt: number;
   /** Strava's upload id while checking it; removed once final, and after 7 days at the latest. */
   upload: { id: string; at: number } | null;
+  /** When the daily clean-up looks at it next (unfinished: a day after the claim; Strava's answer: 7 days after hand-over). */
+  tidyAt?: number | null;
 }
 
-export const FINAL_STATES: ReadonlySet<DeliveryState> = new Set(['processed', 'duplicate', 'failed', 'delivery_unknown']);
+export const FINAL_STATES: ReadonlySet<DeliveryState> = new Set(['processed', 'duplicate', 'failed', 'delivery_unknown', 'handed']);
 export const UPLOAD_ID_MAX_MS = 7 * 86_400_000;
 export const STATE_TTL_MS = 10 * 60_000;
 /** A claim older than this with no answer is treated as lost (the function that made it stopped). */
@@ -103,8 +108,8 @@ export interface StravaStore {
   /** Removes a claim that was never sent (so the phone may try again). */
   releaseClaim(g: ConnGuard, workoutId: string): Promise<void>;
   recentDeliveries(uid: string, limit: number): Promise<Delivery[]>;
-  /** Deliveries still holding an upload id older than `before` (for the 7-day clean-up). */
-  staleUploads(before: number, limit: number): Promise<{ uid: string; delivery: Delivery }[]>;
+  /** Deliveries whose tidyAt has passed (the daily clean-up). */
+  dueForTidy(now: number, limit: number): Promise<{ uid: string; delivery: Delivery }[]>;
   /** Removes pending connect states of a user (account deletion). */
   deleteStates(uid: string): Promise<void>;
 }
@@ -231,7 +236,7 @@ export class FirestoreStravaStore implements StravaStore {
         }
         return { claimed: false as const, existing: d };
       }
-      const d: Delivery = { workoutId: wid, connGen: g.connGen, state: 'claimed', reason: null, claimedAt: now, handedAt: null, updatedAt: now, upload: null };
+      const d: Delivery = { workoutId: wid, connGen: g.connGen, state: 'claimed', reason: null, claimedAt: now, handedAt: null, updatedAt: now, upload: null, tidyAt: now + 86_400_000 };
       tx.create(this.delRef(g.uid, wid), d);
       return { claimed: true as const };
     });
@@ -243,7 +248,10 @@ export class FirestoreStravaStore implements StravaStore {
       const [user, snap] = await Promise.all([tx.get(this.userRef(g.uid)), tx.get(this.delRef(g.uid, wid))]);
       const u = user.data() as UserDoc | undefined;
       if (!u || u.deleting || u.generation !== g.generation || !snap.exists) return false;
-      tx.update(this.delRef(g.uid, wid), patch.upload === null ? { ...patch, upload: FieldValue.delete() } : patch);
+      const write: Record<string, unknown> = { ...patch };
+      if (patch.upload === null) write.upload = FieldValue.delete();
+      if (patch.tidyAt === null) write.tidyAt = FieldValue.delete();
+      tx.update(this.delRef(g.uid, wid), write);
       return true;
     });
   }
@@ -260,15 +268,9 @@ export class FirestoreStravaStore implements StravaStore {
     return s.docs.map((d) => d.data() as Delivery);
   }
 
-  async staleUploads(before: number, limit: number) {
-    const s = await this.db.collectionGroup('stravaDeliveries').where('claimedAt', '<', before).orderBy('claimedAt').limit(limit * 4).get();
-    const out: { uid: string; delivery: Delivery }[] = [];
-    for (const d of s.docs) {
-      const del = d.data() as Delivery, uid = d.ref.parent.parent?.id;
-      if (uid && (del.upload || del.state === 'claimed' || del.state === 'posted')) out.push({ uid, delivery: del });
-      if (out.length >= limit) break;
-    }
-    return out;
+  async dueForTidy(now: number, limit: number) {
+    const s = await this.db.collectionGroup('stravaDeliveries').where('tidyAt', '<=', now).orderBy('tidyAt').limit(limit).get();
+    return s.docs.flatMap((d) => { const uid = d.ref.parent.parent?.id; return uid ? [{ uid, delivery: d.data() as Delivery }] : []; });
   }
 
   async deleteStates(uid: string) {

@@ -173,12 +173,14 @@ export class StravaClient {
   }
 
   /** Sends one FIT file. Never retried here: a lost answer may mean Strava has it (the caller decides). */
-  async upload(accessToken: string, fit: Buffer, opts: { externalId: string; trainer: boolean }): Promise<UploadState> {
+  async upload(accessToken: string, fit: Buffer, opts: { externalId: string; trainer: boolean; name?: string; description?: string }): Promise<UploadState> {
     const form = new FormData();
     form.set('file', new Blob([new Uint8Array(fit)], { type: 'application/octet-stream' }), `${opts.externalId}.fit`);
     form.set('data_type', 'fit');
     form.set('external_id', opts.externalId);
     if (opts.trainer) form.set('trainer', '1');
+    if (opts.name) form.set('name', opts.name);
+    if (opts.description) form.set('description', opts.description);
     const res = await this.request('POST', `${this.apiBase}/uploads`, { headers: { Authorization: `Bearer ${accessToken}` }, body: form });
     return readUpload(await this.json(res));
   }

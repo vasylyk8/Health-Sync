@@ -36,6 +36,10 @@ struct StravaSheet: View {
                     connectedSection
                     if !model.stravaPendingTypes.isEmpty { waitingSection }
                     sendSection
+                    Section {
+                        NavigationLink(Copy.Strava.pastRow) { StravaPastView().environmentObject(model) }
+                            .accessibilityIdentifier("stravaPast")
+                    }
                     if !model.stravaItems.isEmpty { recentSection }
                 }
                 if sv.connected {
@@ -179,10 +183,19 @@ struct StravaSheet: View {
                     .accessibilityIdentifier("stravaType.\(type)")
                 }
             }
+            Toggle(Copy.Strava.krokLine, isOn: Binding(get: { settings.addsKrokLine }, set: { on in
+                var next = settings
+                next.krokLine = on
+                Task { await model.setStravaSettings(next) }
+            }))
+            .accessibilityIdentifier("stravaKrokLine")
         } header: {
             Text(Copy.Strava.sendTitle)
         } footer: {
-            if settings.mode == "types" { Text(Copy.Strava.typesFooter) }
+            VStack(alignment: .leading, spacing: 6) {
+                if settings.mode == "types" { Text(Copy.Strava.typesFooter) }
+                Text(Copy.Strava.krokLineFooter)
+            }
         }
     }
 
@@ -210,5 +223,52 @@ struct StravaSheet: View {
             return Copy.Strava.state(delivery?.state ?? item.reason ?? "posted", reason: delivery?.reason)
         }
         return Copy.Strava.local(item.reason)
+    }
+}
+
+/// "Past workouts": the last 30 days that were not sent automatically (before connecting, a type not chosen), each with
+/// its own Send button. Sent ones move to "Recent" on the Strava screen.
+struct StravaPastView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Form {
+            Section {
+                if model.stravaPast.isEmpty {
+                    if model.stravaPastLoading {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(Copy.Strava.pastLoading).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text(Copy.Strava.pastEmpty).font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("stravaPastEmpty")
+                    }
+                }
+                ForEach(model.stravaPast, id: \.id) { w in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(w.actName).font(.subheadline.weight(.semibold))
+                            Text(Date(timeIntervalSince1970: Double(w.startMs) / 1000), format: .dateTime.weekday(.abbreviated).day().month().hour().minute())
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if model.stravaSending.contains(w.id) {
+                            ProgressView()
+                        } else {
+                            Button(Copy.Strava.send) { Task { await model.sendStravaPast(w) } }
+                                .buttonStyle(.bordered)
+                                .accessibilityIdentifier("stravaSend.\(w.id)")
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                }
+            } footer: {
+                Text(Copy.Strava.pastFooter)
+            }
+        }
+        .navigationTitle(Copy.Strava.pastTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await model.loadStravaPast() }
     }
 }
