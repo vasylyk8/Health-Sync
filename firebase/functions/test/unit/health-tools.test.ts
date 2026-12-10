@@ -124,6 +124,37 @@ describe('recovery vs baseline', () => {
   });
 });
 
+describe('recovery for a day the phone has not sent yet', () => {
+  it('falls back to the latest day with data, marked incomplete, instead of failing', async () => {
+    const env = makeEnv(Date.UTC(2024, 5, 29, 8));
+    const end = Date.UTC(2024, 5, 27);
+    const dates = Array.from({ length: 30 }, (_, i) => iso(end - (29 - i) * DAY));
+    await upload(env, stats(env), dates.map((d, i) => ({ k: 'day', day: d, m: { hrv: 60 + (i % 3), restingHr: 52 } })));
+    const r = await getRecovery(deps(env), { date: '2024-06-29' });
+    expect(r.date).toBe('2024-06-27');
+    expect(r.complete).toBe(false);
+    expect(r.notes.some((n) => n.includes('No daily data for 2024-06-29') && n.includes('2024-06-27'))).toBe(true);
+    const exact = await getRecovery(deps(env), { date: '2024-06-27' });
+    expect(exact.date).toBe('2024-06-27');
+    expect(exact.notes.some((n) => n.includes('No daily data for'))).toBe(false);
+  });
+
+  it('still reports no data when nothing has been synced', async () => {
+    const env = makeEnv(Date.UTC(2024, 5, 29, 8));
+    await expect(getRecovery(deps(env), { date: '2024-06-29' })).rejects.toMatchObject({ code: 'no_data' });
+  });
+});
+
+describe('freshness note', () => {
+  it('ignores a switched-on group that was never sent when the core data is fresh', async () => {
+    const env = makeEnv(Date.UTC(2024, 5, 29, 8));
+    enable(env, 'nutrition', 'cycle');
+    await upload(env, stats(env), [{ k: 'day', day: '2024-06-28', m: { restingHr: 52 } }]);
+    const r = await getDailyContext(deps(env), { start_date: '2024-06-28', end_date: '2024-06-28' });
+    expect(r.notes.some((n) => n.includes('more than a day ago'))).toBe(false);
+  });
+});
+
 describe('training load', () => {
   it('discloses fallback parameters and honors explicitly selected inputs', async () => {
     const env = makeEnv(Date.UTC(2024, 5, 30, 12));

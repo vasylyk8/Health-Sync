@@ -119,6 +119,8 @@ actor SyncEngine {
     /// Consent categories switched on right now ("core" is always on).
     private let categories: @Sendable () -> Set<String>
     private var lastDailyAt: Date?
+    /// When the last few days of daily rows were last read (also ahead of a full pass that has not finished yet).
+    private var lastRecentDailyAt: Date?
     private var lastEventsAt: Date?
     private var running = false
     private var diagnosticPaused = false
@@ -421,11 +423,13 @@ actor SyncEngine {
             let index = try await refreshWorkoutIndex()
             try await uploadDetails(index)
             try checkTime()
-            try await dailyContext()
+            // The last few days first; a due full re-read of the history comes last, so it cannot hold back the rest.
+            try await dailyContext(allowFull: false)
             // A wake for new readings (glucose, a logged meal, heart rate) also sends those, not only workouts.
             try await eventsSync(force: true)
             try await hourlyHistory()
             try await profileSync()
+            try await dailyContext()
         } catch is OutOfTime {
             // Everything is resumable; the next run continues.
             finished = false
@@ -491,7 +495,9 @@ actor SyncEngine {
     /// 19: the server rejected every menstrual-cycle row (its lists of values) until December 2026; send the history again.
     static let dailyVersion = 19
 
-    private func dailyContext() async throws {
+    /// `allowFull: false` (a background wake's first step) refreshes only the last few days and leaves a due full pass for
+    /// later in the wake, so the hourly series and new readings are not held back by it either.
+    private func dailyContext(allowFull: Bool = true) async throws {
         guard !scope.dailyMetrics.isEmpty else { return }
         if outbox.state.dailyVersion < Self.dailyVersion {
             try outbox.update { s in
@@ -506,15 +512,50 @@ actor SyncEngine {
         // (rows whose content did not change are not sent again).
         let full = (outbox.state.dailyFullAt.map { end.timeIntervalSince($0) > config.dailyFullEvery } ?? true) || stats.needsDailyBackfill
         if !full, let last = lastDailyAt, end.timeIntervalSince(last) < config.minRefresh { return }
-        var start: Date
-        if full {
-            start = try await SyncTiming.shared.measure("hk.earliest") { try await source.earliestDailyDate() } ?? end.addingTimeInterval(-365 * 86_400)
-        } else {
-            start = end.addingTimeInterval(-Double(config.dailyIncrementalDays) * 86_400)
-        }
         let cal = Calendar.current
-        start = cal.startOfDay(for: start)
-        if full { try noteHistoryStart(start) }
+        let recentStart = cal.startOfDay(for: end.addingTimeInterval(-Double(config.dailyIncrementalDays) * 86_400))
+        if !full {
+            _ = try await dailyRange(from: recentStart, to: end, full: false, countsAsHistory: true)
+            lastDailyAt = end
+            lastRecentDailyAt = end
+            return
+        }
+        // A full pass reads the oldest year first and can take longer than a background wake allows (about 20 s). The last
+        // few days go first, so last night's sleep and today's numbers never wait for it (they had lagged up to 6 days).
+        let earliest = try await SyncTiming.shared.measure("hk.earliest") { try await source.earliestDailyDate() } ?? end.addingTimeInterval(-365 * 86_400)
+        let start = cal.startOfDay(for: earliest)
+        var recentFailure: Error?
+        if start < recentStart, lastRecentDailyAt.map({ end.timeIntervalSince($0) >= config.minRefresh }) ?? true {
+            do {
+                _ = try await dailyRange(from: recentStart, to: end, full: false, countsAsHistory: false)
+                lastRecentDailyAt = end
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch is OutOfTime {
+                throw OutOfTime()
+            } catch {
+                recentFailure = error
+            }
+        }
+        guard allowFull else {
+            if let recentFailure { throw recentFailure }
+            return
+        }
+        try noteHistoryStart(start)
+        let incomplete = try await dailyRange(from: start, to: end, full: true, countsAsHistory: true)
+        if let recentFailure { throw recentFailure }
+        // A chunk that lost values is read again in about six hours, not left as complete for a week.
+        try outbox.update { $0.dailyFullAt = incomplete ? end.addingTimeInterval(-(config.dailyFullEvery - 6 * 3600)) : end }
+        stats.markDailyBackfilled()
+        lastDailyAt = end
+        lastRecentDailyAt = end
+    }
+
+    /// Reads and sends the daily rows of [start, end) a year at a time. Returns whether any chunk lost values. A chunk that
+    /// cannot be read does not stop the ones after it; the first such error is thrown at the end. `countsAsHistory: false`
+    /// (the recent days read ahead of a full pass) leaves the history progress on Home alone.
+    private func dailyRange(from start: Date, to end: Date, full: Bool, countsAsHistory: Bool) async throws -> Bool {
+        let cal = Calendar.current
         let categories = enabledCategories
         // One year per batch set keeps memory and batch sizes bounded.
         var chunkStart = start
@@ -538,7 +579,7 @@ actor SyncEngine {
                 firstReadFailure = firstReadFailure ?? error
                 pendingNotes.append("FAILED " + (source.dailyDiagnosticNote() ?? "daily read failed") + " err=\((error as NSError).domain)/\((error as NSError).code)")
                 chunkStart = chunkEnd
-                dailyChunkRead(through: chunkEnd)
+                if countsAsHistory { dailyChunkRead(through: chunkEnd) }
                 continue
             }
             let readMs = Self.ms(since: started)
@@ -565,15 +606,10 @@ actor SyncEngine {
                 try await sendLines(batch.typeId, header: header, lines: lines, anchor: nil, completes: .dailyHash(key: key, hash: hash), readMs: readMs)
             }
             chunkStart = chunkEnd
-            dailyChunkRead(through: chunkEnd)
+            if countsAsHistory { dailyChunkRead(through: chunkEnd) }
         }
         if let firstReadFailure { throw firstReadFailure }
-        if full {
-            // A chunk that lost values is read again in about six hours, not left as complete for a week.
-            try outbox.update { $0.dailyFullAt = incomplete ? end.addingTimeInterval(-(config.dailyFullEvery - 6 * 3600)) : end }
-            stats.markDailyBackfilled()
-        }
-        lastDailyAt = end
+        return incomplete
     }
 
     /// Hourly heart rate, steps and HRV: the whole history the first time (a year per batch), then the last few days
@@ -684,6 +720,7 @@ actor SyncEngine {
     func categoryEnabled(_ id: String) throws {
         try outbox.update { $0.dailyFullAt = nil }
         lastDailyAt = nil
+        lastRecentDailyAt = nil
         lastEventsAt = nil
     }
 

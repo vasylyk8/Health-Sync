@@ -212,7 +212,10 @@ final class OnboardingUITests: XCTestCase {
         waitForExpectations(timeout: 60)
         snapshot("04-Connected")
 
-        // Re-opening shows the connected state with Disconnect.
+        // Re-opening shows the connected state with Disconnect. The setup sheet closes itself 1.5 s after the check mark:
+        // tap the row once Home is in front again.
+        expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["provider.claude"])
+        waitForExpectations(timeout: 10)
         app.buttons["provider.claude"].tap()
         XCTAssertTrue(app.buttons["disconnect"].waitForExistence(timeout: 5))
     }

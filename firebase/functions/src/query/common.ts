@@ -1,6 +1,7 @@
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { coverageInfo, parseDate, ToolError, validTz, type CoverageInfo, type QueryDeps } from './context.js';
 import type { TypeManifest } from '../store/types.js';
+import { categoryOfType } from '../config.js';
 
 /** Common envelope for every tool result. */
 export interface ToolResult {
@@ -28,9 +29,13 @@ export function envelope(deps: QueryDeps, mans: [string, TypeManifest | null][],
     coverage.forEach((item) => { item.fullHistorySynced = false; item.syncedRanges = []; });
     notes.push('Accepted uploads are still being processed. Results may omit earlier pages; open KROK and wait for sync to finish.');
   }
-  const checked = mans.map(([, m]) => m?.coverage.checkedAt ?? null).filter((x): x is number => x !== null);
+  // A switched-on group the user does not record (no meals logged, no cycle tracked) is not re-sent while nothing
+  // changes, so its last check ages without the data being out of date: when core types are present, only they count.
+  const core = mans.map(([t]) => categoryOfType(t) === 'core');
+  const counts = (i: number) => core[i] || !core.some(Boolean);
+  const checked = mans.filter((_, i) => counts(i)).map(([, m]) => m?.coverage.checkedAt ?? null).filter((x): x is number => x !== null);
   const asOf = checked.length ? Math.min(...checked) : null;
-  if (coverage.some((cv) => cv.stale)) {
+  if (coverage.some((cv, i) => cv.stale && counts(i))) {
     notes.push('Some of this data was last synced more than a day ago. Suggest the user opens the KROK app on their iPhone to refresh.');
   }
   if (!complete) {
