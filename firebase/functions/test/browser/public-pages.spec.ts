@@ -42,7 +42,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         expect(await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor))
           .toBe(colorScheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(20, 20, 20)');
         if (route === '/') {
-          await expect(page.getByRole('link', { name: 'Already use KROK? Set up your assistant →' }).first()).toHaveAttribute('href', '/setup');
+          await expect(page.getByRole('link', { name: 'Already have KROK? Set up your assistant →' }).first()).toHaveAttribute('href', '/setup');
           await expect(page.getByRole('link', { name: 'Download on the App Store' }).first()).toHaveAttribute('href', '/go/ios?src=home');
           // The QR code is only for wide screens with a mouse; phones get the button alone.
           await expect(page.locator('.qr-desktop')).toBeVisible({ visible: width === 1440 });
