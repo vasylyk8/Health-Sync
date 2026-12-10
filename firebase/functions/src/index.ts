@@ -25,6 +25,7 @@ import { log } from './log.js';
 import { KrokOAuth } from './auth/oauth.js';
 import { FirestoreOAuthStore } from './auth/oauth-store.js';
 import { createOAuthRouter } from './auth/oauth-router.js';
+import { DemandStore, createDemandRouter } from './demand/demand.js';
 import { AnalyticsEventError, recordProductEvent as recordAnalyticsEvent } from './analytics/events.js';
 import { ALERT_CHECKS, HOURLY_WINDOW_DAYS, ROLLUP_WINDOW_DAYS, rebuildAnalyticsRollups } from './analytics/rollup.js';
 import { handleAnalyticsMcp } from './analytics/mcp.js';
@@ -96,11 +97,25 @@ const FINAL_SURGE_QUEUE = `locations/${REGION}/functions/finalSurgeSyncTask`;
 const enqueueFinalSurge = (uid: string, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(FINAL_SURGE_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 
+let cachedDemand: { store: DemandStore; router: ReturnType<typeof createDemandRouter> } | undefined;
+/** The site is served on both Hosting domains of the project; demand events are accepted from either. */
+const siteOrigins = (base: string) => {
+  const u = new URL(base), project = u.hostname.replace(/\.(web\.app|firebaseapp\.com)$/, '');
+  return project === u.hostname ? [u.origin] : [`https://${project}.web.app`, `https://${project}.firebaseapp.com`];
+};
+const demand = () => {
+  if (cachedDemand) return cachedDemand;
+  const store = new DemandStore(deps().db);
+  return (cachedDemand = { store, router: createDemandRouter(store, deps().tokens, siteOrigins(OAUTH_BASE_URL.value())) });
+};
+
 export const authorization = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, (req, res) => {
+  // The Android demand test (counted App Store redirect, page events, Android sign-ups) never touches OAuth state.
+  if (req.path === '/go/ios' || req.path.startsWith('/oauth/demand/')) { demand().router(req, res); return; }
   cachedRouter ??= createOAuthRouter(oauth(), async (token) => {
     const decoded = await getAuth().verifyIdToken(token, true);
     return { uid: decoded.uid, apple: decoded.firebase.sign_in_provider === 'apple.com', reviewer: decoded.krokReviewer === true && decoded.firebase.sign_in_provider === 'password' };
-  }, deps().tokens);
+  }, deps().tokens, (request) => demand().store.markConnected(request));
   cachedRouter(req, res);
 });
 

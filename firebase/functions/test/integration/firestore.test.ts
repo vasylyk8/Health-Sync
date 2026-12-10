@@ -21,6 +21,7 @@ import { buildInsightsProfiles } from '../../src/insights/profile.js';
 import { audienceOverview, userDetail, userList } from '../../src/insights/owner.js';
 import { sendNews, setPushSettings, syncStoppedAlerts } from '../../src/push/push.js';
 import { rebuildAnalyticsRollups } from '../../src/analytics/rollup.js';
+import { DemandStore, androidDemand, emailKey } from '../../src/demand/demand.js';
 
 if (!getApps().length) initializeApp({ projectId: 'demo-health-sync' });
 const db = getFirestore();
@@ -606,5 +607,46 @@ describe('Final Surge plan store on real Firestore', () => {
     expect(await store.getConnection('fs2')).toBeNull();
     expect((await db.collection('users/fs2/plannedWorkouts').get()).size).toBe(0);
     expect(await store.connect('nobody', { login: 'ct', session: null, shareWithAI: false }, 1)).toBeNull();
+  });
+});
+
+describe('Android demand test', () => {
+  it('records one outcome per connection attempt, keeps emails apart and reports only counts', async () => {
+    const now = Date.UTC(2026, 11, 10, 12);
+    const demand = new DemandStore(db, () => now);
+    const request = generateToken(), other = generateToken(), unknown = generateToken();
+    await db.doc(`oauthRequests/${hashToken(request)}`).set({ provider: 'chatgpt', expires: now + 60_000 });
+    await db.doc(`oauthRequests/${hashToken(other)}`).set({ provider: 'claude', expires: now + 60_000 });
+    const desktop = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', android = 'Mozilla/5.0 (Linux; Android 15)';
+    expect(await demand.attemptEvent(unknown, 'view', undefined, desktop)).toBe(false);
+    await demand.attemptEvent(request, 'view', undefined, android);
+    await demand.attemptEvent(request, 'choice', 'iphone', desktop);
+    await demand.attemptEvent(request, 'choice', 'nonsense', desktop);
+    await demand.signUp({ email: 'runner@example.com', surface: 'connect', request, source: 'samsung' });
+    await demand.signUp({ email: 'runner@example.com', surface: 'android_page', source: 'garmin' });
+    await demand.signUp({ email: 'walker@example.com', surface: 'android_page', source: 'garmin' });
+    await demand.attemptEvent(other, 'view', undefined, desktop);
+    await demand.markConnected(other);
+    await demand.markConnected(unknown);
+    await demand.countStoreLink('connect_qr');
+    await demand.countStoreLink('connect_qr');
+    await demand.countStoreLink('<script>');
+
+    const attempt = (await db.doc(`demandAttempts/${hashToken(request)}`).get()).data()!;
+    expect(attempt).toMatchObject({ assistant: 'chatgpt', device: 'android', choice: 'android', source: 'samsung', signedUp: true });
+    expect(JSON.stringify(attempt)).not.toMatch(/@|Mozilla/);
+    const entry = (await db.doc(`androidWaitlist/${emailKey('runner@example.com')}`).get()).data()!;
+    expect(entry).toMatchObject({ email: 'runner@example.com', surface: 'connect', assistant: 'chatgpt', consentVersion: '2026-12-10' });
+    expect(entry.source).toBeUndefined();
+    expect(entry.expireAt.toMillis()).toBe(now + 365 * DAY);
+    expect((await db.doc(`demandAttempts/${hashToken(unknown)}`).get()).exists).toBe(false);
+
+    const r = await androidDemand(db, '2026-12-01', '2026-12-31');
+    expect(r.connect_page.attempts).toBe(2);
+    expect(r.connect_page.by_assistant).toEqual({ chatgpt: 1, claude: 1 });
+    expect(r.connect_page.outcomes).toMatchObject({ chose_android: 1, android_email_left: 1, connected_existing_user: 1 });
+    expect(r.android_list).toMatchObject({ new_emails_in_period: 2, emails_on_list_now: 2, what_records_their_workouts: { samsung: 1, garmin: 1 } });
+    expect(r.app_store_redirects).toEqual({ connect_qr: 2, other: 1 });
+    expect(JSON.stringify(r)).not.toMatch(/example\.com/);
   });
 });
