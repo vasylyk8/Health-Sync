@@ -135,7 +135,7 @@ export async function userDetail(db: Firestore, label: string, now = Date.now())
     label,
     consentedAt: user.insights!.at,
     profile: profile.exists ? profile.data() : null,
-    notes: profile.exists ? ['Rebuilt daily; see builtAt. A null value means nothing was recorded, not zero.'] : ['The profile is built overnight after someone says yes.'],
+    notes: profile.exists ? ['Rebuilt daily; see builtAt. A null value means nothing was recorded, not zero.'] : ['The profile is built within minutes of a yes; if that failed, the daily rebuild (06:30 Toronto) builds it.'],
   };
 }
 

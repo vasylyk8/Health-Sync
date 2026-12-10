@@ -17,7 +17,9 @@ import { promisify } from 'node:util';
 import { getAuth } from 'firebase-admin/auth';
 import { recordProductEvent } from '../../src/analytics/events.js';
 import { releasePendingRestores } from '../../src/analytics/archive.js';
-import { buildInsightsProfiles } from '../../src/insights/profile.js';
+import { buildInsightsProfileFor, buildInsightsProfiles } from '../../src/insights/profile.js';
+import { consentThenQueue, type Enqueue } from '../../src/insights/on-consent.js';
+import { startSynthetic } from '../helpers/synthetic.js';
 import { audienceOverview, userDetail, userList } from '../../src/insights/owner.js';
 import { sendNews, setPushSettings, syncStoppedAlerts } from '../../src/push/push.js';
 import { rebuildAnalyticsRollups } from '../../src/analytics/rollup.js';
@@ -480,6 +482,86 @@ describe('buildInsightsProfiles', () => {
     };
     await buildInsightsProfiles({ db, meta: new FirestoreMeta(db), data: new DirBlobs() }, Date.now(), turnOffMidway);
     expect((await db.doc('users/job-race/insights/profile').get()).exists).toBe(false);
+  });
+});
+
+describe('profile built right after a yes', () => {
+  const notice = INSIGHTS_NOTICE_VERSIONS[0];
+  /** Runs each queued task in-process (as Cloud Tasks would), with no wait for the delayed one. */
+  const runNow = (fn: (uid: string) => Promise<unknown>) => {
+    const ran: string[] = [];
+    const enqueue: Enqueue = async (data, opts) => { ran.push(opts.id); await fn(data.uid); };
+    return { ran, enqueue };
+  };
+
+  it('gives a fresh yes person on the synthetic dataset a profile without the daily job', async () => {
+    const s = await startSynthetic();
+    try {
+      const uid = s.env.uid;
+      const profileDeps = { db, meta: s.env.meta, data: s.env.data };
+      await db.doc(`users/${uid}`).set({ createdAt: 1, tz: 'Europe/Berlin', connections: {} });
+      const asOf = Date.parse('2024-12-30T12:00:00Z');
+      const q = runNow((u) => buildInsightsProfileFor(profileDeps, u, asOf));
+      const before = await db.doc(`users/${uid}/insights/profile`).get();
+      expect(before.exists).toBe(false);
+      const answer = { answer: 'yes', noticeVersion: notice };
+      expect(await consentThenQueue(answer, (now) => setInsightsConsent(db, uid, answer, { offered: true, now }), q.enqueue, uid)).toEqual({ on: true });
+      expect(q.ran).toHaveLength(2);
+      const label = (await db.doc(`users/${uid}`).get()).get('insights.label') as string;
+      const detail = await userDetail(db, label);
+      const p = detail.profile as { label: string; asOf: string; training: { last52Weeks: { sport: string; sessions: number }[]; runningWeekly: { km: number | null }[] }; health: { steps: { last28d: { value: number | null } } } } | null;
+      expect(p).not.toBeNull();
+      expect(p!.label).toBe(label);
+      expect(p!.asOf).toBe('2024-12-30');
+      expect(p!.training.last52Weeks.find((x) => x.sport === 'Running')?.sessions).toBeGreaterThan(40);
+      expect(p!.training.runningWeekly.some((w) => w.km !== null)).toBe(true);
+      expect(p!.health.steps.last28d.value).not.toBeNull();
+      expect(detail.notes.join(' ')).toMatch(/Rebuilt daily/);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it('a build that fails leaves the yes recorded, and the daily job then builds the profile', async () => {
+    await db.doc('users/oc-fail').set({ createdAt: 1, connections: {} });
+    const failing = async () => { throw new Error('storage unavailable'); };
+    const q = runNow((u) => buildInsightsProfileFor({ db, meta: new FirestoreMeta(db), data: new DirBlobs() }, u, Date.now(), failing));
+    const answer = { answer: 'yes', noticeVersion: notice };
+    expect(await consentThenQueue(answer, (now) => setInsightsConsent(db, 'oc-fail', answer, { offered: true, now }), q.enqueue, 'oc-fail')).toEqual({ on: true });
+    expect((await db.doc('users/oc-fail').get()).get('insights.on')).toBe(true);
+    expect((await db.collection('users/oc-fail/consents').get()).docs.map((d) => d.get('answer'))).toEqual(['yes']);
+    expect((await db.doc('users/oc-fail/insights/profile').get()).exists).toBe(false);
+    expect(await buildInsightsProfileFor({ db, meta: new FirestoreMeta(db), data: new DirBlobs() }, 'oc-fail', Date.now(), failing)).toBe('failed');
+    const fakeBuild = async (_q: unknown, label: string) => ({ label }) as never;
+    await buildInsightsProfiles({ db, meta: new FirestoreMeta(db), data: new DirBlobs() }, Date.now(), fakeBuild);
+    expect((await db.doc('users/oc-fail/insights/profile').get()).exists).toBe(true);
+  });
+
+  it('a queue that throws leaves the yes recorded', async () => {
+    await db.doc('users/oc-q').set({ createdAt: 1, connections: {} });
+    const answer = { answer: 'yes', noticeVersion: notice };
+    const broken: Enqueue = async () => { throw new Error('queue down'); };
+    expect(await consentThenQueue(answer, (now) => setInsightsConsent(db, 'oc-q', answer, { offered: true, now }), broken, 'oc-q')).toEqual({ on: true });
+    expect((await db.doc('users/oc-q').get()).get('insights.on')).toBe(true);
+  });
+
+  it('builds nothing for someone without a yes, who turned it off, or an internal account; running twice is harmless', async () => {
+    const fakeBuild = async (_q: unknown, label: string) => ({ label, n: Math.random() }) as never;
+    const d = { db, meta: new FirestoreMeta(db), data: new DirBlobs() };
+    await db.doc('users/oc-no').set({ createdAt: 1, connections: {} });
+    expect(await buildInsightsProfileFor(d, 'oc-no', Date.now(), fakeBuild)).toBe('skipped');
+    expect(await buildInsightsProfileFor(d, 'oc-missing', Date.now(), fakeBuild)).toBe('skipped');
+    await db.doc('users/synthetic-oc').set({ createdAt: 1, connections: {} });
+    await setInsightsConsent(db, 'synthetic-oc', { answer: 'yes', noticeVersion: notice }, { offered: true });
+    expect(await buildInsightsProfileFor(d, 'synthetic-oc', Date.now(), fakeBuild)).toBe('skipped');
+    await db.doc('users/oc-off').set({ createdAt: 1, connections: {} });
+    await setInsightsConsent(db, 'oc-off', { answer: 'yes', noticeVersion: notice }, { offered: true });
+    expect(await buildInsightsProfileFor(d, 'oc-off', Date.now(), fakeBuild)).toBe('written');
+    expect(await buildInsightsProfileFor(d, 'oc-off', Date.now(), fakeBuild)).toBe('written');
+    expect((await db.collection('users/oc-off/insights').get()).size).toBe(1);
+    await setInsightsConsent(db, 'oc-off', { answer: 'off' }, { offered: true });
+    expect(await buildInsightsProfileFor(d, 'oc-off', Date.now(), fakeBuild)).toBe('skipped');
+    for (const uid of ['oc-no', 'oc-missing', 'synthetic-oc', 'oc-off']) expect((await db.doc(`users/${uid}/insights/profile`).get()).exists).toBe(false);
   });
 });
 

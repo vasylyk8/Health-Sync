@@ -10,7 +10,8 @@ import { defineBoolean, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { buildInsightsProfiles as buildProfiles } from './insights/profile.js';
+import { buildInsightsProfileFor, buildInsightsProfiles as buildProfiles } from './insights/profile.js';
+import { consentThenQueue } from './insights/on-consent.js';
 import { fcmSender, setPushSettings as savePushSettings, syncStoppedAlerts as sendSyncAlerts } from './push/push.js';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import { REGION, LIMITS, RETIRED_TYPES, isReviewerUid } from './config.js';
@@ -207,7 +208,26 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
   return { ...status, finalSurge };
 }));
 
-export const setInsightsConsent = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return account.setInsightsConsent(deps().db, uid, req.data, { offered: insightsOffered(uid) }); }));
+/** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
+export const setInsightsConsent = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return consentThenQueue(req.data, (now) => account.setInsightsConsent(deps().db, uid, req.data, { offered: insightsOffered(uid), now }),
+    (data, opts) => getFunctions().taskQueue(`locations/${REGION}/functions/buildInsightsProfileTask`).enqueue(data, opts), uid);
+}));
+
+/**
+ * One person's insights profile, queued right after they say yes. Re-checks the yes before writing; a failure is retried
+ * twice, then left to the daily job. Does nothing while INSIGHTS_ENABLED is off (as the daily job).
+ */
+export const buildInsightsProfileTask = onTaskDispatched(
+  { retryConfig: { maxAttempts: 3, minBackoffSeconds: 120 }, rateLimits: { maxConcurrentDispatches: 2 }, memory: '2GiB', cpu: 1, timeoutSeconds: 300 },
+  async (req) => {
+    const uid = (req.data as { uid?: unknown }).uid;
+    if (typeof uid !== 'string' || !uid || !INSIGHTS_ENABLED.value()) return;
+    const d = deps();
+    if ((await buildInsightsProfileFor({ db: d.db, meta: d.meta, data: d.data }, uid)) === 'failed') throw new Error('insights profile build failed');
+  },
+);
 /** Notification settings and push token. Sending is off until the APNs key is uploaded and PUSH_ENABLED is on. */
 export const setPushSettings = onCall(callableOpts, wrap((req) => savePushSettings(deps().db, uidOf(req), req.data)));
 
@@ -369,8 +389,12 @@ export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZo
   }
 });
 
-/** Daily: rebuilds the insights profile of each person who said yes. Does nothing while INSIGHTS_ENABLED is off. */
-export const buildInsightsProfiles = onSchedule({ schedule: 'every day 05:23', timeZone: 'UTC', memory: '2GiB', cpu: 1, timeoutSeconds: 540 }, async () => {
+/**
+ * Daily at 06:30 Toronto time (follows daylight saving): rebuilds the insights profile of each person who said yes,
+ * ahead of the owner's 07:00 Toronto report. Also catches up any build queued at a yes that failed.
+ * Does nothing while INSIGHTS_ENABLED is off.
+ */
+export const buildInsightsProfiles = onSchedule({ schedule: 'every day 06:30', timeZone: 'America/Toronto', memory: '2GiB', cpu: 1, timeoutSeconds: 540 }, async () => {
   if (!INSIGHTS_ENABLED.value()) return;
   const d = deps();
   await buildProfiles({ db: d.db, meta: d.meta, data: d.data });

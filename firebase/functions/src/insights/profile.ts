@@ -262,36 +262,64 @@ export async function loadUsageFacts(db: Firestore, uid: string, user: UserDoc, 
 }
 
 export interface ProfileJobDeps { db: Firestore; meta: MetaStore; data: BlobStore }
+type Build = typeof computeInsightsProfile;
+type Outcome = 'written' | 'skipped' | 'failed';
+
+/**
+ * Builds and writes one person's profile. Skips internal accounts, accounts being deleted and anyone without a yes, and
+ * re-checks consent in a transaction before the write so a "turn off" meanwhile is never undone. Overwrites the
+ * previous profile, so running it twice is harmless. Never throws: a failure is logged (no health values) and reported.
+ */
+async function buildOne(d: ProfileJobDeps, uid: string, user: UserDoc | undefined, now: number, build: Build): Promise<Outcome> {
+  const label = user?.insights?.label;
+  if (!user || user.insights?.on !== true || !label || user.deleting || isInternal({ uid, analytics: user.analytics })) return 'skipped';
+  try {
+    const tz = user.tz ?? 'UTC';
+    const usage = await loadUsageFacts(d.db, uid, user, now, tz);
+    const profile = await build({ uid, meta: d.meta, data: d.data, now: () => now, tz }, label, usage);
+    const ref = d.db.collection('users').doc(uid);
+    const ok = await d.db.runTransaction(async (tx) => {
+      const fresh = await tx.get(ref);
+      const f = fresh.data() as UserDoc | undefined;
+      if (!f || f.deleting || f.insights?.on !== true || f.insights.label !== label) return false;
+      tx.set(ref.collection('insights').doc('profile'), profile);
+      return true;
+    });
+    return ok ? 'written' : 'skipped';
+  } catch (err) {
+    log.error('insights profile failed', { uid, code: (err as { code?: string }).code ?? 'internal' });
+    return 'failed';
+  }
+}
 
 /**
  * Daily job: rebuilds the profile of every consenting person. Skips internal accounts and accounts being deleted, and
  * re-checks consent in a transaction before every write so a "turn off" during the run is never undone.
  */
-export async function buildInsightsProfiles(d: ProfileJobDeps, now: number = Date.now(), build = computeInsightsProfile) {
+export async function buildInsightsProfiles(d: ProfileJobDeps, now: number = Date.now(), build: Build = computeInsightsProfile) {
   const snap = await d.db.collection('users').where('insights.on', '==', true).get();
   let written = 0, skipped = 0, failed = 0;
   for (const doc of snap.docs) {
-    const user = doc.data() as UserDoc;
-    const label = user.insights?.label;
-    if (!label || user.deleting || isInternal({ uid: doc.id, analytics: user.analytics })) { skipped++; continue; }
-    try {
-      const tz = user.tz ?? 'UTC';
-      const usage = await loadUsageFacts(d.db, doc.id, user, now, tz);
-      const profile = await build({ uid: doc.id, meta: d.meta, data: d.data, now: () => now, tz }, label, usage);
-      const ref = d.db.collection('users').doc(doc.id);
-      const ok = await d.db.runTransaction(async (tx) => {
-        const fresh = await tx.get(ref);
-        const f = fresh.data() as UserDoc | undefined;
-        if (!f || f.deleting || f.insights?.on !== true || f.insights.label !== label) return false;
-        tx.set(ref.collection('insights').doc('profile'), profile);
-        return true;
-      });
-      if (ok) written++; else skipped++;
-    } catch (err) {
-      failed++;
-      log.error('insights profile failed', { uid: doc.id, code: (err as { code?: string }).code ?? 'internal' });
-    }
+    const r = await buildOne(d, doc.id, doc.data() as UserDoc, now, build);
+    if (r === 'written') written++; else if (r === 'skipped') skipped++; else failed++;
   }
   log.info('insights profiles built', { count: written, op: `skipped=${skipped} failed=${failed}` });
   return { written, skipped, failed };
+}
+
+/**
+ * One person's profile, built right after they say yes (queued by setInsightsConsent) so the owner's report does not
+ * wait for the daily job. Same rules and checks as the daily job; if it fails, the daily job builds it.
+ */
+export async function buildInsightsProfileFor(d: ProfileJobDeps, uid: string, now: number = Date.now(), build: Build = computeInsightsProfile): Promise<Outcome> {
+  let user: UserDoc | undefined;
+  try {
+    user = (await d.db.collection('users').doc(uid).get()).data() as UserDoc | undefined;
+  } catch (err) {
+    log.error('insights profile failed', { uid, code: (err as { code?: string }).code ?? 'internal' });
+    return 'failed';
+  }
+  const r = await buildOne(d, uid, user, now, build);
+  log.info('insights profile built on consent', { uid, result: r });
+  return r;
 }
