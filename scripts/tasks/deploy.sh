@@ -10,6 +10,8 @@ npm ci --no-audit --no-fund
 # FINAL_SURGE_ENABLED: Final Surge is offered to everyone (owner, 9 Dec 2026). Set false to hide it again (connections keep
 # syncing until users disconnect). FINAL_SURGE_TESTERS: accounts that see it while it is switched off. The review account always
 # sees it (sample plan); the synthetic monitor never does (finalSurgeOfferedTo).
+# INTERVALS_ENABLED: Intervals.icu (docs/INTERVALS.md) stays off for everyone until Intervals.icu approves KROK's app and the
+# owner says so; INTERVALS_TESTERS see it before. INTERVALS_CLIENT_ID is public; the client secret lives in Secret Manager.
 # INSIGHTS_ENABLED: "Help us build a better KROK" is offered to everyone (owner, 8 Dec 2026, after the lawyer's approval and the
 # App Store release with the screen). INSIGHTS_TESTERS: accounts that see it while it is switched off.
 cat > .env.$P <<ENV
@@ -26,6 +28,12 @@ FINAL_SURGE_ENABLED=${FINAL_SURGE_ENABLED:-true}
 FINAL_SURGE_TESTERS=${FINAL_SURGE_TESTERS:-be6b008f}
 FINAL_SURGE_KMS_KEY=$(cat /tmp/finalsurge-key 2>/dev/null || true)
 FINAL_SURGE_SA=$(cat /tmp/finalsurge-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
+INTERVALS_ENABLED=${INTERVALS_ENABLED:-false}
+INTERVALS_TESTERS=${INTERVALS_TESTERS:-be6b008f}
+INTERVALS_KMS_KEY=$(cat /tmp/intervals-key 2>/dev/null || true)
+INTERVALS_SA=$(cat /tmp/intervals-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
+INTERVALS_CLIENT_ID=${INTERVALS_CLIENT_ID:-}
+INTERVALS_REDIRECT_URI=https://$P.web.app/connect/intervals/callback
 ENV
 cd "$ROOT/firebase"
 firebase_cli target:apply storage incoming "$INCOMING" >/dev/null

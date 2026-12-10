@@ -1,5 +1,6 @@
 import type { Crypter } from '../../src/finalsurge/crypto.js';
 import type { FinalSurgeConnection, PlanStore, PlannedWorkoutDoc, SyncGuard } from '../../src/finalsurge/store.js';
+import { providerOf, type PlanProvider } from '../../src/plans/source.js';
 
 /** Reversible stand-in for Cloud KMS that still binds each ciphertext to its user. */
 export class FakeCrypter implements Crypter {
@@ -22,6 +23,11 @@ export class MemoryPlanStore implements PlanStore {
   beforeWrite?: () => void;
 
   addUser(uid: string, generation = 1) { this.users.set(uid, { generation, deleting: false }); }
+  /** Mirrors deleteProviderPlans: one service's plans go, the others stay. */
+  deleteProvider(uid: string, provider: PlanProvider) {
+    const m = this.plans.get(uid);
+    if (m) for (const [k, d] of m) if (providerOf(d) === provider) m.delete(k);
+  }
   private planMap(uid: string) { let m = this.plans.get(uid); if (!m) this.plans.set(uid, (m = new Map())); return m; }
   private ok(g: SyncGuard) {
     const u = this.users.get(g.uid), c = this.conns.get(g.uid);
@@ -35,10 +41,10 @@ export class MemoryPlanStore implements PlanStore {
     const connVersion = (this.conns.get(uid)?.connVersion ?? 0) + 1;
     this.conns.set(uid, { provider: 'finalsurge', connVersion, login: init.login, session: init.session, status: 'syncing', errorCode: null, shareWithAI: init.shareWithAI,
       connectedAt: now, lastSyncAt: null, lastAttemptAt: null, initialDone: false, notBefore: 0, failures: 0, leaseUntil: 0, planned: 0 });
-    this.plans.delete(uid);
+    this.deleteProvider(uid, 'finalsurge');
     return { guard: { uid, generation: u.generation, connVersion } };
   }
-  async disconnect(uid: string) { this.conns.delete(uid); this.plans.delete(uid); }
+  async disconnect(uid: string) { this.conns.delete(uid); this.deleteProvider(uid, 'finalsurge'); }
   async setShare(uid: string, on: boolean) { const c = this.conns.get(uid); if (!c) return false; c.shareWithAI = on; return true; }
   async lease(uid: string, now: number, ms: number) {
     const u = this.users.get(uid), c = this.conns.get(uid);

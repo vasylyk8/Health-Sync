@@ -129,6 +129,54 @@ else
 fi
 echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$FS_KEY" > /tmp/finalsurge-key
 
+step "Intervals.icu: token key, sync identity and client secret (docs/INTERVALS.md)"
+# Same model as Final Surge: the runtime account may only encrypt access tokens; only krok-intervals-sync (which runs
+# nothing but intervalsSyncTask) may decrypt them. Failures warn and leave the feature unavailable, never break the deploy.
+ICU_KEY=intervals-token
+gcloud kms keys describe "$ICU_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$ICU_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $ICU_KEY"
+ICU_SA_NAME=krok-intervals-sync
+ICU_SA="$ICU_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$ICU_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$ICU_SA_NAME" --display-name="KROK Intervals.icu sync (only identity that can decrypt Intervals.icu tokens)" --quiet || \
+  echo "::warning::could not create $ICU_SA"
+icu_key_grant() { # member role
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$ICU_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $ICU_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $ICU_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $ICU_KEY to $1"; return 0
+}
+icu_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+icu_key_grant "serviceAccount:$ICU_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$ICU_SA" "$role"; done
+for member in "serviceAccount:$ICU_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$ICU_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $ICU_SA to $member" || echo "::warning::could not let $member act as $ICU_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$ICU_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$ICU_SA" > /tmp/intervals-sa
+else
+  echo "::warning::Intervals.icu sync identity is not ready; Intervals.icu syncs will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/intervals-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$ICU_KEY" > /tmp/intervals-key
+# KROK's client secret: from the INTERVALS_CLIENT_SECRET GitHub secret into Secret Manager (never into function env).
+gcloud services enable secretmanager.googleapis.com --quiet
+if [[ -n "${INTERVALS_CLIENT_SECRET:-}" ]]; then
+  gcloud secrets describe intervals-client-secret >/dev/null 2>&1 || \
+    gcloud secrets create intervals-client-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create intervals-client-secret"
+  if [[ "$(gcloud secrets versions access latest --secret=intervals-client-secret 2>/dev/null || true)" != "$INTERVALS_CLIENT_SECRET" ]]; then
+    printf '%s' "$INTERVALS_CLIENT_SECRET" | gcloud secrets versions add intervals-client-secret --data-file=- --quiet >/dev/null && echo "stored a new Intervals.icu client secret version" \
+      || echo "::warning::could not store the Intervals.icu client secret"
+  fi
+  gcloud secrets add-iam-policy-binding intervals-client-secret --member="serviceAccount:$RUNTIME" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 \
+    || echo "::warning::could not let the runtime account read the Intervals.icu client secret"
+fi
+# Sign-in attempts expire after 10 minutes; Firestore's TTL removes them a day later.
+gcloud firestore fields ttls update deleteAt --collection-group=intervalsAttempts --enable-ttl --async --quiet >/dev/null 2>&1 || echo "::warning::could not set the TTL on intervalsAttempts"
+
 step "Anonymous sign-in"
 cfg=$(api PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=signIn.anonymous.enabled" '{"signIn":{"anonymous":{"enabled":true}}}')
 if ! echo "$cfg" | grep -q '"anonymous"'; then

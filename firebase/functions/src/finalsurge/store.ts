@@ -10,6 +10,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import type { FinalSurgeErrorCode } from './client.js';
 import type { UserDoc } from '../store/types.js';
+import { deleteProviderPlans, type PlanProvider } from '../plans/source.js';
 
 export type ConnectionStatus = 'syncing' | 'ok' | 'reconnect' | 'error';
 export type SyncErrorCode = FinalSurgeErrorCode | 'crypto' | 'internal';
@@ -44,6 +45,8 @@ export interface FinalSurgeConnection {
 
 export interface PlannedWorkoutDoc {
   key: string;
+  /** Which service wrote it. Missing: Final Surge (documents written before other services existed). */
+  provider?: PlanProvider;
   /** Calendar day the coach planned it for, YYYY-MM-DD (no timezone conversion). */
   date: string;
   /** Hash of the list row; a change means the coach edited the workout. */
@@ -56,6 +59,12 @@ export interface PlannedWorkoutDoc {
   updatedAt: number;
   /** Earlier versions after coach edits, newest first (at most MAX_HISTORY). */
   history: { changedAt: number; date: string; rowJson: string; stepsJson: string | null }[];
+  /** Intervals.icu: when a complete listing of its window no longer had it (hidden from the plan, kept as history). */
+  removedAt?: number | null;
+  /** Intervals.icu: the version last seen before the plan's day began anywhere (UTC+14), for fair comparisons. */
+  preDay?: { seenAt: number; rowJson: string; planHash: string } | null;
+  /** Intervals.icu: hash of what the coach prescribed (not Intervals.icu's resolved targets or estimates). */
+  planHash?: string;
 }
 
 export const MAX_HISTORY = 3;
@@ -94,14 +103,9 @@ export class FirestorePlanStore implements PlanStore {
     return snap.exists ? (snap.data() as FinalSurgeConnection) : null;
   }
 
+  /** Final Surge's plans only: other services' plans stay. */
   private async deleteAllPlans(uid: string) {
-    for (;;) {
-      const snap = await this.plans(uid).select().limit(400).get();
-      if (snap.empty) return;
-      const batch = this.db.batch();
-      snap.docs.forEach((d) => batch.delete(d.ref));
-      await batch.commit();
-    }
+    await deleteProviderPlans(this.db, uid, 'finalsurge');
   }
 
   async connect(uid: string, init: { login: string; session: string | null; shareWithAI: boolean }, now: number) {
@@ -116,7 +120,7 @@ export class FirestorePlanStore implements PlanStore {
       tx.set(this.connRef(uid), conn);
       return { guard: { uid, generation: (user.data() as UserDoc).generation, connVersion } };
     });
-    // Plans from an earlier connection (maybe another Final Surge account) go; the new sync writes fresh ones.
+    // Final Surge plans from an earlier connection (maybe another Final Surge account) go; the new sync writes fresh ones.
     if (result) await this.deleteAllPlans(uid);
     return result;
   }

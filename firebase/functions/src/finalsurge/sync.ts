@@ -11,6 +11,7 @@ import { FinalSurgeClient, FinalSurgeError, stepsOf, withoutVolatile, type Final
 import type { Crypter } from './crypto.js';
 import { MAX_HISTORY, type FinalSurgeConnection, type PlanStore, type PlannedWorkoutDoc, type SyncErrorCode, type SyncGuard } from './store.js';
 import { log } from '../log.js';
+import { providerOf } from '../plans/source.js';
 
 export const SYNC = {
   initialBackDays: 365,
@@ -166,7 +167,8 @@ async function run(deps: SyncDeps, guard: SyncGuard, conn: FinalSurgeConnection,
     throw new FinalSurgeError('changed', 'No Final Surge workout had a key or date.', undefined, `rows: ${client.skippedFields}`);
   }
   const startDay = windows[0]?.[0] ?? isoDay(startMs), endDay = windows.at(-1)?.[1] ?? isoDay(endMs);
-  const stored = new Map((await store.listPlanned(guard.uid, startDay, endDay)).map((d) => [d.key, d]));
+  // Only Final Surge's own plans: another service's plans in the same days are never compared, changed or deleted here.
+  const stored = new Map((await store.listPlanned(guard.uid, startDay, endDay)).filter((d) => providerOf(d) === 'finalsurge').map((d) => [d.key, d]));
 
   // 2. Step detail only for new or changed workouts, nearest days first so the coming week is always complete.
   const today = isoDay(t);

@@ -22,6 +22,9 @@ jobs:
       BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+      # Intervals.icu OAuth app (docs/INTERVALS.md). Empty until Intervals.icu approves KROK's app; the feature stays off.
+      INTERVALS_CLIENT_ID: ${{ secrets.INTERVALS_CLIENT_ID }}
+      INTERVALS_CLIENT_SECRET: ${{ secrets.INTERVALS_CLIENT_SECRET }}
     steps:
       - if: env.HAS_GCP != 'true'
         run: echo "::notice::Google Cloud secrets not set yet (docs/SETUP.md). Skipping deploy."

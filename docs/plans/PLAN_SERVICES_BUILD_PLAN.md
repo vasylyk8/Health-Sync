@@ -32,7 +32,7 @@ Seven test events were created with the owner's personal key (structured HR, pow
 - Open: whether `hide_from_athlete: true` events are returned to an athlete's own OAuth token (to check with a coach account), and Garmin-sourced stubs (none on this account).
 
 ### Storage (Final Surge keeps working unchanged)
-- **Backfill `provider: "finalsurge"`** on every existing `plannedWorkouts` document. The script is idempotent and changes no document IDs. Missing fields don't match Firestore queries, so without this, a provider-scoped clean-up would either miss Final Surge plans or delete them. Readers still treat a missing `provider` as Final Surge, as a safety net.
+- ~~Backfill `provider: "finalsurge"`~~ **Decided at build time (10 Dec 2026): no backfill.** Nothing queries by `provider`: every reader and clean-up lists the user's plans and filters in memory with `providerOf()`, which reads a missing `provider` as Final Surge. No production document is rewritten.
 - Intervals.icu plans: `plannedWorkouts/icu_{athleteId}_{eventId}` (IDs kept as text, checked against `[A-Za-z0-9-]+`), `provider: "intervals"`. Connection: `integrations/intervals`. Everything stays under `users/{uid}`; account deletion already uses `recursiveDelete`, so subcollections go with it.
 - **Calendar day** = the literal first 10 characters of `start_date_local`, checked against `YYYY-MM-DD`, never passed through `Date`. The time of day is kept as text for display and tie-breaks only.
 - **Change detection** hashes only the coach's prescription: name, description, day, type, planned time/distance, and the steps with their *original* targets. Values computed from thresholds are excluded, so a threshold change doesn't look like a coach edit.
