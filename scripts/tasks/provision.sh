@@ -129,6 +129,62 @@ else
 fi
 echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$FS_KEY" > /tmp/finalsurge-key
 
+step "Strava push: token key, upload identity, client secret (docs/STRAVA.md)"
+# Strava tokens are encrypted with their own key. The runtime account may only encrypt (connect); only the dedicated
+# Strava account (upload, status checks, revoke) may decrypt. Every step warns instead of failing the deploy; the
+# feature stays off (STRAVA_ENABLED) and answers "not available" until all of this exists.
+SV_KEY=strava-token
+gcloud kms keys describe "$SV_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$SV_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $SV_KEY"
+SV_SA_NAME=krok-strava-push
+SV_SA="$SV_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$SV_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$SV_SA_NAME" --display-name="KROK Strava push (only identity that can decrypt Strava tokens)" --quiet || \
+  echo "::warning::could not create $SV_SA"
+sv_key_grant() { # member role
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$SV_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $SV_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $SV_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $SV_KEY to $1"; return 0
+}
+sv_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+sv_key_grant "serviceAccount:$SV_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+# Firestore (connection, deliveries), reading the synced workout (data bucket), queueing its checks, being invoked
+# (callable and Cloud Tasks), writing logs.
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$SV_SA" "$role"; done
+gcloud storage buckets add-iam-policy-binding "gs://$DATA" --member="serviceAccount:$SV_SA" --role=roles/storage.objectViewer --quiet >/dev/null 2>&1 \
+  && echo "granted objectViewer on $DATA to $SV_SA" || echo "::warning::could not let $SV_SA read $DATA"
+for member in "serviceAccount:$SV_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$SV_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $SV_SA to $member" || echo "::warning::could not let $member act as $SV_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$SV_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$SV_SA" > /tmp/strava-sa
+else
+  echo "::warning::Strava push identity is not ready; uploads will answer 'not available' until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/strava-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$SV_KEY" > /tmp/strava-key
+# Client secret (repository secret STRAVA_CLIENT_SECRET): stored in Secret Manager, readable by the runtime account
+# (callback) and the Strava account only. A new version is added only when the value changed.
+gcloud services enable secretmanager.googleapis.com --quiet
+if [[ -n "${STRAVA_CLIENT_SECRET:-}" ]]; then
+  gcloud secrets describe strava-client-secret >/dev/null 2>&1 || \
+    gcloud secrets create strava-client-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create strava-client-secret"
+  current=$(gcloud secrets versions access latest --secret=strava-client-secret 2>/dev/null || true)
+  if [[ "$current" != "$STRAVA_CLIENT_SECRET" ]]; then
+    printf '%s' "$STRAVA_CLIENT_SECRET" | gcloud secrets versions add strava-client-secret --data-file=- --quiet >/dev/null && echo "stored a new Strava client secret version" || echo "::warning::could not store the Strava client secret"
+  fi
+  unset current
+  for member in "serviceAccount:$RUNTIME" "serviceAccount:$SV_SA"; do
+    gcloud secrets add-iam-policy-binding strava-client-secret --member="$member" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 || echo "::warning::could not let $member read strava-client-secret"
+  done
+else
+  echo "Strava client secret not set (repository secret STRAVA_CLIENT_SECRET); Strava stays unavailable"
+fi
+
 step "Anonymous sign-in"
 cfg=$(api PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=signIn.anonymous.enabled" '{"signIn":{"anonymous":{"enabled":true}}}')
 if ! echo "$cfg" | grep -q '"anonymous"'; then

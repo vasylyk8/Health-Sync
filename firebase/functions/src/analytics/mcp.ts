@@ -11,6 +11,7 @@ import { log } from '../log.js';
 import { workoutAreas } from '../insights/areas.js';
 import { audienceOverview, userDetail, userList, usagePatterns } from '../insights/owner.js';
 import { androidDemand } from '../demand/demand.js';
+import { stravaOverview } from './strava.js';
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('UTC date, YYYY-MM-DD');
 const output = z.object({}).passthrough();
@@ -56,6 +57,8 @@ function buildServer(db: Firestore, insights: boolean): McpServer {
     { start_date: date, end_date: date }, (a) => usagePatterns(db, String(a.start_date), String(a.end_date)));
   register('android_demand', 'Android demand test', 'Up to 400 days: how new visitors on the connect page chose between iPhone and Android (per connection attempt, by assistant and device), existing users who connected, Android sign-ups (counts only, never emails) and what records their workouts, counted App Store redirects per button, and the agreed decision rule. No cookies or IP addresses are behind these numbers.',
     { start_date: date, end_date: date }, (a) => androidDemand(db, String(a.start_date), String(a.end_date)));
+  register('strava_overview', 'Strava push (pilot)', 'How people use automatic push to Strava, up to 90 days: funnel from the Strava screen to connecting to the first workout handed over, handovers per person and week, why workouts were or were not queued, settings chosen, answers to new-type prompts, retries before handover and disconnects. KROK\'s own events only: what Strava did with an upload is not included. Groups under 5 people are withheld.',
+    { start_date: date, end_date: date }, (a) => stravaOverview(db, String(a.start_date), String(a.end_date)));
   if (!insights) return server;
   register('audience_overview', 'Who opted in: overview', 'How many people said yes to "Help us build a better KROK", and across them: age bands, sex, sports, weekly training hours, running volume, source apps and devices, assistants and question frequency.',
     {}, () => audienceOverview(db));

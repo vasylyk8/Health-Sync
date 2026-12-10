@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "about": "Which Apple Health workouts KROK may push to Strava. Read by the server (firebase/functions/src/strava/classify.ts) and the phone (ios/HealthSync/Strava/StravaRules.swift); both are tested against the cases below. Bundle ids are case-sensitive. The apple-native prefixes are UNVERIFIED until the owner's real-device fixtures confirm them (docs/STRAVA.md).",
+  "rules": {
+    "stravaOrigin": { "bundlePrefixes": ["com.strava"] },
+    "manualEntry": { "bundleExact": ["com.apple.Health"], "metadataTrue": ["HKWasUserEntered"] },
+    "appleNative": { "bundlePrefixes": ["com.apple.health.", "com.apple.Fitness", "com.apple.SessionTrackerApp", "com.apple.NanoWorkout"] },
+    "unknownApplePrefix": "com.apple."
+  },
+  "cases": [
+    { "name": "Watch Workout app", "bid": "com.apple.health.6A1B2C3D-0000-4000-8000-000000000001", "metadata": {}, "expect": "appleNative" },
+    { "name": "Fitness+", "bid": "com.apple.Fitness", "metadata": {}, "expect": "appleNative" },
+    { "name": "Fitness+ session tracker", "bid": "com.apple.SessionTrackerApp", "metadata": {}, "expect": "appleNative" },
+    { "name": "older watchOS workout", "bid": "com.apple.NanoWorkout.watchkitapp", "metadata": {}, "expect": "appleNative" },
+    { "name": "manual entry in Health", "bid": "com.apple.Health", "metadata": {}, "expect": "manualEntry" },
+    { "name": "manual flag from any app", "bid": "com.example.gym", "metadata": { "HKWasUserEntered": true }, "expect": "manualEntry" },
+    { "name": "manual flag false", "bid": "com.example.gym", "metadata": { "HKWasUserEntered": false }, "expect": "thirdParty" },
+    { "name": "Strava write-back", "bid": "com.strava.stravaride", "metadata": {}, "expect": "stravaOrigin" },
+    { "name": "Strava wins over manual", "bid": "com.strava.stravaride", "metadata": { "HKWasUserEntered": true }, "expect": "stravaOrigin" },
+    { "name": "third-party phone app", "bid": "com.bevel.app", "metadata": {}, "expect": "thirdParty" },
+    { "name": "third-party Watch app", "bid": "com.workoutdoors.app.watchkitapp", "metadata": {}, "expect": "thirdParty" },
+    { "name": "other Apple source", "bid": "com.apple.someNewThing", "metadata": {}, "expect": "unknown" },
+    { "name": "case matters", "bid": "com.apple.HEALTH.123", "metadata": {}, "expect": "unknown" },
+    { "name": "no bundle id", "bid": "", "metadata": {}, "expect": "unknown" },
+    { "name": "missing bundle id", "bid": null, "metadata": {}, "expect": "unknown" }
+  ]
+}

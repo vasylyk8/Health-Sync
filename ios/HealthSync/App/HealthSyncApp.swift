@@ -24,18 +24,26 @@ struct HealthSyncApp: App {
         let backend: Backend
         let source: HealthSource
         let telemetry: Telemetry
+        let stravaHealth: StravaHealth
+        let stravaStore: StravaPushStore
         if uiTesting || args.contains("-healthBench") || !FirebaseBackend.configure() {
             let fake = FakeBackend(appleLinked: uiTesting && args.contains("-appleLinked"), autoSetUp: !(uiTesting && args.contains("-noAutoSetUp")))
             // UI-test screenshots of Settings with "Help us build a better KROK" offered.
             if uiTesting && args.contains("-insightsOffered") { fake.insights = InsightsStatus(on: false, offered: true, askAgain: false) }
             if uiTesting && args.contains("-finalSurge") { fake.finalSurge = .notConnected }
+            if uiTesting && args.contains("-strava") { fake.strava = .notConnected }
+            if uiTesting && args.contains("-stravaFull") { fake.strava = .notConnected; fake.stravaFull = true }
             backend = fake
             source = FakeHealthSource()
             telemetry = NoTelemetry()
+            stravaHealth = FakeStravaHealth()
+            stravaStore = MemoryStravaPushStore()
         } else {
             backend = FirebaseBackend()
             source = HealthKitSource(scope: scope)
             telemetry = FirebaseTelemetry()
+            stravaHealth = HealthKitStravaHealth()
+            stravaStore = FileStravaPushStore()
         }
         let defaults = uiTesting ? UserDefaults(suiteName: "uitest-\(UUID().uuidString)")! : .standard
         #if DEBUG
@@ -47,7 +55,8 @@ struct HealthSyncApp: App {
             defaults.set(true, forKey: AppModel.pendingAccountKey)
         }
         let outboxRoot = uiTesting ? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) : Outbox.defaultRoot()
-        let model = AppModel(backend: backend, source: source, outbox: Outbox(root: outboxRoot), scope: scope, telemetry: telemetry, defaults: defaults)
+        let model = AppModel(backend: backend, source: source, outbox: Outbox(root: outboxRoot), scope: scope, telemetry: telemetry, defaults: defaults,
+                             stravaHealth: stravaHealth, stravaStore: stravaStore)
         model.workoutRemindersEnabled = backend is FirebaseBackend
         AppDelegate.onPushToken = { [weak model] token in model?.pushTokenReceived(token) }
         AppDelegate.onNotificationOpened = { [weak model] type in model?.notificationOpened(type) }

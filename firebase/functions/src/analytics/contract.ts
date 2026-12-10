@@ -26,13 +26,56 @@ export const PRODUCT_EVENTS = [
   'notification_opened',
   /** Optional reason picked after disconnecting or deleting (reason: EXIT_REASONS); never free text. */
   'exit_reason',
+  // Strava push pilot (docs/STRAVA.md). KROK's own actions and choices only: nothing Strava returned.
+  /** The user tapped Connect with Strava. */
+  'strava_connect_started',
+  /** How connecting ended (answer: STRAVA_CONNECT_RESULTS). */
+  'strava_connect_result',
+  /** The user changed what is pushed (stravaMode, typesBucket, skipAppleNative). */
+  'strava_settings_changed',
+  /** Answer to "Send <type> workouts to Strava?" (answer: STRAVA_PROMPT_ANSWERS). */
+  'strava_new_type_prompt',
+  /** What the phone decided for one new workout (decision: STRAVA_DECISIONS; category only for "Help us build a better KROK"). */
+  'strava_push_decision',
+  /** Strava was disconnected (reason: STRAVA_DISCONNECT_REASONS). */
+  'strava_disconnected',
+  /** Server only: KROK handed a workout file to Strava (latency: STRAVA_LATENCY). */
+  'strava_handed_over',
+  /** Server only: KROK could not hand a file over yet and the phone will retry (reason: STRAVA_PRE_SUBMIT_REASONS). */
+  'strava_pre_submit_failed',
 ] as const;
 
+export const STRAVA_CONNECT_RESULTS = ['ok', 'cancelled', 'expired', 'missing_write_scope', 'capacity_full', 'error'] as const;
+export const STRAVA_PROMPT_ANSWERS = ['yes', 'no', 'timeout'] as const;
+export const STRAVA_DISCONNECT_REASONS = ['user', 'reconnect_needed'] as const;
+export const STRAVA_DECISIONS = ['queued', 'skipped_type', 'skipped_apple_native', 'held_new_type', 'held_unknown_source', 'held_unsupported', 'blocked_strava_origin', 'blocked_manual'] as const;
+export const STRAVA_MODES = ['all', 'types'] as const;
+export const STRAVA_TYPE_BUCKETS = ['0', '1', '2-3', '4+'] as const;
+/** Coarse sport groups; recorded only for people who said yes to "Help us build a better KROK". */
+export const STRAVA_CATEGORIES = ['run', 'ride', 'walk_hike', 'swim', 'strength', 'other'] as const;
+export const STRAVA_LATENCY = ['under_5m', 'under_1h', 'under_1d', 'over_1d'] as const;
+export const STRAVA_PRE_SUBMIT_REASONS = ['network', 'server', 'rate_limited', 'token'] as const;
+/** Events only the server writes; the app may not send them. */
+export const SERVER_ONLY_EVENTS: ReadonlySet<string> = new Set(['strava_handed_over', 'strava_pre_submit_failed']);
+/** Strava events with more than one property, kept as an event stream. */
+export const STRAVA_STREAM_EVENTS: ReadonlySet<string> = new Set(['strava_connect_started', 'strava_settings_changed', 'strava_push_decision', 'strava_handed_over', 'strava_pre_submit_failed']);
+
+/** Coarse sport group of an Apple activity name. */
+export function stravaCategory(actName: string): (typeof STRAVA_CATEGORIES)[number] {
+  const a = actName.toLowerCase();
+  if (/run/.test(a)) return 'run';
+  if (/cycl|bik|ride/.test(a)) return 'ride';
+  if (/walk|hik/.test(a)) return 'walk_hike';
+  if (/swim/.test(a)) return 'swim';
+  if (/strength|functional|core|weight|crosstraining|cross training/.test(a)) return 'strength';
+  return 'other';
+}
+
 /** The single enum property each of these events carries, and its allowed values. */
-export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'training_plan'] as const;
+export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'training_plan', 'strava'] as const;
 export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
 export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
-export const NOTIFICATION_TYPES = ['sync', 'workout', 'news'] as const;
+export const NOTIFICATION_TYPES = ['sync', 'workout', 'news', 'strava'] as const;
 export const EXIT_REASONS = ['not_useful', 'privacy', 'too_hard', 'sync_problems', 'switching_app', 'other', 'skipped'] as const;
 export const ENUM_EVENTS: Partial<Record<ProductEventName, { field: 'screen' | 'answer' | 'type' | 'reason'; values: readonly string[] }>> = {
   screen_viewed: { field: 'screen', values: SCREENS },
@@ -40,6 +83,9 @@ export const ENUM_EVENTS: Partial<Record<ProductEventName, { field: 'screen' | '
   notifications_answered: { field: 'answer', values: NOTIFICATION_ANSWERS },
   notification_opened: { field: 'type', values: NOTIFICATION_TYPES },
   exit_reason: { field: 'reason', values: EXIT_REASONS },
+  strava_connect_result: { field: 'answer', values: STRAVA_CONNECT_RESULTS },
+  strava_new_type_prompt: { field: 'answer', values: STRAVA_PROMPT_ANSWERS },
+  strava_disconnected: { field: 'reason', values: STRAVA_DISCONNECT_REASONS },
 };
 
 export type ProductEventName = (typeof PRODUCT_EVENTS)[number];
@@ -64,6 +110,13 @@ export interface ProductEvent {
   answer?: string;
   type?: string;
   reason?: string;
+  /** Strava push events (docs/STRAVA.md): enums and a boolean only. */
+  stravaMode?: string;
+  typesBucket?: string;
+  skipAppleNative?: boolean;
+  decision?: string;
+  category?: string;
+  latency?: string;
   expireAt?: Date;
 }
 

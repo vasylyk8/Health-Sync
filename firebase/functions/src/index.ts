@@ -39,6 +39,13 @@ import { KmsCrypter } from './finalsurge/crypto.js';
 import { FirestorePlanStore } from './finalsurge/store.js';
 import { connectFinalSurge as connectFS, disconnectFinalSurge as disconnectFS, finalSurgeOfferedTo, finalSurgeStatus, setFinalSurgeSharing as setFSSharing } from './finalsurge/connect.js';
 import { syncUser } from './finalsurge/sync.js';
+import { StravaClient } from './strava/client.js';
+import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
+import { SyncedWorkoutLookup } from './strava/lookup.js';
+import { readStravaSecret } from './strava/secret.js';
+import { FirestoreStravaStore } from './strava/store.js';
+import { cleanUpDeliveries, pollUpload, POLL_BACKOFF_S, relayUpload } from './strava/upload.js';
+import type { UserDoc } from './store/types.js';
 
 // Values written to functions/.env by the deploy workflow (see scripts/tasks/deploy.sh).
 const INCOMING_BUCKET = defineString('INCOMING_BUCKET');
@@ -64,6 +71,19 @@ const FINAL_SURGE_TESTERS = defineString('FINAL_SURGE_TESTERS', { default: '' })
 const FINAL_SURGE_KMS_KEY = defineString('FINAL_SURGE_KMS_KEY', { default: '' });
 const FINAL_SURGE_SA = defineString('FINAL_SURGE_SA');
 const finalSurgeOffered = (uid: string) => finalSurgeOfferedTo(uid, FINAL_SURGE_ENABLED.value(), FINAL_SURGE_TESTERS.value());
+/**
+ * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
+ * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
+ * The client secret is read from Secret Manager when needed, so this deploys before the Strava API app exists.
+ */
+const STRAVA_ENABLED = defineBoolean('STRAVA_ENABLED', { default: false });
+const STRAVA_TESTERS = defineString('STRAVA_TESTERS', { default: '' });
+const STRAVA_CLIENT_ID = defineString('STRAVA_CLIENT_ID', { default: '' });
+const STRAVA_KMS_KEY = defineString('STRAVA_KMS_KEY', { default: '' });
+const STRAVA_SA = defineString('STRAVA_SA');
+const STRAVA_API_BASE_URL = defineString('STRAVA_API_BASE_URL', { default: 'https://www.strava.com/api/v3' });
+const STRAVA_ATHLETE_CAP = defineString('STRAVA_ATHLETE_CAP', { default: '10' });
+const stravaOffered = (uid: string) => stravaOfferedTo(uid, STRAVA_ENABLED.value(), STRAVA_TESTERS.value());
 
 initializeApp();
 setGlobalOptions({ region: REGION, serviceAccount: RUNTIME_SA });
@@ -94,6 +114,47 @@ const crypter = () => {
   try { return new KmsCrypter(FINAL_SURGE_KMS_KEY.value(), kmsToken); }
   catch { throw new AccountError('unavailable', 'Final Surge is not available right now.'); }
 };
+let cachedStrava: FirestoreStravaStore | undefined;
+const stravaStore = () => (cachedStrava ??= new FirestoreStravaStore(deps().db));
+const stravaUnavailable = () => new AccountError('unavailable', 'Strava is not available right now.');
+const stravaCrypter = () => {
+  try { return new KmsCrypter(STRAVA_KMS_KEY.value(), kmsToken, fetch, 'krok-strava'); }
+  catch { throw stravaUnavailable(); }
+};
+/** A Strava client; with `secret`, one that may exchange, refresh and revoke tokens. */
+async function stravaClient(secret: boolean): Promise<StravaClient> {
+  const clientId = STRAVA_CLIENT_ID.value();
+  if (!clientId) throw stravaUnavailable();
+  let clientSecret = '';
+  if (secret) {
+    clientSecret = (await readStravaSecret(process.env.GCLOUD_PROJECT ?? '', kmsToken).catch(() => null)) ?? '';
+    if (!clientSecret) throw stravaUnavailable();
+  }
+  return new StravaClient({ clientId, clientSecret, apiBase: STRAVA_API_BASE_URL.value(),
+    onUsage: (u) => { if (u.shortPct >= 70 || u.dailyPct >= 70) log.warn('strava problem', { check: 'rate_usage', short: u.shortPct, daily: u.dailyPct }); } });
+}
+const stravaRedirectUri = () => `${OAUTH_BASE_URL.value()}/strava/callback`;
+async function userGeneration(uid: string): Promise<number | null> {
+  const u = (await deps().db.collection('users').doc(uid).get()).data() as UserDoc | undefined;
+  return !u || u.deleting ? null : u.generation;
+}
+const STRAVA_POLL_QUEUE = `locations/${REGION}/functions/stravaPollTask`;
+const STRAVA_REVOKE_QUEUE = `locations/${REGION}/functions/stravaRevokeTask`;
+const enqueueStravaPoll = async (uid: string, workoutId: string, connGen: number, delaySeconds: number, attempt = 0) => {
+  const id = `sp-${createHash('sha256').update(`${uid}/${workoutId}/${connGen}/${attempt}`).digest('hex').slice(0, 32)}`;
+  try { await getFunctions().taskQueue(STRAVA_POLL_QUEUE).enqueue({ uid, workoutId, connGen, attempt }, { scheduleDelaySeconds: delaySeconds, id }); }
+  catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') throw err; }
+};
+const enqueueStravaRevoke = (uid: string, tokens: string) => getFunctions().taskQueue(STRAVA_REVOKE_QUEUE).enqueue({ uid, tokens });
+/** Account deletion: queue the revoke at Strava, drop pending connects (the rest goes with users/{uid}). */
+async function stravaBeforeDelete(uid: string): Promise<void> {
+  const store = stravaStore();
+  // Throws when the revoke cannot be queued: the purge task retries, and the connection is kept until it can be.
+  await disconnectSV(store, uid, enqueueStravaRevoke);
+  await store.deleteStates(uid);
+}
+const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete: stravaBeforeDelete }; };
+
 const FINAL_SURGE_QUEUE = `locations/${REGION}/functions/finalSurgeSyncTask`;
 const enqueueFinalSurge = (uid: string, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(FINAL_SURGE_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
@@ -201,11 +262,12 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge] = await Promise.all([
+  const [status, finalSurge, strava] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
+    stravaStatus(stravaStore(), uid, stravaOffered(uid)),
   ]);
-  return { ...status, finalSurge };
+  return { ...status, finalSurge, strava };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -293,6 +355,72 @@ export const finalSurgeSchedule = onSchedule({ schedule: '41 */3 * * *', timeZon
   log.info('finalsurge schedule', { job: 'finalSurgeSchedule', count: queued });
 });
 
+// ---- Strava push (docs/STRAVA.md) ----------------------------------------------------------
+
+export const stravaConnectStart = onCall(callableOpts, wrap(async (req) => {
+  const uid = uidOf(req);
+  const athleteCap = Number(STRAVA_ATHLETE_CAP.value()) || 10;
+  return startStravaConnect({ store: stravaStore(), client: await stravaClient(false), userGeneration, hit: (k, l, w) => deps().tokens.hit(k, l, w),
+    redirectUri: stravaRedirectUri(), athleteCap }, uid, stravaOffered(uid));
+}));
+
+/** Strava sends the athlete's browser here after they approve; it always ends on the app's own link. */
+export const stravaCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30, maxInstances: 5 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  let redirect = 'krok-strava://done?status=error';
+  try {
+    const out = await handleStravaCallback({ store: stravaStore(), client: await stravaClient(true), crypter: stravaCrypter() }, req.query as Record<string, unknown>);
+    redirect = out.redirect;
+  } catch (err) {
+    log.warn('strava problem', { check: 'callback_failed', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, redirect);
+});
+
+export const setStravaSettings = onCall(callableOpts, wrap((req) => setSVSettings(stravaStore(), uidOf(req), req.data)));
+
+export const disconnectStrava = onCall(callableOpts, wrap((req) => disconnectSV(stravaStore(), uidOf(req), enqueueStravaRevoke)));
+
+/** The phone hands over a FIT file it built; runs as STRAVA_SA (decrypts tokens) and reads the synced workout. */
+export const stravaUpload = onCall({ ...callableOpts, serviceAccount: STRAVA_SA, memory: '1GiB', timeoutSeconds: 60, maxInstances: 10 }, wrap(async (req) => {
+  const uid = uidOf(req);
+  if (!stravaOffered(uid)) throw new AccountError('failed-precondition', 'Strava is not available yet.');
+  const d = deps();
+  return relayUpload({
+    store: stravaStore(), crypter: stravaCrypter(), client: await stravaClient(true), userGeneration, now: Date.now,
+    lookup: new SyncedWorkoutLookup((u) => ({ uid: u, meta: d.meta, data: d.data, now: Date.now, tz: 'UTC' })),
+    enqueuePoll: (u, w, g, delay) => enqueueStravaPoll(u, w, g, delay, 0),
+    record: async (u, name, fields) => { await recordAnalyticsEvent(d.db, u, { name, ...fields }, Date.now(), {}, { server: true }); },
+  }, uid, req.data);
+}));
+
+export const stravaPollTask = onTaskDispatched(
+  { serviceAccount: STRAVA_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 60 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 2 }, memory: '256MiB', timeoutSeconds: 60 },
+  async (req) => {
+    const { uid, workoutId, connGen, attempt } = req.data as { uid?: unknown; workoutId?: unknown; connGen?: unknown; attempt?: unknown };
+    if (typeof uid !== 'string' || typeof workoutId !== 'string' || typeof connGen !== 'number' || typeof attempt !== 'number') return;
+    await pollUpload({
+      store: stravaStore(), crypter: stravaCrypter(), client: await stravaClient(true), userGeneration, now: Date.now,
+      enqueuePoll: (u, w, g) => enqueueStravaPoll(u, w, g, POLL_BACKOFF_S[attempt + 1] ?? 60, attempt + 1),
+    }, uid, workoutId, connGen, attempt);
+  },
+);
+
+/** Revokes KROK at Strava after a disconnect or account deletion; retried for about a day. */
+export const stravaRevokeTask = onTaskDispatched(
+  { serviceAccount: STRAVA_SA, retryConfig: { maxAttempts: 12, minBackoffSeconds: 60, maxBackoffSeconds: 7200 }, rateLimits: { maxConcurrentDispatches: 2 }, memory: '256MiB', timeoutSeconds: 60 },
+  async (req) => {
+    const { uid, tokens } = req.data as { uid?: unknown; tokens?: unknown };
+    if (typeof uid !== 'string' || typeof tokens !== 'string') return;
+    await revokeStrava({ client: await stravaClient(true), crypter: stravaCrypter() }, uid, tokens);
+  },
+);
+
+export const stravaCleanup = onSchedule({ schedule: '23 3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const n = await cleanUpDeliveries(stravaStore(), userGeneration, Date.now());
+  if (n) log.info('strava cleanup', { job: 'stravaCleanup', count: n });
+});
+
 export const deleteAllData = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
   await beginDeletion(deps().db, uid);
@@ -311,16 +439,14 @@ export const purgeUserTask = onTaskDispatched(
   async (req) => {
     const uid = (req.data as { uid?: unknown }).uid;
     if (typeof uid !== 'string' || !uid) return;
-    const d = deps();
-    await purgeUserData({ db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u) => getAuth().deleteUser(u) }, uid);
+    await purgeUserData(purgeDeps(), uid);
   },
 );
 
 // ---- Scheduled maintenance ------------------------------------------------------------------
 
 export const sweepStuckDeletions = onSchedule({ schedule: 'every 60 minutes', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
-  const d = deps();
-  const res = await sweepDeletions({ db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u) => getAuth().deleteUser(u) });
+  const res = await sweepDeletions(purgeDeps());
   if (res.purged || res.failed) log.info('deletion sweep', { job: 'sweepStuckDeletions', count: res.purged, failed: res.failed });
 });
 

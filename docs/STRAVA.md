@@ -1,0 +1,81 @@
+# Strava: automatic workout push (pilot)
+
+Sends a KROK user's new workouts from Apple Health to their own Strava account, automatically. The audience is people whose workouts are recorded by apps Strava does not import (Strava's Apple Health import takes only Apple Workout app and Fitness+ workouts).
+
+**Push only.** KROK never reads Strava data. Strava's API Policy (in force 1 June 2026) bans Strava data in any AI context (§5.3) and third-party MCP servers over it (§5.16). The AI tools never read anything Strava-related; a test (`test/unit/strava.test.ts`, "firewall") fails if MCP code imports `src/strava/` or reads the Strava collections.
+
+## Status (Dec 2026)
+- **Server:** built, tested with a fake Strava, deployed **switched off** (`STRAVA_ENABLED=false`). Offered only to the owner's account (`STRAVA_TESTERS`, hashed label). Never to the synthetic monitor.
+- **iPhone:** written, not yet compiled or tested (no Swift in the build cloud; `ios-ci` runs only on a pull request or `main`). `ios/HealthSync/Strava/` holds the source rules, the FIT encoder (byte-for-byte port of the server's, checked against `shared/strava-fit-fixtures.json`), the Apple Health reader and the push queue; `Views/StravaSheet.swift` is the screen. Hidden unless the server offers Strava to the account.
+- **Phone push, in short:** after each sync, workout wake-up, route wake-up, phone unlock and background refresh, the phone looks at workouts that ended after connecting (last 8 days at most), applies the same rules as the server, waits up to 15 minutes for an outdoor route, builds the file and hands it to `stravaUpload`. A new type in "Choose" mode is held and asked about once (notification plus the Strava screen); no answer in 7 days means not sent. Its queue is a file excluded from backups, holding ids, type names and times only.
+- **Not verified:** anything against real Strava (strava.com is blocked from the build cloud), Apple bundle ids of each recorder, Strava's duplicate behaviour, calories meaning. Settled by the owner's real-phone checklist below.
+- **Release gate:** stays owner-only until the real-phone checklist passes, the legal wording below is approved, and Strava's answer to Q1 is not a no.
+
+## How it works (server, `firebase/functions/src/strava/`)
+- **Connect:** `stravaConnectStart` (callable) checks the athlete cap (`STRAVA_ATHLETE_CAP`, default 10, counts every connected KROK account including the owner) and returns Strava's authorize URL with scope `activity:write` only and a single-use state (10 minutes, stored hashed). `stravaCallback` (`/strava/callback` on the OAuth host) consumes the state, exchanges the code, checks `activity:write` was granted (otherwise revokes), stores the tokens encrypted with Cloud KMS (`krok/strava-token`, bound to the uid), drops the athlete profile, and redirects to `krok-strava://done?status=ok|cancelled|expired|missing_write_scope|error`. No tokens in the URL.
+- **Tokens:** refreshed 5 minutes before expiry under a 20-second lease; Strava rotates refresh tokens, so the newest pair is always written before use. A refused refresh sets status `reconnect`.
+- **Upload:** the phone builds the FIT file and calls `stravaUpload` (runs as `krok-strava-push`, the only identity that can decrypt tokens). The server checks the workout against the copy already synced to KROK (never trusts the phone): ended after connecting, type allowed, source allowed, no overlap with a Strava-written or (skip toggle on) Apple workout. Rules for sources are in `shared/strava-sources.json`, shared with the phone.
+- **Never sent:** workouts Strava itself wrote into Apple Health, and manual Health app entries. Unknown sources are held during the pilot.
+- **Delivery states:** `claimed → posted → processed | duplicate | failed | delivery_unknown`. A send whose answer was lost becomes `delivery_unknown` and is **never re-sent automatically** (Strava may have created it); the app says "Check Strava". Status is checked at +2 s and +5 s, then by Cloud Task (`stravaPollTask`, 15 s → 30 min backoff).
+- **Kept:** KROK's own delivery record (workout id, connection, state, time handed over). The Strava upload id is cleared once settled and within 24 h at the latest (`stravaCleanup`, daily); Strava's 7-day cache limit (§6.2). No Strava activity id is ever stored.
+- **Endpoints allowed** (enforced in `client.ts` and tests): `/oauth/authorize`, `/oauth/token`, `/oauth/revoke` (fallback `/oauth/deauthorize`, retired by Strava 1 June 2027), `POST /uploads`, `GET /uploads/{id}`. Base URL is `STRAVA_API_BASE_URL` (Strava moves to `api-v3.strava.com` on 4 Jan 2027).
+- **Disconnect / account deletion:** the revoke is queued first (`stravaRevokeTask`, 12 attempts), then the connection is removed. Account deletion revokes before deleting (`beforeDelete` in `purgeUserData`).
+- **Rate limits:** no global queue. A 429 answers the phone "retry later" and the phone's queue retries.
+
+## Settings (deploy environment, `scripts/tasks/deploy.sh`)
+| Name | Meaning |
+|---|---|
+| `STRAVA_ENABLED` | `true` offers it to everyone (except the monitor). Default `false`. |
+| `STRAVA_TESTERS` | Comma list of hashed account labels offered it while off. Default: the owner. |
+| `STRAVA_CLIENT_ID` | From the Strava API app (repository secret). |
+| `STRAVA_CLIENT_SECRET` | Repository secret; stored in Secret Manager `strava-client-secret` by `provision`. |
+| `STRAVA_ATHLETE_CAP` | Connected accounts allowed (Strava's limit for the app). Default 10. |
+| `STRAVA_API_BASE_URL` | Default `https://www.strava.com/api/v3`. |
+
+## Operating it
+- Alert **"Strava push needs attention"** fires on repeated `strava problem` log lines: `delivery_unknown` (a send whose answer was lost), `rate_usage` (70% of Strava's 15-minute or daily limit used), `callback_failed`, `poll_enqueue_failed`, `revoke_after_refresh_failed`.
+- **Incident notice:** Strava's API Agreement requires telling Strava of a security incident affecting Strava data within 24 hours. KROK holds only tokens and short-lived upload ids; if the token key or the `krok-strava-push` identity may be compromised, switch off (`STRAVA_ENABLED=false`, remove testers), rotate the client secret in Strava's settings, and email Strava developer support the same day.
+- **Turn off for everyone:** set `STRAVA_ENABLED=false` and empty `STRAVA_TESTERS`, redeploy. Existing connections stay connected but the phone stops getting "offered"; users can still disconnect.
+- **Usage:** KROK Analytics tool `strava_overview` (funnel, handovers, decisions, settings, prompts, disconnects). It counts KROK's own events only; Strava's processed/duplicate/error outcomes are not aggregated until Strava agrees in writing (§5.4, Q3). Groups under 5 people are withheld.
+
+## Owner steps before the pilot
+1. On strava.com (logged in to the paid Strava account): Settings → My API Application → create the app. Name "KROK", website `https://2ndopinions.ai`, Authorization Callback Domain: `krok-1d60a.firebaseapp.com`. Upload the KROK icon.
+2. Ask Strava to raise the athlete limit to 10 if it shows 1 (developer settings page, "request more athletes"), or confirm it already says 10.
+3. Send me nothing secret in chat. In GitHub: repository → Settings → Secrets and variables → Actions → add `STRAVA_CLIENT_ID` and `STRAVA_CLIENT_SECRET` from the Strava app page. I run provisioning and deploy after that.
+4. Send the question below to Strava developer support from the developer account.
+5. Later, on your iPhone: the real-phone checklist.
+
+## Question to Strava (owner sends from the developer account; reply to support@2ndopinions.ai)
+Subject: Write-only upload integration for KROK: policy questions
+
+> Hello Strava developer team,
+>
+> We build KROK, an iPhone app (EU-hosted) that mirrors a person's own Apple Health workouts so they can ask an AI assistant of their choice about their training. We would like to add a write-only Strava feature: the athlete connects Strava with scope `activity:write` only, and KROK uploads FIT files built on the phone from workouts other apps wrote to Apple Health (Strava's Apple Health import skips them). We never call read endpoints, and nothing Strava returns reaches any AI. Our questions:
+>
+> 1. Is this write-only use allowed under API Policy §§5.2, 5.3 and 5.16, given that the rest of our app gives AI assistants access to the athlete's Apple Health data (not Strava data)?
+> 2. May we keep our own delivery record (our workout id and the time we handed it to Strava) beyond 7 days? Upload ids and statuses Strava returns are deleted within 7 days.
+> 3. May we report aggregate counts of upload outcomes (processed, duplicate, error) in our internal product analytics?
+> 4. When the Strava app writes activities into Apple Health and the athlete shares Apple Health with KROK, is that data "Strava Data" under §5.3? We never upload it back to Strava.
+> 5. Does the athlete deauthorization webhook fire for applications that hold only `activity:write`?
+> 6. What is the review path to go beyond 10 athletes for an upload-only integration?
+>
+> Thank you,
+> KROK (support@2ndopinions.ai)
+
+## Real-phone checklist (owner, Strava profile visibility set to "Only Me" while testing)
+1. Record one of each: Watch Workout app run, iPhone Workout app walk, a Fitness+ workout, a workout from another Watch app, one from another iPhone app, let Strava write one activity into Apple Health, add one manual workout in the Health app. I read their sources (no values) to fix the source rules.
+2. A workout from another app reaches Strava within about 15 minutes; distance, time, elevation, heart rate and calories match KROK.
+3. With "Skip Apple workouts" on, a Watch run is not sent.
+4. With it off and Strava's own Apple Health import on: note what Strava does (duplicate or not), in both orders.
+5. Lock the phone right after a workout; airplane mode; reopen later. It is sent once.
+6. Disconnect, then check KROK is gone from Strava → Settings → My Apps.
+
+## Legal wording (DRAFT, not in the published documents until the owner approves and the feature is released)
+**Privacy policy, "Who receives it":**
+> **Strava**, if you connect it: KROK automatically sends the new workouts you choose (type, start and end time, GPS route, heart rate, power, cadence, distance, elevation and calories) to your own Strava account. Strava, Inc. (USA) receives them as an independent controller under its own terms and privacy policy; who can see them on Strava follows your Strava privacy settings. KROK keeps only a record of which workouts it sent and when, and never reads your Strava data. Disconnect in the KROK app at any time; workouts already on Strava stay there and can be deleted in Strava.
+
+**HealthKit sharing assessment:** sending to Strava is a health and fitness purpose chosen by the user (5.1.3), with explicit consent naming Strava, Inc., the data sent and the US transfer, and a disconnect control. Nothing is written to HealthKit.
+
+**Consent screen (app):** what is sent; that Strava, Inc. in the US receives it as an independent controller; that sending is automatic for new workouts; that visibility follows the user's Strava default (with where to check it); how to stop; that workouts already on Strava stay there. Lawful basis: explicit consent, GDPR Art. 9(2)(a); transfer to the US on the user's instruction (Art. 49(1)(a) if Strava is not under the EU–US Data Privacy Framework for this data; to confirm).
+
+**App Store privacy answers:** "Health & Fitness" and "Precise Location" are shared with a third party (Strava) when the user turns it on; not used for tracking.

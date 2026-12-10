@@ -1,5 +1,5 @@
 /**
- * Encrypts the Final Surge login with Cloud KMS (REST, no extra dependency).
+ * Encrypts integration credentials (the Final Surge login, Strava tokens) with Cloud KMS (REST, no extra dependency).
  *
  * The key lives in europe-west1. Only the dedicated sync account (FINAL_SURGE_SA) may decrypt; the shared runtime
  * account may only encrypt (scripts/tasks/provision.sh). Every ciphertext is bound to its user id (additional
@@ -18,8 +18,10 @@ export class CryptoError extends Error {
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 
 export class KmsCrypter implements Crypter {
-  constructor(private readonly keyName: string, private readonly token: () => Promise<string>, private readonly fetchImpl: typeof fetch = fetch) {
-    if (!/^projects\/[^/]+\/locations\/[^/]+\/keyRings\/[^/]+\/cryptoKeys\/[^/]+$/.test(keyName)) throw new CryptoError(0, 'Final Surge key is not configured.');
+  /** `purpose` binds ciphertexts to one integration too: a Final Surge ciphertext cannot be decrypted as Strava tokens. */
+  constructor(private readonly keyName: string, private readonly token: () => Promise<string>, private readonly fetchImpl: typeof fetch = fetch,
+    private readonly purpose = 'krok-finalsurge') {
+    if (!/^projects\/[^/]+\/locations\/[^/]+\/keyRings\/[^/]+\/cryptoKeys\/[^/]+$/.test(keyName)) throw new CryptoError(0, 'Encryption key is not configured.');
   }
 
   private async call(op: 'encrypt' | 'decrypt', body: object): Promise<Record<string, unknown>> {
@@ -33,13 +35,13 @@ export class KmsCrypter implements Crypter {
   }
 
   async encrypt(uid: string, plaintext: string): Promise<string> {
-    const out = await this.call('encrypt', { plaintext: b64(plaintext), additionalAuthenticatedData: b64(`krok-finalsurge:${uid}`) });
+    const out = await this.call('encrypt', { plaintext: b64(plaintext), additionalAuthenticatedData: b64(`${this.purpose}:${uid}`) });
     if (typeof out.ciphertext !== 'string') throw new CryptoError(502, 'Cloud KMS returned no ciphertext.');
     return out.ciphertext;
   }
 
   async decrypt(uid: string, ciphertext: string): Promise<string> {
-    const out = await this.call('decrypt', { ciphertext, additionalAuthenticatedData: b64(`krok-finalsurge:${uid}`) });
+    const out = await this.call('decrypt', { ciphertext, additionalAuthenticatedData: b64(`${this.purpose}:${uid}`) });
     if (typeof out.plaintext !== 'string') throw new CryptoError(502, 'Cloud KMS returned no plaintext.');
     return Buffer.from(out.plaintext, 'base64').toString('utf8');
   }

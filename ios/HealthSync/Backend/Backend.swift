@@ -15,6 +15,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var insights: InsightsStatus? = nil
     /// Final Surge training plan (older servers do not report this).
     var finalSurge: FinalSurgeStatus? = nil
+    /// Strava push (older servers do not report this).
+    var strava: StravaStatus? = nil
 
     static let empty = ServerStatus(registered: false, deleting: false, setUp: [:], lastVisibleAt: nil, historySyncedBackTo: nil, typesWithData: 0)
 
@@ -42,6 +44,81 @@ struct FinalSurgeStatus: Decodable, Equatable, Sendable {
     static let notConnected = FinalSurgeStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: false)
     var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
     var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+/// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
+struct StravaStatus: Decodable, Equatable, Sendable {
+    struct Settings: Codable, Equatable, Sendable {
+        /// "all" or "types".
+        var mode: String
+        var types: [String]
+        var skipAppleNative: Bool
+        static let defaults = Settings(mode: "all", types: [], skipAppleNative: true)
+    }
+    /// KROK's own record of a workout handed to Strava. `state`: claimed, posted, processed, duplicate, failed, delivery_unknown.
+    struct Delivery: Decodable, Equatable, Sendable {
+        var workoutId: String
+        var state: String
+        var reason: String?
+        var handedAt: Double?
+        var updatedAt: Double
+    }
+
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var connectedAt: Double?
+    var connGen: Int?
+    var settings: Settings?
+    var recent: [Delivery]
+
+    static let notConnected = StravaStatus(offered: true, connected: false, status: nil, connectedAt: nil, connGen: nil, settings: nil, recent: [])
+    var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+extension StravaStatus {
+    private enum Keys: String, CodingKey { case offered, connected, status, connectedAt, connGen, settings, recent }
+
+    /// Lenient: an unexpected Strava part never stops the rest of the status from loading.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        self.init(offered: (try? c.decodeIfPresent(Bool.self, forKey: .offered)) ?? false,
+                  connected: (try? c.decodeIfPresent(Bool.self, forKey: .connected)) ?? false,
+                  status: try? c.decodeIfPresent(String.self, forKey: .status),
+                  connectedAt: try? c.decodeIfPresent(Double.self, forKey: .connectedAt),
+                  connGen: try? c.decodeIfPresent(Int.self, forKey: .connGen),
+                  settings: try? c.decodeIfPresent(Settings.self, forKey: .settings),
+                  recent: (try? c.decodeIfPresent([Delivery].self, forKey: .recent)) ?? [])
+    }
+}
+
+/// What `stravaConnectStart` answers: Strava's authorize page, or that the pilot is full.
+enum StravaConnectStart: Equatable, Sendable {
+    case url(URL)
+    case capacityFull
+}
+
+/// What the server did with a workout file (firebase/functions/src/strava/upload.ts `UploadAnswer`).
+enum StravaUploadAnswer: Equatable, Sendable {
+    case sent(String)
+    case already(String)
+    case skipped(String)
+    case retry(String, afterMs: Int)
+    case reconnect
+    case disconnected
+
+    static func parse(_ data: Any?) throws -> StravaUploadAnswer {
+        guard let d = data as? [String: Any], let result = d["result"] as? String else { throw BackendError.badResponse }
+        switch result {
+        case "sent": return .sent(d["state"] as? String ?? "posted")
+        case "already": return .already(d["state"] as? String ?? "posted")
+        case "skipped": return .skipped(d["why"] as? String ?? "unknown")
+        case "retry": return .retry(d["why"] as? String ?? "busy", afterMs: (d["afterMs"] as? NSNumber)?.intValue ?? 300_000)
+        case "reconnect": return .reconnect
+        case "disconnected": return .disconnected
+        default: throw BackendError.badResponse
+        }
+    }
 }
 
 protocol Backend: Uploader {
@@ -81,12 +158,24 @@ protocol Backend: Uploader {
     func disconnectFinalSurge() async throws
     /// Whether the AI assistants may read the training plan (off until the user turns it on).
     func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus
+    /// Strava's authorize page for this account (or that the pilot is full).
+    func stravaConnectStart() async throws -> StravaConnectStart
+    /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
+    func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus
+    /// Revokes KROK's access at Strava and forgets the connection. Workouts already on Strava stay there.
+    func disconnectStrava() async throws
+    /// Hands one workout's FIT file (gzip, base64) to the server, which checks it and sends it to Strava.
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String) async throws -> StravaUploadAnswer
 }
 
 extension Backend {
     func connectFinalSurge(email: String, password: String) async throws -> FinalSurgeStatus { throw BackendError.notConfigured }
     func disconnectFinalSurge() async throws { throw BackendError.notConfigured }
     func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus { throw BackendError.notConfigured }
+    func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
+    func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
+    func disconnectStrava() async throws { throw BackendError.notConfigured }
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {}
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {}
     func setRaceGoal(raceId: String, raceName: String, raceDate: String, goalSeconds: Int?) async throws { throw BackendError.notConfigured }
