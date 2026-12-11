@@ -75,6 +75,7 @@ The install funnel counts the two Health steps as reached when an install's firs
 
 ## Storage and deletion
 
+- Every app open is stored as an `app_opened` event (time and app version only, expires after 90 days); the latest open is also kept as `users/{uid}.analytics.lastOpenedAt`, which the daily report reads. If the phone is offline, queued opens collapse into one.
 - One-time milestones live on `users/{uid}.analytics` and are deleted with the account. App events and MCP access logs expire after 90 days.
 - `analyticsDaySets/{date}` lists which account ids were active or syncing that day, only to count distinct people over 7 and 28 days. It expires after 90 days and an account's id is removed from it when the account is deleted. It is never exposed by the analytics tools.
 - `analyticsRollups/{UTC-date}` contains counts and duration sums only—no UID or event rows.

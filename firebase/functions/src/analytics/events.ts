@@ -228,11 +228,11 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
     // The app's own apple_linked report can be lost; the verified token is the authority.
     if (caller.apple && analytics.appleLinkedAt === undefined && !('appleLinkedAt' in patch)) patch.appleLinkedAt = at;
     // Device facts: only the latest coarse values are kept, on the user doc; no event history.
-    // Latest app open (a single coarse time on the user doc; app_opened itself is still stored only once).
+    // Every app open is stored as an event (90 days); the latest is also kept on the user doc for quick reads.
     if (parsed.name === 'app_opened' && at > (typeof analytics.lastOpenedAt === 'number' ? analytics.lastOpenedAt : 0)) patch.lastOpenedAt = at;
     if (parsed.name === 'device_reported') patch.device = { region: parsed.region, osMajor: parsed.osMajor, updatedAt: at };
-    // Repeated one-time events are not stored again. Sync attempts remain an event stream.
-    const storeEvent = parsed.name === 'sync_finished' || STRAVA_STREAM_EVENTS.has(parsed.name) || ENUM_EVENTS[parsed.name] !== undefined || (milestone !== undefined && !already);
+    // Repeated one-time milestones are not stored again. Sync attempts and app opens are event streams.
+    const storeEvent = parsed.name === 'sync_finished' || parsed.name === 'app_opened' || STRAVA_STREAM_EVENTS.has(parsed.name) || ENUM_EVENTS[parsed.name] !== undefined || (milestone !== undefined && !already);
     if (!snap.exists) tx.set(userRef, { ...user, analytics: patch });
     else if (Object.keys(patch).length) tx.update(userRef, Object.fromEntries(Object.entries(patch).map(([k, v]) => [`analytics.${k}`, v])));
     if (storeEvent) tx.set(eventRef, event);

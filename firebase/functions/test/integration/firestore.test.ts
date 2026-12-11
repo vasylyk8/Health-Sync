@@ -167,13 +167,14 @@ describe('accounts', () => {
   it('records allowlisted product events idempotently and rolls up identifier-free aggregates', async () => {
     const now = Date.UTC(2026, 8, 1, 12);
     expect(await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now)).toEqual({ recorded: true });
-    expect(await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now + 1)).toEqual({ recorded: false });
-    // The first open stays the first, but the latest open is kept on the account (never moves backwards).
+    // Every open is stored; firstOpenedAt stays the first and lastOpenedAt is the latest (never moves backwards).
+    expect(await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now + 1)).toEqual({ recorded: true });
     await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now + 5_000);
     await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now + 2_000);
     const opened = (await db.collection('users').doc('analytics-user').get()).get('analytics');
     expect(opened.firstOpenedAt).toBe(now);
     expect(opened.lastOpenedAt).toBe(now + 5_000);
+    expect((await db.collection('productEvents').where('uid', '==', 'analytics-user').where('name', '==', 'app_opened').get()).size).toBe(4);
     await recordProductEvent(db, 'analytics-user', { name: 'health_connect_started', appVersion: '1.0.0' }, now + 2);
     await recordProductEvent(db, 'analytics-user', { name: 'sync_finished', appVersion: '1.0.0', outcome: 'success', durationMs: 400 }, now + 3);
     const tokens = new FirestoreTokens(db);
