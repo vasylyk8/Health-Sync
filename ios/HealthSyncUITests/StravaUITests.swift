@@ -89,7 +89,9 @@ final class StravaUITests: XCTestCase {
         XCTAssertFalse(app.buttons["stravaDone"].exists)
         let running = app.switches["stravaType.Running"]
         XCTAssertTrue(scrollTo(app, running))
-        running.tap()
+        // Tap the switch itself (the right end of the row): a tap on the label does not flip it on newer iOS.
+        running.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(running.value as? String, "1", "Running is ticked")
         XCTAssertTrue(scrollTo(app, app.switches["stravaType.Cycling"]))
         XCTAssertFalse(app.switches["stravaType.Downhill Skiing"].exists)
         XCTAssertFalse(app.switches["stravaKrokLine"].exists, "the KROK line is always on")
@@ -113,6 +115,8 @@ final class StravaUITests: XCTestCase {
         }
         XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["stravaSave"].waitForExistence(timeout: 3))
+        XCTAssertTrue(scrollTo(app, running))
+        XCTAssertEqual(running.value as? String, "1", "keeping the edits kept Running ticked")
 
         // Save closes the sheet; reopening shows the saved choice and Done again.
         app.buttons["stravaSave"].tap()
