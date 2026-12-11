@@ -21,9 +21,12 @@ enum HealthPermissionSheet {
     /// Set once a confirm button (Allow, Done) was tapped: the sheet is gone, so no more scrolling.
     nonisolated(unsafe) private static var confirmed = false
 
-    /// Taps at most one step; returns 1 if it tapped, else 0. Stops after 8 taps.
+    /// How many times the screen was printed after a confirm button stayed on screen.
+    nonisolated(unsafe) private static var stuckDumps = 0
+
+    /// Taps at most one step; returns 1 if it tapped, else 0. Stops after 16 taps.
     static func tapNextStep(hosts: [XCUIApplication], tag: String, stepsSoFar: Int) -> Int {
-        guard stepsSoFar < 8 else { return 0 }
+        guard stepsSoFar < 16 else { return 0 }
         // Querying an app that is not running fails the test, so skip system hosts that are not up.
         for host in hosts where host.state != .notRunning && host.state != .unknown {
             for name in steps where !tappedOnce.contains(name) {
@@ -35,7 +38,8 @@ enum HealthPermissionSheet {
                     guard element.exists else { continue }
                     // The confirm button can sit below the fold of the sheet: scroll to it once.
                     if !element.isHittable && !once.contains(name) { host.swipeUp() }
-                    guard element.exists else { continue }
+                    // A greyed-out confirm button (nothing selected on this page yet) does nothing when tapped.
+                    guard element.exists, once.contains(name) || element.isEnabled else { continue }
                     // iOS 27 sometimes reports its "Select All" row as not hittable although it is on screen: then tap
                     // the middle of it, but only when it lies inside the screen.
                     let hittable = element.isHittable
@@ -58,6 +62,11 @@ enum HealthPermissionSheet {
                         confirmed = true
                     }
                     print("\(tag) tapped \(what)")
+                    // A confirm button that is still there a few seconds later did not work: show what is on screen.
+                    if !once.contains(name), !element.waitForNonExistence(timeout: 3), stuckDumps < 3 {
+                        stuckDumps += 1
+                        print("\(tag) still on screen after tapping \(name): " + describe(hosts: hosts))
+                    }
                     return 1
                 }
             }
@@ -80,14 +89,24 @@ enum HealthPermissionSheet {
 
     /// Labels of what can be tapped or read on screen, plus a small screenshot (base64 JPEG), on one line for the log.
     static func describe(hosts: [XCUIApplication]) -> String {
+        // Works on a snapshot: reading live elements one by one fails the test when the sheet changes mid-way.
         let parts = hosts.enumerated().map { index, host -> String in
             let state = host.state.rawValue
             guard host.state != .notRunning && host.state != .unknown else { return "[host \(index) state \(state)]" }
-            let buttons = host.buttons.allElementsBoundByIndex.prefix(30).map(\.label).filter { !$0.isEmpty }
-            let texts = host.staticTexts.allElementsBoundByIndex.prefix(30).map(\.label).filter { !$0.isEmpty }
-                .map { String($0.prefix(60)).replacingOccurrences(of: "\n", with: " / ") }
-            let others = host.otherElements.allElementsBoundByIndex.prefix(30).map(\.identifier).filter { !$0.isEmpty }
-            return "[host \(index) state \(state)] buttons: \(buttons.joined(separator: ", ")) | texts: \(texts.joined(separator: ", ")) | others: \(others.joined(separator: ", "))"
+            guard let root = try? host.snapshot() else { return "[host \(index) state \(state) no snapshot]" }
+            var buttons: [String] = [], texts: [String] = [], others: [String] = []
+            func walk(_ node: XCUIElementSnapshot) {
+                let label = String(node.label.prefix(60)).replacingOccurrences(of: "\n", with: " / ")
+                switch node.elementType {
+                case .button where !label.isEmpty: buttons.append(node.isEnabled ? label : label + " (off)")
+                case .staticText where !label.isEmpty: texts.append(label)
+                case .cell, .switch: if !label.isEmpty { others.append("\(node.elementType.rawValue):\(label)") }
+                default: break
+                }
+                node.children.forEach(walk)
+            }
+            walk(root)
+            return "[host \(index) state \(state)] buttons: \(buttons.prefix(30).joined(separator: ", ")) | texts: \(texts.prefix(30).joined(separator: ", ")) | others: \(others.prefix(30).joined(separator: ", "))"
         }
         let image = XCUIScreen.main.screenshot().image
         let scale = 260 / max(image.size.width, 1)
