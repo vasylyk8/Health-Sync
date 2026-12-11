@@ -154,8 +154,10 @@ protocol Backend: Uploader {
     func recordProductEvent(_ event: ProductEventPayload, queuedMs: Int) async throws
     /// The answer to "Help us build a better KROK": "yes" (with the notice version shown), "not_now" or "off".
     func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws
-    /// A message from "Message us" (kind "message") or the top-user card (kind "top_user"). `replyEmail` only when the person asked for a reply.
-    func sendFeedback(kind: String, text: String, replyEmail: String?, appVersion: String) async throws
+    /// A message from "Message us" (kind "message") or the top-user card (kind "top_user"). Returns the message id; the optional reply email is added afterwards with addFeedbackEmail.
+    func sendFeedback(kind: String, text: String, appVersion: String) async throws -> String
+    /// The optional reply email, asked after the message was sent; `id` is what sendFeedback returned.
+    func addFeedbackEmail(id: String, email: String) async throws
     /// "Not now" on the top-user card.
     func snoozeTopUserCard() async throws
     /// Notification settings. `token`: the push token to store, or nil to leave it unchanged; `clearToken` removes it.
@@ -187,7 +189,8 @@ extension Backend {
     func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {}
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {}
-    func sendFeedback(kind: String, text: String, replyEmail: String?, appVersion: String) async throws { throw BackendError.notConfigured }
+    func sendFeedback(kind: String, text: String, appVersion: String) async throws -> String { throw BackendError.notConfigured }
+    func addFeedbackEmail(id: String, email: String) async throws { throw BackendError.notConfigured }
     func snoozeTopUserCard() async throws {}
     func setRaceGoal(raceId: String, raceName: String, raceDate: String, goalSeconds: Int?) async throws { throw BackendError.notConfigured }
     func hasAppleAccount() async -> Bool { false }

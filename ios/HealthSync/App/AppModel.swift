@@ -1112,7 +1112,7 @@ final class AppModel: ObservableObject {
     var insightsOn: Bool { status.insights?.on == true }
 
     /// Home calls this after refreshing: at most one prompt, the insights screen first.
-    /// UI tests only: "-showCard insights" or "-showCard notifications" opens that card on Home, for screenshots.
+    /// UI tests only: "-showCard insights|notifications|topUser|messageUs" opens that card on Home, for screenshots.
     private static let uiCard: String? = {
         let a = ProcessInfo.processInfo.arguments
         guard uiTesting, let i = a.firstIndex(of: "-showCard"), i + 1 < a.count else { return nil }
@@ -1121,7 +1121,7 @@ final class AppModel: ObservableObject {
 
     func considerPrompts() {
         if let card = Self.uiCard {
-            if card == "insights" { showInsightsAsk = true } else if card == "notifications" { showNotificationsAsk = true } else if card == "topUser" { showTopUserAsk = true }
+            if card == "insights" { showInsightsAsk = true } else if card == "notifications" { showNotificationsAsk = true } else if card == "topUser" { showTopUserAsk = true } else if card == "messageUs" { showMessageUs = true }
             return
         }
         considerInsightsAsk()
@@ -1144,14 +1144,19 @@ final class AppModel: ObservableObject {
     }
 
     /// Sends a message ("message") or the top-user answer ("top_user"). Returns whether it was sent; never logs the text.
-    func sendFeedback(kind: String, text: String, replyEmail: String?) async -> Bool {
+    /// Sends the message; returns its id (for the optional email asked afterwards), or nil if it could not be sent.
+    func sendFeedback(kind: String, text: String) async -> String? {
         do {
-            try await backend.sendFeedback(kind: kind, text: text, replyEmail: replyEmail, appVersion: appVersion)
+            let id = try await backend.sendFeedback(kind: kind, text: text, appVersion: appVersion)
             if kind == "top_user" { status.topUserAsk = false }
-            return true
+            return id
         } catch {
-            return false
+            return nil
         }
+    }
+
+    func addFeedbackEmail(id: String, email: String) async -> Bool {
+        do { try await backend.addFeedbackEmail(id: id, email: email); return true } catch { return false }
     }
 
     func snoozeTopUserAsk() async {

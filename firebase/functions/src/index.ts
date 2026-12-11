@@ -10,7 +10,7 @@ import { defineBoolean, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { sendFeedback as sendUserFeedback, snoozeTopUserAsk, topUserAsk } from './feedback/feedback.js';
+import { addFeedbackEmail as addUserFeedbackEmail, sendFeedback as sendUserFeedback, snoozeTopUserAsk, topUserAsk } from './feedback/feedback.js';
 import { buildInsightsProfileFor, buildInsightsProfiles as buildProfiles } from './insights/profile.js';
 import { consentThenQueue } from './insights/on-consent.js';
 import { fcmSender, setPushSettings as savePushSettings, syncStoppedAlerts as sendSyncAlerts } from './push/push.js';
@@ -297,6 +297,13 @@ export const sendFeedback = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
   if (!(await deps().tokens.hit(`feedback_${uid}`, 10, 3_600_000))) throw new HttpsError('resource-exhausted', 'Too many messages. Try again later.');
   return sendUserFeedback(deps().db, uid, req.data);
+}));
+
+/** The optional reply email, asked after a message was sent. Shares the message rate limit. */
+export const addFeedbackEmail = onCall(callableOpts, wrap(async (req) => {
+  const uid = uidOf(req);
+  if (!(await deps().tokens.hit(`feedback_${uid}`, 10, 3_600_000))) throw new HttpsError('resource-exhausted', 'Too many messages. Try again later.');
+  return addUserFeedbackEmail(deps().db, uid, req.data);
 }));
 
 export const snoozeTopUserCard = onCall(callableOpts, wrap((req) => snoozeTopUserAsk(deps().db, uidOf(req))));

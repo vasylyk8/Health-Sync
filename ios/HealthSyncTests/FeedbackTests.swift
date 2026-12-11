@@ -37,11 +37,16 @@ final class FeedbackTests: XCTestCase {
         await model.refreshStatus()
         model.considerPrompts()
         XCTAssertTrue(model.showTopUserAsk)
-        let sent = await model.sendFeedback(kind: "top_user", text: "Compare weeks", replyEmail: "a@b.co")
-        XCTAssertTrue(sent)
+        let id = await model.sendFeedback(kind: "top_user", text: "Compare weeks")
+        XCTAssertNotNil(id)
         XCTAssertEqual(backend.feedback.map(\.kind), ["top_user"])
-        XCTAssertEqual(backend.feedback.first?.replyEmail, "a@b.co")
+        XCTAssertNil(backend.feedback.first?.replyEmail, "the email is asked only after sending")
         XCTAssertEqual(model.status.topUserAsk, false)
+        let added = await model.addFeedbackEmail(id: id!, email: "a@b.co")
+        XCTAssertTrue(added)
+        XCTAssertEqual(backend.feedback.first?.replyEmail, "a@b.co")
+        let wrong = await model.addFeedbackEmail(id: "nope", email: "a@b.co")
+        XCTAssertFalse(wrong)
     }
 
     func testNotNowIsRecordedAndTheCardIsShownOncePerLaunch() async {
@@ -65,16 +70,16 @@ final class FeedbackTests: XCTestCase {
         let backend = FakeBackend()
         backend.feedbackFails = true
         let model = makeModel(backend)
-        let sent = await model.sendFeedback(kind: "message", text: "Hello", replyEmail: nil)
-        XCTAssertFalse(sent)
+        let id = await model.sendFeedback(kind: "message", text: "Hello")
+        XCTAssertNil(id)
     }
 
     func testInputRules() {
-        XCTAssertFalse(FeedbackInput.canSend(text: "   ", wantsReply: false, email: ""))
-        XCTAssertTrue(FeedbackInput.canSend(text: "Idea", wantsReply: false, email: ""))
-        XCTAssertFalse(FeedbackInput.canSend(text: "Idea", wantsReply: true, email: "nope"))
-        XCTAssertTrue(FeedbackInput.canSend(text: "Idea", wantsReply: true, email: " me@example.com "))
-        XCTAssertFalse(FeedbackInput.canSend(text: String(repeating: "x", count: 2001), wantsReply: false, email: ""))
+        XCTAssertFalse(FeedbackInput.canSend(text: "   "))
+        XCTAssertTrue(FeedbackInput.canSend(text: "Idea"))
+        XCTAssertFalse(FeedbackInput.canSend(text: String(repeating: "x", count: 2001)))
+        XCTAssertTrue(FeedbackInput.validEmail(" me@example.com "))
+        XCTAssertFalse(FeedbackInput.validEmail("nope"))
         XCTAssertFalse(FeedbackInput.validEmail("@example.com"))
         XCTAssertFalse(FeedbackInput.validEmail("me@example."))
     }

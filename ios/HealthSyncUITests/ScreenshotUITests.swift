@@ -32,6 +32,47 @@ final class ScreenshotUITests: XCTestCase {
         both("notifications") { app in XCTAssertTrue(app.buttons["notificationsAllow"].waitForExistence(timeout: 10)) }
     }
 
+    func testHomeMessageUsButton() {
+        for mode in ["light", "dark"] {
+            let app = launch(mode == "dark" ? ["-dark"] : [])
+            XCTAssertTrue(app.buttons["messageUsButton"].waitForExistence(timeout: 10))
+            sleep(1)
+            shot("review-home-message-button-\(mode)")
+            app.terminate()
+        }
+    }
+
+    /// Each step of the two feedback cards: write → thank you + optional email → email saved.
+    private func feedbackSteps(_ card: String, text: String) {
+        for mode in ["light", "dark"] {
+            let app = launch(["-showCard", card] + (mode == "dark" ? ["-dark"] : []))
+            let field = app.textFields["feedbackText"]
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            sleep(1)
+            shot("review-\(card)-1-write-\(mode)")
+            field.tap()
+            field.typeText(text)
+            sleep(1)
+            shot("review-\(card)-2-typed-\(mode)")
+            app.buttons["feedbackSend"].tap()
+            let email = app.textFields["feedbackEmail"]
+            XCTAssertTrue(email.waitForExistence(timeout: 10))
+            sleep(1)
+            shot("review-\(card)-3-thanks-ask-email-\(mode)")
+            email.tap()
+            email.typeText("me@example.com")
+            app.buttons["feedbackSendEmail"].tap()
+            XCTAssertTrue(app.staticTexts["feedbackEmailSaved"].waitForExistence(timeout: 10))
+            sleep(1)
+            shot("review-\(card)-4-email-saved-\(mode)")
+            app.terminate()
+        }
+    }
+
+    func testTopUserCardSteps() { feedbackSteps("topUser", text: "Garmin sync and a weekly summary") }
+
+    func testMessageUsCardSteps() { feedbackSteps("messageUs", text: "How do I connect Claude?") }
+
     func testSettings() {
         both("settings") { app in
             XCTAssertTrue(app.buttons["moreMenu"].waitForExistence(timeout: 10))
