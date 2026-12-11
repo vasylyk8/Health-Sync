@@ -117,6 +117,8 @@ The privacy policy already covers this ("whether setup steps… worked… the sc
 
 **Don't change the sign-in page or add a login method.** First correct the funnel so a restored install counts as having passed the Apple page, and add `signInViewedAt` (server only, no app release, no screen change). Then put `sign_in_result` into the next iPhone release that's going out anyway.
 
+**Status:** the count fix is on this branch (a new funnel step, `apple_page_passed` = Apple linked + restored, computed at query time so it also covers past days). It is live only after merge and deploy. `signInViewedAt` and `sign_in_result` are not built.
+
 ## 6. Cheap ways to confirm before building anything
 
 1. **Already done (read-only):** recounted from 8 Dec with restores treated as passed: 0 of 19 lost.

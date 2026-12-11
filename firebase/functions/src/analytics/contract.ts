@@ -168,6 +168,7 @@ export const METRIC_DEFINITIONS = {
   health_connect_started: 'Installs (by first-open day) that tapped Connect to Apple Health.',
   health_connected: 'Installs (by first-open day) for which Apple Health authorization and KROK registration completed.',
   apple_linked: 'Installs (by first-open day) whose account is linked to Sign in with Apple (recorded by the server whenever the app calls it signed in with Apple).',
+  apple_page_passed: 'Installs (by first-open day) that got past the Sign in with Apple page: apple_linked plus restored_existing_account (an install whose Apple ID already owned a KROK account signs in and switches to it, so its own account is never linked). The right numerator for the Apple-page drop-off. Not available per app version.',
   first_sync_ready: 'Installs (by first-open day) whose first Health data became queryable by an assistant.',
   assistant_connected: 'Installs (by first-open day) whose Claude or ChatGPT connection was first authorized or used.',
   activated: 'Installs (by first-open day) with a successful KROK data tool call: the observable proxy for a first AI question answered.',
