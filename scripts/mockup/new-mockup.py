@@ -6,6 +6,9 @@ Usage:
   screens: the kit's screens (file names in design/mockups/screens without .dc.html), or new:<name> for a screen the kit
   doesn't have yet (a blank sheet to draw on).
   --into: the canvas's current project/canvas.json, saved to disk; the new page is added to it. Without it, a new index.
+  --shots: a folder of the latest real screenshots (scripts/ci/review-shots.py main <folder>). The "today" row then shows
+  the real screenshot named in each kit screen's "Matches review-..." comment, not the kit drawing. Upload the printed
+  images with upload_asset, then: new-mockup.py --set-shots <out> <file>=<url> ...
   python3 scripts/mockup/new-mockup.py --to-kit <approved .dc.html> <screen>   saves a shipped screen back into the kit.
 
 Writes <out>/project/canvas.json and, per screen, two artboards in <out>/project/<page-id>/: the app today (top row,
@@ -53,6 +56,53 @@ def kit_css():
     return "\n".join(line.strip() for line in css.splitlines() if line.strip())
 
 
+SHOT_BOARD = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{title} today</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{{margin:0}}
+</style>
+</helmet>
+<div style="width: 390px; height: {h}px; background: #fff">
+<img src="SHOT:{file}" alt="{title} in the app today (real screenshot)" style="display: block; width: 390px; height: {h}px">
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{{"$preview":{{"width":390,"height":{h}}}}}'>
+class Component extends DCLogic {{
+renderVals() {{ return {{}}; }}
+}}
+</script>
+</body>
+</html>
+"""
+
+
+def set_shots(out, pairs):
+    """Puts each uploaded screenshot's url (from upload_asset) into the today boards that name it."""
+    urls = dict(p.split("=", 1) for p in pairs)
+    for url in urls.values():
+        if not re.fullmatch(r"/_blob/[A-Za-z0-9_-]+", url):
+            sys.exit(f"Not an upload url: {url}")
+    done = 0
+    for root, _, names in os.walk(os.path.join(out, "project")):
+        for n in names:
+            if n.startswith("today-") and n.endswith(".dc.html"):
+                path = os.path.join(root, n)
+                src = open(path).read()
+                new = re.sub(r'SHOT:([\w.-]+)', lambda m: urls.get(m[1], m[0]), src)
+                if new != src:
+                    open(path, "w").write(new)
+                    done += 1
+    print(f"Filled {done} today board(s).")
+
+
 def to_kit(path, screen):
     """Saves an approved, shipped screen back into the kit: the kit's style sheet becomes the placeholder again and the
     change marks (k-new) go."""
@@ -73,6 +123,13 @@ def main():
         if len(args) != 3:
             sys.exit("usage: new-mockup.py --to-kit <approved .dc.html file> <screen name>")
         return to_kit(args[1], args[2])
+    if args[:1] == ["--set-shots"]:
+        return set_shots(args[1], args[2:])
+    shots = None
+    if "--shots" in args:
+        i = args.index("--shots")
+        shots = args[i + 1]
+        del args[i:i + 2]
     into = None
     if "--into" in args:
         i = args.index("--into")
@@ -98,7 +155,7 @@ def main():
     canvas.setdefault("pages", []).append({"id": page, "name": page_name})
     canvas["launch"] = {"view": "canvas", "page": page}
 
-    files, today_row, proposed = ["project/canvas.json"], [], []
+    files, today_row, proposed, uploads = ["project/canvas.json"], [], [], []
     for screen in screens:
         new = screen.startswith("new:")
         name = screen[4:] if new else screen
@@ -107,11 +164,18 @@ def main():
         src = BLANK.format(title=name.replace("-", " ").capitalize()) if new else open(os.path.join(KIT, "screens", name + ".dc.html")).read()
         src = src.replace("/*KIT*/", css)
         h = int(re.search(r'"height":(\d+)', src).group(1))
+        shot = re.search(r"Matches (review-[\w-]+)", src)
+        shot_file = shot and shots and os.path.join(shots, shot[1] + ".jpg")
         for kind in ([] if new else ["today"]) + ["proposed"]:
             rel = f"{page}/{name}.dc.html" if kind == "proposed" else f"{page}/today-{name}.dc.html"
+            body, bh = src, h
+            if kind == "today" and shot_file and os.path.exists(shot_file):
+                bh = 848  # the screenshots are 460 x 1000
+                body = SHOT_BOARD.format(title=name, h=bh, file=os.path.basename(shot_file))
+                uploads.append(os.path.abspath(shot_file))
             with open(os.path.join(out, "project", rel), "w") as f:
-                f.write(src)
-            (proposed if kind == "proposed" else today_row).append((rel, name, h))
+                f.write(body)
+            (proposed if kind == "proposed" else today_row).append((rel, name, bh))
             files.append("project/" + rel)
 
     col = {name: i * 470 for i, name in enumerate(dict.fromkeys(n for _, n, _ in proposed))}
@@ -130,6 +194,10 @@ def main():
 
     with open(os.path.join(out, "project", "canvas.json"), "w") as f:
         json.dump(canvas, f, indent=1, ensure_ascii=False)
+    if uploads:
+        print("Upload these with upload_asset (one call), then run --set-shots <out> <file name>=<url> for each:")
+        for u in uploads:
+            print(f"  {u}")
     print("Edit only these (the proposed screens):")
     for rel, name, _ in proposed:
         print(f"  {os.path.join(out, 'project', rel)}")

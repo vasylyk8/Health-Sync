@@ -10,25 +10,31 @@ create a new canvas: every new canvas costs ~15k tokens of setup text, and the o
 - No artifact tools (Codex, other agents): send a short plain-words plan with box sketches in chat instead.
 
 ## What's here
-- `kit.css`: the app's look as classes (values from `ios/HealthSync/Support/Theme.swift` and `Components.swift`).
-  Home: `k-home`, `k-pill k-fill|k-outline|k-grey`, `k-pair`. Sheets: `k-sheet`, `k-nav`, `k-sec`, `k-head`, `k-card`,
-  `k-row`, `k-foot`, `k-sw on` (switch), `k-tick`, `k-check`, `k-ok`, `k-alert`, `k-brand` (Strava orange button).
+- `kit.css`: the app's look as classes (values from `ios/HealthSync/Support/Theme.swift`, `Components.swift` and the
+  review screenshots). Home: `k-home`, `k-pill k-fill|k-outline|k-grey`, `k-pair`, `k-link`. Sheets: `k-sheet`, `k-nav`,
+  `k-done`, `k-glass`, `k-back`, `k-plain`, `k-plain-head`, `k-bullets`, `k-sec`, `k-head`, `k-card`, `k-row`,
+  `k-indent`, `k-foot`, `k-sw on|ink`, `k-tick`, `k-ok`, `k-chip`, `k-black`, `k-red`.
   Wrap whatever you add or change in `k-new`: a dashed outline shows the owner what moved.
-- `screens/*.dc.html`: the app today, one file per screen, with the app's real wording (from `Copy.swift`).
-- `scripts/mockup/new-mockup.py`: assembles a page (today row + editable "Proposed" row) without hand-writing markup.
+- `screens/*.dc.html`: the app today, one file per screen, real wording. Each names the review screenshot it matches.
+- `scripts/mockup/new-mockup.py`: builds a page (today row + editable "Proposed" row) without hand-writing markup.
+- The canvas's "Kit" page shows each real screenshot above its kit drawing: drift is visible at a glance.
 
 ## Recipe (aim: a few minutes, a few thousand tokens)
-1. `get_artifact` the slug (version), then `read_file` `project/canvas.json` and save it to `<out>/current.json`.
-2. `python3 scripts/mockup/new-mockup.py <out> <page-id> "<short name>" <screens…> --into <out>/current.json`
-   Screens: only the ones the change touches. A screen the kit lacks: `new:<name>` (blank sheet; draw it with kit classes).
-3. Edit ONLY the printed "proposed" files: small edits to the copied markup, real wording, `k-new` on changes. No
-   scripts, tweaks or interactivity unless the change is about behaviour.
-4. `publish_files` (mode `patch`, `base_version` from step 1) with exactly the files the script printed.
-5. Send the owner `https://claude.ai/artifact/41V6ZxKSKPSt13S1F9dr3v#page-<page-id>` and the one or two decisions you
-   need. Their comments come back to the session: read them with `read_comments`, change the proposed files, republish.
-6. Once the owner OKs it, build. When the change ships, save each changed screen back into the kit in the same PR:
-   `python3 scripts/mockup/new-mockup.py --to-kit <out>/project/<page-id>/<screen>.dc.html <screen>`, then check the
-   wording still matches `Copy.swift`. A kit that drifts from the app makes every later "today" row wrong.
+1. `python3 scripts/ci/review-shots.py main <out>/shots` (the latest real screens).
+2. `get_artifact` the slug (version), then `read_file` `project/canvas.json` and save it to `<out>/current.json`.
+3. Compare each kit screen you'll use with its screenshot. If they differ (the app changed since), fix the kit screen
+   first: proposals start from the kit drawing, so a stale kit gives a wrong proposal.
+4. `python3 scripts/mockup/new-mockup.py <out> <page-id> "<short name>" <screens…> --into <out>/current.json --shots <out>/shots`
+   Screens: only the ones the change touches. A screen the kit lacks: `new:<name>` (draw it with kit classes).
+5. `upload_asset` the screenshots it prints (one call), then `new-mockup.py --set-shots <out> <file>=<url> …`.
+   The "today" row is then the real app, never a drawing.
+6. Edit ONLY the printed "proposed" files: small edits, real wording, `k-new` on changes. No scripts or tweaks unless
+   the change is about behaviour.
+7. `publish_files` (mode `patch`, `base_version` from step 2) with exactly the files the script printed.
+8. Send the owner `https://claude.ai/artifact/41V6ZxKSKPSt13S1F9dr3v#page-<page-id>` and the one or two decisions you
+   need. Their comments come back to the session: `read_comments`, change the proposed files, republish.
+9. Once the owner OKs it, build. When it ships, in the same PR: `new-mockup.py --to-kit <proposed file> <screen>` for
+   each changed screen, set its "Matches review-…" comment, and make sure ios-ci takes that review screenshot.
 
 Don't render or screenshot the mockup to check it unless something looks off: the owner's review is the check. The
 mockup is an imitation (fonts, spacing, scrolling can differ); the real screenshots before merge stay the final check.

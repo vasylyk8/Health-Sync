@@ -16,17 +16,17 @@ body{margin:0}
 .k-grey{background:#F4F4F5;color:#3A3A3C;border:0}
 .k-stack{margin-top:12px}
 /* iOS sheet with grouped list (Settings, Strava, Final Surge, setup sheets) */
-.k-sheet{min-height:844px;background:#F2F2F7;color:#000;padding:14px 0 40px}
-.k-nav{display:grid;grid-template-columns:80px 1fr 80px;align-items:center;height:44px;padding:0 16px;margin-bottom:8px}
+.k-sheet{min-height:844px;box-sizing:border-box;background:#F2F2F7;color:#000;padding:58px 0 40px}
+.k-nav{display:grid;grid-template-columns:100px 1fr 100px;align-items:center;height:48px;padding:6px 16px;margin-bottom:48px}
 .k-nav-title{text-align:center;font-size:17px;font-weight:600}
-.k-done{justify-self:end;border:0;background:#fff;border-radius:18px;padding:8px 14px;font:500 17px -apple-system,system-ui,sans-serif;color:#000}
-.k-sec{margin:0 16px 22px}
-.k-head{font-size:13px;color:#6E6E73;text-transform:uppercase;padding:0 16px 7px}
-.k-card{background:#fff;border-radius:12px;overflow:hidden}
-.k-row{margin-left:16px;padding:11px 16px 11px 0;border-bottom:.5px solid #D8D8DC;font-size:17px;line-height:22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.k-done{justify-self:end;border:0;background:#fff;border-radius:22px;padding:10px 16px;font:400 17px -apple-system,system-ui,sans-serif;color:#000;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+.k-sec{margin:0 16px 32px}
+.k-head{font-size:17px;color:#6E6E73;padding:0 22px 10px}
+.k-card{background:#fff;border-radius:22px;overflow:hidden}
+.k-row{margin-left:22px;padding:15px 22px 15px 0;border-bottom:.5px solid #D8D8DC;font-size:17px;line-height:22px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .k-row:last-child{border-bottom:0}
 .k-small{font-size:15px;line-height:20px}
-.k-foot{font-size:13px;line-height:18px;color:#6E6E73;padding:7px 16px 0}
+.k-foot{font-size:13px;line-height:18px;color:#6E6E73;padding:8px 22px 0}
 .k-warn{color:#C2410C}
 .k-red{color:#FF3B30}
 .k-sw{flex:none;width:51px;height:31px;border-radius:16px;background:#E9E9EA;position:relative}
@@ -44,3 +44,19 @@ body{margin:0}
 .k-tick{flex:none;width:8px;height:14px;border:solid #007AFF;border-width:0 2.2px 2.2px 0;transform:rotate(45deg);margin-right:4px}
 /* Proposed changes: wrap new or changed parts in .k-new so the owner sees what moved */
 .k-new{outline:2px dashed #2563EB;outline-offset:3px;border-radius:6px}
+/* iOS 26 sheet details (from the review screenshots) */
+.k-link{display:flex;justify-content:center;align-items:center;gap:6px;height:44px;border:0;background:none;color:#6E6E73;font:500 15px -apple-system,system-ui,sans-serif;width:100%}
+.k-link::after{content:"";width:7px;height:7px;border:solid #6E6E73;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.k-glass{border:0;background:#fff;border-radius:22px;padding:10px 16px;font:400 17px -apple-system,system-ui,sans-serif;color:#000;box-shadow:0 1px 6px rgba(0,0,0,.08)}
+.k-back{width:44px;height:44px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.k-back::before{content:"";width:10px;height:10px;border:solid #000;border-width:0 0 2.4px 2.4px;transform:rotate(45deg);margin-left:4px}
+.k-plain{margin:0 16px 44px;padding:0 22px;font-size:15px;line-height:21px;color:#6E6E73}
+.k-plain-head{margin:0 16px 28px;padding:0 22px;font-size:17px;color:#6E6E73}
+.k-bullets{margin:0 16px 40px;padding:0 22px 0 40px;font-size:15px;line-height:21px;color:#000}
+.k-bullets li{margin-bottom:12px}
+.k-black{display:block;width:calc(100% - 32px);margin:0 16px;height:56px;border:0;border-radius:28px;background:#000;color:#fff;font:600 17px -apple-system,system-ui,sans-serif}
+.k-greybtn{display:block;width:calc(100% - 32px);margin:0 16px;height:56px;border:0;border-radius:28px;background:#8E8E93;color:#E5E5EA;font:500 17px -apple-system,system-ui,sans-serif}
+.k-sw.ink{background:#3A3A3C}
+.k-indent{margin-left:38px;font-size:15px}
+.k-chip{border:0;background:#E5E5EA;border-radius:16px;padding:5px 12px;font:400 17px -apple-system,system-ui,sans-serif;color:#000}
+.k-field{color:#A1A1A6}
