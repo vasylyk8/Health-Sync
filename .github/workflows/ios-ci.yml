@@ -70,9 +70,10 @@ jobs:
           path: |
             ios/DerivedData
             !ios/DerivedData/Logs
-          key: ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}-${{ github.sha }}
+          # Keyed by the Xcode version too: build products from another Xcode are useless and slow to restore.
+          key: ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml', 'ios/.xcode-version') }}-${{ github.sha }}
           restore-keys: |
-            ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}-
+            ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml', 'ios/.xcode-version') }}-
       - name: Build and test
         run: bundle exec fastlane test
       - name: Export screenshots
