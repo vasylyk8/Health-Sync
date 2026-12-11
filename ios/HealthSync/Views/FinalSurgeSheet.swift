@@ -22,10 +22,10 @@ struct FinalSurgeSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Plain text (no box): what this is, or how the plan is doing once connected.
                 Section {
-                    Text(Copy.FinalSurge.intro)
+                    if fs.connected { statusRow } else { Text(Copy.FinalSurge.intro).font(.subheadline).foregroundStyle(.secondary).plainFormRow() }
                 }
-                if fs.connected { statusSection }
                 if showLogin { loginSection }
                 if fs.connected {
                     Section {
@@ -61,20 +61,19 @@ struct FinalSurgeSheet: View {
         }
     }
 
-    private var statusSection: some View {
-        Section {
-            HStack(spacing: 10) {
-                Image(systemName: fs.needsReconnect ? "exclamationmark.triangle.fill" : fs.status == "error" ? "arrow.clockwise" : "checkmark.circle.fill")
-                    .foregroundStyle(fs.needsReconnect ? Color.orange : (fs.status == "error" ? Color.secondary : Self.switchOn))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Copy.FinalSurge.name).font(.headline)
-                    Text(statusLine).font(.subheadline).foregroundStyle(.secondary)
-                }
+    private var statusRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: fs.needsReconnect ? "exclamationmark.triangle.fill" : fs.status == "error" ? "arrow.clockwise" : "checkmark.circle.fill")
+                .foregroundStyle(fs.needsReconnect ? Color.orange : (fs.status == "error" ? Color.secondary : Self.switchOn))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(fs.needsReconnect ? Copy.FinalSurge.name : Copy.FinalSurge.connected).font(.headline)
+                Text(statusLine).font(.subheadline).foregroundStyle(.secondary)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("finalSurgeStatus")
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("finalSurgeStatus")
+        .plainFormRow()
     }
 
     private var statusLine: String {

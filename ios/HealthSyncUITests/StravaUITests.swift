@@ -30,6 +30,14 @@ final class StravaUITests: XCTestCase {
         return e.waitForExistence(timeout: 2)
     }
 
+    /// A screenshot for review, exported from the test results by CI (attachments named review-*).
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     func testStravaIsHiddenUntilOffered() {
         let app = launch()
         XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
@@ -41,32 +49,37 @@ final class StravaUITests: XCTestCase {
         openSheet(app)
         // What is sent and to whom comes before the connect button.
         XCTAssertTrue(element(app, "stravaConsent0").waitForExistence(timeout: 5))
+        capture(app, "review-strava-consent")
         let connect = app.buttons["stravaConnect"]
         scrollTo(app, connect)
         connect.tap()
 
         XCTAssertTrue(element(app, "stravaStatus").waitForExistence(timeout: 10))
-        // Choose workout types: only the person's own types are listed.
-        let choose = app.buttons["Choose workout types"]
-        scrollTo(app, choose)
-        choose.tap()
+        // "Automatically sync": Some workouts shows the person's own types in their own box below.
+        XCTAssertFalse(app.switches["stravaType.Running"].exists, "no type list while All workouts is chosen")
+        let some = app.buttons["Some workouts"]
+        scrollTo(app, some)
+        some.tap()
         let running = app.switches["stravaType.Running"]
         XCTAssertTrue(scrollTo(app, running))
         XCTAssertTrue(scrollTo(app, app.switches["stravaType.Cycling"]))
         XCTAssertFalse(app.switches["stravaType.Downhill Skiing"].exists)
-        // The Apple-workout switch is gone, and nothing is sent yet, so no empty "Recent" list.
         XCTAssertFalse(app.switches["stravaSkipApple"].exists)
-        XCTAssertFalse(app.staticTexts["RECENT"].exists || app.staticTexts["Recent"].exists)
         XCTAssertTrue(scrollTo(app, app.switches["stravaKrokLine"]), "the KROK line can be turned off")
+        capture(app, "review-strava-settings")
 
-        // Past workouts: the run from before connecting can be sent by hand, then leaves the list.
-        let pastRow = element(app, "stravaPast")
-        XCTAssertTrue(scrollTo(app, pastRow))
-        pastRow.tap()
-        let send = app.buttons["stravaSend.0F0F0F0F-0000-4000-8000-000000000001"]
-        XCTAssertTrue(send.waitForExistence(timeout: 10))
-        send.tap()
-        XCTAssertTrue(element(app, "stravaPastEmpty").waitForExistence(timeout: 10))
+        // Recent workouts: the run from before connecting can be synced by hand; Strava's own copy can't.
+        let recentRow = element(app, "stravaRecent")
+        XCTAssertTrue(scrollTo(app, recentRow))
+        recentRow.tap()
+        let sync = app.buttons["stravaSync.0F0F0F0F-0000-4000-8000-000000000001"]
+        XCTAssertTrue(sync.waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "stravaCantSync.0F0F0F0F-0000-4000-8000-000000000002").exists)
+        capture(app, "review-strava-recent")
+        sync.tap()
+        XCTAssertTrue(element(app, "stravaSynced.0F0F0F0F-0000-4000-8000-000000000001").waitForExistence(timeout: 10))
+        XCTAssertFalse(sync.exists)
+        capture(app, "review-strava-recent-synced")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         let disconnect = app.buttons["stravaDisconnect"]
