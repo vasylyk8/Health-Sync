@@ -26,10 +26,12 @@ platform :ios do
   desc "Unit + UI tests on the simulator (no signing). Saves screenshots as test attachments."
   lane :test do
     generate
+    # CI picks (and starts booting) one exact simulator (scripts/ci/pick-simulator.sh); test on that one.
+    simulator = ENV["SIM_UDID"].to_s.empty? ? { device: ENV.fetch("SIM_DEVICE", "iPhone 16 Pro") } : { destination: "platform=iOS Simulator,id=#{ENV["SIM_UDID"]}" }
     run_tests(
+      **simulator,
       project: PROJECT,
       scheme: SCHEME,
-      device: ENV.fetch("SIM_DEVICE", "iPhone 16 Pro"),
       result_bundle: true,
       # The QA suite reproduces known findings and runs in the qa-ios workflow instead.
       # The launch-speed test runs there too: a simulator cannot measure phone speed.
@@ -40,10 +42,10 @@ platform :ios do
       parallel_testing: false,
       output_directory: "fastlane/test_output",
       # Ad-hoc simulator signing keeps entitlements (HealthKit) without an Apple account.
-      xcargs: "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -test-repetition-relaunch-enabled YES",
       # A failed test runs once more in a fresh app launch; failing twice still fails the build. ios-ci lists every test that
-      # needed the retry, so flaky tests stay visible.
-      number_of_retries: 1,
+      # needed the retry, so flaky tests stay visible. Passed to xcodebuild directly: fastlane's number_of_retries also
+      # re-ran the whole suite after a failure (another ~13 minutes).
+      xcargs: "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= -test-repetition-relaunch-enabled YES -retry-tests-on-failure -test-iterations 2",
       fail_build: true
     )
   end

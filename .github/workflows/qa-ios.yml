@@ -33,25 +33,17 @@ jobs:
           command -v xcodegen >/dev/null || brew install xcodegen
           "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
       - name: Pick the smallest iPhone simulator
-        run: |
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)['devices']
-          names=[x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
-          pref=[n for n in names if 'SE' in n] or [n for n in names if 'mini' in n] or [n for n in names if n.endswith('e')] or names
-          print(pref[0])")
-          echo "SIM_DEVICE=$DEVICE" >> "$GITHUB_ENV"
-          echo "Using $DEVICE"
+        run: '"$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" small'
       - name: Boot the simulator before the first UI launch
         run: |
-          xcrun simctl boot "$SIM_DEVICE" || true
-          xcrun simctl bootstatus "$SIM_DEVICE" -b
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
       - name: Generate project
         run: xcodegen generate --spec project.yml
       - name: QA UI tests
         run: |
           xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
-            -destination "platform=iOS Simulator,name=$SIM_DEVICE" \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -only-testing:HealthSyncUITests/QAUITests \
             -only-testing:HealthSyncUITests/AuditUITests/testLaunchPerformance \
             -resultBundlePath qa.xcresult \
@@ -61,10 +53,10 @@ jobs:
       - name: QA UI tests (dark appearance)
         if: always() && !cancelled()
         run: |
-          xcrun simctl boot "$SIM_DEVICE" || true
+          xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl ui booted appearance dark
           TEST_RUNNER_QA_APPEARANCE=dark xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
-            -destination "platform=iOS Simulator,name=$SIM_DEVICE" \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -only-testing:HealthSyncUITests/QAUITests/testDarkModeScreens \
             -resultBundlePath qa-dark.xcresult \
             -retry-tests-on-failure -test-iterations 2 -test-repetition-relaunch-enabled YES \

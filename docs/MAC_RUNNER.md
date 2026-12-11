@@ -15,14 +15,19 @@ wait, and agents checking back on 40-minute timers.
 - **Drafts run no Mac jobs**: `ios-ci`, `qa-ios` and `daily-check` start when a PR is opened ready or marked ready.
 - **`daily-check`** no longer runs on merges to `main`. PRs touching the sync path run the variant the phone ships
   (Release, width 2); the full 6-variant matrix runs nightly (07:23 UTC) and on demand.
-- **Flaky tests**: a failed iPhone test runs once more in a fresh app launch (fastlane `number_of_retries: 1`;
-  xcodebuild `-retry-tests-on-failure -test-iterations 2` in `qa-ios`). Failing twice still fails. `ios-ci` prints a
+- **Flaky tests**: a failed iPhone test runs once more in a fresh app launch (xcodebuild
+  `-retry-tests-on-failure -test-iterations 2`, in fastlane and `qa-ios`; only the failed test reruns). Failing twice still fails. `ios-ci` prints a
   warning for every test that passed only on its retry: fix those, don't ignore them.
 - **No Mac from GitHub** ("The job was not acquired by Runner"): `mac-runner-retry` re-runs the run after 2 minutes,
   at most twice, only for the latest commit, and only when every failed job got no Mac.
 - **Apple hiccups**: TestFlight retries App Store Connect server errors twice instead of rebuilding.
-- **Xcode is pinned** in `ios/.xcode-version` (`scripts/ci/select-xcode.sh`, no sudo). Change it on purpose, in its
-  own PR, after a green run with the new version.
+- **Xcode is pinned** in `ios/.xcode-version` (`scripts/ci/select-xcode.sh`, no sudo). A bare major version (`27`)
+  takes the newest installed 27.x. Change it on purpose, in its own PR, after a green run with the new version.
+- **Xcode 27 machines were tried and rolled back** (PR 178, 11 Dec 2026): on GitHub's `xcode-27` image the 30 screen
+  tests took ~13 min instead of ~10, Ruby setup took 8 min, and `daily-check` hung at the iOS 27 Health permission
+  step (no permission sheet in the app's screen tree). Stay on `macos-latest` + 26.6 until that is solved.
+- **Simulators** are picked by `scripts/ci/pick-simulator.sh` (newest iOS; a regular "iPhone NN Pro", or the smallest
+  for `qa-ios`), never a hard-coded name, and boot in the background while the build runs.
 
 ## The laptop runner
 A spare M1 MacBook Pro registered to this repository as a self-hosted runner (name `krok-laptop`, label `krok-mac`).
