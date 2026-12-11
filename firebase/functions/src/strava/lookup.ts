@@ -22,6 +22,9 @@ const facts = (r: ReturnType<typeof toWorkoutRow>): WorkoutFacts => ({
   tz: typeof r.extra.tz === 'string' ? r.extra.tz : null,
 });
 
+/** Apple Health began in 2014: nothing older exists. */
+const HISTORY_START = Date.UTC(2014, 0, 1);
+
 export class SyncedWorkoutLookup implements WorkoutLookup {
   constructor(private readonly queryDeps: (uid: string) => QueryDeps) {}
 
@@ -43,8 +46,9 @@ export class SyncedWorkoutLookup implements WorkoutLookup {
   async history(uid: string, beforeMs: number): Promise<PastWorkout[]> {
     const deps = this.queryDeps(uid);
     return withDuck(async (c, dir) => {
-      await loadType(c, dir, deps, WORKOUT_TYPE, [beforeMs - 366 * DAY, beforeMs], 'w', { what: 'raw', budget: { bytes: 0 } });
-      const found = await rows(c, `${SELECT_W('UTC')} WHERE k = 'w' AND e <= ${beforeMs} AND s > ${beforeMs - 366 * DAY}`);
+      // Every workout on record: lifetime totals, counts and "yet" need all of them (summaries only, no streams).
+      await loadType(c, dir, deps, WORKOUT_TYPE, [HISTORY_START, beforeMs], 'w', { what: 'raw', budget: { bytes: 0 } });
+      const found = await rows(c, `${SELECT_W('UTC')} WHERE k = 'w' AND e <= ${beforeMs} AND s > ${HISTORY_START}`);
       return found.map((r) => facts(toWorkoutRow(r)))
         .filter((w) => { const c = classifySource(w.bid, w.metadata); return c !== 'stravaOrigin' && c !== 'manualEntry'; })
         .map((w) => ({ s: w.s, e: w.e, actName: w.actName, indoor: truthy(w.metadata.HKIndoorWorkout), distM: w.distM ?? null }));

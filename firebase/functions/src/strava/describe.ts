@@ -107,6 +107,44 @@ const ordinal = (n: number) => {
   return n + (s[(v - 20) % 10] ?? s[v] ?? s[0]!);
 };
 
+const thousands = (n: number) => Math.round(n).toLocaleString('en-GB');
+
+/** Local calendar parts of a moment, in the workout's time zone (UTC if the zone is unknown). */
+interface LocalParts { year: number; month: number; dayNo: number; minuteOfDay: number }
+function localParts(timeZone: string): (ms: number) => LocalParts {
+  let fmt: Intl.DateTimeFormat;
+  try { fmt = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }); }
+  catch { fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }); }
+  return (ms) => {
+    const p: Record<string, number> = {};
+    for (const x of fmt.formatToParts(new Date(ms))) if (x.type !== 'literal') p[x.type] = Number(x.value);
+    return { year: p.year!, month: p.month!, dayNo: Math.floor(Date.UTC(p.year!, p.month! - 1, p.day!) / DAY), minuteOfDay: p.hour! * 60 + p.minute! };
+  };
+}
+/** Monday-based week number (1 Jan 1970 was a Thursday). */
+const weekNo = (dayNo: number) => Math.floor((dayNo + 3) / 7);
+const clock = (minuteOfDay: number) => `${Math.floor(minuteOfDay / 60)}:${String(minuteOfDay % 60).padStart(2, '0')}`;
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Round totals worth a mention: km for distance sports. */
+function distanceStep(kind: Kind, totalKm: number): number {
+  if (kind === 'swim') return totalKm < 100 ? 25 : 100;
+  if (kind === 'ride') return totalKm < 5000 ? 1000 : 2500;
+  return totalKm < 1000 ? 250 : totalKm < 5000 ? 500 : 1000;
+}
+const EARTH_KM = 40_075;
+const MARATHON_KM = 42.195;
+/** A well-known comparison for a lifetime distance (never a place near the person). */
+function distanceComparison(kind: Kind, totalKm: number): string {
+  if (kind === 'ride') {
+    const laps = totalKm / EARTH_KM;
+    return laps >= 1 ? ` (${laps.toFixed(1)}× around the Earth)` : ` (${Math.round(laps * 100)}% of the way around the Earth)`;
+  }
+  if (kind === 'run' || kind === 'walk' || kind === 'hike') return ` (${thousands(totalKm / MARATHON_KM)} marathons’ worth)`;
+  return '';
+}
+const EIFFEL_M = 330;
+
 /** Climbing in metres from altitude readings, ignoring wobbles under 3 m (barometer and GPS noise). */
 export function ascent(track: TrackPoint[]): number | null {
   const alts = track.map((p) => p.alt).filter((a): a is number => a !== null && Number.isFinite(a));
@@ -175,7 +213,7 @@ export function describeWorkout(input: DescribeInput, now = Date.now()): Descrip
   const distanceSport = kind !== 'other' && dist !== null;
   const climb = !input.indoor && distanceSport ? ascent(input.track) : null;
 
-  const history = dedupe(input.history.filter((w) => w.e <= input.startMs && w.e > input.startMs - 365 * DAY));
+  const history = dedupe(input.history.filter((w) => w.e <= input.startMs));
   const sameSport = history.filter((w) => kindOf(w.actName) === kind && (kind === 'other' ? w.actName === input.actName : true) && w.indoor === input.indoor);
   const oldest = history.length ? Math.min(...history.map((w) => w.s)) : input.startMs;
   const coveredDays = (input.startMs - oldest) / DAY;
@@ -200,31 +238,90 @@ export function describeWorkout(input: DescribeInput, now = Date.now()): Descrip
     name = `${prefix}${lbl} · ${km(d)} km${climbText}`;
   }
 
-  // ---- Insights (strongest first; the line keeps the top two) ----
-  const insights: string[] = [];
+  // ---- Insights: each has a priority (1 = rarest, most interesting); the line keeps the best two ----
+  const found: { p: number; text: string }[] = [];
+  const add = (p: number, text: string) => found.push({ p, text });
   const noun = kind === 'other' ? `${(LABEL[input.actName] ?? input.actName).toLowerCase()} session` : NOUN[kind];
+  const sportName = kind === 'other' ? (LABEL[input.actName] ?? input.actName).toLowerCase() : ACTIVITY[kind];
+  const local = localParts(input.timeZone);
+  const here = local(input.startMs);
+  const longHistory = coveredDays >= 365;
+
+  // Counts: 50th, 100th, every 100th after; every 50th of the year.
+  const count = sameSport.length + 1;
+  if (count === 50 || (count >= 100 && count % 100 === 0)) add(1, `${ordinal(count)} ${noun} recorded.`);
+  const thisYear = sameSport.filter((w) => local(w.s).year === here.year);
+  const yearCount = thisYear.length + 1;
+  if (yearCount % 50 === 0) add(3, `${ordinal(yearCount)} ${noun} of ${here.year}.`);
+
+  // Every week in a row with one of these, up to this week.
+  const weeks = new Set(sameSport.map((w) => weekNo(local(w.s).dayNo)));
+  let streak = 1;
+  for (let wk = weekNo(here.dayNo) - 1; weeks.has(wk); wk--) streak++;
+  if (streak >= 6) add(streak >= 12 ? 3 : 5, `${sportName[0]!.toUpperCase()}${sportName.slice(1)} every week for ${streak} weeks.`);
+
+  // Earliest or latest start of the year (at least 10 this year, and early or late in the day).
+  if (thisYear.length >= 9) {
+    const times = thisYear.map((w) => local(w.s).minuteOfDay);
+    if (here.minuteOfDay < 7 * 60 && here.minuteOfDay < Math.min(...times)) add(4, `Earliest ${noun} of ${here.year} (${clock(here.minuteOfDay)}).`);
+    else if (here.minuteOfDay >= 20 * 60 && here.minuteOfDay > Math.max(...times)) add(4, `Latest ${noun} of ${here.year} (${clock(here.minuteOfDay)}).`);
+  }
+
+  if (!distanceSport && kind === 'other') {
+    // Time spent: round totals of hours, and this year's sessions.
+    const hours = (list: PastWorkout[]) => list.reduce((a, w) => a + (w.e - w.s), 0) / 3_600_000;
+    const before = hours(sameSport), after = before + elapsed / 3_600_000;
+    const step = after < 100 ? 25 : 50;
+    if (Math.floor(before / step) < Math.floor(after / step)) add(1, `Passed ${Math.floor(after / step) * step} hours of ${sportName}.`);
+    if (yearCount >= 3) add(7, `${yearCount} ${noun}s in ${here.year}, ${Math.round(hours(thisYear) + elapsed / 3_600_000)} h in total.`);
+  }
 
   if (distanceSport) {
     const d = dist!;
+    // Lifetime distance passing a round number, with a well-known comparison.
+    const beforeKm = sameSport.reduce((a, w) => a + (w.distM ?? 0), 0) / 1000, afterKm = beforeKm + d / 1000;
+    const step = distanceStep(kind, afterKm);
+    if (Math.floor(beforeKm / step) < Math.floor(afterKm / step)) {
+      const mark = Math.floor(afterKm / step) * step;
+      add(1, `Passed ${thousands(mark)} km of ${ACTIVITY[kind]}${distanceComparison(kind, mark)}.`);
+    }
+
     // Longest since: the last time one was at least as long, at least 30 days ago.
     const longer = sameSport.filter((w) => w.distM !== null && w.distM >= d).sort((a, b) => b.s - a.s)[0];
-    if (longer && input.startMs - longer.s >= 30 * DAY) insights.push(`Longest ${noun} since ${date(longer.s)}.`);
-    else if (!longer && coveredDays >= 180 && sameSport.length >= 5) insights.push(`Longest ${noun} in at least ${Math.floor(coveredDays / 30)} months.`);
+    if (longer && input.startMs - longer.s >= 30 * DAY) add(2, `Longest ${noun} since ${date(longer.s)}.`);
+    else if (!longer && sameSport.length >= 5 && coveredDays >= 180) add(2, longHistory ? `Longest ${noun} yet.` : `Longest ${noun} in at least ${Math.floor(coveredDays / 30)} months.`);
 
     // Fastest at a similar distance (±15%), whole-workout average including pauses on both sides.
     if (kind !== 'swim') {
       const speed = d / elapsed;
       const similar = sameSport.filter((w) => w.distM !== null && w.distM >= d * 0.85 && w.distM <= d * 1.15);
       const faster = similar.filter((w) => w.distM! / (w.e - w.s) >= speed).sort((a, b) => b.s - a.s)[0];
-      if (similar.length >= 3 && faster && input.startMs - faster.s >= 30 * DAY) insights.push(`Fastest ${noun} of this length since ${date(faster.s)}.`);
-      else if (similar.length >= 5 && !faster && coveredDays >= 180) insights.push(`Fastest ${noun} of this length in at least ${Math.floor(coveredDays / 30)} months.`);
+      if (similar.length >= 3 && faster && input.startMs - faster.s >= 30 * DAY) add(2, `Fastest ${noun} of this length since ${date(faster.s)}.`);
+      else if (similar.length >= 5 && !faster && coveredDays >= 180) add(2, longHistory ? `Fastest ${noun} of this length yet.` : `Fastest ${noun} of this length in at least ${Math.floor(coveredDays / 30)} months.`);
+    }
+
+    // Biggest calendar month so far (needs 6 earlier months with some of this sport).
+    const monthKey = (ms: number) => { const l = local(ms); return l.year * 12 + l.month - 1; };
+    const months = new Map<number, number>();
+    for (const w of sameSport) months.set(monthKey(w.s), (months.get(monthKey(w.s)) ?? 0) + (w.distM ?? 0));
+    const thisMonth = monthKey(input.startMs);
+    const monthTotal = (months.get(thisMonth) ?? 0) + d;
+    const earlier = [...months.entries()].filter(([k]) => k < thisMonth);
+    if (earlier.length >= 6 && monthTotal > d) {
+      const bigger = earlier.filter(([, v]) => v >= monthTotal).sort((x, y) => y[0] - x[0])[0];
+      const monthName = (k: number) => `${MONTH[k % 12]} ${Math.floor(k / 12)}`;
+      if (!bigger) add(3, `Biggest month of ${ACTIVITY[kind]} yet: ${km(monthTotal)} km.`);
+      else if (thisMonth - bigger[0] >= 6) add(4, `Biggest month of ${ACTIVITY[kind]} since ${monthName(bigger[0])}: ${km(monthTotal)} km.`);
     }
 
     // Volume over the last 7 days, compared with every earlier 7-day window ending on a workout.
     const weekSum = (end: number) => sameSport.filter((w) => w.e > end - 7 * DAY && w.e <= end).reduce((a, w) => a + (w.distM ?? 0), 0);
     const thisWeek = weekSum(input.startMs) + d;
     const biggerWeek = sameSport.filter((w) => w.e < input.startMs - 7 * DAY && weekSum(w.e) >= thisWeek).sort((a, b) => b.e - a.e)[0];
-    if (biggerWeek && input.startMs - biggerWeek.e >= 28 * DAY && thisWeek > d) insights.push(`${km(thisWeek)} km of ${ACTIVITY[kind]} in 7 days, the most since ${date(biggerWeek.e)}.`);
+    if (biggerWeek && input.startMs - biggerWeek.e >= 28 * DAY && thisWeek > d) add(4, `${km(thisWeek)} km of ${ACTIVITY[kind]} in 7 days, the most since ${date(biggerWeek.e)}.`);
+
+    // Climbing, in Eiffel Towers.
+    if (climb !== null && climb >= EIFFEL_M) add(5, `Climbed ${(climb / EIFFEL_M).toFixed(1)}× the height of the Eiffel Tower.`);
 
     const splits = kind === 'run' || kind === 'walk' || kind === 'hike' ? kmSplits(input.track) : [];
     // Negative split: runs of 5 km or more, 2nd half 2–15% faster, and not just because it went downhill.
@@ -235,7 +332,7 @@ export function describeWorkout(input: DescribeInput, now = Date.now()): Descrip
       if (h1 && h2) {
         const gain = (h1 - h2) / h1;
         const perKm = (h1 - h2) / (d / 2000);
-        if (gain >= 0.02 && gain <= 0.15 && downhillBias <= 5 && perKm >= 5) insights.push(`2nd half ${Math.round(perKm)} s/km faster than the 1st.`);
+        if (gain >= 0.02 && gain <= 0.15 && downhillBias <= 5 && perKm >= 5) add(5, `2nd half ${Math.round(perKm)} s/km faster than the 1st.`);
       }
     }
     // Even pacing: 5+ full km, every split within 6 s/km of the average.
@@ -243,27 +340,37 @@ export function describeWorkout(input: DescribeInput, now = Date.now()): Descrip
     if (kind === 'run' && splits.length >= 5) {
       const avg = splits.reduce((a, b) => a + b, 0) / splits.length;
       const spread = Math.max(...splits.map((s) => Math.abs(s - avg)));
-      if (spread <= 6) { even = true; insights.push(`All ${splits.length} km splits within ${Math.max(1, Math.round(spread))} s of ${pace(avg)}.`); }
+      if (spread <= 6) { even = true; add(5, `All ${splits.length} km splits within ${Math.max(1, Math.round(spread))} s of ${pace(avg)}.`); }
     }
+
+    // This year's distance passing a round number (500 km on foot, 1,000 km riding, 25 km swimming).
+    const yearBeforeKm = thisYear.reduce((a, w) => a + (w.distM ?? 0), 0) / 1000, yearAfterKm = yearBeforeKm + d / 1000;
+    const yearStep = kind === 'ride' ? 1000 : kind === 'swim' ? 25 : 500;
+    const passedYear = Math.floor(yearBeforeKm / yearStep) < Math.floor(yearAfterKm / yearStep);
+    if (passedYear) add(1.5, `Passed ${thousands(Math.floor(yearAfterKm / yearStep) * yearStep)} km of ${ACTIVITY[kind]} in ${here.year}.`);
+    // This year's distance.
+    else if (yearCount >= 3) add(7, `${thousands(thisYear.reduce((a, w) => a + (w.distM ?? 0), 0) / 1000 + d / 1000)} km of ${ACTIVITY[kind]} in ${here.year}.`);
+
     // Fastest km, as a dependable fallback (says nothing new after even pacing).
     if ((kind === 'run' || kind === 'walk' || kind === 'hike') && splits.length >= 2 && !even) {
       const best = Math.min(...splits);
-      insights.push(`Fastest km: ${pace(best)} (km ${splits.indexOf(best) + 1}).`);
+      add(8, `Fastest km: ${pace(best)} (km ${splits.indexOf(best) + 1}).`);
     }
-    if (kind === 'ride' && !input.indoor) insights.push(`Average ${((d / 1000) / (elapsed / 3_600_000)).toFixed(1)} km/h.`);
+    if (kind === 'ride' && !input.indoor) add(8, `Average ${((d / 1000) / (elapsed / 3_600_000)).toFixed(1)} km/h.`);
   }
 
   // How often: counts in the last 7 days, or the gap since the last one.
   const lastWeek = sameSport.filter((w) => w.s > input.startMs - 7 * DAY).length + 1;
   const previous = [...sameSport].sort((a, b) => b.s - a.s)[0];
-  if (lastWeek >= 3) insights.push(`${ordinal(lastWeek)} ${noun} in 7 days.`);
-  else if (previous && input.startMs - previous.s >= 14 * DAY) insights.push(`First ${noun} in ${Math.round((input.startMs - previous.s) / DAY)} days.`);
+  if (lastWeek >= 3) add(6, `${ordinal(lastWeek)} ${noun} in 7 days.`);
+  else if (previous && input.startMs - previous.s >= 14 * DAY) add(6, `First ${noun} in ${Math.round((input.startMs - previous.s) / DAY)} days.`);
   // Always something to say: average pace on foot, else how many in 30 days.
-  if (!insights.length) {
-    if (distanceSport && (kind === 'run' || kind === 'walk' || kind === 'hike')) insights.push(`Average ${pace(elapsed / 1000 / (dist! / 1000))}.`);
-    else insights.push(`${ordinal(sameSport.filter((w) => w.s > input.startMs - 30 * DAY).length + 1)} ${noun} in 30 days.`);
+  if (!found.length) {
+    if (distanceSport && (kind === 'run' || kind === 'walk' || kind === 'hike')) add(9, `Average ${pace(elapsed / 1000 / (dist! / 1000))}.`);
+    else add(9, `${ordinal(sameSport.filter((w) => w.s > input.startMs - 30 * DAY).length + 1)} ${noun} in 30 days.`);
   }
 
+  const insights = found.map((x, i) => ({ ...x, i })).sort((x, y) => x.p - y.p || x.i - y.i).map((x) => x.text);
   const top = insights.slice(0, 2);
   return { name: name.slice(0, 100), description: top.length ? `${KROK_PREFIX}${top.join(' ')}` : null };
 }
