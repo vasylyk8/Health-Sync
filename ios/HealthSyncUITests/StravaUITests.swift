@@ -98,12 +98,20 @@ final class StravaUITests: XCTestCase {
         sleep(1)
         capture(app, "review-strava-settings-unsaved")
 
-        // Cancel asks first; keeping the edits leaves Save in place.
+        // Cancel asks first; keeping the edits leaves Save in place. (Newer iOS shows the question as a pop-over without
+        // its cancel button: tapping outside it keeps editing.)
         app.buttons["stravaCancel"].tap()
-        let keep = app.buttons["Keep editing"].firstMatch
-        XCTAssertTrue(keep.waitForExistence(timeout: 3))
+        let discard = app.buttons["Discard changes"].firstMatch
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        sleep(1)
         capture(app, "review-strava-discard")
-        keep.tap()
+        let keep = app.buttons["Keep editing"].firstMatch
+        if keep.exists && keep.isHittable {
+            keep.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        }
+        XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["stravaSave"].waitForExistence(timeout: 3))
 
         // Save closes the sheet; reopening shows the saved choice and Done again.
