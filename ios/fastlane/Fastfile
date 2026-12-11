@@ -26,10 +26,12 @@ platform :ios do
   desc "Unit + UI tests on the simulator (no signing). Saves screenshots as test attachments."
   lane :test do
     generate
+    # CI picks (and starts booting) one exact simulator (scripts/ci/pick-simulator.sh); test on that one.
+    simulator = ENV["SIM_UDID"].to_s.empty? ? { device: ENV.fetch("SIM_DEVICE", "iPhone 16 Pro") } : { destination: "platform=iOS Simulator,id=#{ENV["SIM_UDID"]}" }
     run_tests(
+      **simulator,
       project: PROJECT,
       scheme: SCHEME,
-      device: ENV.fetch("SIM_DEVICE", "iPhone 16 Pro"),
       result_bundle: true,
       # The QA suite reproduces known findings and runs in the qa-ios workflow instead.
       # The launch-speed test runs there too: a simulator cannot measure phone speed.

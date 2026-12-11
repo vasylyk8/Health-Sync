@@ -28,7 +28,7 @@ jobs:
       matrix:
         config: ${{ fromJSON(github.event_name == 'pull_request' && '["Release"]' || '["Debug", "Release"]') }}
         width: ${{ fromJSON(github.event_name == 'pull_request' && '[2]' || '[1, 2, 4]') }}
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 40
     defaults:
       run:
@@ -37,7 +37,6 @@ jobs:
       BUNDLE_ID: app.healthsync.dev
       APPLE_TEAM_ID: ''
       PUBLIC_BASE_URL: https://krok-1d60a.web.app
-      SIM_DEVICE: iPhone 17 Pro
       TEST_RUNNER_DAILY_CONCURRENCY: ${{ matrix.width }}
     steps:
       - uses: actions/checkout@v4
@@ -45,13 +44,14 @@ jobs:
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
           "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
+          "$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular --boot
       - name: Generate project
         run: xcodegen generate --spec project.yml
       - name: Daily check
         run: |
           run_check() {
             xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
-              -destination "platform=iOS Simulator,name=$SIM_DEVICE" \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
               -only-testing:HealthSyncUITests/DailyCheckUITests \
               -configuration ${{ matrix.config }} ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG' \
               -resultBundlePath "daily-$1.xcresult" \

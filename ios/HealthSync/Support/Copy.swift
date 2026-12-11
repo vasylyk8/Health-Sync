@@ -18,6 +18,8 @@ enum Copy {
             "How much climbing was in my last long ride?",
             "How does my resting heart rate compare to last month?",
         ]
+        /// What VoiceOver says before the example questions.
+        static let questionsLabel = "Questions you can ask your AI:"
     }
 
     enum Account {

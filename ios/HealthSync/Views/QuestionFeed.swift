@@ -56,8 +56,10 @@ struct QuestionFeed: View {
                 ],
                 startPoint: .top, endPoint: .bottom)
         )
-        // Decorative and moving, and partly faded out: hidden from VoiceOver and the contrast audit.
-        .accessibilityHidden(true)
+        // Moving and partly faded out, so VoiceOver reads it as one still element: the example questions in order. (Hidden
+        // entirely, Apple's accessibility audit reports the visible questions as text VoiceOver cannot reach.)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Copy.Welcome.questionsLabel + " " + questions.joined(separator: " "))
     }
 
     private var bubbles: some View {

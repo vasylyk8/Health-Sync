@@ -242,9 +242,11 @@ final class OnboardingUITests: XCTestCase {
         open.tap()
         // The browser is hosted out of process; depending on the iOS version its controls show up in KROK's tree.
         let done = app.buttons["Done"]
-        let shown = done.waitForExistence(timeout: 20)
-            || app.otherElements["SFSafariViewController"].exists
-            || app.otherElements["TopBrowserBar"].exists
+        // Any of the three signs of the browser counts: waiting for "Done" alone cost 20 s where it is not in the tree.
+        let browserShown = { done.exists || app.otherElements["SFSafariViewController"].exists || app.otherElements["TopBrowserBar"].exists }
+        let deadline = Date().addingTimeInterval(20)
+        while !browserShown() && Date() < deadline { _ = done.waitForExistence(timeout: 0.5) }
+        let shown = browserShown()
         XCTAssertTrue(shown, "the page opens in an in-app browser. \(diagnostics(app))", file: file, line: line)
         XCTAssertEqual(app.state, .runningForeground, "KROK stays in front", file: file, line: line)
         XCTAssertNotEqual(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").state, .runningForeground,

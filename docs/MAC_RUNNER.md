@@ -21,8 +21,13 @@ wait, and agents checking back on 40-minute timers.
 - **No Mac from GitHub** ("The job was not acquired by Runner"): `mac-runner-retry` re-runs the run after 2 minutes,
   at most twice, only for the latest commit, and only when every failed job got no Mac.
 - **Apple hiccups**: TestFlight retries App Store Connect server errors twice instead of rebuilding.
-- **Xcode is pinned** in `ios/.xcode-version` (`scripts/ci/select-xcode.sh`, no sudo). Change it on purpose, in its
-  own PR, after a green run with the new version.
+- **Xcode is pinned** in `ios/.xcode-version` (`scripts/ci/select-xcode.sh`, no sudo). A bare major version (`27`)
+  takes the newest installed 27.x. Change it on purpose, in its own PR, after a green run with the new version.
+- **Xcode 27 machines**: the main pipeline (`ios-ci`, `qa-ios`, `daily-check`, TestFlight) runs on GitHub's `xcode-27`
+  image (macOS 27, Apple silicon, standard size: free for this public repository). The manual bench workflows still use
+  `macos-latest`. Move the label and `.xcode-version` together.
+- **Simulators** are picked by `scripts/ci/pick-simulator.sh` (newest iOS; a regular "iPhone NN Pro", or the smallest
+  for `qa-ios`), never a hard-coded name, and boot in the background while the build runs.
 
 ## The laptop runner
 A spare M1 MacBook Pro registered to this repository as a self-hosted runner (name `krok-laptop`, label `krok-mac`).

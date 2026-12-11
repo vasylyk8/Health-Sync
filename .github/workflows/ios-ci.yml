@@ -46,11 +46,9 @@ jobs:
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
           "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
+      # Boots in the background while Ruby, the cache and the build run (it used to cost ~2.5 min after the build).
       - name: Pick a simulator
-        run: |
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
-          echo "SIM_DEVICE=$DEVICE" >> "$GITHUB_ENV"
-          echo "Using $DEVICE"
+        run: '"$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular --boot'
       - uses: ruby/setup-ruby@v1
         if: runner.environment == 'github-hosted'
         with:
@@ -137,7 +135,7 @@ jobs:
 
   release-collector:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 30
     defaults:
       run:
@@ -152,12 +150,13 @@ jobs:
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
           "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
+          "$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular --boot
           xcodegen generate --spec project.yml
       - name: Verify the shipping collector without diagnostic compilation flags
         run: |
           set -o pipefail
           xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -configuration Release ENABLE_TESTABILITY=YES \
             -only-testing:HealthSyncTests/DailyMetricReadsTests -only-testing:HealthSyncTests/PhoneSyncComparisonTests -only-testing:HealthSyncTests/InitialSyncExperimentsTests -only-testing:HealthSyncTests/DiagnosticSuiteTests \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
