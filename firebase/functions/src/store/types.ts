@@ -92,6 +92,8 @@ export interface UserDoc {
   /** Product milestones only. Never contains Health values, free text, or external identity data. */
   analytics?: {
     firstOpenedAt?: number;
+    /** Latest app open (any launch or return to the app); firstOpenedAt stays the first. */
+    lastOpenedAt?: number;
     healthConnectStartedAt?: number;
     healthConnectedAt?: number;
     appleLinkedAt?: number;
