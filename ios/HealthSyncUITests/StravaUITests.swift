@@ -146,7 +146,10 @@ final class StravaUITests: XCTestCase {
 
         // Tapping a synced workout offers "Sync again"; the fake Strava still has it, so the row says so for a moment.
         element(app, "stravaRow.\(runId)").tap()
-        let again = app.sheets.buttons["Sync again"].exists ? app.sheets.buttons["Sync again"] : app.buttons["Sync again"].firstMatch
+        // The question shows as a pop-over on newer iOS, an action sheet on older; take the button inside it.
+        let inPopover = app.popovers.buttons["Sync again"].firstMatch, inSheet = app.sheets.buttons["Sync again"].firstMatch
+        _ = inPopover.waitForExistence(timeout: 5) || inSheet.waitForExistence(timeout: 1)
+        let again = inPopover.exists ? inPopover : inSheet.exists ? inSheet : app.buttons["Sync again"].firstMatch
         XCTAssertTrue(again.waitForExistence(timeout: 5))
         sleep(1)
         capture(app, "review-strava-sync-again")
