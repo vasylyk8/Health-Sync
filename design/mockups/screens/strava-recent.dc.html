@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strava, recent workouts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+/*KIT*/
+</style>
+</helmet>
+<!-- Matches review-strava-recent / review-strava-recent-synced (ios-ci on main). -->
+<div class="k-phone k-sheet">
+<div class="k-nav"><button class="k-glass k-back" aria-label="Back"></button><span class="k-nav-title">Recent workouts</span><span></span></div>
+<div class="k-sec"><div class="k-card">
+<div class="k-row"><div><div class="k-strong">Running</div><div class="k-sub">Dec 8 · 3.1 mi · Runna</div></div><button class="k-chip">Sync</button></div>
+<div class="k-row" style="align-items: flex-start"><div><div class="k-strong">Cycling</div><div class="k-sub">Dec 6 · 15.1 mi · Strava<br>Recorded by Strava</div></div><span class="k-sub" style="margin-top: 14px">Can’t sync</span></div>
+</div><div class="k-foot">The last 30 days, up to 50 workouts.</div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
