@@ -10,10 +10,11 @@ enum HealthPermissionSheet {
 
     /// In the order the sheet asks for them. "Don't Allow" never matches: labels must start with these words.
     /// iOS 26 says "Turn On All", then "Allow". iOS 27 says "Select All 90 Topics" (a text in a tappable row), then
-    /// "Continue" below the list of topics.
-    static let steps = ["Turn On All", "Select All", "Allow All", "Allow", "Continue", "Done"]
-    /// Steps that toggle (tapping twice would undo them) are tapped once per run.
-    private static let once: Set<String> = ["Turn On All", "Select All"]
+    /// "Continue" below the list of topics, then asks how much data to share: "All Recorded Data and Future Data"
+    /// (KROK needs the full history) or the past 30 days; its Allow stays greyed out until one is picked.
+    static let steps = ["Turn On All", "Select All", "All Recorded Data", "Allow All", "Allow", "Continue", "Done"]
+    /// Steps that toggle or pick a choice (tapping twice could undo them) are tapped once per page.
+    private static let once: Set<String> = ["Turn On All", "Select All", "All Recorded Data"]
     nonisolated(unsafe) private static var tappedOnce: Set<String> = []
     /// iOS 27 shows its Allow button only after the long list of topics: scroll down to it, at most this many times.
     private static let maxScrolls = 25
