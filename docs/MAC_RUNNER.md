@@ -44,6 +44,11 @@ It runs under the owner's own Mac account (owner's choice, 11 Dec 2026; 8 GB M1,
 Ruby, and keeps gems and build products in `~/krok-ci` between runs. TestFlight and deploys stay on GitHub's machines:
 no Apple or Google key ever reaches the laptop. `qa-ios` and `release-collector` stay on GitHub for now.
 
+Before testing, the laptop job checks that the simulator boots and opens an app within a few minutes, and prints the
+screen-lock and sleep state if not (11 Dec 2026: the build took 30 s, then the first test waited 59 minutes). The
+test step stops after 40 minutes on any Mac. The laptop must stay awake and logged in with the screen on: a sleeping
+display or a system prompt on screen can stall the simulator.
+
 Security: the repository is public. The laptop runs only workflows from this repository's own branches, GitHub requires
 a maintainer's approval before any fork's workflow runs (setting below), and Xcode on the laptop is not signed in to
 the Apple developer account (it is shared with another app). The jobs can read what the owner's account can, so the

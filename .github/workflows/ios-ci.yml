@@ -80,7 +80,29 @@ jobs:
         run: |
           xcodegen generate --spec project.yml
           xcodebuild -resolvePackageDependencies -project HealthSync.xcodeproj -scheme HealthSync -derivedDataPath "${DERIVED_DATA_PATH:-DerivedData}"
+      # The laptop built in 30 s on 11 Dec 2026, then waited 59 minutes for the simulator to run the first test. Check
+      # there that the simulator boots and can open an app within a few minutes, and print why not, instead of hanging.
+      - name: Simulator is ready (laptop)
+        if: runner.environment == 'self-hosted'
+        timeout-minutes: 6
+        run: |
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          why() {
+            echo "Screen locked: $(ioreg -n Root -d1 | grep -o '"CGSSessionScreenIsLocked"=[A-Za-z]*' || echo 'not reported')"
+            echo "Console user: $(stat -f %Su /dev/console)"; pmset -g | grep -Ei ' (sleep|displaysleep) ' || true
+            xcrun simctl list devices booted || true
+          }
+          if ! limit 180 xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null; then
+            why; echo "::error::The laptop's simulator did not finish booting in 3 minutes"; exit 1
+          fi
+          if ! limit 90 xcrun simctl launch "$SIM_UDID" com.apple.Preferences >/dev/null; then
+            why; echo "::error::The laptop's simulator booted but could not open an app"; exit 1
+          fi
+          xcrun simctl terminate "$SIM_UDID" com.apple.Preferences || true
+          echo "Simulator $SIM_DEVICE is up and opens apps"
       - name: Build and test
+        # About 20 minutes on GitHub's Macs; a stuck simulator should not hold a Mac for the job's full hour.
+        timeout-minutes: 40
         env:
           FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: '120'
         run: bundle exec fastlane test
