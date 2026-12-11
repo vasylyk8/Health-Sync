@@ -18,6 +18,13 @@ KROK mirrors Apple Health to a private EU server so Claude/ChatGPT can answer qu
 When the owner says "ship it": open the PR if none exists, wait for green checks, merge it (merge commit), confirm the server deploy and its smoke test pass, confirm the TestFlight upload, then tell the owner it is out. No questions in between. Merging to `main` auto-deploys the server (`firebase/`, `shared/`, `scripts/`) and uploads the app to TestFlight (`ios/`, `shared/`). If checks stay red, fix them or report. Never ship red.
 Without "ship it": do the work and push the branch.
 
+## Screen changes
+The owner sees every changed iPhone screen before it merges. No mockups, no extra jobs:
+- Add or update the screen's screenshot in `ios/HealthSyncUITests/ScreenshotUITests.swift` (light mode, regular iPhone).
+- Once `ios-ci` has run on the PR, save the images with `python3 scripts/ci/review-shots.py <branch>` and send the owner the changed screens only (before and after when useful).
+- Merge only after the owner OKs those screenshots. A "ship it" given before they saw them still waits for that OK. Feedback means change, push, and send the new screenshots.
+- Screenshots don't show motion, tilt or real Health data; say so when the change depends on those.
+
 ## Environment and speed
 - The cloud has no Swift/Xcode. GitHub Actions is the only place the app compiles and its tests run (`ios-ci`, about 15 min, costs real money). Batch iPhone changes into fewer pushes.
 - Server: `cd firebase/functions && npm ci && npm run lint && npm run typecheck && npm test`. Run the relevant tests before pushing; CI runs the rest. Ask the server a question locally: `npx tsx scripts/local-probe.ts` (see `docs/SYNTHETIC_TESTING.md`).
