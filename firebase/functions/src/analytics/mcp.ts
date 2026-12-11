@@ -38,7 +38,7 @@ function buildServer(db: Firestore, insights: boolean): McpServer {
   };
   register('usage_overview', 'Usage overview', 'People (new, deleted, distinct active in the last 7 and 28 days, syncing), installs by channel, estimated questions, tool calls with success and complete-data rates, and provider mix for up to 90 days. Internal accounts are excluded.',
     { start_date: date, end_date: date }, (a) => usageOverview(db, String(a.start_date), String(a.end_date)));
-  register('activation_funnel', 'Activation funnel', 'Install cohort progress (by first-open day) through Health connection, Apple linking, first usable sync, assistant connection, and activation; installs that restored an existing account; installs by channel. Optional app-version cohort filter.',
+  register('activation_funnel', 'Activation funnel', 'Install cohort progress (by first-open day) through Health connection, Apple linking (apple_page_passed also counts installs that restored an existing account: use it for the Apple-page drop-off), first usable sync, assistant connection, and activation; installs that restored an existing account; installs by channel. Optional app-version cohort filter.',
     { start_date: date, end_date: date, app_version: z.string().max(32).optional() },
     (a) => activationFunnel(db, String(a.start_date), String(a.end_date), a.app_version as string | undefined));
   register('retention', 'W1 and W4 retention', 'Query retention for activation cohorts. Immature cohorts are excluded from denominators.',

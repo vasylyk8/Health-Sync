@@ -20,6 +20,7 @@ The source of truth is `firebase/functions/src/analytics/contract.ts` (definitio
 | Health connect started | The person tapped Connect to Apple Health. |
 | Health connected | Health authorization and KROK device registration completed. HealthKit does not reveal which individual types were allowed. |
 | Apple linked | Sign in with Apple completed (app event or verified token). |
+| Apple page passed | Apple linked **plus** restored installs (computed when queried; not per app version). A restored install signed in with Apple on page 2 and switched to the account its Apple ID already owned, so its own account is never linked. Use this step, not Apple linked, for the drop-off at the Sign in with Apple page. App versions that do not send `account_restored` (version "1.0", channel unknown) still show their restores as drop-offs. |
 | First sync ready | The first Health batch became queryable by the assistant. |
 | Assistant connected | A Claude or ChatGPT connection was first authorized or used. |
 | Activated | The first successful non-setup KROK data-tool call—the observable proxy for a first AI question answered. |

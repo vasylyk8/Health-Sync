@@ -99,6 +99,25 @@ describe('KROK Analytics MCP', () => {
     await client.close();
   });
 
+  it('counts installs that restored an existing account as past the Apple page, not as drop-offs', async () => {
+    current = [v2];
+    const client = await connect();
+    const call = async (args: Record<string, string>) => JSON.parse(((await client.callTool({ name: 'activation_funnel', arguments: { start_date: v2.date, end_date: v2.date, ...args } })).content as { text: string }[])[0]!.text);
+    const body = await call({});
+    const names = body.steps.map((s: { name: string }) => s.name);
+    expect(names.slice(2, 6)).toEqual(['health_connected', 'apple_linked', 'apple_page_passed', 'first_sync_ready']);
+    const step = (b: { steps: { name: string; installs: number | null; rate_from_first_open: number | null }[] }, n: string) => b.steps.find((s) => s.name === n)!;
+    // 6 linked their own account + 2 signed in and switched to the account their Apple ID already had.
+    expect(step(body, 'apple_linked').installs).toBe(6);
+    expect(step(body, 'apple_page_passed')).toEqual({ name: 'apple_page_passed', installs: 8, rate_from_first_open: 0.8 });
+    expect(body.notes.join(' ')).toMatch(/apple_page_passed/);
+    // Restores are not stored per app version, so the step is withheld rather than shown without them.
+    const byVersion = await call({ app_version: '1.0.0' });
+    expect(step(byVersion, 'apple_page_passed')).toEqual({ name: 'apple_page_passed', installs: null, rate_from_first_open: null });
+    current = [row];
+    await client.close();
+  });
+
   it('counts people, not installs, and withholds small groups', async () => {
     current = [v2];
     const client = await connect();
