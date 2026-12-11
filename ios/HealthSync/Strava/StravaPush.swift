@@ -40,6 +40,59 @@ struct StravaPushItem: Codable, Equatable, Sendable {
     var manual: Bool?
 }
 
+/// One row of "Recent workouts": a workout from the last 30 days and the phone's record of it (nil: never queued).
+struct StravaRecentRow: Equatable, Sendable, Identifiable {
+    var workout: StravaWorkout
+    var item: StravaPushItem?
+    /// A Sync button is shown.
+    var canSync: Bool
+    var id: String { workout.id }
+}
+
+/// What a row of "Recent workouts" shows on its right. Kept to a few: Sync (a button), Syncing…, Synced, Failed, Check Strava
+/// (KROK isn't sure it arrived), or Can't sync with a short reason under the date.
+enum StravaRowStatus: Equatable, Sendable {
+    case sync
+    case syncing
+    case synced
+    case failed
+    case check
+    case cantSync(String)
+
+    /// `delivery` is the server's record for a sent workout (KROK's own, never Strava's data); `sending` is a Sync tap in flight.
+    static func of(_ row: StravaRecentRow, delivery: String?, sending: Bool) -> StravaRowStatus {
+        if sending { return .syncing }
+        if row.canSync { return .sync }
+        switch row.workout.source {
+        case .stravaOrigin: return .cantSync("strava_origin")
+        case .manualEntry: return .cantSync("manual_entry")
+        default: break
+        }
+        guard let item = row.item else {
+            return .cantSync(row.workout.source == .unknown ? "unknown_source" : "unsupported_type")
+        }
+        switch item.state {
+        case .waiting:
+            return .syncing
+        case .held:
+            return .cantSync(item.reason ?? "unsupported_type")
+        case .skipped:
+            switch item.reason {
+            case "overlaps_strava_copy": return .synced
+            case "not_synced", "file_rejected": return .failed
+            default: return .cantSync(item.reason ?? "")
+            }
+        case .sent:
+            switch delivery ?? item.reason ?? "posted" {
+            case "processed", "handed", "duplicate": return .synced
+            case "failed": return .failed
+            case "delivery_unknown": return .check
+            default: return .syncing
+            }
+        }
+    }
+}
+
 /// What the phone does with a new workout, before asking the server (which applies the same rules to its own copy).
 enum StravaLocalDecision: Equatable, Sendable {
     case send
@@ -212,20 +265,25 @@ actor StravaPush {
         store.load().items.values.sorted { $0.startMs > $1.startMs }
     }
 
-    /// "Past workouts": the last 30 days of workouts that could go to Strava and have not been sent or queued, newest first.
-    func pastWorkouts() async -> [StravaWorkout] {
+    /// "Recent workouts": every workout of the last 30 days (newest first, at most 50), each with what the phone knows about
+    /// it and whether the person can sync it by hand (not sent or queued yet, and a kind Strava can take).
+    func recentWorkouts() async -> [StravaRecentRow] {
         guard store.load().config != nil else { return [] }
         let found = (try? await health.workouts(endedAfter: now().addingTimeInterval(-Self.pastWindow))) ?? []
         let items = store.load().items
-        return found.filter { w in
-            guard w.source == .thirdParty || w.source == .appleNative, rules.fitSport(actName: w.actName, indoor: w.indoor) != nil else { return false }
-            guard let item = items[w.id] else { return true }
-            return item.state == .skipped
+        return found.sorted { $0.startMs > $1.startMs }.prefix(Self.recentLimit).map { w in
+            let item = items[w.id]
+            let sendable = (w.source == .thirdParty || w.source == .appleNative) && rules.fitSport(actName: w.actName, indoor: w.indoor) != nil
+            let open = item.map { $0.state == .skipped && !Self.finalSkips.contains($0.reason ?? "") } ?? true
+            return StravaRecentRow(workout: w, item: item, canSync: sendable && open)
         }
-        .sorted { $0.startMs > $1.startMs }
     }
 
-    /// The person tapped Send on a past workout: it goes now, without waiting for its route (it is old enough).
+    static let recentLimit = 50
+    /// Skips that a Sync tap cannot change: Strava already has it, or it is gone from Apple Health.
+    private static let finalSkips: Set<String> = ["overlaps_strava_copy", "not_found", "strava_origin", "manual_entry"]
+
+    /// The person tapped Sync in "Recent workouts": it goes now, without waiting for its route (it is old enough).
     func sendNow(_ w: StravaWorkout) async {
         guard store.load().config != nil else { return }
         var s = store.load()

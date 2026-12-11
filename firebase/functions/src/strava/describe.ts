@@ -1,5 +1,5 @@
 /**
- * The title and the "KROK:" line of a workout sent to Strava (docs/STRAVA.md). Fixed rules, no AI, km and English.
+ * The title and the "🐊 Synced with KROK:" line of a workout sent to Strava (docs/STRAVA.md). Fixed rules, no AI, km and English.
  *
  * Everything here comes from the user's own Apple Health data: the FIT file the phone built and the workouts already
  * synced to KROK. Nothing Strava returns is used.
@@ -10,6 +10,9 @@
  * - "Since <date>" claims only against comparable workouts (same sport, same indoor/outdoor), Strava's own copies and
  *   hand-typed entries left out, overlapping recordings of one session counted once.
  */
+
+/** How the description starts (change here only: the phone does not build it). */
+export const KROK_PREFIX = '🐊 Synced with KROK: ';
 
 export interface TrackPoint {
   /** Unix ms. */
@@ -262,5 +265,5 @@ export function describeWorkout(input: DescribeInput, now = Date.now()): Descrip
   }
 
   const top = insights.slice(0, 2);
-  return { name: name.slice(0, 100), description: top.length ? `KROK: ${top.join(' ')}` : null };
+  return { name: name.slice(0, 100), description: top.length ? `${KROK_PREFIX}${top.join(' ')}` : null };
 }

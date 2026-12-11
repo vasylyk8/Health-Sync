@@ -596,7 +596,7 @@ describe('Strava upload relay', () => {
     const t = setup();
     await t.connect();
     await relayUpload(t.relayDeps(), 'u1', upload());
-    expect(t.strava.uploads[0]).toMatchObject({ name: 'Run · 50 min', description: expect.stringMatching(/^KROK: /) });
+    expect(t.strava.uploads[0]).toMatchObject({ name: 'Run · 50 min', description: expect.stringMatching(/^🐊 Synced with KROK: /) });
     await setStravaSettings(t.store, 'u1', { mode: 'all', krokLine: false });
     t.workouts.set(WID2, { target: workout({ id: WID2 }), neighbours: [] });
     await relayUpload(t.relayDeps(), 'u1', upload(1, WID2));

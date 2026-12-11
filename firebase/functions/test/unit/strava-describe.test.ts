@@ -57,14 +57,14 @@ describe('Strava titles', () => {
     expect(describeWorkout(input({ indoor: true }), NOW).name).toBe('Treadmill Run · 8.0 km');
     const strength = describeWorkout({ ...input(), actName: 'Traditional Strength Training', distM: null, track: [], endMs: input().startMs + 45 * 60_000 }, NOW);
     expect(strength.name).toBe('Strength · 45 min');
-    expect(strength.description).toMatch(/^KROK: 1st strength session in 30 days\.$/);
+    expect(strength.description).toMatch(/^🐊 Synced with KROK: 1st strength session in 30 days\.$/);
   });
 });
 
 describe('The KROK line', () => {
-  it('always starts with "KROK:" and keeps at most two insights', () => {
+  it('always starts with "🐊 Synced with KROK:" and keeps at most two insights', () => {
     const d = describeWorkout(input(), NOW);
-    expect(d.description).toMatch(/^KROK: /);
+    expect(d.description).toMatch(/^🐊 Synced with KROK: /);
     expect((d.description!.match(/\./g) ?? []).length).toBeLessThanOrEqual(4);
   });
 
