@@ -422,6 +422,35 @@ describe('Strava upload relay', () => {
     expect(t.recorded).toEqual([{ name: 'strava_handed_over', fields: { latency: 'under_1h' } }]);
   });
 
+  it('Sync again re-sends a workout Strava accepted, and a duplicate answer leaves one copy', async () => {
+    const t = setup();
+    await t.connect();
+    expect(await relayUpload(t.relayDeps(), 'u1', upload())).toEqual({ result: 'sent', state: 'processed' });
+    // Deleted on Strava: the second send goes through.
+    expect(await relayUpload(t.relayDeps(), 'u1', { ...upload(), again: true })).toEqual({ result: 'sent', state: 'processed' });
+    expect(t.strava.uploads).toHaveLength(2);
+    // Still on Strava: Strava says duplicate and the record says so.
+    t.strava.nextUpload = 'duplicate';
+    expect(await relayUpload(t.relayDeps(), 'u1', { ...upload(), again: true })).toEqual({ result: 'sent', state: 'duplicate' });
+    expect(t.store.deliveries.get('u1')!.get(WID)!).toMatchObject({ state: 'duplicate' });
+    // Without "again" it is still never sent twice.
+    expect(await relayUpload(t.relayDeps(), 'u1', upload())).toEqual({ result: 'already', state: 'duplicate' });
+    expect(t.strava.uploads).toHaveLength(3);
+    expect(parseUploadRequest({ ...upload(), again: true })).toMatchObject({ again: true, manual: true });
+    expect(() => parseUploadRequest({ ...upload(), again: 'yes' })).toThrow(AccountError);
+  });
+
+  it('Sync again never re-sends a workout whose delivery is unclear or still in flight', async () => {
+    for (const state of ['delivery_unknown', 'posted', 'claimed', 'failed'] as const) {
+      const t = setup();
+      await t.connect();
+      await relayUpload(t.relayDeps(), 'u1', upload());
+      Object.assign(t.store.deliveries.get('u1')!.get(WID)!, { state, claimedAt: NOW });
+      expect(await relayUpload(t.relayDeps(), 'u1', { ...upload(), again: true })).toEqual({ result: 'already', state });
+      expect(t.strava.uploads).toHaveLength(1);
+    }
+  });
+
   it('never sends twice when two calls race', async () => {
     const t = setup();
     await t.connect();

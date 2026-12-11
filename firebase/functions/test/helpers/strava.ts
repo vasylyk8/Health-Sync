@@ -1,6 +1,6 @@
 import { endpointAllowed } from '../../src/strava/client.js';
 import {
-  CLAIM_STALE_MS, DEFAULT_SETTINGS, type ConnGuard, type ConnStatus, type Delivery, type OAuthState, type StravaConnection, type StravaSettings, type StravaStore,
+  CLAIM_STALE_MS, DEFAULT_SETTINGS, type ConnGuard, type ConnStatus, type Delivery, type DeliveryState, type OAuthState, type StravaConnection, type StravaSettings, type StravaStore,
 } from '../../src/strava/store.js';
 
 /** In-memory StravaStore with the same guards as FirestoreStravaStore. */
@@ -44,10 +44,10 @@ export class MemoryStravaStore implements StravaStore {
   async saveTokens(g: ConnGuard, tokens: string) { if (!this.ok(g)) return false; const c = this.conns.get(g.uid)!; c.tokens = tokens; c.refreshLeaseUntil = 0; return true; }
   async releaseLease(g: ConnGuard) { if (this.ok(g)) this.conns.get(g.uid)!.refreshLeaseUntil = 0; }
   async getDelivery(uid: string, wid: string) { const d = this.dels(uid).get(wid); return d ? structuredClone(d) : null; }
-  async claim(g: ConnGuard, wid: string, now: number) {
+  async claim(g: ConnGuard, wid: string, now: number, replace?: ReadonlySet<DeliveryState>) {
     if (!this.ok(g)) return null;
     const m = this.dels(g.uid), d = m.get(wid);
-    if (d) {
+    if (d && !(replace && replace.has(d.state))) {
       if (d.state === 'claimed' && now - d.claimedAt > CLAIM_STALE_MS) { Object.assign(d, { state: 'delivery_unknown', reason: 'timeout', updatedAt: now }); }
       return { claimed: false as const, existing: structuredClone(d) };
     }

@@ -168,8 +168,8 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectStrava", [:])
     }
 
-    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool) async throws -> StravaUploadAnswer {
-        try StravaUploadAnswer.parse(await call("stravaUpload", ["workoutId": workoutId, "connGen": connGen, "startHint": startHint, "fitGzip": fitGzip, "manual": manual]))
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        try StravaUploadAnswer.parse(await call("stravaUpload", ["workoutId": workoutId, "connGen": connGen, "startHint": startHint, "fitGzip": fitGzip, "manual": manual, "again": again]))
     }
 
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {

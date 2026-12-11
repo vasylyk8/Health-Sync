@@ -80,7 +80,15 @@ export function decide(target: WorkoutFacts, neighbours: WorkoutFacts[], conn: P
   return { send: true, indoor: truthy(target.metadata.HKIndoorWorkout), source };
 }
 
-export interface UploadRequest { workoutId: string; connGen: number; startHint: number; fit: Buffer; manual: boolean }
+/**
+ * `again`: the person tapped "Sync again" on a workout KROK already handed to Strava (they may have deleted it there).
+ * KROK cannot see Strava, so it sends the file once more; if Strava still has it, Strava answers "duplicate" and nothing
+ * changes on the athlete's feed.
+ */
+export interface UploadRequest { workoutId: string; connGen: number; startHint: number; fit: Buffer; manual: boolean; again: boolean }
+
+/** Deliveries "Sync again" may replace: Strava accepted (or already had) the workout. Never one in flight or unclear. */
+export const AGAIN_STATES: ReadonlySet<Delivery['state']> = new Set(['processed', 'duplicate', 'handed']);
 
 export function parseUploadRequest(value: unknown): UploadRequest {
   const bad = (m: string) => new AccountError('invalid-argument', m);
@@ -91,11 +99,12 @@ export function parseUploadRequest(value: unknown): UploadRequest {
   if (typeof v.startHint !== 'number' || !Number.isFinite(v.startHint)) throw bad('startHint is required.');
   if (typeof v.fitGzip !== 'string' || v.fitGzip.length > MAX_FIT_BYTES * 1.4) throw bad('fitGzip is missing or too large.');
   if (v.manual !== undefined && typeof v.manual !== 'boolean') throw bad('manual must be true or false.');
+  if (v.again !== undefined && typeof v.again !== 'boolean') throw bad('again must be true or false.');
   let fit: Buffer;
   try { fit = gunzipSync(Buffer.from(v.fitGzip, 'base64'), { maxOutputLength: MAX_FIT_BYTES }); } catch { throw bad('fitGzip is not a gzip file of acceptable size.'); }
   // A FIT file: 12- or 14-byte header with ".FIT" at bytes 8-11.
   if (fit.length < 14 || fit.toString('latin1', 8, 12) !== '.FIT') throw bad('The file is not a FIT file.');
-  return { workoutId: v.workoutId.toUpperCase(), connGen: v.connGen, startHint: v.startHint, fit, manual: v.manual === true };
+  return { workoutId: v.workoutId.toUpperCase(), connGen: v.connGen, startHint: v.startHint, fit, manual: v.manual === true || v.again === true, again: v.again === true };
 }
 
 /** What the phone is told. `retry` = try again later; anything else is final for this workout. */
@@ -133,7 +142,7 @@ export async function relayUpload(deps: UploadDeps, uid: string, value: unknown)
   const g: ConnGuard = { uid, generation, connGen: conn.connGen };
 
   const existing = await deps.store.getDelivery(uid, req.workoutId);
-  if (existing) return { result: 'already', state: existing.state };
+  if (existing && !(req.again && AGAIN_STATES.has(existing.state))) return { result: 'already', state: existing.state };
 
   const found = await deps.lookup.find(uid, req.workoutId, req.startHint);
   if (!found) return { result: 'retry', why: 'not_synced_yet', afterMs: 5 * 60_000 };
@@ -163,7 +172,7 @@ export async function relayUpload(deps: UploadDeps, uid: string, value: unknown)
   }
   const description = text?.description && conn.settings.krokLine !== false ? text.description : undefined;
 
-  const claim = await deps.store.claim(g, req.workoutId, deps.now());
+  const claim = await deps.store.claim(g, req.workoutId, deps.now(), req.again ? AGAIN_STATES : undefined);
   if (!claim) return { result: 'disconnected' };
   if (!claim.claimed) return { result: 'already', state: claim.existing.state };
 

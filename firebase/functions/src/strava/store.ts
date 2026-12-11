@@ -101,8 +101,9 @@ export interface StravaStore {
   /**
    * Claims a workout for sending. Returns the existing delivery instead when one exists (sent, or being sent), so two
    * phones or a retried call never send twice. A claim left by a stopped function becomes delivery_unknown.
+   * `replace` ("Sync again"): an existing delivery in one of these states is replaced by a new claim.
    */
-  claim(g: ConnGuard, workoutId: string, now: number): Promise<{ claimed: true } | { claimed: false; existing: Delivery } | null>;
+  claim(g: ConnGuard, workoutId: string, now: number, replace?: ReadonlySet<DeliveryState>): Promise<{ claimed: true } | { claimed: false; existing: Delivery } | null>;
   /** Guarded update of a delivery (the connection generation must still match). */
   updateDelivery(g: ConnGuard, workoutId: string, patch: Partial<Delivery>): Promise<boolean>;
   /** Removes a claim that was never sent (so the phone may try again). */
@@ -223,11 +224,11 @@ export class FirestoreStravaStore implements StravaStore {
     return s.exists ? (s.data() as Delivery) : null;
   }
 
-  async claim(g: ConnGuard, wid: string, now: number) {
+  async claim(g: ConnGuard, wid: string, now: number, replace?: ReadonlySet<DeliveryState>) {
     return this.db.runTransaction(async (tx) => {
       if (!(await this.check(tx, g))) return null;
       const snap = await tx.get(this.delRef(g.uid, wid));
-      if (snap.exists) {
+      if (snap.exists && !(replace && replace.has((snap.data() as Delivery).state))) {
         const d = snap.data() as Delivery;
         if (d.state === 'claimed' && now - d.claimedAt > CLAIM_STALE_MS) {
           const lost: Delivery = { ...d, state: 'delivery_unknown', reason: 'timeout', updatedAt: now };
@@ -237,7 +238,7 @@ export class FirestoreStravaStore implements StravaStore {
         return { claimed: false as const, existing: d };
       }
       const d: Delivery = { workoutId: wid, connGen: g.connGen, state: 'claimed', reason: null, claimedAt: now, handedAt: null, updatedAt: now, upload: null, tidyAt: now + 86_400_000 };
-      tx.create(this.delRef(g.uid, wid), d);
+      if (snap.exists) tx.set(this.delRef(g.uid, wid), d); else tx.create(this.delRef(g.uid, wid), d);
       return { claimed: true as const };
     });
   }

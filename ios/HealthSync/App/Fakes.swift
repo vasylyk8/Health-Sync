@@ -87,6 +87,8 @@ final class FakeBackend: Backend, @unchecked Sendable {
     private(set) var stravaUploads: [String] = []
     /// Uploads the person synced from "Recent workouts".
     private(set) var stravaManualUploads: [String] = []
+    /// Uploads the person sent again ("Sync again").
+    private(set) var stravaAgainUploads: [String] = []
     /// What `stravaUpload` answers (unit tests set it).
     var stravaAnswer: StravaUploadAnswer = .sent("posted")
     func stravaConnectStart() async throws -> StravaConnectStart {
@@ -106,16 +108,20 @@ final class FakeBackend: Backend, @unchecked Sendable {
         }
     }
     func disconnectStrava() async throws { lock.withLock { strava = .notConnected } }
-    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool) async throws -> StravaUploadAnswer {
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
         lock.withLock {
             stravaUploads.append(workoutId)
             if manual { stravaManualUploads.append(workoutId) }
+            if again { stravaAgainUploads.append(workoutId) }
             // Strava finishes at once in the fake, so "Recent workouts" shows the row as Synced.
             if case .sent = stravaAnswer, var s = strava {
                 let now = Date().timeIntervalSince1970 * 1000
-                s.recent.insert(.init(workoutId: workoutId, state: "processed", reason: nil, handedAt: now, updatedAt: now), at: 0)
+                // "Sync again" in UI tests: Strava still has it (a duplicate), so nothing changes there.
+                s.recent.removeAll { $0.workoutId == workoutId }
+                s.recent.insert(.init(workoutId: workoutId, state: again ? "duplicate" : "processed", reason: nil, handedAt: now, updatedAt: now), at: 0)
                 strava = s
             }
+            if again, case .sent = stravaAnswer { return .sent("duplicate") }
             return stravaAnswer
         }
     }
@@ -188,13 +194,15 @@ struct FakeStravaHealth: StravaHealth {
     static let pastRunId = "0F0F0F0F-0000-4000-8000-000000000001"
     private static let pastRun: StravaWorkout = {
         let end = Int64((Date().timeIntervalSince1970 - 3 * 86_400) * 1000)
-        return StravaWorkout(id: pastRunId, startMs: end - 1_800_000, endMs: end, actName: "Running", source: .thirdParty, indoor: false)
+        return StravaWorkout(id: pastRunId, startMs: end - 1_800_000, endMs: end, actName: "Running", source: .thirdParty, indoor: false,
+                             durationS: 1_800, distanceM: 5_020, appName: "Runna")
     }()
     /// Strava's own copy of a ride (written back to Apple Health by the Strava app): listed, but never synced.
     static let stravaRideId = "0F0F0F0F-0000-4000-8000-000000000002"
     private static let stravaRide: StravaWorkout = {
         let end = Int64((Date().timeIntervalSince1970 - 5 * 86_400) * 1000)
-        return StravaWorkout(id: stravaRideId, startMs: end - 3_600_000, endMs: end, actName: "Cycling", source: .stravaOrigin, indoor: false)
+        return StravaWorkout(id: stravaRideId, startMs: end - 3_600_000, endMs: end, actName: "Cycling", source: .stravaOrigin, indoor: false,
+                             durationS: 3_600, distanceM: 24_300, appName: "Strava")
     }()
     func workouts(endedAfter: Date) async throws -> [StravaWorkout] {
         [Self.pastRun, Self.stravaRide].filter { Double($0.endMs) / 1000 >= endedAfter.timeIntervalSince1970 }
