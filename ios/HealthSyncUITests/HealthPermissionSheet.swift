@@ -18,8 +18,11 @@ enum HealthPermissionSheet {
                 for query in queries {
                     let element = query.matching(match).firstMatch
                     if element.exists && element.isHittable {
+                        // Read what it is before tapping: the tapped row or button is gone afterwards, and reading
+                        // a vanished element fails the test.
+                        let what = "\(element.elementType.rawValue) '\(element.label)'"
                         element.tap()
-                        print("\(tag) tapped \(element.elementType.rawValue) '\(element.label)'")
+                        print("\(tag) tapped \(what)")
                         return 1
                     }
                 }
