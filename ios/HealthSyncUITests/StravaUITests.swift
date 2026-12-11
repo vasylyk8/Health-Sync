@@ -30,6 +30,27 @@ final class StravaUITests: XCTestCase {
         return e.waitForExistence(timeout: 2)
     }
 
+    /// Back to the Strava screen. Newer Xcode versions may not list the back button under the navigation bar, so fall
+    /// back to a button named after the screen, then to the edge swipe.
+    private func goBack(_ app: XCUIApplication) {
+        let disconnect = app.buttons["stravaDisconnect"]
+        let inBar = app.navigationBars.buttons.firstMatch
+        if inBar.waitForExistence(timeout: 2) && inBar.isHittable {
+            inBar.tap()
+        } else if app.buttons["Strava"].firstMatch.exists && app.buttons["Strava"].firstMatch.isHittable {
+            app.buttons["Strava"].firstMatch.tap()
+        } else if app.buttons["BackButton"].firstMatch.exists {
+            app.buttons["BackButton"].firstMatch.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        }
+        if !element(app, "stravaRecent").waitForExistence(timeout: 3) && !disconnect.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
+                .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        }
+    }
+
     /// A screenshot for review, exported from the test results by CI (attachments named review-*).
     private func capture(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
@@ -80,7 +101,7 @@ final class StravaUITests: XCTestCase {
         XCTAssertTrue(element(app, "stravaSynced.0F0F0F0F-0000-4000-8000-000000000001").waitForExistence(timeout: 10))
         XCTAssertFalse(sync.exists)
         capture(app, "review-strava-recent-synced")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        goBack(app)
 
         let disconnect = app.buttons["stravaDisconnect"]
         scrollTo(app, disconnect)
