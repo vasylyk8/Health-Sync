@@ -70,6 +70,11 @@ struct BatchHeader: Sendable {
     /// A short diagnostic line (metric counts, error codes, never health values) the server writes to its log, so a sync
     /// that loses data on a real iPhone can be understood without asking the owner to run tests.
     var note: String?
+    /// How much history Apple Health shared when the batch was made (iOS 27): `sharedChecked` false sends nothing (not
+    /// known yet); otherwise `sharedFrom` is the earliest readable date, or null for all recorded data. The server keeps
+    /// what it holds from before that date (hidden from the phone, not deleted) and tells the AI it is not shared.
+    var sharedChecked = false
+    var sharedFrom: Date?
 
     func record(batchId: String, now: Date, tz: String, device: String, appVersion: String) -> Record {
         var r: Record = [
@@ -83,6 +88,7 @@ struct BatchHeader: Sendable {
             r["reconcileId"] = .string(reconcileId)
             r["reconcileDone"] = .bool(reconcileDone ?? false)
         }
+        if sharedChecked { r["sharedFrom"] = sharedFrom?.ms ?? .null }
         var perf: [String: RecordValue] = [:]
         if let readMs { perf["readMs"] = .int(Int64(min(max(readMs, 0), 3_600_000))) }
         if let uploadMs { perf["uploadMs"] = .int(Int64(min(max(uploadMs, 0), 3_600_000))) }

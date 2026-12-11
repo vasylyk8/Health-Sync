@@ -107,16 +107,20 @@ export interface UploadOpts {
   reconcileDone?: boolean;
   uid?: string;
   batchId?: string;
+  /** Header `sharedFrom` (iOS 27 limited history); left out when undefined. */
+  sharedFrom?: number | null;
+  createdAt?: number;
 }
 
 export function makeBatch(env: Env, opts: UploadOpts, records: object[]): { path: string; gz: Buffer; batchId: string } {
   const batchId = opts.batchId ?? randomUUID();
   const header = {
-    kind: 'header', schema: opts.schema ?? (opts.type === '_wstream' || opts.type === '_daily' ? 2 : 1), batchId, type: opts.type, seq: ++seq, tz: opts.tz ?? 'UTC', createdAt: env.now,
+    kind: 'header', schema: opts.schema ?? (opts.type === '_wstream' || opts.type === '_daily' ? 2 : 1), batchId, type: opts.type, seq: ++seq, tz: opts.tz ?? 'UTC', createdAt: opts.createdAt ?? env.now,
     mode: opts.mode ?? 'anchored', checkedAt: opts.checkedAt ?? env.now,
     ...(opts.window ? { window: opts.window } : {}),
     ...(opts.caughtUp !== undefined ? { caughtUp: opts.caughtUp } : {}),
     ...(opts.reconcileId ? { reconcileId: opts.reconcileId, reconcileDone: !!opts.reconcileDone } : {}),
+    ...(opts.sharedFrom !== undefined ? { sharedFrom: opts.sharedFrom } : {}),
   };
   const gz = gzipSync([header, ...records].map((r) => JSON.stringify(r)).join('\n'));
   return { path: `incoming/${opts.uid ?? env.uid}/${batchId}.ndjson.gz`, gz, batchId };

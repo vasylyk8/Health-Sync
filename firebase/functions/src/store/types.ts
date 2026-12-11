@@ -79,6 +79,12 @@ export interface UserDoc {
   /** Optional expected finish times keyed by race id; at most MAX_RACE_GOALS. Deleted with the user doc. */
   raceGoals?: Record<string, RaceGoal>;
   /**
+   * How much history Apple Health shares with KROK, as the phone last reported it (header `sharedFrom`): `from` = the
+   * earliest date it may read (iOS 27 "Past 30 Days"), null = all recorded data. `at` = when the phone checked. Missing:
+   * never reported (older app or iOS), which means all recorded data.
+   */
+  healthAccess?: { from: number | null; at: number };
+  /**
    * "Help us build a better KROK" consent. `label` is a random pseudonymous id (never the uid) used by the owner's
    * analytics tools; the profile itself lives in users/{uid}/insights/profile and is deleted when this is turned off.
    */
@@ -179,7 +185,7 @@ export interface MetaStore {
     batchId: string;
     generation: number;
     mutate: (m: TypeManifest) => TypeManifest;
-    userPatch?: Partial<Pick<UserDoc, 'lastVisibleAt' | 'tz'>>;
+    userPatch?: UserPatch;
   }): Promise<'published' | 'duplicate' | 'discarded'>;
   /**
    * Compaction: atomically removes `removed` paths from a partition and adds `added`, keeping any
@@ -195,7 +201,7 @@ export interface MetaStore {
     batchId: string;
     generation: number;
     mutate: (d: WorkoutDataDoc) => WorkoutDataDoc;
-    userPatch?: Partial<Pick<UserDoc, 'lastVisibleAt' | 'tz'>>;
+    userPatch?: UserPatch;
   }): Promise<'published' | 'duplicate' | 'discarded'>;
   /** Removes one type's manifest (used when a data type is no longer synced). */
   deleteManifest(uid: string, type: string): Promise<void>;
@@ -221,10 +227,16 @@ export function emptyManifest(type: string): TypeManifest {
  *  parallel uploads would otherwise contend on it (Firestore sustains ~1 write/s per doc). */
 export const LAST_VISIBLE_MIN_STEP_MS = 60_000;
 
-export function effectiveUserPatch(user: UserDoc, patch: Partial<Pick<UserDoc, 'lastVisibleAt' | 'tz'>> | undefined) {
-  const out: Partial<Pick<UserDoc, 'lastVisibleAt' | 'tz'>> = {};
+export type UserPatch = Partial<Pick<UserDoc, 'lastVisibleAt' | 'tz' | 'healthAccess'>>;
+
+export function effectiveUserPatch(user: UserDoc, patch: UserPatch | undefined) {
+  const out: UserPatch = {};
   if (!patch) return out;
   if (patch.tz !== undefined && patch.tz !== user.tz) out.tz = patch.tz;
+  // Only a newer check changes it (a batch queued before the person changed the setting must not undo the change),
+  // and only when it differs (no write per batch).
+  const access = patch.healthAccess;
+  if (access && access.at > (user.healthAccess?.at ?? 0) && access.from !== (user.healthAccess?.from ?? null)) out.healthAccess = access;
   if (patch.lastVisibleAt != null && (user.lastVisibleAt == null || patch.lastVisibleAt - user.lastVisibleAt >= LAST_VISIBLE_MIN_STEP_MS)) {
     out.lastVisibleAt = patch.lastVisibleAt;
   }

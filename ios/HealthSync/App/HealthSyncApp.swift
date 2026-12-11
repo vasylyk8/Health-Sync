@@ -144,6 +144,10 @@ struct RootView: View {
                 .environmentObject(model)
                 .interactiveDismissDisabled()
         }
+        // iOS 27 "Past 30 Days": what it means and the taps to share everything (Home, once by itself, then from its line).
+        .sheet(isPresented: $model.showHistoryAccess, onDismiss: { model.historyAccessClosed() }) {
+            HistoryAccessView().environmentObject(model)
+        }
         // "Message us" (the speech-bubble button on Home).
         .sheet(isPresented: $model.showMessageUs) {
             MessageUsView().environmentObject(model)

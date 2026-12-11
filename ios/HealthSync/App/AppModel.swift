@@ -26,6 +26,7 @@ final class AppModel: ObservableObject {
                 uploadFinished = true
                 defaults.set(true, forKey: Self.uploadFinishedKey)
             }
+            if progress.limitedFrom != oldValue.limitedFrom { historyAccessChanged() }
         }
     }
     /// Rough time left for the first sync, in coarse steps (see `SyncEstimator`).
@@ -88,6 +89,10 @@ final class AppModel: ObservableObject {
     @Published var showMessageUs = false
     /// The one-question card for top users ("What feature should we build next?") is on screen.
     @Published var showTopUserAsk = false
+    /// "Share your full history" is on screen: Apple Health shares only the past 30 days (iOS 27), with the taps to change it.
+    @Published var showHistoryAccess = false
+    /// The explanation opened by itself once while the history is limited (Home keeps a line that opens it again).
+    static let historyAccessShownKey = "historyAccessExplained"
     private var topUserAskedThisLaunch = false
     @Published private(set) var notificationPrefs = NotificationPrefs()
     @Published private(set) var notificationsAuthorized = false
@@ -1148,18 +1153,55 @@ final class AppModel: ObservableObject {
 
     func considerPrompts() {
         if let card = Self.uiCard {
-            if card == "insights" { showInsightsAsk = true } else if card == "notifications" { showNotificationsAsk = true } else if card == "topUser" { showTopUserAsk = true } else if card == "messageUs" { showMessageUs = true }
+            if card == "insights" { showInsightsAsk = true } else if card == "notifications" { showNotificationsAsk = true } else if card == "topUser" { showTopUserAsk = true } else if card == "messageUs" { showMessageUs = true } else if card == "historyAccess" { showHistoryAccess = true }
             return
         }
+        // First: without the full history the rest of KROK gives wrong answers.
+        considerHistoryAccess()
         considerInsightsAsk()
         considerNotificationsAsk()
         considerTopUserAsk()
     }
 
+    /// "Share your full history": opens by itself once on Home when Apple Health shares only the past 30 days (iOS 27),
+    /// right after the permission sheet or on a later launch. Never on top of another card.
+    func considerHistoryAccess() {
+        guard progress.limitedFrom != nil, Self.uiCard == nil, !isReviewDemo, phase == .home, !defaults.bool(forKey: Self.historyAccessShownKey),
+              !showHistoryAccess, !showInsightsAsk, !showNotificationsAsk, !showTopUserAsk, !showMessageUs else { return }
+        defaults.set(true, forKey: Self.historyAccessShownKey)
+        showHistoryAccess = true
+        reportScreen("history_limited")
+    }
+
+    /// The other cards wait while it is open; one may be due now.
+    func historyAccessClosed() {
+        guard Self.uiCard == nil else { return }
+        considerInsightsAsk()
+        considerNotificationsAsk()
+        considerTopUserAsk()
+    }
+
+    /// Opened from the line on Home.
+    func openHistoryAccess() {
+        showHistoryAccess = true
+        reportScreen("history_limited")
+    }
+
+    /// Apple Health's answer changed: limited now (explain it), or everything shared again (explain again if it is ever
+    /// limited later).
+    private func historyAccessChanged() {
+        if progress.limitedFrom == nil {
+            defaults.removeObject(forKey: Self.historyAccessShownKey)
+            showHistoryAccess = false
+        } else {
+            considerHistoryAccess()
+        }
+    }
+
     /// The top-user card: when the server asks (a top user who has not answered), at most once per launch and never on top of
     /// another prompt. "Not now" is counted on the server, which waits 14 days and stops after the second one.
     func considerTopUserAsk() {
-        guard status.topUserAsk == true, !topUserAskedThisLaunch, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !showMessageUs else { return }
+        guard status.topUserAsk == true, !topUserAskedThisLaunch, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !showMessageUs, !showHistoryAccess else { return }
         topUserAskedThisLaunch = true
         showTopUserAsk = true
         reportScreen("top_user")
@@ -1195,7 +1237,7 @@ final class AppModel: ObservableObject {
     /// Shows "Help us build a better KROK" when the server asks for it: on a fresh start or when the person comes back to the
     /// app, at most once per launch ("Not now" is counted on the server, which asks again once after 30 days).
     func considerInsightsAsk() {
-        guard status.insights?.askAgain == true, !insightsAskedThisLaunch, !isReviewDemo, phase != .welcome, !showNotificationsAsk else { return }
+        guard status.insights?.askAgain == true, !insightsAskedThisLaunch, !isReviewDemo, phase != .welcome, !showNotificationsAsk, !showHistoryAccess else { return }
         insightsAskedThisLaunch = true
         showInsightsAsk = true
         reportScreen("insights")
@@ -1231,7 +1273,7 @@ final class AppModel: ObservableObject {
 
     /// The notification pre-prompt: once, on Home, right after sign-up (after "Help us build a better KROK" when that is asked).
     func considerNotificationsAsk() {
-        guard !Self.uiTesting, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !notificationPrefs.asked else { return }
+        guard !Self.uiTesting, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !showHistoryAccess, !notificationPrefs.asked else { return }
         showNotificationsAsk = true
         reportScreen("notifications")
     }

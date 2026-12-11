@@ -141,6 +141,29 @@ enum Copy {
         static let badEmail = "Please check your email address."
     }
 
+    /// iOS 27 lets people share only the past 30 days of Apple Health; KROK needs all of it.
+    enum History {
+        /// Under "Connect to Apple Health" on iOS 27, before Apple's sheet asks.
+        static let beforeSheet = "When Apple asks how much data to share, choose All Recorded Data."
+        /// The line on Home while only recent data is shared (it opens the explanation).
+        static func homeLine(_ date: String) -> String { "KROK can only see your Health data from \(date)." }
+        static let homeAction = "Share all of it"
+        static let title = "Share your full history"
+        static func body(_ date: String) -> String {
+            "You chose to share only the past 30 days with KROK. Your AI can't see anything before \(date), so it can't judge your training load or race readiness."
+        }
+        static let stepsTitle = "To share everything:"
+        static let steps = ["Open the Settings app.", "Tap Health, then Data Access & Devices.", "Tap KROK.", "Choose All Recorded Data."]
+        static let after = "Then open KROK again. Your older data is sent automatically."
+        static let done = "Got it"
+
+        /// "Nov 11", or "Nov 11, 2025" in another year.
+        static func date(_ d: Date, now: Date = Date()) -> String {
+            let sameYear = Calendar.current.component(.year, from: d) == Calendar.current.component(.year, from: now)
+            return sameYear ? d.formatted(.dateTime.month(.abbreviated).day()) : d.formatted(.dateTime.month(.abbreviated).day().year())
+        }
+    }
+
     enum Notifications {
         static let title = "Get a nudge from KROK"
         static let body = "We'll let you know when a workout is ready to ask your AI about, if syncing stops, and when we add something new."

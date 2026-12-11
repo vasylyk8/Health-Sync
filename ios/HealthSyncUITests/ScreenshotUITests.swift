@@ -68,6 +68,44 @@ final class ScreenshotUITests: XCTestCase {
 
     func testMessageUsCardSteps() { feedbackSteps("messageUs", text: "How do I connect Claude?") }
 
+    /// iOS 27 "Past 30 Days": the explanation opens by itself on Home, then Home keeps a line that opens it again.
+    func testLimitedHistoryExplanationAndHomeLine() {
+        let app = launch(["-limitedHistory"])
+        XCTAssertTrue(app.buttons["historyAccessDone"].waitForExistence(timeout: 20))
+        sleep(1)
+        shot("review-history-limited-explanation")
+        app.buttons["historyAccessDone"].tap()
+        XCTAssertTrue(app.buttons["historyLimited"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-history-limited-home")
+        app.buttons["historyLimited"].tap()
+        XCTAssertTrue(app.buttons["historyAccessDone"].waitForExistence(timeout: 10), "the line opens the steps again")
+        app.terminate()
+    }
+
+    /// All Recorded Data shared: Home has no history line and nothing opens.
+    func testAllRecordedDataShowsNoHistoryLine() {
+        let app = launch([])
+        XCTAssertTrue(app.buttons["messageUsButton"].waitForExistence(timeout: 10))
+        sleep(3)
+        XCTAssertFalse(app.buttons["historyLimited"].exists)
+        XCTAssertFalse(app.buttons["historyAccessDone"].exists)
+        app.terminate()
+    }
+
+    /// The hint under "Connect to Apple Health": iOS 27's permission sheet ends by asking how much history to share.
+    func testWelcomeHistoryHint() throws {
+        guard #available(iOS 27, *) else { throw XCTSkip("Only iOS 27 asks how much history to share.") }
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTesting", "-noSpecialEdition"]
+        app.launch()
+        XCTAssertTrue(app.buttons["connectHealth"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["historyHint"].waitForExistence(timeout: 5))
+        sleep(2)
+        shot("review-welcome-history-hint")
+        app.terminate()
+    }
+
     func testSettings() {
         screen("settings") { app in
             XCTAssertTrue(app.buttons["moreMenu"].waitForExistence(timeout: 10))

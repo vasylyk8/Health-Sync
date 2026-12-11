@@ -15,6 +15,11 @@ struct OnboardingView: View {
     private var change: Animation? { Motion.resolved(.smooth(duration: 0.55), reduceMotion: reduceMotion) }
     private static let uiTesting = ProcessInfo.processInfo.arguments.contains("-uiTesting")
     @State private var showReviewSignIn = false
+    /// Apple's permission sheet asks "How much data would you like to share?" from iOS 27 on.
+    private static var asksHowMuchHistory: Bool {
+        if #available(iOS 27, *) { return true }
+        return false
+    }
 
     init(startOnAccount: Bool = false) {
         _slid = State(initialValue: startOnAccount)
@@ -193,6 +198,14 @@ struct OnboardingView: View {
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("connectStage")
+            } else if Self.asksHowMuchHistory {
+                // iOS 27's sheet ends by asking how much history to share; KROK needs all of it.
+                Text(Copy.History.beforeSheet)
+                    .smallText()
+                    .foregroundStyle(Theme.muted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("historyHint")
             }
         }
     }

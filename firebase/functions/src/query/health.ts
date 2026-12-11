@@ -313,6 +313,8 @@ export async function getRecovery(deps: QueryDeps, args: RecoveryArgs): Promise<
     const from = new Date(Date.parse(lastDay + 'T00:00:00Z') - windowDays * DAY_MS).toISOString().slice(0, 10);
     const s = Date.parse(from + 'T00:00:00Z');
     const e = Date.parse(lastDay + 'T00:00:00Z') + DAY_MS;
+    // The baseline is the window before the day: it needs all of it.
+    deps.readsFrom = s - 14 * 3_600_000;
     const { byDay, mans } = await dailyMaps(c, dir, deps, cats, s, e, from, lastDay);
     // The target is the given date, or the latest day that has data. A given date the phone has not sent yet (often
     // "today" or last night, asked before the phone synced) falls back to the latest day with data instead of failing.
@@ -390,6 +392,8 @@ export async function getTrainingLoad(deps: QueryDeps, args: LoadArgs): Promise<
     const end = args.end_date ?? new Date(deps.now()).toISOString().slice(0, 10);
     const first = new Date(Date.parse(end + 'T00:00:00Z') - (n + WARMUP) * DAY_MS).toISOString().slice(0, 10);
     const [a, b] = await localRangeToUtc(c, tz, first, end);
+    // The smoothed load warms up over the 120 days before the days shown: all of them must be shared to be right.
+    deps.readsFrom = a;
     const man = await loadType(c, dir, deps, WORKOUT_TYPE, [a - DAY_MS * 2, b], 'w', { what: 'raw', budget: { bytes: 0 } });
     const allWs = await rows(c, `SELECT id, s, e, src, strftime(${localTs('s', tz)}, '%Y-%m-%d') AS d, extra FROM w WHERE k = 'w' AND s >= ${a} AND s < ${b} ORDER BY s`);
     // A workout recorded by two sources (Watch + phone app) adds its load once.

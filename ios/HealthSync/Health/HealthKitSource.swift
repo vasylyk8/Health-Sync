@@ -104,6 +104,20 @@ final class HealthKitSource: HealthSource, @unchecked Sendable {
     /// Types iOS refused to ask permission for at the last request (identifiers only), for diagnostics.
     private(set) var rejectedPermissionTypes: [String] = []
 
+    /// iOS 27: whether the person shared all recorded data or only the past 30 days. Apple lists only the types with a
+    /// limit; the latest of their dates is used, so nothing before it is ever taken as complete.
+    func historyAccess(categories: Set<String>) async -> HistoryAccess {
+        guard #available(iOS 27.0, *) else { return .notOffered }
+        let types = HealthTypes.readPermissions(for: scope, categories: categories.union(["core"]))
+        do {
+            let dates = try await store.earliestAuthorizedSampleDate(for: types)
+            guard let latest = dates.values.max() else { return .full }
+            return .limited(from: latest)
+        } catch {
+            return .unknown
+        }
+    }
+
     // MARK: Workout summaries
 
     func workouts(from: Date, to: Date) async throws -> [Record] {

@@ -25,6 +25,13 @@ export interface QueryDeps {
   plans?: PlanReader;
   /** Whether training plans are available to this account yet (false: the tools say so). Undefined counts as yes. */
   planOffered?: boolean;
+  /**
+   * The earliest date Apple Health shares with KROK (iOS 27 "Past 30 Days"), epoch ms; null or missing = all of it.
+   * Nothing before it ever reaches the server, so tools must not read its absence as "no workouts".
+   */
+  sharedFrom?: number | null;
+  /** Earliest time (epoch ms) the current tool reads, when it reads a date range; set by `range()` and by tools with their own window. */
+  readsFrom?: number;
 }
 
 /** Conservative completeness: an earlier accepted page may still be in flight.
@@ -68,6 +75,8 @@ export interface CoverageInfo {
   latestSample: string | null;
   lastCheckedAt: string | null;
   stale: boolean;
+  /** Set when Apple Health shares only data from this date on (iOS 27 "Past 30 Days"): nothing older is visible to KROK. */
+  sharedFrom?: string;
 }
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());

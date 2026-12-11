@@ -168,9 +168,13 @@ final class FakeBackend: Backend, @unchecked Sendable {
     }
 }
 
-/// Health source with no data (UI tests, simulator demos).
+/// Health source with no data (UI tests, simulator demos). `-limitedHistory` shares only the past 30 days, as iOS 27 offers.
 final class FakeHealthSource: HealthSource, @unchecked Sendable {
+    private let limited = ProcessInfo.processInfo.arguments.contains("-limitedHistory")
     var isAvailable: Bool { true }
+    func historyAccess(categories: Set<String>) async -> HistoryAccess {
+        limited ? .limited(from: Calendar.current.startOfDay(for: Date().addingTimeInterval(-30 * 86_400))) : .full
+    }
     func requestAuthorization(scope: SyncScope) async throws {}
     func workouts(from: Date, to: Date) async throws -> [Record] { [] }
     func anchoredPage(_ type: SyncType, anchor: Data?, limit: Int) async throws -> AnchoredPage {

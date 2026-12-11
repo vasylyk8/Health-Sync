@@ -39,6 +39,8 @@ struct SyncProgress: Equatable, Sendable {
     var historySinceYear: Int?
     /// When the app last finished a check with nothing left to send (nil before the first one).
     var lastCheckedAt: Date?
+    /// iOS 27: Apple Health shares only data from this date on ("Past 30 Days"); nil when all recorded data is shared.
+    var limitedFrom: Date?
     /// Finished flags for [recent workouts, daily context, workout history, workout details].
     var stepFlags: [Bool] { [recentDone, dailyDone, historyDone, historyComplete] }
     var stepTitle: String {
@@ -217,6 +219,7 @@ actor SyncEngine {
         p.hourlyDone = hourlyDone
         p.indexingDone = p.recentDone && p.historyDone && (indexRead || s.workoutTotal > 0)
         p.lastCheckedAt = s.lastCheckedAt
+        p.limitedFrom = s.accessFrom
         p.stats = stats.snapshot()
         addHistoryCounters(to: &p, state: s)
         return p
@@ -262,7 +265,8 @@ actor SyncEngine {
         p.isSyncing = syncing
         let key: [Int] = [Int(p.fraction * 100), p.phase, p.isSyncing ? 1 : 0, p.recentReady ? 1 : 0, p.historyComplete ? 1 : 0, p.detailsDone,
                    p.recentDone ? 1 : 0, p.dailyDone ? 1 : 0, p.historyDone ? 1 : 0, p.stats.version,
-                   p.indexingDone ? 1 : 0, p.hourlyDone ? 1 : 0, p.daysRead, p.hoursRead, Int(p.lastCheckedAt?.timeIntervalSince1970 ?? 0)]
+                   p.indexingDone ? 1 : 0, p.hourlyDone ? 1 : 0, p.daysRead, p.hoursRead, Int(p.lastCheckedAt?.timeIntervalSince1970 ?? 0),
+                   Int(p.limitedFrom?.timeIntervalSince1970 ?? 0)]
         guard key != lastReported else { return }
         lastReported = key
         progressHandler?(p)
@@ -296,6 +300,7 @@ actor SyncEngine {
 
     private func runInReadSession() async throws -> Outcome {
         try await flush()
+        try await checkHistoryAccess()
         try startReconcileIfNeeded()
 
         stepErrors = []
@@ -415,6 +420,7 @@ actor SyncEngine {
 
     private func workoutChangesInReadSession(_ wt: SyncType, deadline: Date) async throws {
         try await flush()
+        try await checkHistoryAccess()
         var finished = true
         do {
             while now() < deadline {
@@ -436,6 +442,65 @@ actor SyncEngine {
         }
         try await sendStatus()
         if finished { try outbox.update { $0.lastCheckedAt = now() } }
+    }
+
+    // MARK: How much history Apple Health shares (iOS 27)
+
+    /// Asks Apple Health how much history it shares ("All Recorded Data" or "Past 30 Days"), remembers the answer (every
+    /// batch header carries it) and shows it on Home. When it widens (the person chose All Recorded Data in Settings) the
+    /// history is read again: the workout and event queries only report what was added after their anchor, and the hourly
+    /// pass never goes back, so data that was hidden would otherwise never be sent.
+    private func checkHistoryAccess() async throws {
+        let access = await source.historyAccess(categories: enabledCategories)
+        if access == .unknown { return }
+        let from = access.limitedFrom
+        let s = outbox.state
+        if s.accessChecked && s.accessFrom == from { return }
+        let hasHistory = s.caughtUp.contains(workoutId) || s.dailyFullAt != nil || s.hourlyThrough != nil
+        let reread = Self.historyWidened(checked: s.accessChecked, before: s.accessFrom, now: access, hasHistory: hasHistory)
+        let (workout, events) = (scope.workout?.id, scope.events.map(\.typeId))
+        try outbox.update { s in
+            s.accessChecked = true
+            s.accessFrom = from
+            guard reread else { return }
+            // Read everything again without turning Home back into a first sync: the steps stay done, only the positions
+            // are reset (records already on the server are replaced by the same records, never duplicated).
+            if let workout { s.anchors[workout] = nil }
+            for id in events { s.anchors[id] = nil }
+            if s.dailyFullAt != nil { s.dailyFullAt = Date.distantPast }
+            s.hourlyThrough = nil
+        }
+        if reread {
+            lastDailyAt = nil
+            lastRecentDailyAt = nil
+            lastEventsAt = nil
+            telemetry.event("history_widened")
+        }
+        report(syncing: running)
+    }
+
+    /// Whether more history became readable than what was read so far. A first answer of "all" on iOS 27 counts too, once:
+    /// an older app could not tell, and the person may have shared only 30 days then and everything since.
+    static func historyWidened(checked: Bool, before: Date?, now access: HistoryAccess, hasHistory: Bool) -> Bool {
+        guard hasHistory else { return false }
+        switch access {
+        case .unknown, .notOffered:
+            return false
+        case .full:
+            return !checked || before != nil
+        case .limited(let from):
+            // An hour of slack: the same choice must never look wider by rounding.
+            guard checked, let before else { return false }
+            return from < before.addingTimeInterval(-3600)
+        }
+    }
+
+    /// Stamps what Apple Health shares on a header (see `BatchHeader.sharedFrom`).
+    private func withSharedHistory(_ header: BatchHeader) -> BatchHeader {
+        var h = header
+        h.sharedChecked = outbox.state.accessChecked
+        h.sharedFrom = outbox.state.accessFrom
+        return h
     }
 
     // MARK: Steps
@@ -871,7 +936,7 @@ actor SyncEngine {
         // One sequence number per part, plus spares in case a part still has to be split (gaps are harmless).
         let first = try outbox.reserveSeqs(id, count: parts.count * 2)
         let spares = SeqPool(start: first + Int64(parts.count))
-        var header = BatchHeader(type: id, mode: .workoutdata, seq: first, checkedAt: now())
+        var header = withSharedHistory(BatchHeader(type: id, mode: .workoutdata, seq: first, checkedAt: now()))
         header.uploadMs = lastUploadMs
         let (device, appVersion, tz, at) = (config.device, config.appVersion, timeZone(), now())
         let batches: [Batch] = try await SyncTiming.shared.measure("batch.compress") {
@@ -982,7 +1047,7 @@ actor SyncEngine {
 
     private func sendLines(_ typeId: String, header: BatchHeader, lines: [Data], anchor: Data?, completes: Outbox.Completion?, readMs: Int? = nil) async throws {
         let outbox = self.outbox
-        var header = header
+        var header = withSharedHistory(header)
         header.readMs = readMs
         header.uploadMs = lastUploadMs
         let (device, appVersion, tz, at) = (config.device, config.appVersion, timeZone(), now())

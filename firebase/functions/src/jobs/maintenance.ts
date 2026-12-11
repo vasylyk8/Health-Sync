@@ -17,11 +17,15 @@ interface Deps {
  * on the phone while we were not listening (HealthKit expires deletion records). Only rows
  * uploaded before the pass started are considered, so changes made during the pass are safe.
  */
-export async function finishReconcile(deps: Deps, uid: string, type: string, reconcileId: string): Promise<number> {
+export async function finishReconcile(deps: Deps, uid: string, type: string, reconcileId: string, sharedFrom?: number | null): Promise<number> {
   const man = await deps.meta.getManifest(uid, type);
   const user = await deps.meta.getUser(uid);
   if (!man || !user || man.reconcileStartSeq === null || man.reconcileStartSeq === undefined) return 0;
   const startSeq = man.reconcileStartSeq;
+  // With limited history (iOS 27 "Past 30 Days") the phone cannot re-send what is older than the shared date: those
+  // records are hidden from it, not deleted, so they are kept. The pass's own report wins; an older app reports nothing.
+  const from = sharedFrom !== undefined ? sharedFrom : user.healthAccess?.from ?? null;
+  const keepOlder = typeof from === 'number' ? ` AND min(s) >= ${Math.trunc(from)}` : '';
   const files = Object.entries(man.files).filter(([k]) => !k.startsWith('_')).flatMap(([, f]) => f);
   if (!files.length) return 0;
   return withDuck(async (c, dir) => {
@@ -35,7 +39,7 @@ export async function finishReconcile(deps: Deps, uid: string, type: string, rec
         SELECT split_part(id, '#', 1) AS id FROM read_parquet([${local.map(lit).join(',')}], union_by_name=true)
         WHERE id IS NOT NULL
         GROUP BY 1
-        HAVING max(seq) < ${startSeq} AND count(*) FILTER (WHERE rid = ${lit(reconcileId)}) = 0
+        HAVING max(seq) < ${startSeq} AND count(*) FILTER (WHERE rid = ${lit(reconcileId)}) = 0${keepOlder}
       ) TO ${lit(out)} (FORMAT parquet)`);
     const n = Number((await c.runAndReadAll(`SELECT count(*) FROM ${lit(out)}`)).getRows()[0]![0]);
     if (n === 0) return 0;
