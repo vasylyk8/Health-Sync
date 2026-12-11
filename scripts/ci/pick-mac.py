@@ -8,7 +8,7 @@ The KROK laptop runner (label krok-mac, docs/MAC_RUNNER.md) is used only when al
 """
 import json, os, urllib.request
 
-GITHUB = '"macos-latest"'
+GITHUB = '"xcode-27"'
 LAPTOP = '["self-hosted", "macOS", "krok-mac"]'
 
 def choose():

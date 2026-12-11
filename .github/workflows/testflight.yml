@@ -26,7 +26,7 @@ jobs:
         run: python3 scripts/tasks/app-version-check.py
   upload:
     needs: version
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 90
     env:
       HAS_SECRETS: ${{ secrets.ASC_KEY_P8 != '' && secrets.GCP_WIF_PROVIDER != '' }}
@@ -37,6 +37,8 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       TESTER_EMAILS: ${{ secrets.TESTER_EMAILS }}
+      # Xcode may still be fetching Swift packages when fastlane first asks for build settings (fresh machine).
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: '120'
     steps:
       - if: env.HAS_SECRETS != 'true'
         run: echo "::notice::Apple/Google secrets not set yet (docs/SETUP.md). Skipping."
