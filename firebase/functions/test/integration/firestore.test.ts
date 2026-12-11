@@ -182,7 +182,8 @@ describe('accounts', () => {
     await tokens.record({ uid: 'analytics-user', provider: 'claude', tool: 'get_workouts', ok: true, ms: 20 });
     const user = await db.doc('users/analytics-user').get();
     expect(user.get('analytics')).toMatchObject({ firstOpenedAt: now, healthConnectStartedAt: now + 2, assistantConnectedAt: now + 4, activationProvider: 'claude' });
-    expect((await db.collection('productEvents').where('uid', '==', 'analytics-user').get()).size).toBe(3);
+    // 4 app opens, the Health connect start and the sync.
+    expect((await db.collection('productEvents').where('uid', '==', 'analytics-user').get()).size).toBe(6);
     await rebuildAnalyticsRollups(db, now + 10, 1);
     const rollup = (await db.doc('analyticsRollups/2026-09-01').get()).data()!;
     expect(rollup).toMatchObject({ cohort: { steps: { first_opened: 1, health_connect_started: 1 } }, reliability: { syncAttempts: 1, syncSuccesses: 1 } });
