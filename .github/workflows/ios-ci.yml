@@ -52,16 +52,19 @@ jobs:
           echo "SIM_DEVICE=$DEVICE" >> "$GITHUB_ENV"
           echo "Using $DEVICE"
       - uses: ruby/setup-ruby@v1
+        if: runner.environment == 'github-hosted'
         with:
           ruby-version: '3.3'
           bundler-cache: true
           working-directory: ios
-      # The laptop runner keeps its build products between runs, outside the checkout (which is cleaned each run).
-      - name: Build products folder
+      # The laptop runner uses Homebrew's Ruby (scripts/mac-runner/setup.sh) and keeps gems and build products between
+      # runs, outside the checkout (which is cleaned each run).
+      - name: Laptop runner folders and gems
+        if: runner.environment == 'self-hosted'
         run: |
-          if [[ "$RUNNER_ENVIRONMENT" == "self-hosted" ]]; then
-            echo "DERIVED_DATA_PATH=$HOME/krok-ci/DerivedData" >> "$GITHUB_ENV"
-          fi
+          echo "DERIVED_DATA_PATH=$HOME/krok-ci/DerivedData" >> "$GITHUB_ENV"
+          echo "BUNDLE_PATH=$HOME/krok-ci/bundle" >> "$GITHUB_ENV"
+          BUNDLE_PATH="$HOME/krok-ci/bundle" bundle install --jobs 4 --quiet
       # Reuses downloaded libraries (Firebase) and their compiled output between builds (GitHub's Macs only).
       - uses: actions/cache@v4
         if: runner.environment == 'github-hosted'
