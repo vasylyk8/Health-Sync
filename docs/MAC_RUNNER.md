@@ -29,12 +29,14 @@ A spare M1 MacBook Pro registered to this repository as a self-hosted runner (na
 `ios-ci`'s main `test` job uses it when `scripts/ci/pick-mac.py` finds all of: repository variable
 `KROK_MAC_RUNNER=on`, a change from this repository (never a fork), and the laptop online and not busy (read with the
 `RUNNER_STATUS_TOKEN` secret). Otherwise the job goes to GitHub's Macs, so a laptop that is off never blocks anything.
-It keeps its build products in `~/krok-ci/DerivedData` between runs. TestFlight and deploys stay on GitHub's machines:
+It runs under the owner's own Mac account (owner's choice, 11 Dec 2026; 8 GB M1, one job at a time), uses Homebrew's
+Ruby, and keeps gems and build products in `~/krok-ci` between runs. TestFlight and deploys stay on GitHub's machines:
 no Apple or Google key ever reaches the laptop. `qa-ios` and `release-collector` stay on GitHub for now.
 
 Security: the repository is public. The laptop runs only workflows from this repository's own branches, GitHub requires
-a maintainer's approval before any fork's workflow runs (setting below), and the laptop holds no personal account,
-keys or files. Agents never approve workflow runs from forks.
+a maintainer's approval before any fork's workflow runs (setting below), and Xcode on the laptop is not signed in to
+the Apple developer account (it is shared with another app). The jobs can read what the owner's account can, so the
+laptop should hold no work keys. Agents never approve workflow runs from forks.
 
 Switch it off at once: GitHub > Settings > Secrets and variables > Actions > Variables > `KROK_MAC_RUNNER` > `off`.
 
@@ -47,18 +49,19 @@ On GitHub, in the browser:
 3. Health-Sync > Settings > Secrets and variables > Actions > New repository secret: `RUNNER_STATUS_TOKEN`, paste.
 4. Same page, Variables tab > New repository variable: `KROK_MAC_RUNNER` = `on`.
 
-On the laptop:
-1. Erase it (System Settings > General > Transfer or Reset > Erase All Content and Settings) and set up macOS with an
-   **administrator** account named exactly `runner`. Skip iCloud. Update macOS.
-2. App Store > install **Xcode** (needs an Apple ID for the App Store only). Open Xcode once and let it finish.
-3. System Settings > Users & Groups > Automatically log in as `runner` (turn FileVault off if asked: the laptop holds
-   nothing private). Lock Screen > "Turn display off on power adapter" > **Never**.
-4. GitHub > Health-Sync > Settings > Actions > Runners > New self-hosted runner > macOS. Copy the token from the
+On the laptop, logged in to your own account (it must be an administrator):
+1. Update macOS. App Store > install **Xcode**. Open Xcode once and let it finish. In Xcode > Settings > Accounts,
+   remove the Apple developer account if it is there (nothing on this laptop needs it).
+2. System Settings > Lock Screen > "Turn display off on power adapter" > **Never**. Keep FileVault on and skip
+   automatic login: after a restart, just log in once.
+3. GitHub > Health-Sync > Settings > Actions > Runners > New self-hosted runner > macOS. Copy the token from the
    `./config.sh --url ... --token XXXXX` line (valid 1 hour).
-5. Terminal:
+4. Terminal:
    `curl -fsSL https://raw.githubusercontent.com/vasylyk8/Health-Sync/main/scripts/mac-runner/setup.sh -o setup.sh && bash setup.sh XXXXX`
    Enter the Mac password when asked. When it says Done, the runner shows as **Idle** on the Runners page.
-6. Leave it plugged in, lid open, on steady Wi-Fi. After a macOS or Xcode update, tell an agent.
+5. Leave it plugged in, lid open, logged in, on steady Wi-Fi. Locking the screen is fine; logging out or shutting down
+   stops it (checks then go to GitHub's Macs). Builds use most of its memory, so it will be slow to use while one runs.
+   After a macOS or Xcode update, tell an agent.
 
 ## Rules for agents
 - Push iOS work in progress to a **draft** PR; mark it ready once, when it should pass.
