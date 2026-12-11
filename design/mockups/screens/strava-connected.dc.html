@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strava, connected</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+/*KIT*/
+</style>
+</helmet>
+<div class="k-phone k-sheet">
+<div class="k-nav"><span></span><span class="k-nav-title">Strava</span><button class="k-done">Done</button></div>
+<div class="k-sec"><div class="k-card"><div class="k-row k-small">KROK sends your new workouts to Strava automatically.</div></div><div class="k-foot">Compatible with Strava</div></div>
+<div class="k-sec"><div class="k-card"><div class="k-row" style="justify-content: flex-start"><span class="k-ok"></span><span class="k-strong">Connected</span></div></div></div>
+<div class="k-sec"><div class="k-head">Send</div><div class="k-card">
+<div class="k-row">All workouts</div>
+<div class="k-row">Choose workout types <span class="k-tick"></span></div>
+<div class="k-row">Running <span class="k-sw on" role="img" aria-label="On"></span></div>
+<div class="k-row">Outdoor Cycling <span class="k-sw on" role="img" aria-label="On"></span></div>
+<div class="k-row">Walking <span class="k-sw" role="img" aria-label="Off"></span></div>
+<div class="k-row">Add KROK insights <span class="k-sw on" role="img" aria-label="On"></span></div>
+</div><div class="k-foot">KROK asks before sending a new type.<br>KROK names each workout and adds a line like “KROK: Longest run since 12 Aug.”</div></div>
+<div class="k-sec"><div class="k-card"><div class="k-row">Past workouts <span class="k-muted">›</span></div></div></div>
+<div class="k-sec"><div class="k-head">Recent</div><div class="k-card">
+<div class="k-row" style="display: block"><div class="k-strong k-small">Morning Run</div><div class="k-sub">Tue 9 Dec, 07:12</div><div style="font-size: 13px">On Strava</div></div>
+<div class="k-row" style="display: block"><div class="k-strong k-small">Evening Ride</div><div class="k-sub">Mon 8 Dec, 18:40</div><div style="font-size: 13px">On Strava</div></div>
+</div></div>
+<div class="k-sec"><div class="k-card"><div class="k-row k-red">Disconnect Strava</div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
