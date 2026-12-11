@@ -37,6 +37,8 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       TESTER_EMAILS: ${{ secrets.TESTER_EMAILS }}
+      # Xcode may still be fetching Swift packages when fastlane first asks for build settings (fresh machine).
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: '120'
     steps:
       - if: env.HAS_SECRETS != 'true'
         run: echo "::notice::Apple/Google secrets not set yet (docs/SETUP.md). Skipping."

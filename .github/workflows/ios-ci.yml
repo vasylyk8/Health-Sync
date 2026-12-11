@@ -74,7 +74,15 @@ jobs:
           key: ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml', 'ios/.xcode-version') }}-${{ github.sha }}
           restore-keys: |
             ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml', 'ios/.xcode-version') }}-
+      # Downloads the Swift packages (Firebase) up front: on a machine with an empty cache, fastlane's settings query
+      # timed out while Xcode was still fetching them.
+      - name: Fetch Swift packages
+        run: |
+          xcodegen generate --spec project.yml
+          xcodebuild -resolvePackageDependencies -project HealthSync.xcodeproj -scheme HealthSync -derivedDataPath "${DERIVED_DATA_PATH:-DerivedData}"
       - name: Build and test
+        env:
+          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: '120'
         run: bundle exec fastlane test
       - name: Export screenshots
         if: always()
