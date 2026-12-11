@@ -27,7 +27,9 @@ jobs:
   upload:
     needs: version
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 60
+    outputs:
+      build: ${{ steps.upload.outputs.build }}
     env:
       HAS_SECRETS: ${{ secrets.ASC_KEY_P8 != '' && secrets.GCP_WIF_PROVIDER != '' }}
       GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
@@ -56,5 +58,23 @@ jobs:
         with:
           ruby-version: '3.3'
       - if: env.HAS_SECRETS == 'true'
+        id: upload
         run: |
           scripts/tasks/testflight.sh
+  # Apple's processing is waited for here, on Linux, not on the Mac (2 min typically, 70 min on 11 Dec 2026). Part of the
+  # same run, so the next TestFlight build (concurrency group above) still waits for this build number to be known.
+  ready:
+    needs: upload
+    if: needs.upload.outputs.build != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for Apple's processing, then for internal testers
+        env:
+          BUILD: ${{ needs.upload.outputs.build }}
+          BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: python3 scripts/tasks/testflight-wait.py
