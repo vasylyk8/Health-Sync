@@ -9,27 +9,34 @@ enum HealthPermissionSheet {
     static let systemHosts = ["com.apple.HealthPrivacyService", "com.apple.Health"].map { XCUIApplication(bundleIdentifier: $0) }
 
     /// In the order the sheet asks for them. "Don't Allow" never matches: labels must start with these words.
-    static let steps = ["Turn On All", "Allow All", "Allow", "Done"]
+    /// iOS 26 says "Turn On All"; iOS 27 says "Select All 90 Topics" (a text in a tappable row) and then "Allow".
+    static let steps = ["Turn On All", "Select All", "Allow All", "Allow", "Done"]
+    /// Steps that toggle (tapping twice would undo them) are tapped once per run.
+    private static let once: Set<String> = ["Turn On All", "Select All"]
+    nonisolated(unsafe) private static var tappedOnce: Set<String> = []
 
-    /// Taps at most one step; returns 1 if it tapped, else 0. Stops after 6 taps, like before.
+    /// Taps at most one step; returns 1 if it tapped, else 0. Stops after 8 taps.
     static func tapNextStep(hosts: [XCUIApplication], tag: String, stepsSoFar: Int) -> Int {
-        guard stepsSoFar < 6 else { return 0 }
+        guard stepsSoFar < 8 else { return 0 }
         // Querying an app that is not running fails the test, so skip system hosts that are not up.
         for host in hosts where host.state != .notRunning && host.state != .unknown {
-            for name in steps {
+            for name in steps where !tappedOnce.contains(name) {
                 let match = NSPredicate(format: "label BEGINSWITH[c] %@", name)
-                // Only "Turn On All" may be a cell or text; other texts (the sheet's own "Allow … to access" title) never count.
-                let queries = name == "Turn On All" ? [host.buttons, host.cells, host.switches, host.staticTexts] : [host.buttons]
+                // Only the toggles may be a cell or text; other texts (the sheet's "Allow … to access" title) never count.
+                let queries = once.contains(name) ? [host.buttons, host.cells, host.switches, host.staticTexts] : [host.buttons]
                 for query in queries {
                     let element = query.matching(match).firstMatch
-                    if element.exists && element.isHittable {
-                        // Read what it is before tapping: the tapped row or button is gone afterwards, and reading
-                        // a vanished element fails the test.
-                        let what = "\(element.elementType.rawValue) '\(element.label)'"
-                        element.tap()
-                        print("\(tag) tapped \(what)")
-                        return 1
-                    }
+                    guard element.exists else { continue }
+                    // The confirm button can sit below the fold of the sheet: scroll to it once.
+                    if !element.isHittable && !once.contains(name) { host.swipeUp() }
+                    guard element.exists && element.isHittable else { continue }
+                    // Read what it is before tapping: the tapped row or button is gone afterwards, and reading
+                    // a vanished element fails the test.
+                    let what = "\(element.elementType.rawValue) '\(element.label)'"
+                    element.tap()
+                    if once.contains(name) { tappedOnce.insert(name) }
+                    print("\(tag) tapped \(what)")
+                    return 1
                 }
             }
         }

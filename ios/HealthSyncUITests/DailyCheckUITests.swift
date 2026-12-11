@@ -16,14 +16,18 @@ final class DailyCheckUITests: XCTestCase {
         XCTAssertTrue(output.waitForExistence(timeout: 60))
         var printed = 0
         var sheetSteps = 0
-        var described = false
-        let started = Date()
-        let deadline = started.addingTimeInterval(10 * 60)
+        var descriptions = 0
+        var lastTap = Date()
+        let deadline = Date().addingTimeInterval(10 * 60)
         while Date() < deadline {
-            sheetSteps += HealthPermissionSheet.tapNextStep(hosts: hosts, tag: "DAILYUI", stepsSoFar: sheetSteps)
-            // Nothing tapped and nothing read for a minute: print what is on screen, so a changed Health sheet can be fixed.
-            if !described, sheetSteps == 0, printed <= 2, Date().timeIntervalSince(started) > 60 {
-                described = true
+            let tapped = HealthPermissionSheet.tapNextStep(hosts: hosts, tag: "DAILYUI", stepsSoFar: sheetSteps)
+            sheetSteps += tapped
+            if tapped > 0 { lastTap = Date() }
+            // Still authorizing and nothing tapped for a minute: print what is on screen (at most twice), so a changed
+            // Health sheet can be fixed from the log.
+            if descriptions < 2, printed <= 2, Date().timeIntervalSince(lastTap) > 60 {
+                descriptions += 1
+                lastTap = Date()
                 print("DAILYUI screen: " + HealthPermissionSheet.describe(hosts: hosts))
             }
             let text = output.label
