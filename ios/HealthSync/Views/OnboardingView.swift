@@ -85,7 +85,7 @@ struct OnboardingView: View {
                 .padding(.bottom, 40)
             // Both texts sit in the same place: the first slides out to the left, the second in from the right.
             ZStack(alignment: .topLeading) {
-                text(Copy.Welcome.tagline, Copy.Welcome.subtitle)
+                text(Copy.Welcome.tagline, Copy.Welcome.subtitle, note: Self.asksHowMuchHistory ? Copy.History.beforeSheet : nil)
                     .staggeredReveal(index: 2, base: 0.05)
                     .offset(x: slid ? -width : 0)
                     .opacity(slid ? 0 : 1)
@@ -111,7 +111,9 @@ struct OnboardingView: View {
         .padding(.horizontal, Theme.margin)
     }
 
-    private func text(_ headline: String, _ body: String, badge: String? = nil) -> some View {
+    /// `note`: a line under the body, just above the button. It sits in the scrolling text (not in the fixed button
+    /// area) so it never squeezes the button at large text sizes.
+    private func text(_ headline: String, _ body: String, badge: String? = nil, note: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let badge {
                 // Confirms the step that was just done; it fades after a few seconds and keeps its space.
@@ -134,6 +136,15 @@ struct OnboardingView: View {
                 .smallText()
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
+            if let note {
+                // iOS 27's Health sheet ends by asking how much history to share; KROK needs all of it.
+                Text(note)
+                    .smallText(.semibold)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
+                    .accessibilityIdentifier("historyHint")
+            }
         }
     }
 
@@ -198,14 +209,6 @@ struct OnboardingView: View {
                     .foregroundStyle(Theme.muted)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("connectStage")
-            } else if Self.asksHowMuchHistory {
-                // iOS 27's sheet ends by asking how much history to share; KROK needs all of it.
-                Text(Copy.History.beforeSheet)
-                    .smallText()
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("historyHint")
             }
         }
     }
