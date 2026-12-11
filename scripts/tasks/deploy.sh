@@ -10,7 +10,8 @@ npm ci --no-audit --no-fund
 # FINAL_SURGE_ENABLED: Final Surge is offered to everyone (owner, 9 Dec 2026). Set false to hide it again (connections keep
 # syncing until users disconnect). FINAL_SURGE_TESTERS: accounts that see it while it is switched off. The review account always
 # sees it (sample plan); the synthetic monitor never does (finalSurgeOfferedTo).
-# STRAVA_ENABLED: the Strava push pilot (docs/STRAVA.md) is off for everyone; STRAVA_TESTERS (owner) see it while off.
+# STRAVA_ENABLED: the Strava push (docs/STRAVA.md) is offered to everyone (owner decision, Dec 2026; Strava's athlete cap
+# still limits connections); set false to hide it again. STRAVA_TESTERS see it while it is off.
 # STRAVA_CLIENT_ID comes from the repository secret of the same name; the client secret goes to Secret Manager (provision.sh).
 # INSIGHTS_ENABLED: "Help us build a better KROK" is offered to everyone (owner, 8 Dec 2026, after the lawyer's approval and the
 # App Store release with the screen). INSIGHTS_TESTERS: accounts that see it while it is switched off.
@@ -28,7 +29,7 @@ FINAL_SURGE_ENABLED=${FINAL_SURGE_ENABLED:-true}
 FINAL_SURGE_TESTERS=${FINAL_SURGE_TESTERS:-be6b008f}
 FINAL_SURGE_KMS_KEY=$(cat /tmp/finalsurge-key 2>/dev/null || true)
 FINAL_SURGE_SA=$(cat /tmp/finalsurge-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
-STRAVA_ENABLED=${STRAVA_ENABLED:-false}
+STRAVA_ENABLED=${STRAVA_ENABLED:-true}
 STRAVA_TESTERS=${STRAVA_TESTERS:-be6b008f}
 STRAVA_CLIENT_ID=${STRAVA_CLIENT_ID:-}
 STRAVA_KMS_KEY=$(cat /tmp/strava-key 2>/dev/null || true)
