@@ -1,0 +1,29 @@
+# Temporary: prints the iOS 27 SDK's HealthKit API for limited-history authorization. Removed before merge.
+name: tmp-sdk-probe
+on:
+  push:
+    branches: [claude/loving-lovelace-s0kce9]
+    paths: ['.github/workflows/tmp-sdk-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          echo "SDK: $SDK"
+          HK="$SDK/System/Library/Frameworks/HealthKit.framework"
+          ls "$HK" "$HK/Headers" | head -80
+          echo "=== headers ==="
+          grep -rn -i -E "authorized|earliest|historical|history|dataAccess|readAccess" "$HK/Headers" | head -80
+          echo "=== HKHealthStore.h around Authorized ==="
+          grep -n -i -B12 -A4 "AuthorizedSample\|AuthorizationDate\|earliestAuthor" "$HK/Headers/HKHealthStore.h" || true
+          echo "=== swiftinterface ==="
+          find "$SDK" -path "*HealthKit*" -name "*.swiftinterface" | head
+          for f in $(find "$SDK" -path "*HealthKit*" -name "arm64e-apple-ios.swiftinterface" -o -path "*HealthKit*" -name "arm64-apple-ios.swiftinterface" | head -2); do
+            grep -n -i -B3 -A3 -E "authorized|earliest" "$f" | head -80
+          done
