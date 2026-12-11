@@ -9,8 +9,9 @@ enum HealthPermissionSheet {
     static let systemHosts = ["com.apple.HealthPrivacyService", "com.apple.Health"].map { XCUIApplication(bundleIdentifier: $0) }
 
     /// In the order the sheet asks for them. "Don't Allow" never matches: labels must start with these words.
-    /// iOS 26 says "Turn On All"; iOS 27 says "Select All 90 Topics" (a text in a tappable row) and then "Allow".
-    static let steps = ["Turn On All", "Select All", "Allow All", "Allow", "Done"]
+    /// iOS 26 says "Turn On All", then "Allow". iOS 27 says "Select All 90 Topics" (a text in a tappable row), then
+    /// "Continue" below the list of topics.
+    static let steps = ["Turn On All", "Select All", "Allow All", "Allow", "Continue", "Done"]
     /// Steps that toggle (tapping twice would undo them) are tapped once per run.
     private static let once: Set<String> = ["Turn On All", "Select All"]
     nonisolated(unsafe) private static var tappedOnce: Set<String> = []
@@ -39,7 +40,15 @@ enum HealthPermissionSheet {
                     // a vanished element fails the test.
                     let what = "\(element.elementType.rawValue) '\(element.label)'"
                     element.tap()
-                    if once.contains(name) { tappedOnce.insert(name) } else { confirmed = true }
+                    if once.contains(name) {
+                        tappedOnce.insert(name)
+                    } else if name == "Continue" {
+                        // A next page may follow, with its own toggles and confirm button.
+                        tappedOnce = []
+                        scrolls = 0
+                    } else {
+                        confirmed = true
+                    }
                     print("\(tag) tapped \(what)")
                     return 1
                 }
