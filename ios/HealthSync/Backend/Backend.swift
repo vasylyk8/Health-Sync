@@ -176,7 +176,7 @@ protocol Backend: Uploader {
     func disconnectStrava() async throws
     /// Hands one workout's FIT file (gzip, base64) to the server, which checks it and sends it to Strava.
     /// `manual`: the person picked it under "Past workouts" (may be from before connecting, up to 30 days old).
-    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool) async throws -> StravaUploadAnswer
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
 }
 
 extension Backend {
@@ -186,7 +186,7 @@ extension Backend {
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }
-    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {}
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {}
     func sendFeedback(kind: String, text: String, appVersion: String) async throws -> String { throw BackendError.notConfigured }

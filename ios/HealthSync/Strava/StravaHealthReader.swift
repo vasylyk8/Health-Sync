@@ -13,6 +13,11 @@ struct StravaWorkout: Equatable, Sendable {
     var actName: String
     var source: StravaSourceClass
     var indoor: Bool
+    /// For the "Recent workouts" line only: Apple's duration (without pauses), total distance, and the recording app's
+    /// name when it is not Apple's (e.g. "Hevy"). Never sent anywhere.
+    var durationS: Double? = nil
+    var distanceM: Double? = nil
+    var appName: String? = nil
 }
 
 /// What the push reads from Apple Health. A protocol so the pipeline can be tested without HealthKit.
@@ -102,8 +107,26 @@ final class HealthKitStravaHealth: StravaHealth, @unchecked Sendable {
             StravaWorkout(id: w.uuid.uuidString.uppercased(), startMs: w.startDate.msValue, endMs: w.endDate.msValue,
                           actName: WorkoutNames.name(w.workoutActivityType),
                           source: rules.classify(bundleId: w.sourceRevision.source.bundleIdentifier, metadata: w.metadata),
-                          indoor: StravaRules.truthy(w.metadata?[HKMetadataKeyIndoorWorkout]))
+                          indoor: StravaRules.truthy(w.metadata?[HKMetadataKeyIndoorWorkout]),
+                          durationS: w.duration > 0 ? w.duration : nil, distanceM: Self.totalDistance(w),
+                          appName: Self.appName(w.sourceRevision.source))
         }
+    }
+
+    /// Apple's total distance in metres (the same statistic the synced copy uses), nil when the workout has none.
+    private static func totalDistance(_ w: HKWorkout) -> Double? {
+        for name in distanceIds {
+            if let type = quantityType(name), let sum = w.allStatistics[type]?.sumQuantity() { return sum.doubleValue(for: .meter()) }
+        }
+        let d = w.totalDistance?.doubleValue(for: .meter())
+        return (d ?? 0) > 0 ? d : nil
+    }
+
+    /// The recording app's name, only when it is not Apple's own (Workout app, Fitness, Health).
+    private static func appName(_ source: HKSource) -> String? {
+        if source.bundleIdentifier.hasPrefix("com.apple.") { return nil }
+        let name = source.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
     }
 
     func workoutTypes() async throws -> [String] {

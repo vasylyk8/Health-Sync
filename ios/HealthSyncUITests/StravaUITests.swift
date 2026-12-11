@@ -76,31 +76,87 @@ final class StravaUITests: XCTestCase {
         connect.tap()
 
         XCTAssertTrue(element(app, "stravaStatus").waitForExistence(timeout: 10))
-        // "Automatically sync": Some workouts shows the person's own types in their own box below.
+        XCTAssertTrue(app.buttons["stravaDone"].exists, "nothing changed yet: Done")
+        XCTAssertFalse(app.buttons["stravaSave"].exists)
+        // "Automatically sync": Some workouts lists the person's own types inside the same box.
         XCTAssertFalse(app.switches["stravaType.Running"].exists, "no type list while All workouts is chosen")
         let some = app.buttons["Some workouts"]
         scrollTo(app, some)
         some.tap()
+        // A change waits for Save; Cancel appears.
+        XCTAssertTrue(app.buttons["stravaSave"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["stravaCancel"].exists)
+        XCTAssertFalse(app.buttons["stravaDone"].exists)
         let running = app.switches["stravaType.Running"]
         XCTAssertTrue(scrollTo(app, running))
+        // Tap the switch itself (the right end of the row): a tap on the label does not flip it on newer iOS.
+        running.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(running.value as? String, "1", "Running is ticked")
         XCTAssertTrue(scrollTo(app, app.switches["stravaType.Cycling"]))
         XCTAssertFalse(app.switches["stravaType.Downhill Skiing"].exists)
-        XCTAssertFalse(app.switches["stravaSkipApple"].exists)
         XCTAssertFalse(app.switches["stravaKrokLine"].exists, "the KROK line is always on")
-        capture(app, "review-strava-settings")
+        XCTAssertFalse(app.staticTexts["Compatible with Strava"].exists, "no brand line on the connected screen")
+        app.swipeDown()
+        sleep(1)
+        capture(app, "review-strava-settings-unsaved")
 
-        // Recent workouts: the run from before connecting can be synced by hand; Strava's own copy can't.
+        // Cancel asks first; keeping the edits leaves Save in place. (Newer iOS shows the question as a pop-over without
+        // its cancel button: tapping outside it keeps editing.)
+        app.buttons["stravaCancel"].tap()
+        let discard = app.buttons["Discard changes"].firstMatch
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        sleep(1)
+        capture(app, "review-strava-discard")
+        let keep = app.buttons["Keep editing"].firstMatch
+        if keep.exists && keep.isHittable {
+            keep.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        }
+        XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["stravaSave"].waitForExistence(timeout: 3))
+        XCTAssertTrue(scrollTo(app, running))
+        XCTAssertEqual(running.value as? String, "1", "keeping the edits kept Running ticked")
+
+        // Save closes the sheet; reopening shows the saved choice and Done again.
+        app.buttons["stravaSave"].tap()
+        XCTAssertTrue(app.buttons["strava"].waitForExistence(timeout: 10))
+        openSheet(app)
+        XCTAssertTrue(app.buttons["stravaDone"].waitForExistence(timeout: 5))
+        XCTAssertTrue(scrollTo(app, app.switches["stravaType.Running"]), "Some workouts was saved")
+        XCTAssertEqual(app.switches["stravaType.Running"].value as? String, "1")
+
+        // Recent workouts: date, distance and the recording app; the run from before connecting can be synced by hand.
         let recentRow = element(app, "stravaRecent")
         XCTAssertTrue(scrollTo(app, recentRow))
         recentRow.tap()
-        let sync = app.buttons["stravaSync.0F0F0F0F-0000-4000-8000-000000000001"]
+        let runId = "0F0F0F0F-0000-4000-8000-000000000001"
+        let sync = app.buttons["stravaSync.\(runId)"]
         XCTAssertTrue(sync.waitForExistence(timeout: 10))
+        let detail = element(app, "stravaDetail.\(runId)")
+        XCTAssertTrue(detail.label.contains("Runna"), "the recording app is named: \(detail.label)")
+        XCTAssertTrue(detail.label.contains("5.0 km") || detail.label.contains("3.1 mi"), detail.label)
         XCTAssertTrue(element(app, "stravaCantSync.0F0F0F0F-0000-4000-8000-000000000002").exists)
         capture(app, "review-strava-recent")
         sync.tap()
-        XCTAssertTrue(element(app, "stravaSynced.0F0F0F0F-0000-4000-8000-000000000001").waitForExistence(timeout: 10))
+        let synced = element(app, "stravaSynced.\(runId)")
+        XCTAssertTrue(synced.waitForExistence(timeout: 10))
         XCTAssertFalse(sync.exists)
         capture(app, "review-strava-recent-synced")
+
+        // Tapping a synced workout offers "Sync again"; the fake Strava still has it, so the row says so for a moment.
+        element(app, "stravaRow.\(runId)").tap()
+        // The question shows as a pop-over on newer iOS, an action sheet on older; take the button inside it.
+        let inPopover = app.popovers.buttons["Sync again"].firstMatch, inSheet = app.sheets.buttons["Sync again"].firstMatch
+        _ = inPopover.waitForExistence(timeout: 5) || inSheet.waitForExistence(timeout: 1)
+        let again = inPopover.exists ? inPopover : inSheet.exists ? inSheet : app.buttons["Sync again"].firstMatch
+        XCTAssertTrue(again.waitForExistence(timeout: 5))
+        sleep(1)
+        capture(app, "review-strava-sync-again")
+        again.tap()
+        XCTAssertTrue(element(app, "stravaAlready.\(runId)").waitForExistence(timeout: 10))
+        capture(app, "review-strava-already")
+        XCTAssertTrue(synced.waitForExistence(timeout: 10), "back to Synced")
         goBack(app)
 
         let disconnect = app.buttons["stravaDisconnect"]

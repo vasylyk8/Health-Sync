@@ -931,6 +931,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var stravaRecentLoading = false
     /// Workouts being synced by hand right now (their rows show "Syncing…").
     @Published private(set) var stravaSending: Set<String> = []
+    /// Rows that just answered "Already on Strava" after Sync again (for a few seconds).
+    @Published private(set) var stravaAlready: Set<String> = []
+    /// A short confirmation at the bottom of "Recent workouts" ("Synced to Strava again").
+    @Published var stravaNotice: String?
     /// The latest settings change; an older server answer arriving late does not undo a newer tap.
     private var stravaSettingsSeq = 0
     private var observingRoutes = false
@@ -998,21 +1002,33 @@ final class AppModel: ObservableObject {
         stravaRecent = await push.recentWorkouts()
     }
 
-    /// The person tapped Sync on a row of "Recent workouts".
-    func syncStravaWorkout(_ w: StravaWorkout) async {
+    /// The person tapped Sync on a row of "Recent workouts", or "Sync again" on a synced one.
+    func syncStravaWorkout(_ w: StravaWorkout, again: Bool = false) async {
         guard let push = stravaPush, !stravaSending.contains(w.id) else { return }
         stravaSending.insert(w.id)
-        defer { stravaSending.remove(w.id) }
-        await push.sendNow(w)
+        await push.sendNow(w, again: again)
         await refreshStravaItems()
         await refreshStatus()
         stravaRecent = await push.recentWorkouts()
+        stravaSending.remove(w.id)
+        guard again else { return }
+        let state = await push.items().first { $0.id == w.id }?.reason
+        if state == "duplicate" {
+            // Strava still has it: say so for a moment, then the row reads Synced again.
+            stravaAlready.insert(w.id)
+            try? await Task.sleep(for: .seconds(4))
+            stravaAlready.remove(w.id)
+        } else if state == "processed" || state == "posted" {
+            stravaNotice = Copy.Strava.syncedAgain
+            try? await Task.sleep(for: .seconds(3))
+            if stravaNotice == Copy.Strava.syncedAgain { stravaNotice = nil }
+        }
     }
 
     /// What a row of "Recent workouts" shows, from the phone's record and KROK's server record.
     func stravaRowStatus(_ row: StravaRecentRow) -> StravaRowStatus {
         let delivery = strava?.recent.first { $0.workoutId == row.id }?.state
-        return StravaRowStatus.of(row, delivery: delivery, sending: stravaSending.contains(row.id))
+        return StravaRowStatus.of(row, delivery: delivery, sending: stravaSending.contains(row.id), already: stravaAlready.contains(row.id))
     }
 
     func loadStravaTypes() async {
@@ -1067,8 +1083,10 @@ final class AppModel: ObservableObject {
         n == 0 ? "0" : n == 1 ? "1" : n <= 3 ? "2-3" : "4+"
     }
 
-    func setStravaSettings(_ next: StravaStatus.Settings) async {
-        guard next != stravaSettings else { return }
+    /// Returns false when the server refused the change (the message is in `errorMessage`).
+    @discardableResult
+    func setStravaSettings(_ next: StravaStatus.Settings) async -> Bool {
+        guard next != stravaSettings else { return true }
         // The types on screen count as seen: a later workout of an unticked one is skipped without asking.
         if next.mode == "types", let push = stravaPush { await push.noteKnownTypes(stravaUserTypes) }
         // The screen follows the tap at once; the server's answer then replaces it (or the change is undone).
@@ -1079,12 +1097,14 @@ final class AppModel: ObservableObject {
         do {
             let answer = try await backend.setStravaSettings(next)
             reportProductEvent("strava_settings_changed", extra: ["stravaMode": next.mode, "typesBucket": Self.stravaTypesBucket(next.types.count)])
-            guard seq == stravaSettingsSeq else { return }
+            guard seq == stravaSettingsSeq else { return true }
             status.strava = answer
             await applyStravaStatus()
+            return true
         } catch {
             if seq == stravaSettingsSeq { status.strava?.settings = previous }
             errorMessage = friendly(error)
+            return false
         }
     }
 

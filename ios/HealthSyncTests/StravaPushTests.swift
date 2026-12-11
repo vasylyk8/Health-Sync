@@ -134,6 +134,36 @@ final class StravaPushTests: XCTestCase {
         XCTAssertEqual(StravaRowStatus.of(row, delivery: "delivery_unknown", sending: false), .check)
         await run()
         XCTAssertEqual(backend.stravaUploads, ["P"], "never sent twice")
+
+        // "Sync again" (deleted on Strava?): offered on the synced row, sent once more and marked as such for the server.
+        XCTAssertTrue(row.canSyncAgain)
+        XCTAssertFalse(recent[0].canSyncAgain, "never for Strava's own copies")
+        await push.sendNow(old, again: true)
+        XCTAssertEqual(backend.stravaUploads, ["P", "P"])
+        XCTAssertEqual(backend.stravaAgainUploads, ["P"])
+        let again = await item("P")
+        XCTAssertEqual(again?.state, .sent)
+        XCTAssertEqual(again?.reason, "duplicate", "the fake Strava still had it")
+        XCTAssertNil(again?.again, "cleared once the server answered")
+        XCTAssertEqual(StravaRowStatus.of(row, delivery: "duplicate", sending: false, already: true), .already)
+        XCTAssertEqual(StravaRowStatus.of(row, delivery: "duplicate", sending: false), .synced)
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["P", "P"], "nothing more afterwards")
+    }
+
+    func testRecentRowDetailLine() {
+        func w(dist: Double?, secs: Double?, app: String?) -> StravaWorkout {
+            StravaWorkout(id: "X", startMs: 0, endMs: 3_900_000, actName: "Running", source: .thirdParty, indoor: false,
+                          durationS: secs, distanceM: dist, appName: app)
+        }
+        XCTAssertEqual(StravaRecentLine.detail(w(dist: 18_031, secs: 6_162, app: nil), metric: true), "18.0 km")
+        XCTAssertEqual(StravaRecentLine.detail(w(dist: 50, secs: 2_900, app: nil), metric: true), "50 m")
+        XCTAssertEqual(StravaRecentLine.detail(w(dist: nil, secs: 3_870, app: "Hevy"), metric: true), "1 h 5 min · Hevy")
+        XCTAssertEqual(StravaRecentLine.detail(w(dist: nil, secs: 2_700, app: nil), metric: true), "45 min")
+        XCTAssertEqual(StravaRecentLine.detail(w(dist: nil, secs: nil, app: nil), metric: true), "1 h 5 min", "falls back to start and end")
+        XCTAssertEqual(StravaRecentLine.detail(w(dist: nil, secs: 7_200, app: nil), metric: true), "2 h")
+        XCTAssertEqual(StravaRecentLine.detail(w(dist: 16_093.44, secs: nil, app: "Runna"), metric: false), "10.0 mi · Runna")
+        XCTAssertEqual(StravaRecentLine.detail(w(dist: 45.72, secs: nil, app: nil), metric: false), "50 yd")
     }
 
     func testPastWorkoutRetriesUntilTheServerHasIt() async {

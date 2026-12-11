@@ -191,7 +191,6 @@ enum Copy {
         static let sendTitle = "Automatically sync"
         static let allWorkouts = "All workouts"
         static let chooseTypes = "Some workouts"
-        static let typesTitle = "Sync these types"
         static let loadingTypes = "Loading your workout types…"
         static let noTypes = "No workouts yet."
         static let waitingTitle = "Needs your answer"
@@ -210,6 +209,15 @@ enum Copy {
         static let failed = "Failed"
         static let check = "Check Strava"
         static let cantSync = "Can’t sync"
+        static let already = "Already on Strava"
+        static let syncAgain = "Sync again"
+        static let syncAgainMessage = "If you deleted this workout on Strava, you can sync it again. If it’s still there, nothing changes."
+        static let syncedAgain = "Synced to Strava again"
+        static let save = "Save"
+        static let cancel = "Cancel"
+        static let discardTitle = "Discard your changes?"
+        static let discard = "Discard changes"
+        static let keepEditing = "Keep editing"
         static let disconnect = "Disconnect Strava"
         static let disconnectConfirm = "Disconnect"
         static let disconnectMessage = "KROK stops syncing. Synced workouts stay on Strava."
@@ -235,6 +243,7 @@ enum Copy {
             case .sync: return sync
             case .syncing: return syncingNow
             case .synced: return synced
+            case .already: return already
             case .failed: return failed
             case .check: return check
             case .cantSync: return cantSync

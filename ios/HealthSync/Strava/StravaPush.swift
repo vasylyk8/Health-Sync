@@ -38,6 +38,8 @@ struct StravaPushItem: Codable, Equatable, Sendable {
     var reported: String?
     /// The person sent it from "Past workouts" (nil on items saved by older versions).
     var manual: Bool?
+    /// The person tapped "Sync again" (it may have been deleted on Strava); cleared once the server answered.
+    var again: Bool?
 }
 
 /// One row of "Recent workouts": a workout from the last 30 days and the phone's record of it (nil: never queued).
@@ -46,7 +48,38 @@ struct StravaRecentRow: Equatable, Sendable, Identifiable {
     var item: StravaPushItem?
     /// A Sync button is shown.
     var canSync: Bool
+    /// Tapping a synced row offers "Sync again" (KROK sent it; a kind Strava takes).
+    var canSyncAgain = false
     var id: String { workout.id }
+}
+
+/// The second line of a "Recent workouts" row after the date: the distance (or the time when there is none), then the
+/// recording app when it is not Apple's, e.g. "18.0 km", "1 h 5 min · Hevy", "50 m".
+enum StravaRecentLine {
+    static func detail(_ w: StravaWorkout, metric: Bool) -> String {
+        var parts: [String] = []
+        if let d = w.distanceM, d > 0 {
+            parts.append(distance(d, metric: metric))
+        } else {
+            let s = w.durationS ?? Double(w.endMs - w.startMs) / 1000
+            if s >= 60 { parts.append(duration(s)) }
+        }
+        if let app = w.appName, !app.isEmpty { parts.append(app) }
+        return parts.joined(separator: " · ")
+    }
+
+    static func distance(_ m: Double, metric: Bool) -> String {
+        if metric {
+            return m < 1_000 ? "\(Int(m.rounded())) m" : String(format: "%.1f km", m / 1_000)
+        }
+        let miles = m / 1_609.344
+        return miles < 0.1 ? "\(Int((m / 0.9144).rounded())) yd" : String(format: "%.1f mi", miles)
+    }
+
+    static func duration(_ s: Double) -> String {
+        let minutes = Int((s / 60).rounded())
+        return minutes < 60 ? "\(minutes) min" : (minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min")
+    }
 }
 
 /// What a row of "Recent workouts" shows on its right. Kept to a few: Sync (a button), Syncing…, Synced, Failed, Check Strava
@@ -55,13 +88,16 @@ enum StravaRowStatus: Equatable, Sendable {
     case sync
     case syncing
     case synced
+    /// After "Sync again": Strava still had it, so nothing changed (shown for a few seconds, then Synced again).
+    case already
     case failed
     case check
     case cantSync(String)
 
     /// `delivery` is the server's record for a sent workout (KROK's own, never Strava's data); `sending` is a Sync tap in flight.
-    static func of(_ row: StravaRecentRow, delivery: String?, sending: Bool) -> StravaRowStatus {
+    static func of(_ row: StravaRecentRow, delivery: String?, sending: Bool, already: Bool = false) -> StravaRowStatus {
         if sending { return .syncing }
+        if already { return .already }
         if row.canSync { return .sync }
         switch row.workout.source {
         case .stravaOrigin: return .cantSync("strava_origin")
@@ -275,7 +311,7 @@ actor StravaPush {
             let item = items[w.id]
             let sendable = (w.source == .thirdParty || w.source == .appleNative) && rules.fitSport(actName: w.actName, indoor: w.indoor) != nil
             let open = item.map { $0.state == .skipped && !Self.finalSkips.contains($0.reason ?? "") } ?? true
-            return StravaRecentRow(workout: w, item: item, canSync: sendable && open)
+            return StravaRecentRow(workout: w, item: item, canSync: sendable && open, canSyncAgain: sendable && item?.state == .sent)
         }
     }
 
@@ -284,11 +320,12 @@ actor StravaPush {
     private static let finalSkips: Set<String> = ["overlaps_strava_copy", "not_found", "strava_origin", "manual_entry"]
 
     /// The person tapped Sync in "Recent workouts": it goes now, without waiting for its route (it is old enough).
-    func sendNow(_ w: StravaWorkout) async {
+    /// `again`: "Sync again" on a workout KROK already sent (the person may have deleted it on Strava).
+    func sendNow(_ w: StravaWorkout, again: Bool = false) async {
         guard store.load().config != nil else { return }
         var s = store.load()
         let item = StravaPushItem(id: w.id, startMs: w.startMs, endMs: w.endMs, actName: w.actName,
-                                  firstSeen: now().addingTimeInterval(-Self.routeWait), state: .waiting, manual: true)
+                                  firstSeen: now().addingTimeInterval(-Self.routeWait), state: .waiting, manual: true, again: again ? true : nil)
         s.items[w.id] = item
         store.save(s)
         _ = await step(item, w)
@@ -419,12 +456,12 @@ actor StravaPush {
         }
         let gz = Gzip.compress(FITEncoder.encode(input)).base64EncodedString()
         do {
-            let answer = try await backend.stravaUpload(workoutId: w.id, connGen: config.connGen, startHint: w.startMs, fitGzip: gz, manual: manual)
+            let answer = try await backend.stravaUpload(workoutId: w.id, connGen: config.connGen, startHint: w.startMs, fitGzip: gz, manual: manual, again: item.again == true)
             switch answer {
             case .sent(let state), .already(let state):
-                change(item.id) { $0.state = .sent; $0.reason = state; $0.nextTry = nil }
+                change(item.id) { $0.state = .sent; $0.reason = state; $0.nextTry = nil; $0.again = nil }
             case .skipped(let why):
-                change(item.id) { $0.state = .skipped; $0.reason = why; $0.nextTry = nil }
+                change(item.id) { $0.state = .skipped; $0.reason = why; $0.nextTry = nil; $0.again = nil }
             case .retry(let why, let afterMs):
                 if why == "not_synced_yet" && now().timeIntervalSince(item.firstSeen) > Self.syncWait {
                     change(item.id) { $0.state = .skipped; $0.reason = "not_synced" }
