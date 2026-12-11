@@ -23,9 +23,10 @@ wait, and agents checking back on 40-minute timers.
 - **Apple hiccups**: TestFlight retries App Store Connect server errors twice instead of rebuilding.
 - **Xcode is pinned** in `ios/.xcode-version` (`scripts/ci/select-xcode.sh`, no sudo). A bare major version (`27`)
   takes the newest installed 27.x. Change it on purpose, in its own PR, after a green run with the new version.
-- **Xcode 27 machines were tried and rolled back** (PR 178, 11 Dec 2026): on GitHub's `xcode-27` image the 30 screen
-  tests took ~13 min instead of ~10, Ruby setup took 8 min, and `daily-check` hung at the iOS 27 Health permission
-  step (no permission sheet in the app's screen tree). Stay on `macos-latest` + 26.6 until that is solved.
+- **Xcode 27.2** on GitHub's `xcode-27` image (macOS 27, standard size, free for this public repo), matching the laptop
+  runner. A first try on 11 Dec 2026 was rolled back (screen tests ~30% slower, `daily-check` stuck at the iOS 27
+  Health permission step); the second try fixes the permission step. The manual bench workflows still use
+  `macos-latest`.
 - **Simulators** are picked by `scripts/ci/pick-simulator.sh` (newest iOS; a regular "iPhone NN Pro", or the smallest
   for `qa-ios`), never a hard-coded name, and boot in the background while the build runs.
 
