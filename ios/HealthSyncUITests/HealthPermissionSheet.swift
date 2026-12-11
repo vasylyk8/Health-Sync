@@ -14,6 +14,11 @@ enum HealthPermissionSheet {
     /// Steps that toggle (tapping twice would undo them) are tapped once per run.
     private static let once: Set<String> = ["Turn On All", "Select All"]
     nonisolated(unsafe) private static var tappedOnce: Set<String> = []
+    /// iOS 27 shows its Allow button only after the long list of topics: scroll down to it, at most this many times.
+    private static let maxScrolls = 25
+    nonisolated(unsafe) private static var scrolls = 0
+    /// Set once a confirm button (Allow, Done) was tapped: the sheet is gone, so no more scrolling.
+    nonisolated(unsafe) private static var confirmed = false
 
     /// Taps at most one step; returns 1 if it tapped, else 0. Stops after 8 taps.
     static func tapNextStep(hosts: [XCUIApplication], tag: String, stepsSoFar: Int) -> Int {
@@ -34,11 +39,17 @@ enum HealthPermissionSheet {
                     // a vanished element fails the test.
                     let what = "\(element.elementType.rawValue) '\(element.label)'"
                     element.tap()
-                    if once.contains(name) { tappedOnce.insert(name) }
+                    if once.contains(name) { tappedOnce.insert(name) } else { confirmed = true }
                     print("\(tag) tapped \(what)")
                     return 1
                 }
             }
+        }
+        // Everything was selected but no confirm button is on screen yet: scroll the sheet down one page.
+        if !tappedOnce.isEmpty, !confirmed, scrolls < maxScrolls, let host = hosts.first, host.state == .runningForeground {
+            scrolls += 1
+            host.swipeUp(velocity: .fast)
+            if scrolls == 1 || scrolls % 5 == 0 { print("\(tag) scrolled the Health sheet (\(scrolls))") }
         }
         return 0
     }
