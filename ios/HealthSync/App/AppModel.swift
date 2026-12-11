@@ -926,10 +926,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var stravaUserTypes: [String] = []
     /// Reading the person's workout types from Apple Health (a spinner under "Choose workout types").
     @Published private(set) var stravaTypesLoading = false
-    /// "Past workouts": the last 30 days that could still be sent, newest first.
-    @Published private(set) var stravaPast: [StravaWorkout] = []
-    @Published private(set) var stravaPastLoading = false
-    /// Past workouts being sent right now (their Send buttons show a spinner).
+    /// "Recent workouts": every workout of the last 30 days, newest first (at most 50).
+    @Published private(set) var stravaRecent: [StravaRecentRow] = []
+    @Published private(set) var stravaRecentLoading = false
+    /// Workouts being synced by hand right now (their rows show "Syncing…").
     @Published private(set) var stravaSending: Set<String> = []
     /// The latest settings change; an older server answer arriving late does not undo a newer tap.
     private var stravaSettingsSeq = 0
@@ -962,7 +962,7 @@ final class AppModel: ObservableObject {
     private func forgetStrava() {
         let push = stravaPush
         stravaItems = []
-        stravaPast = []
+        stravaRecent = []
         stravaPendingTypes = []
         Task { await push?.update(config: nil) }
     }
@@ -991,21 +991,28 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func loadStravaPast() async {
+    func loadStravaRecent() async {
         guard let push = stravaPush else { return }
-        stravaPastLoading = true
-        defer { stravaPastLoading = false }
-        stravaPast = await push.pastWorkouts()
+        stravaRecentLoading = true
+        defer { stravaRecentLoading = false }
+        stravaRecent = await push.recentWorkouts()
     }
 
-    /// The person tapped Send on a past workout.
-    func sendStravaPast(_ w: StravaWorkout) async {
+    /// The person tapped Sync on a row of "Recent workouts".
+    func syncStravaWorkout(_ w: StravaWorkout) async {
         guard let push = stravaPush, !stravaSending.contains(w.id) else { return }
         stravaSending.insert(w.id)
         defer { stravaSending.remove(w.id) }
         await push.sendNow(w)
         await refreshStravaItems()
-        stravaPast = await push.pastWorkouts()
+        await refreshStatus()
+        stravaRecent = await push.recentWorkouts()
+    }
+
+    /// What a row of "Recent workouts" shows, from the phone's record and KROK's server record.
+    func stravaRowStatus(_ row: StravaRecentRow) -> StravaRowStatus {
+        let delivery = strava?.recent.first { $0.workoutId == row.id }?.state
+        return StravaRowStatus.of(row, delivery: delivery, sending: stravaSending.contains(row.id))
     }
 
     func loadStravaTypes() async {

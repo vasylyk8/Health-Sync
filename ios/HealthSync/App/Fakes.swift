@@ -85,7 +85,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     var strava: StravaStatus?
     var stravaFull = false
     private(set) var stravaUploads: [String] = []
-    /// Uploads the person picked under "Past workouts".
+    /// Uploads the person synced from "Recent workouts".
     private(set) var stravaManualUploads: [String] = []
     /// What `stravaUpload` answers (unit tests set it).
     var stravaAnswer: StravaUploadAnswer = .sent("posted")
@@ -110,6 +110,12 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock {
             stravaUploads.append(workoutId)
             if manual { stravaManualUploads.append(workoutId) }
+            // Strava finishes at once in the fake, so "Recent workouts" shows the row as Synced.
+            if case .sent = stravaAnswer, var s = strava {
+                let now = Date().timeIntervalSince1970 * 1000
+                s.recent.insert(.init(workoutId: workoutId, state: "processed", reason: nil, handedAt: now, updatedAt: now), at: 0)
+                strava = s
+            }
             return stravaAnswer
         }
     }
@@ -184,8 +190,14 @@ struct FakeStravaHealth: StravaHealth {
         let end = Int64((Date().timeIntervalSince1970 - 3 * 86_400) * 1000)
         return StravaWorkout(id: pastRunId, startMs: end - 1_800_000, endMs: end, actName: "Running", source: .thirdParty, indoor: false)
     }()
+    /// Strava's own copy of a ride (written back to Apple Health by the Strava app): listed, but never synced.
+    static let stravaRideId = "0F0F0F0F-0000-4000-8000-000000000002"
+    private static let stravaRide: StravaWorkout = {
+        let end = Int64((Date().timeIntervalSince1970 - 5 * 86_400) * 1000)
+        return StravaWorkout(id: stravaRideId, startMs: end - 3_600_000, endMs: end, actName: "Cycling", source: .stravaOrigin, indoor: false)
+    }()
     func workouts(endedAfter: Date) async throws -> [StravaWorkout] {
-        Double(Self.pastRun.endMs) / 1000 >= endedAfter.timeIntervalSince1970 ? [Self.pastRun] : []
+        [Self.pastRun, Self.stravaRide].filter { Double($0.endMs) / 1000 >= endedAfter.timeIntervalSince1970 }
     }
     func hasRoute(_ workoutId: String) async throws -> Bool? { workoutId == Self.pastRunId ? true : nil }
     func fitInput(_ workout: StravaWorkout, sport: (sport: Int, subSport: Int)) async throws -> FITInput? {

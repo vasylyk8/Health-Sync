@@ -57,14 +57,14 @@ describe('Strava titles', () => {
     expect(describeWorkout(input({ indoor: true }), NOW).name).toBe('Treadmill Run · 8.0 km');
     const strength = describeWorkout({ ...input(), actName: 'Traditional Strength Training', distM: null, track: [], endMs: input().startMs + 45 * 60_000 }, NOW);
     expect(strength.name).toBe('Strength · 45 min');
-    expect(strength.description).toMatch(/^KROK: 1st strength session in 30 days\.$/);
+    expect(strength.description).toMatch(/^🐊 Synced with KROK: 1st strength session in 30 days\.$/);
   });
 });
 
 describe('The KROK line', () => {
-  it('always starts with "KROK:" and keeps at most two insights', () => {
+  it('always starts with "🐊 Synced with KROK:" and keeps at most two insights', () => {
     const d = describeWorkout(input(), NOW);
-    expect(d.description).toMatch(/^KROK: /);
+    expect(d.description).toMatch(/^🐊 Synced with KROK: /);
     expect((d.description!.match(/\./g) ?? []).length).toBeLessThanOrEqual(4);
   });
 
@@ -108,5 +108,62 @@ describe('The KROK line', () => {
   it('formats dates in the workout\'s time zone, with the year only when it differs', () => {
     const lastYear = describeWorkout(input({ km: 21, history: [run(400 - 40, 22), run(3, 8)] }), NOW);
     expect(lastYear.description).toMatch(/since \d+ \w+ 2025\./);
+  });
+});
+
+describe('Strava lifetime and calendar insights', () => {
+  const insightsOf = (d: { description: string | null }) => d.description ?? '';
+
+  it('marks a lifetime distance passing a round number, with a marathon comparison', () => {
+    // 247 km before (one run every 2 days), then 8 km: passes 250 km.
+    const history = Array.from({ length: 38 }, (_, i) => run(400 - i * 2, 6.5));
+    const d = describeWorkout(input({ history }), NOW);
+    expect(insightsOf(d)).toMatch(/Passed 250 km of running \(6 marathons’ worth\)\./);
+  });
+
+  it('marks the 100th run recorded and puts it first', () => {
+    const history = Array.from({ length: 99 }, (_, i) => run(5 + i * 3, 5));
+    expect(insightsOf(describeWorkout(input({ km: 5, history }), NOW))).toMatch(/^🐊 Synced with KROK: 100th run recorded\./);
+  });
+
+  it('counts weeks in a row', () => {
+    const history = Array.from({ length: 12 }, (_, i) => run(7 * (i + 1), 5));
+    expect(insightsOf(describeWorkout(input({ km: 5, history }), NOW))).toMatch(/Running every week for 13 weeks\./);
+  });
+
+  it('says "yet" only with a year or more of history', () => {
+    const history = Array.from({ length: 30 }, (_, i) => run(20 + i * 14, 10));
+    expect(insightsOf(describeWorkout(input({ km: 21, history }), NOW))).toMatch(/Longest run yet\./);
+    const short = Array.from({ length: 10 }, (_, i) => run(20 + i * 20, 10));
+    expect(insightsOf(describeWorkout(input({ km: 21, history: short }), NOW))).not.toMatch(/yet/);
+  });
+
+  it('finds the biggest month', () => {
+    // 6 earlier months of 40 km, then 3 runs earlier this month (10 Dec): 30 km + 21 km today.
+    const earlier = Array.from({ length: 24 }, (_, i) => run(40 + i * 7.5, 10));
+    const thisMonth = [run(2, 10), run(5, 10), run(8, 10)];
+    expect(insightsOf(describeWorkout(input({ km: 21, history: [...earlier, ...thisMonth] }), NOW))).toMatch(/Biggest month of running/);
+  });
+
+  it('compares big climbs with the Eiffel Tower', () => {
+    const hills = track(20, 330, { alt: (m) => 100 + 150 * Math.abs(Math.sin(m / 1500)) });
+    const d = describeWorkout({ ...input({ km: 20, track: hills.pts, endMs: hills.pts[0]!.t + hills.ms }), history: [] }, NOW);
+    expect(insightsOf(d)).toMatch(/Climbed \d\.\d× the height of the Eiffel Tower\./);
+  });
+
+  it('gives strength sessions hours and yearly counts, never weights', () => {
+    const lift = (daysAgo: number): PastWorkout => ({ ...run(daysAgo, 0, 50), actName: 'Traditional Strength Training', distM: null });
+    const history = Array.from({ length: 10 }, (_, i) => lift(3 + i * 4));
+    const d = describeWorkout({ ...input(), actName: 'Traditional Strength Training', distM: null, track: [], endMs: input().startMs + 45 * 60_000, history }, NOW);
+    expect(d.description).toMatch(/strength sessions in 2026|strength session in 7 days|every week/);
+    expect(d.description).not.toMatch(/kg|1RM|reps/);
+  });
+});
+
+describe('Strava yearly totals', () => {
+  it('marks this year passing a round number', () => {
+    // 1,995 km so far this year (150 runs of 13.3 km), 260 km last year, then 12 km on 10 Dec: the year passes 2,000.
+    const history = [...Array.from({ length: 150 }, (_, i) => run(1 + i * 2.2, 13.3)), ...Array.from({ length: 26 }, (_, i) => run(400 + i * 3, 10))];
+    expect(describeWorkout(input({ km: 12, history }), NOW).description).toMatch(/Passed 2,000 km of running in 2026\./);
   });
 });

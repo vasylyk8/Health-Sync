@@ -9,11 +9,9 @@ struct FinalSurgeSheet: View {
     @State private var password = ""
     @State private var error: String?
     @State private var confirmDisconnect = false
-    @State private var webPage: WebPage?
     @FocusState private var focused: Field?
     private enum Field { case email, password }
     private static let switchOn = Color.green
-    private static let resetURL = URL(string: "https://www.finalsurge.com/login")!
 
     private var fs: FinalSurgeStatus { model.finalSurge ?? .notConnected }
     private var showLogin: Bool { !fs.connected || fs.needsReconnect }
@@ -22,10 +20,10 @@ struct FinalSurgeSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                // Plain text (no box): what this is, or how the plan is doing once connected.
                 Section {
-                    Text(Copy.FinalSurge.intro)
+                    if fs.connected { statusRow } else { Text(Copy.FinalSurge.intro).font(.subheadline).foregroundStyle(.secondary).plainFormRow() }
                 }
-                if fs.connected { statusSection }
                 if showLogin { loginSection }
                 if fs.connected {
                     Section {
@@ -47,7 +45,6 @@ struct FinalSurgeSheet: View {
             } message: {
                 Text(Copy.FinalSurge.disconnectMessage)
             }
-            .sheet(item: $webPage) { SafariView(url: $0.url).ignoresSafeArea() }
         }
         // Errors show inside this sheet (the app-wide alert sits underneath it).
         .onChange(of: model.errorMessage) { _, message in
@@ -61,20 +58,19 @@ struct FinalSurgeSheet: View {
         }
     }
 
-    private var statusSection: some View {
-        Section {
-            HStack(spacing: 10) {
-                Image(systemName: fs.needsReconnect ? "exclamationmark.triangle.fill" : fs.status == "error" ? "arrow.clockwise" : "checkmark.circle.fill")
-                    .foregroundStyle(fs.needsReconnect ? Color.orange : (fs.status == "error" ? Color.secondary : Self.switchOn))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Copy.FinalSurge.name).font(.headline)
-                    Text(statusLine).font(.subheadline).foregroundStyle(.secondary)
-                }
+    private var statusRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: fs.needsReconnect ? "exclamationmark.triangle.fill" : fs.status == "error" ? "arrow.clockwise" : "checkmark.circle.fill")
+                .foregroundStyle(fs.needsReconnect ? Color.orange : (fs.status == "error" ? Color.secondary : Self.switchOn))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(fs.needsReconnect ? Copy.FinalSurge.name : Copy.FinalSurge.connected).font(.headline)
+                Text(statusLine).font(.subheadline).foregroundStyle(.secondary)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("finalSurgeStatus")
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("finalSurgeStatus")
+        .plainFormRow()
     }
 
     private var statusLine: String {
@@ -85,7 +81,7 @@ struct FinalSurgeSheet: View {
         return Copy.FinalSurge.planned(fs.planned) + " · " + Copy.FinalSurge.updated(ago)
     }
 
-    private var loginSection: some View {
+    @ViewBuilder private var loginSection: some View {
         Section {
             TextField(Copy.FinalSurge.email, text: $email)
                 .textContentType(.username)
@@ -108,18 +104,21 @@ struct FinalSurgeSheet: View {
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("finalSurgeError")
             }
-            Button(action: connect) {
-                HStack {
-                    Text(model.busy ? Copy.FinalSurge.connecting : Copy.FinalSurge.connect)
-                    if model.busy { Spacer(); ProgressView() }
-                }
-            }
-            .disabled(!canConnect)
-            .accessibilityIdentifier("finalSurgeConnect")
-            Button(Copy.FinalSurge.forgot) { webPage = WebPage(url: Self.resetURL) }
-                .font(.footnote)
         } footer: {
             Text(Copy.FinalSurge.loginFooter)
+        }
+        Section {
+            Button(action: connect) {
+                HStack(spacing: 10) {
+                    Text(model.busy ? Copy.FinalSurge.connecting : Copy.FinalSurge.connect)
+                    if model.busy { ProgressView().tint(Theme.buttonText) }
+                }
+            }
+            .buttonStyle(PillButtonStyle())
+            .disabled(!canConnect)
+            .plainFormRow()
+            .listRowInsets(EdgeInsets())
+            .accessibilityIdentifier("finalSurgeConnect")
         }
     }
 

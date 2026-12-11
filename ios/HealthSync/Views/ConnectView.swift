@@ -91,8 +91,9 @@ struct ConnectView: View {
             Spacer()
             // "Message us": questions, problems and ideas, to the left of the ••• menu.
             Button { model.openMessageUs() } label: {
+                // Drawn a little lighter than the ••• so the KROK wordmark stays the strongest thing in the bar.
                 Image(systemName: "bubble.left")
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -186,8 +187,8 @@ struct ConnectView: View {
                 }
             }
             .padding(.top, showRecentReady ? 16 : 24)
-            .padding(.bottom, model.finalSurgeOffered || model.stravaOffered ? 12 : 24)
-            // Training plan and Strava share one row (each full width when it is the only one offered).
+            .padding(.bottom, model.finalSurgeOffered || model.stravaOffered ? 4 : 24)
+            // Training plan and Strava: quiet text links under the assistant buttons (each under one pill).
             if model.finalSurgeOffered || model.stravaOffered {
                 HStack(spacing: 12) {
                     if model.finalSurgeOffered {
@@ -197,7 +198,7 @@ struct ConnectView: View {
                         StravaPill(status: model.strava ?? .notConnected, waiting: !model.stravaPendingTypes.isEmpty) { model.showStrava = true }
                     }
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, 16)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -295,7 +296,7 @@ struct ConnectView: View {
     }
 }
 
-/// Final Surge as a full-width pill under the assistants: "Connect Final Surge", "Final Surge ✓", or a nudge to sign in again.
+/// Final Surge as a quiet link under the assistants: "Final Surge ›", "Final Surge ✓", or an orange mark to sign in again.
 struct FinalSurgePill: View {
     let status: FinalSurgeStatus
     let action: () -> Void
@@ -304,26 +305,39 @@ struct FinalSurgePill: View {
 
     var body: some View {
         Button(action: action) {
-            if ok {
-                HStack(spacing: 8) {
-                    Text(Copy.FinalSurge.name).lineLimit(1).minimumScaleFactor(0.8)
-                    CheckBadge(size: 22)
-                }
-            } else {
-                Text(status.needsReconnect ? Copy.FinalSurge.reconnectRow : Copy.FinalSurge.connectRow)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
+            LinkLabel(name: Copy.FinalSurge.name, mark: ok ? .done : status.needsReconnect ? .attention : .open)
         }
-        // Outlined: a lesser action than the assistant buttons above it.
-        .buttonStyle(PillButtonStyle(kind: .outline, horizontalPadding: 12))
+        // A quiet text link: a lesser action than the assistant buttons above it.
+        .buttonStyle(QuietLinkStyle())
         .accessibilityLabel(ok ? "\(Copy.FinalSurge.name), \(Copy.Home.connected)" : status.needsReconnect ? Copy.FinalSurge.reconnectRow : Copy.FinalSurge.connectRow)
         .accessibilityHint("Opens your training plan settings")
         .accessibilityIdentifier("finalSurge")
     }
 }
 
-/// Strava as a pill that just says "Strava": with a check mark once connected, an orange mark when it needs the person
+/// The name of a lesser link on Home, then a check mark (connected), an orange mark (needs the person) or a chevron (not set up).
+struct LinkLabel: View {
+    enum Mark { case done, attention, open }
+    let name: String
+    let mark: Mark
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(name).lineLimit(1).minimumScaleFactor(0.8)
+            switch mark {
+            case .done:
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(Theme.ink)
+            case .attention:
+                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 15)).foregroundStyle(.orange)
+            case .open:
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Strava as a quiet link that just says "Strava": with a check mark once connected, an orange mark when it needs the person
 /// (connect again, a question waiting). VoiceOver reads the full sentence.
 struct StravaPill: View {
     let status: StravaStatus
@@ -342,19 +356,9 @@ struct StravaPill: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Text(Copy.Strava.name).lineLimit(1).minimumScaleFactor(0.8)
-                if ok {
-                    CheckBadge(size: 22)
-                } else if needsAttention {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundStyle(.orange)
-                        .accessibilityHidden(true)
-                }
-            }
+            LinkLabel(name: Copy.Strava.name, mark: ok ? .done : needsAttention ? .attention : .open)
         }
-        .buttonStyle(PillButtonStyle(kind: .outline, horizontalPadding: 12))
+        .buttonStyle(QuietLinkStyle())
         .accessibilityLabel(ok ? "\(Copy.Strava.name), \(Copy.Home.connected)" : label)
         .accessibilityHint("Opens your Strava settings")
         .accessibilityIdentifier("strava")

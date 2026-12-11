@@ -104,7 +104,7 @@ final class StravaPushTests: XCTestCase {
         XCTAssertEqual(backend.stravaUploads, ["W"])
     }
 
-    /// A workout from before connecting is never sent on its own, but the person can send it from "Past workouts".
+    /// A workout from before connecting is never sent on its own, but the person can sync it from "Recent workouts".
     func testPastWorkoutsAreSentOnlyWhenPicked() async {
         await push.update(config: config(mode: "types", types: ["Cycling"]))
         let old = workout("P", minutesAgo: 3 * 24 * 60)
@@ -113,16 +113,25 @@ final class StravaPushTests: XCTestCase {
         health.list = [old, strava, tooOld]
         await run()
         XCTAssertEqual(backend.stravaUploads, [], "before connecting: not sent automatically")
-        let past = await push.pastWorkouts()
-        XCTAssertEqual(past.map(\.id), ["P"], "Strava's own copies and workouts over 30 days old are not offered")
+        let recent = await push.recentWorkouts()
+        XCTAssertEqual(recent.map(\.id), ["S", "P"], "every workout of the last 30 days, newest first")
+        XCTAssertEqual(recent.filter(\.canSync).map(\.id), ["P"], "Strava's own copies can't be synced")
+        XCTAssertEqual(StravaRowStatus.of(recent[0], delivery: nil, sending: false), .cantSync("strava_origin"))
+        XCTAssertEqual(StravaRowStatus.of(recent[1], delivery: nil, sending: false), .sync)
+        XCTAssertEqual(StravaRowStatus.of(recent[1], delivery: nil, sending: true), .syncing)
 
         await push.sendNow(old)
         XCTAssertEqual(backend.stravaUploads, ["P"], "sent although Running is not a chosen type")
         XCTAssertEqual(backend.stravaManualUploads, ["P"])
         let p = await item("P")
         XCTAssertEqual(p?.state, .sent)
-        let after = await push.pastWorkouts()
-        XCTAssertTrue(after.isEmpty, "a sent workout leaves the list")
+        let after = await push.recentWorkouts()
+        let row = after.first { $0.id == "P" }!
+        XCTAssertFalse(row.canSync, "a synced workout has no Sync button")
+        XCTAssertEqual(StravaRowStatus.of(row, delivery: nil, sending: false), .syncing, "handed over, Strava not done yet")
+        XCTAssertEqual(StravaRowStatus.of(row, delivery: "processed", sending: false), .synced)
+        XCTAssertEqual(StravaRowStatus.of(row, delivery: "failed", sending: false), .failed)
+        XCTAssertEqual(StravaRowStatus.of(row, delivery: "delivery_unknown", sending: false), .check)
         await run()
         XCTAssertEqual(backend.stravaUploads, ["P"], "never sent twice")
     }
