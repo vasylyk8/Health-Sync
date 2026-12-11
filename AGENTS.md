@@ -19,7 +19,8 @@ When the owner says "ship it": open the PR if none exists, wait for green checks
 Without "ship it": do the work and push the branch.
 
 ## Screen changes
-The owner sees every changed iPhone screen before it merges. No mockups, no extra jobs:
+The owner sees every changed iPhone screen before it merges:
+- A real design change (new screen, layout or flow): first a mockup on the KROK mockups canvas, and build only after the owner OKs it. Recipe and when to skip it: `design/mockups/README.md`.
 - Add or update the screen's screenshot in `ios/HealthSyncUITests/ScreenshotUITests.swift` (light mode, regular iPhone).
 - Once `ios-ci` has run on the PR, save the images with `python3 scripts/ci/review-shots.py <branch>` and send the owner the changed screens only (before and after when useful).
 - Merge only after the owner OKs those screenshots. A "ship it" given before they saw them still waits for that OK. Feedback means change, push, and send the new screenshots.
