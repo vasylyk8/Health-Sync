@@ -26,7 +26,7 @@ jobs:
         run: python3 scripts/tasks/app-version-check.py
   upload:
     needs: version
-    runs-on: xcode-27
+    runs-on: macos-latest
     timeout-minutes: 90
     env:
       HAS_SECRETS: ${{ secrets.ASC_KEY_P8 != '' && secrets.GCP_WIF_PROVIDER != '' }}

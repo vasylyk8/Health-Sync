@@ -32,7 +32,7 @@ enum HealthPermissionSheet {
     static func describe(hosts: [XCUIApplication]) -> String {
         hosts.enumerated().map { index, host in
             let buttons = host.buttons.allElementsBoundByIndex.prefix(30).map(\.label).filter { !$0.isEmpty }
-            let texts = host.staticTexts.allElementsBoundByIndex.prefix(30).map(\.label).filter { !$0.isEmpty }.map { String($0.prefix(60)) }
+            let texts = host.staticTexts.allElementsBoundByIndex.prefix(30).map(\.label).filter { !$0.isEmpty }.map { String($0.prefix(60)).replacingOccurrences(of: "\n", with: " / ") }
             return "[\(index == 0 ? "app" : "host \(index)")] buttons: \(buttons.joined(separator: ", ")) | texts: \(texts.joined(separator: ", "))"
         }.joined(separator: " ")
     }

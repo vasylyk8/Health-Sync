@@ -28,7 +28,7 @@ jobs:
       matrix:
         config: ${{ fromJSON(github.event_name == 'pull_request' && '["Release"]' || '["Debug", "Release"]') }}
         width: ${{ fromJSON(github.event_name == 'pull_request' && '[2]' || '[1, 2, 4]') }}
-    runs-on: xcode-27
+    runs-on: macos-latest
     timeout-minutes: 40
     defaults:
       run:
