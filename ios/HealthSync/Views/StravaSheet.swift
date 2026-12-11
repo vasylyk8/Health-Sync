@@ -1,15 +1,13 @@
 import SwiftUI
 
 /// Strava: what is sent and to whom (before connecting); once connected, "Automatically sync" (all or some workout types),
-/// questions waiting for the person, the KROK line switch, "Recent workouts" (with a Sync button per workout) and disconnect.
+/// questions waiting for the person, "Recent workouts" (with a Sync button per workout) and disconnect.
 /// Plain text sits outside the white boxes, so only things you can tap look tappable.
 struct StravaSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
     @State private var confirmDisconnect = false
-    /// Strava's own orange, for the connect button (to be replaced by Strava's official button artwork before release).
-    private static let stravaOrange = Color(red: 252 / 255, green: 82 / 255, blue: 0)
 
     private var sv: StravaStatus { model.strava ?? .notConnected }
     private var settings: StravaStatus.Settings { model.stravaSettings }
@@ -38,7 +36,6 @@ struct StravaSheet: View {
                     if !model.stravaPendingTypes.isEmpty { waitingSection }
                     sendSection
                     if settings.mode == "types" { typesSection }
-                    krokLineSection
                     Section {
                         NavigationLink(Copy.Strava.recentRow) { StravaRecentView().environmentObject(model) }
                             .accessibilityIdentifier("stravaRecent")
@@ -111,17 +108,15 @@ struct StravaSheet: View {
                 error = nil
                 Task { await model.connectStrava() }
             } label: {
-                HStack {
-                    Spacer()
-                    Text(model.busy ? Copy.Strava.connecting : Copy.Strava.connect).bold()
-                    if model.busy { ProgressView().tint(.white) }
-                    Spacer()
+                HStack(spacing: 10) {
+                    Text(model.busy ? Copy.Strava.connecting : Copy.Strava.connect)
+                    if model.busy { ProgressView().tint(Theme.buttonText) }
                 }
-                .foregroundStyle(.white)
-                .padding(.vertical, 6)
             }
-            .listRowBackground(Self.stravaOrange)
+            .buttonStyle(PillButtonStyle())
             .disabled(model.busy)
+            .plainFormRow()
+            .listRowInsets(EdgeInsets())
             .accessibilityIdentifier("stravaConnect")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
@@ -135,11 +130,10 @@ struct StravaSheet: View {
 
     /// "Connected" and what that means, as plain text (not a box).
     private var connectedRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading) {
             Label(Copy.Strava.connected, systemImage: "checkmark.circle.fill")
                 .font(.headline)
                 .labelStyle(GreenIconLabel())
-            Text(Copy.Strava.connectedIntro).font(.subheadline).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("stravaStatus")
@@ -212,21 +206,6 @@ struct StravaSheet: View {
             }
         } header: {
             Text(Copy.Strava.typesTitle)
-        } footer: {
-            Text(Copy.Strava.typesFooter)
-        }
-    }
-
-    private var krokLineSection: some View {
-        Section {
-            Toggle(Copy.Strava.krokLine, isOn: Binding(get: { settings.addsKrokLine }, set: { on in
-                var next = settings
-                next.krokLine = on
-                Task { await model.setStravaSettings(next) }
-            }))
-            .accessibilityIdentifier("stravaKrokLine")
-        } footer: {
-            Text(Copy.Strava.krokLineFooter)
         }
     }
 }

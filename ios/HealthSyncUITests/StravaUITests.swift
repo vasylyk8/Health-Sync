@@ -65,7 +65,7 @@ final class StravaUITests: XCTestCase {
         XCTAssertTrue(scrollTo(app, app.switches["stravaType.Cycling"]))
         XCTAssertFalse(app.switches["stravaType.Downhill Skiing"].exists)
         XCTAssertFalse(app.switches["stravaSkipApple"].exists)
-        XCTAssertTrue(scrollTo(app, app.switches["stravaKrokLine"]), "the KROK line can be turned off")
+        XCTAssertFalse(app.switches["stravaKrokLine"].exists, "the KROK line is always on")
         capture(app, "review-strava-settings")
 
         // Recent workouts: the run from before connecting can be synced by hand; Strava's own copy can't.

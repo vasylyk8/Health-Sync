@@ -9,11 +9,9 @@ struct FinalSurgeSheet: View {
     @State private var password = ""
     @State private var error: String?
     @State private var confirmDisconnect = false
-    @State private var webPage: WebPage?
     @FocusState private var focused: Field?
     private enum Field { case email, password }
     private static let switchOn = Color.green
-    private static let resetURL = URL(string: "https://www.finalsurge.com/login")!
 
     private var fs: FinalSurgeStatus { model.finalSurge ?? .notConnected }
     private var showLogin: Bool { !fs.connected || fs.needsReconnect }
@@ -47,7 +45,6 @@ struct FinalSurgeSheet: View {
             } message: {
                 Text(Copy.FinalSurge.disconnectMessage)
             }
-            .sheet(item: $webPage) { SafariView(url: $0.url).ignoresSafeArea() }
         }
         // Errors show inside this sheet (the app-wide alert sits underneath it).
         .onChange(of: model.errorMessage) { _, message in
@@ -84,7 +81,7 @@ struct FinalSurgeSheet: View {
         return Copy.FinalSurge.planned(fs.planned) + " · " + Copy.FinalSurge.updated(ago)
     }
 
-    private var loginSection: some View {
+    @ViewBuilder private var loginSection: some View {
         Section {
             TextField(Copy.FinalSurge.email, text: $email)
                 .textContentType(.username)
@@ -107,18 +104,21 @@ struct FinalSurgeSheet: View {
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("finalSurgeError")
             }
-            Button(action: connect) {
-                HStack {
-                    Text(model.busy ? Copy.FinalSurge.connecting : Copy.FinalSurge.connect)
-                    if model.busy { Spacer(); ProgressView() }
-                }
-            }
-            .disabled(!canConnect)
-            .accessibilityIdentifier("finalSurgeConnect")
-            Button(Copy.FinalSurge.forgot) { webPage = WebPage(url: Self.resetURL) }
-                .font(.footnote)
         } footer: {
             Text(Copy.FinalSurge.loginFooter)
+        }
+        Section {
+            Button(action: connect) {
+                HStack(spacing: 10) {
+                    Text(model.busy ? Copy.FinalSurge.connecting : Copy.FinalSurge.connect)
+                    if model.busy { ProgressView().tint(Theme.buttonText) }
+                }
+            }
+            .buttonStyle(PillButtonStyle())
+            .disabled(!canConnect)
+            .plainFormRow()
+            .listRowInsets(EdgeInsets())
+            .accessibilityIdentifier("finalSurgeConnect")
         }
     }
 
