@@ -15,12 +15,17 @@ wait, and agents checking back on 40-minute timers.
 - **Drafts run no Mac jobs**: `ios-ci`, `qa-ios` and `daily-check` start when a PR is opened ready or marked ready.
 - **`daily-check`** no longer runs on merges to `main`. PRs touching the sync path run the variant the phone ships
   (Release, width 2); the full 6-variant matrix runs nightly (07:23 UTC) and on demand.
-- **Flaky tests**: a failed iPhone test runs once more in a fresh app launch (xcodebuild
-  `-retry-tests-on-failure -test-iterations 2`, in fastlane and `qa-ios`; only the failed test reruns). Failing twice still fails. `ios-ci` prints a
-  warning for every test that passed only on its retry: fix those, don't ignore them.
+- **Flaky tests**: in `ios-ci` (fastlane lane `test`), when 1–3 tests fail, only those run once more, alone and without
+  rebuilding; failing twice still fails. xcodebuild's own `-retry-tests-on-failure` re-ran all 31 screen tests after one
+  failure (~9 more minutes, seen 11 Dec 2026), so ios-ci no longer uses it (`qa-ios` still does). `ios-ci` prints a
+  warning for every test that passed only on its retry (`fastlane/test_output/retried.txt`): fix those, don't ignore them.
 - **No Mac from GitHub** ("The job was not acquired by Runner"): `mac-runner-retry` re-runs the run after 2 minutes,
   at most twice, only for the latest commit, and only when every failed job got no Mac.
 - **Apple hiccups**: TestFlight retries App Store Connect server errors twice instead of rebuilding.
+- **TestFlight frees the Mac at upload**: the Mac job (`upload`) ends when Apple accepts the build. Apple's processing
+  (2 min typically, 70 min on 11 Dec 2026) is waited for by the Linux job `ready` (`scripts/tasks/testflight-wait.py`),
+  which also makes sure the internal tester group has the build. "Uploaded" is the end of `upload`; "testers can
+  install it" is the end of `ready`. Both are in the same run, so the next TestFlight build still waits its turn.
 - **Xcode is pinned** in `ios/.xcode-version` (`scripts/ci/select-xcode.sh`, no sudo). A bare major version (`27`)
   takes the newest installed 27.x. Change it on purpose, in its own PR, after a green run with the new version.
 - **Xcode 27.2** on GitHub's `xcode-27` image (macOS 27, standard size, free for this public repo), matching the laptop

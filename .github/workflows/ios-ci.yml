@@ -116,23 +116,14 @@ jobs:
           d=json.load(sys.stdin)
           for f in d.get('testFailures',[]): print('FAILED', f.get('testName'), '::', f.get('failureText'))
           print('totals', d.get('passedTests'), 'passed', d.get('failedTests'), 'failed')" || true
-      # A test that failed once and passed on its retry (xcodebuild -retry-tests-on-failure) is a flaky test: it does not fail
+      # A test that failed once and passed when fastlane ran it again alone (lane test) is a flaky test: it does not fail
       # the build, but it is listed here so it gets fixed rather than hidden.
       - name: Tests that passed only on retry
         if: success()
         continue-on-error: true
         run: |
-          RESULT=$(ls -d fastlane/test_output/*.xcresult | head -1)
-          xcrun xcresulttool get test-results tests --path "$RESULT" --compact | python3 -c "
-          import json,sys
-          def walk(node, path):
-              kids = node.get('children', [])
-              if node.get('nodeType') == 'Test Case':
-                  reps = [k for k in kids if k.get('nodeType') == 'Repetition']
-                  if any(r.get('result') == 'Failed' for r in reps) and node.get('result') != 'Failed':
-                      print('::warning::Flaky test passed only on retry: ' + '/'.join(path + [node.get('name', '?')]))
-              for k in kids: walk(k, path + ([node['name']] if node.get('nodeType') in ('Test Suite',) else []))
-          for n in json.load(sys.stdin).get('testNodes', []): walk(n, [])"
+          [ -f fastlane/test_output/retried.txt ] || exit 0
+          while read -r name; do [ -n "$name" ] && echo "::warning::Flaky test passed only on retry: $name"; done < fastlane/test_output/retried.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -140,6 +131,7 @@ jobs:
           path: |
             ios/screenshots
             ios/fastlane/test_output
+            ios/fastlane/test_output_retry
           retention-days: 14
 
   release-collector:
