@@ -15,7 +15,7 @@ wait, and agents checking back on 40-minute timers.
 - **Drafts run no Mac jobs**: `ios-ci`, `qa-ios` and `daily-check` start when a PR is opened ready or marked ready.
 - **`daily-check`** no longer runs on merges to `main`. PRs touching the sync path run the variant the phone ships
   (Release, width 2); the full 6-variant matrix runs nightly (07:23 UTC) and on demand.
-- **Flaky tests**: a failed iPhone test runs once more in a fresh app launch (fastlane `number_of_retries: 1`;
+- **Flaky tests**: a failed iPhone test runs once more in a fresh app launch (xcodebuild `-retry-tests-on-failure -test-iterations 2` in fastlane and
   xcodebuild `-retry-tests-on-failure -test-iterations 2` in `qa-ios`). Failing twice still fails. `ios-ci` prints a
   warning for every test that passed only on its retry: fix those, don't ignore them.
 - **No Mac from GitHub** ("The job was not acquired by Runner"): `mac-runner-retry` re-runs the run after 2 minutes,

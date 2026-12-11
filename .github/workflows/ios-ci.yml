@@ -108,7 +108,7 @@ jobs:
           d=json.load(sys.stdin)
           for f in d.get('testFailures',[]): print('FAILED', f.get('testName'), '::', f.get('failureText'))
           print('totals', d.get('passedTests'), 'passed', d.get('failedTests'), 'failed')" || true
-      # A test that failed once and passed on its retry (fastlane number_of_retries) is a flaky test: it does not fail
+      # A test that failed once and passed on its retry (xcodebuild -retry-tests-on-failure) is a flaky test: it does not fail
       # the build, but it is listed here so it gets fixed rather than hidden.
       - name: Tests that passed only on retry
         if: success()
