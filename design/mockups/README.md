@@ -16,7 +16,7 @@ create a new canvas: every new canvas costs ~15k tokens of setup text, and the o
   `k-indent`, `k-foot`, `k-sw on|ink`, `k-tick`, `k-ok`, `k-chip`, `k-black`, `k-red`.
   Wrap whatever you add or change in `k-new`: a dashed outline shows the owner what moved.
 - `screens/*.dc.html`: the app today, one file per screen, real wording. Each names the review screenshot it matches.
-- `scripts/mockup/new-mockup.py`: builds a page (today row + editable "Proposed" row) without hand-writing markup.
+- `scripts/mockup/new-mockup.py`: builds a page (top row: the real app today; bottom row: the editable proposal) without hand-writing markup.
 - The canvas's "Kit" page shows each real screenshot above its kit drawing: drift is visible at a glance.
 
 ## Recipe (aim: a few minutes, a few thousand tokens)

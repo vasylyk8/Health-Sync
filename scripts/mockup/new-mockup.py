@@ -12,7 +12,7 @@ Usage:
   python3 scripts/mockup/new-mockup.py --to-kit <approved .dc.html> <screen>   saves a shipped screen back into the kit.
 
 Writes <out>/project/canvas.json and, per screen, two artboards in <out>/project/<page-id>/: the app today (top row,
-untouched) and an editable copy (bottom row, "Proposed"), the only thing to edit. Prints what to edit and to publish.
+untouched) and an editable copy (bottom row, "proposed"), the only thing to edit. Prints what to edit and to publish.
 """
 import json
 import os
@@ -182,15 +182,15 @@ def main():
     tall = max(h for _, _, h in today_row + proposed)
     row2 = tall + 420 if today_row else 0
     for rel, name, h in today_row:
-        canvas["boards"][rel] = {"x": col[name], "y": 0, "w": 390, "h": h, "title": f"{name} — today", "page": page}
+        canvas["boards"][rel] = {"x": col[name], "y": 0, "w": 390, "h": h, "title": f"{name.replace('-', ' ').capitalize()} — real app", "page": page}
         canvas["order"].append(rel)
     for rel, name, h in proposed:
-        canvas["boards"][rel] = {"x": col[name], "y": row2, "w": 390, "h": h, "title": f"{name} — proposed", "page": page}
+        canvas["boards"][rel] = {"x": col[name], "y": row2, "w": 390, "h": h, "title": f"{name.replace('-', ' ').capitalize()} — proposed", "page": page}
         canvas["order"].append(rel)
     width = max(600, len(col) * 470 - 80)
     if today_row:
-        canvas["notes"][f"{page}-today"] = {"x": 0, "y": -300, "text": "Today", "kind": "title1", "maxW": width, "page": page}
-    canvas["notes"][f"{page}-proposed"] = {"x": 0, "y": row2 - 300, "text": "Proposed", "kind": "title1", "maxW": width, "page": page}
+        canvas["notes"][f"{page}-today"] = {"x": 0, "y": -300, "text": "Top: the real app today (for reference)", "kind": "title1", "maxW": width, "page": page}
+    canvas["notes"][f"{page}-proposed"] = {"x": 0, "y": row2 - 300, "text": "Bottom: the proposed change (review and comment here)" if today_row else "The proposed screens (review and comment here)", "kind": "title1", "maxW": width, "page": page}
 
     with open(os.path.join(out, "project", "canvas.json"), "w") as f:
         json.dump(canvas, f, indent=1, ensure_ascii=False)
