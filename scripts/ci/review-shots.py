@@ -33,9 +33,10 @@ def find_run(target):
 
 
 def extract(log, folder):
-    """Decodes the REVIEW-BEGIN <name> / <base64> / REVIEW-END blocks. Each log line starts with a timestamp."""
+    """Decodes the REVIEW-BEGIN <name> / <base64> / REVIEW-END blocks. Each log line starts with a timestamp.
+    A test retried after a flaky failure prints its screenshots again; the last copy of each name wins."""
     os.makedirs(folder, exist_ok=True)
-    saved, name, data = [], None, []
+    saved, name, data = {}, None, []
     for line in log.splitlines():
         text = line.split(" ", 1)[1] if " " in line else line
         if text.startswith("REVIEW-BEGIN "):
@@ -44,11 +45,11 @@ def extract(log, folder):
             path = os.path.join(folder, name)
             with open(path, "wb") as f:
                 f.write(base64.b64decode("".join(data)))
-            saved.append(path)
+            saved[name] = path
             name = None
         elif name:
             data.append(text.strip())
-    return saved
+    return sorted(saved.values())
 
 
 def main():
@@ -63,7 +64,7 @@ def main():
     saved = extract(api(f"repos/{REPO}/actions/jobs/{test['id']}/logs", raw=True).decode("utf-8", "replace"), folder)
     print(f"Run {run['id']} ({run['head_branch']}, {run.get('conclusion')}): {run['html_url']}")
     print(f"{len(saved)} screenshot(s) in {folder}/" if saved else "No review screenshots in this run's log.")
-    for p in sorted(saved):
+    for p in saved:
         print("  " + p)
 
 
