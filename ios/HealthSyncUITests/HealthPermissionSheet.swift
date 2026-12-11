@@ -35,11 +35,19 @@ enum HealthPermissionSheet {
                     guard element.exists else { continue }
                     // The confirm button can sit below the fold of the sheet: scroll to it once.
                     if !element.isHittable && !once.contains(name) { host.swipeUp() }
-                    guard element.exists && element.isHittable else { continue }
+                    guard element.exists else { continue }
+                    // iOS 27 sometimes reports its "Select All" row as not hittable although it is on screen: then tap
+                    // the middle of it, but only when it lies inside the screen.
+                    let hittable = element.isHittable
+                    guard hittable || onScreen(element, in: host) else { continue }
                     // Read what it is before tapping: the tapped row or button is gone afterwards, and reading
                     // a vanished element fails the test.
-                    let what = "\(element.elementType.rawValue) '\(element.label)'"
-                    element.tap()
+                    let what = "\(element.elementType.rawValue) '\(element.label)'" + (hittable ? "" : " by position")
+                    if hittable {
+                        element.tap()
+                    } else {
+                        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                    }
                     if once.contains(name) {
                         tappedOnce.insert(name)
                     } else if name == "Continue" {
@@ -61,6 +69,13 @@ enum HealthPermissionSheet {
             if scrolls == 1 || scrolls % 5 == 0 { print("\(tag) scrolled the Health sheet (\(scrolls))") }
         }
         return 0
+    }
+
+    /// Whether the element's middle is inside the app's window (so a tap there lands on it, not off screen).
+    private static func onScreen(_ element: XCUIElement, in host: XCUIApplication) -> Bool {
+        let frame = element.frame
+        let screen = host.windows.firstMatch.exists ? host.windows.firstMatch.frame : host.frame
+        return !frame.isEmpty && screen.contains(CGPoint(x: frame.midX, y: frame.midY))
     }
 
     /// Labels of what can be tapped or read on screen, plus a small screenshot (base64 JPEG), on one line for the log.
