@@ -265,7 +265,7 @@ struct GreenIconLabel: LabelStyle {
     }
 }
 
-/// "Recent workouts": every workout of the last 30 days (at most 50), newest first. A row shows the date, the distance (or
+/// "Recent workouts": every workout of the past year (at most 200), newest first. A row shows the date, the distance (or
 /// time) and the recording app when it is not Apple's; on the right Sync (a button), Syncing…, Synced, Failed, Check
 /// Strava, or Can't sync with a short reason. Tapping (or swiping) a synced row offers "Sync again": KROK can't see Strava,
 /// so a workout deleted there still reads Synced until the person sends it again.

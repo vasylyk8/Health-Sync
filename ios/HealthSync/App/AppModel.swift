@@ -967,7 +967,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var stravaUserTypes: [String] = []
     /// Reading the person's workout types from Apple Health (a spinner under "Choose workout types").
     @Published private(set) var stravaTypesLoading = false
-    /// "Recent workouts": every workout of the last 30 days, newest first (at most 50).
+    /// "Recent workouts": every workout of the past year, newest first (at most 200).
     @Published private(set) var stravaRecent: [StravaRecentRow] = []
     @Published private(set) var stravaRecentLoading = false
     /// Workouts being synced by hand right now (their rows show "Syncing…").

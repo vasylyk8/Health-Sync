@@ -109,13 +109,14 @@ final class StravaPushTests: XCTestCase {
         await push.update(config: config(mode: "types", types: ["Cycling"]))
         let old = workout("P", minutesAgo: 3 * 24 * 60)
         let strava = workout("S", source: .stravaOrigin, minutesAgo: 2 * 24 * 60)
-        let tooOld = workout("O", minutesAgo: 31 * 24 * 60)
-        health.list = [old, strava, tooOld]
+        let months = workout("M", minutesAgo: 200 * 24 * 60)
+        let tooOld = workout("O", minutesAgo: 366 * 24 * 60)
+        health.list = [old, strava, months, tooOld]
         await run()
         XCTAssertEqual(backend.stravaUploads, [], "before connecting: not sent automatically")
         let recent = await push.recentWorkouts()
-        XCTAssertEqual(recent.map(\.id), ["S", "P"], "every workout of the last 30 days, newest first")
-        XCTAssertEqual(recent.filter(\.canSync).map(\.id), ["P"], "Strava's own copies can't be synced")
+        XCTAssertEqual(recent.map(\.id), ["S", "P", "M"], "every workout of the past year, newest first")
+        XCTAssertEqual(recent.filter(\.canSync).map(\.id), ["P", "M"], "Strava's own copies can't be synced")
         XCTAssertEqual(StravaRowStatus.of(recent[0], delivery: nil, sending: false), .cantSync("strava_origin"))
         XCTAssertEqual(StravaRowStatus.of(recent[1], delivery: nil, sending: false), .sync)
         XCTAssertEqual(StravaRowStatus.of(recent[1], delivery: nil, sending: true), .syncing)

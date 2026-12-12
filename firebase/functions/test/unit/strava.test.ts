@@ -374,13 +374,14 @@ describe('Strava push rules', () => {
   it('sends nothing recorded before connecting', () => {
     expect(decide(workout({ e: conn.connectedAt }), [], conn, all)).toEqual({ send: false, why: 'before_connect' });
   });
-  it('lets the person send a past workout of any type, but not one older than 30 days or from Strava', () => {
+  it('lets the person send a past workout of any type, but not one older than a year or from Strava', () => {
     const now = NOW;
     const old = workout({ s: NOW - 10 * 86_400_000, e: NOW - 10 * 86_400_000 + MIN });
     const types = { mode: 'types' as const, types: ['Cycling'], krokLine: true };
     expect(decide(old, [], conn, types)).toEqual({ send: false, why: 'before_connect' });
     expect(decide(old, [], conn, types, { manual: true, now }).send).toBe(true);
-    expect(decide(workout({ s: NOW - 31 * 86_400_000, e: NOW - 31 * 86_400_000 + MIN }), [], conn, all, { manual: true, now })).toEqual({ send: false, why: 'before_connect' });
+    expect(decide(workout({ s: NOW - 300 * 86_400_000, e: NOW - 300 * 86_400_000 + MIN }), [], conn, all, { manual: true, now }).send).toBe(true);
+    expect(decide(workout({ s: NOW - 366 * 86_400_000, e: NOW - 366 * 86_400_000 + MIN }), [], conn, all, { manual: true, now })).toEqual({ send: false, why: 'before_connect' });
     expect(decide(workout({ bid: 'com.strava.stravaride' }), [], conn, all, { manual: true, now })).toEqual({ send: false, why: 'strava_origin' });
   });
   it('follows the chosen types', () => {
@@ -644,7 +645,7 @@ describe('Strava upload relay', () => {
     expect(t.strava.uploads[0]).toMatchObject({ name: null, description: null });
   });
 
-  it('sends a past workout (up to 30 days) only when the person picks it', async () => {
+  it('sends a past workout (up to a year) only when the person picks it', async () => {
     const t = setup();
     await t.connect();
     const before = workout({ s: NOW - 3 * 86_400_000, e: NOW - 3 * 86_400_000 + 50 * MIN });

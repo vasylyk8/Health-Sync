@@ -42,7 +42,7 @@ struct StravaPushItem: Codable, Equatable, Sendable {
     var again: Bool?
 }
 
-/// One row of "Recent workouts": a workout from the last 30 days and the phone's record of it (nil: never queued).
+/// One row of "Recent workouts": a workout from the past year and the phone's record of it (nil: never queued).
 struct StravaRecentRow: Equatable, Sendable, Identifiable {
     var workout: StravaWorkout
     var item: StravaPushItem?
@@ -217,8 +217,8 @@ actor StravaPush {
     static let lookBack: TimeInterval = 8 * 86_400
     /// The server has not synced a workout for this long: give up on it.
     static let syncWait: TimeInterval = 3 * 86_400
-    /// "Past workouts": how far back the person may send a workout by hand (as Strava's own Apple Health import).
-    static let pastWindow: TimeInterval = 30 * 86_400
+    /// "Recent workouts": how far back the person may send a workout by hand (owner decision, Dec 2026: one year).
+    static let pastWindow: TimeInterval = 365 * 86_400
 
     private let health: StravaHealth
     private let backend: Backend
@@ -301,7 +301,7 @@ actor StravaPush {
         store.load().items.values.sorted { $0.startMs > $1.startMs }
     }
 
-    /// "Recent workouts": every workout of the last 30 days (newest first, at most 50), each with what the phone knows about
+    /// "Recent workouts": every workout of the past year (newest first, at most 200), each with what the phone knows about
     /// it and whether the person can sync it by hand (not sent or queued yet, and a kind Strava can take).
     func recentWorkouts() async -> [StravaRecentRow] {
         guard store.load().config != nil else { return [] }
@@ -315,7 +315,7 @@ actor StravaPush {
         }
     }
 
-    static let recentLimit = 50
+    static let recentLimit = 200
     /// Skips that a Sync tap cannot change: Strava already has it, or it is gone from Apple Health.
     private static let finalSkips: Set<String> = ["overlaps_strava_copy", "not_found", "strava_origin", "manual_entry"]
 
@@ -362,8 +362,8 @@ actor StravaPush {
         for w in byId.values where s.items[w.id] == nil {
             s.items[w.id] = StravaPushItem(id: w.id, startMs: w.startMs, endMs: w.endMs, actName: w.actName, firstSeen: start, state: .waiting)
         }
-        // Finished items are forgotten after 30 days.
-        s.items = s.items.filter { $0.value.state == .waiting || $0.value.state == .held || start.timeIntervalSince($0.value.firstSeen) < 30 * 86_400 }
+        // Finished items are kept as long as "Recent workouts" reaches back, so a row keeps showing Synced.
+        s.items = s.items.filter { $0.value.state == .waiting || $0.value.state == .held || start.timeIntervalSince($0.value.firstSeen) < Self.pastWindow }
         store.save(s)
 
         let order = s.items.values.filter { $0.state == .waiting || ($0.state == .held && $0.reason == "new_type") }.sorted { $0.startMs < $1.startMs }

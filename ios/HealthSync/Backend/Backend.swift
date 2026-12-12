@@ -212,7 +212,7 @@ protocol Backend: Uploader {
     /// Revokes KROK's access at Strava and forgets the connection. Workouts already on Strava stay there.
     func disconnectStrava() async throws
     /// Hands one workout's FIT file (gzip, base64) to the server, which checks it and sends it to Strava.
-    /// `manual`: the person picked it under "Past workouts" (may be from before connecting, up to 30 days old).
+    /// `manual`: the person picked it under "Past workouts" (may be from before connecting, up to a year old).
     func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
 }
 
