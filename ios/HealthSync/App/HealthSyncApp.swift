@@ -32,6 +32,13 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-insightsOffered") { fake.insights = InsightsStatus(on: false, offered: true, askAgain: false) }
             if uiTesting && args.contains("-finalSurge") { fake.finalSurge = .notConnected }
             if uiTesting && args.contains("-strava") { fake.strava = .notConnected }
+            if uiTesting && args.contains("-intervals") { fake.intervals = .notConnected }
+            if uiTesting && args.contains("-intervalsConnected") { fake.intervals = FakeBackend.intervalsConnected }
+            if uiTesting && args.contains("-stravaConnected") {
+                fake.strava = StravaStatus(offered: true, connected: true, status: "ok", connectedAt: Date().timeIntervalSince1970 * 1000, connGen: 1,
+                                           settings: .defaults, recent: [])
+            }
+            if uiTesting && args.contains("-claudeSetUp") { fake.presetSetUp("claude") }
             if uiTesting && args.contains("-stravaFull") { fake.strava = .notConnected; fake.stravaFull = true }
             backend = fake
             source = FakeHealthSource()

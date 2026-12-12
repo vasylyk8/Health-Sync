@@ -17,6 +17,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var finalSurge: FinalSurgeStatus? = nil
     /// Strava push (older servers do not report this).
     var strava: StravaStatus? = nil
+    /// Intervals.icu training plan (older servers do not report this).
+    var intervals: IntervalsStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
 
@@ -46,6 +48,33 @@ struct FinalSurgeStatus: Decodable, Equatable, Sendable {
     static let notConnected = FinalSurgeStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: false)
     var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
     var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+/// The Intervals.icu connection as the server sees it (docs/INTERVALS.md). `status`: "syncing", "ok", "reconnect" or "error".
+struct IntervalsStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var planned: Int
+
+    static let notConnected = IntervalsStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, planned: 0)
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+/// What `startIntervalsConnect` answers: Intervals.icu's sign-in page and the id to ask about the result afterwards.
+struct IntervalsConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+/// How a sign-in on Intervals.icu ended: `status` "ok", "denied", "error", "pending", "used" or "expired".
+struct IntervalsConnectResult: Equatable, Sendable {
+    var status: String
+    var error: String?
+    var intervals: IntervalsStatus?
 }
 
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
@@ -168,6 +197,12 @@ protocol Backend: Uploader {
     func disconnectFinalSurge() async throws
     /// Whether the AI assistants may read the training plan (off until the user turns it on).
     func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus
+    /// Intervals.icu's sign-in page for this account. The server keeps the token; the phone never sees it.
+    func startIntervalsConnect() async throws -> IntervalsConnectStart
+    /// How the sign-in started with `startIntervalsConnect` ended.
+    func intervalsConnectResult(attempt: String) async throws -> IntervalsConnectResult
+    /// Hides the plan from the AI, deletes it, and revokes KROK's access at Intervals.icu.
+    func disconnectIntervals() async throws
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -183,6 +218,9 @@ extension Backend {
     func connectFinalSurge(email: String, password: String) async throws -> FinalSurgeStatus { throw BackendError.notConfigured }
     func disconnectFinalSurge() async throws { throw BackendError.notConfigured }
     func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus { throw BackendError.notConfigured }
+    func startIntervalsConnect() async throws -> IntervalsConnectStart { throw BackendError.notConfigured }
+    func intervalsConnectResult(attempt: String) async throws -> IntervalsConnectResult { throw BackendError.notConfigured }
+    func disconnectIntervals() async throws { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }
