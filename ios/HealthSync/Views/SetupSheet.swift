@@ -288,7 +288,6 @@ struct SetupSheet: View {
         .padding(.trailing, 2)
         .frame(minHeight: 44)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityIdentifier("computerLink")
     }
 
     /// The assistant's own app when it is installed and claims the link; otherwise the in-app browser, so KROK

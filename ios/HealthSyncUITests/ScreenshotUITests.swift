@@ -132,7 +132,7 @@ final class ScreenshotUITests: XCTestCase {
         sleep(1)
         shot("review-gemini-1-consent")
         app.buttons["consentContinue"].tap()
-        XCTAssertTrue(app.buttons["copyLink"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["copyLink"].waitForExistence(timeout: 10))
         sleep(1)
         shot("review-gemini-2-computer")
         app.terminate()
