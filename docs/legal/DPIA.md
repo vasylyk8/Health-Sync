@@ -46,7 +46,7 @@ Health and location data is stored in the EU. The anonymous ID is processed by F
 
 ## Open items for legal review
 - Whether per-provider consent plus the privacy policy satisfy Art. 9(2)(a) in all launch countries, and age limits per country.
-- Processor terms: Google Cloud DPA (accept in the console); controller relationship with Anthropic/OpenAI (the user's own accounts).
+- Processor terms: Google Cloud DPA (accept in the console); controller relationship with Anthropic/OpenAI/Google for Gemini (the user's own accounts; Gemini is Google's consumer service, separate from the Google Cloud processor role).
 - Whether a DPO / EU representative is required at the expected scale.
 - The Apple HealthKit third-party sharing assessment (see HEALTHKIT_SHARING.md).
 - Whether the optional groups (cycle) need extra measures in launch countries (for example Washington My Health My Data Act authorization, Canadian provincial health-information rules), and whether any group should be hidden in the first App Store release (each can be hidden without removing code).

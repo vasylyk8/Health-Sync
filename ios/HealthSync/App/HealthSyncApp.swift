@@ -34,6 +34,7 @@ struct HealthSyncApp: App {
                                            settings: .defaults, recent: [])
             }
             if uiTesting && args.contains("-claudeSetUp") { fake.presetSetUp("claude") }
+            if uiTesting && args.contains("-geminiSetUp") { fake.presetSetUp("gemini") }
             if uiTesting && args.contains("-stravaFull") { fake.strava = .notConnected; fake.stravaFull = true }
             backend = fake
             source = FakeHealthSource()

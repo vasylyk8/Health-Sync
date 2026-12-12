@@ -43,12 +43,18 @@ platform :ios do
       fail_build: true
     }
     first = "fastlane/test_output"
+    # The QA suite reproduces known findings and runs in the qa-ios workflow instead.
+    # The launch-speed test runs there too: a simulator cannot measure phone speed.
+    skip = ["HealthSyncUITests/QAUITests", "HealthSyncUITests/HealthBenchUITests", "HealthSyncUITests/DailyCheckUITests", "HealthSyncUITests/AuditUITests/testLaunchPerformance"]
+    # Pull requests skip the connection screens (Strava, Final Surge, Intervals.icu) and the accessibility tests (~6 min):
+    # they run on main after each merge and on demand (FULL_UI_TESTS=1, set by ios-ci). Owner's choice, 12 Dec 2026 (80/20).
+    unless ENV["FULL_UI_TESTS"] == "1"
+      skip += ["HealthSyncUITests/StravaUITests", "HealthSyncUITests/FinalSurgeUITests", "HealthSyncUITests/IntervalsUITests", "HealthSyncUITests/AuditUITests"]
+    end
     begin
       run_tests(
         **common,
-        # The QA suite reproduces known findings and runs in the qa-ios workflow instead.
-        # The launch-speed test runs there too: a simulator cannot measure phone speed.
-        skip_testing: ["HealthSyncUITests/QAUITests", "HealthSyncUITests/HealthBenchUITests", "HealthSyncUITests/DailyCheckUITests", "HealthSyncUITests/AuditUITests/testLaunchPerformance"],
+        skip_testing: skip,
         output_directory: first
       )
     rescue StandardError => e
