@@ -30,7 +30,7 @@ KROK is not a medical device and does not diagnose, treat or give medical advice
 
 ## AI assistants
 
-Claude and ChatGPT are run by Anthropic and OpenAI under their own terms. AI assistants can make mistakes, so double-check anything important. An assistant may keep information it has already received, even after you disconnect it from KROK; you can delete it with that company.
+Claude, ChatGPT and Gemini are run by Anthropic, OpenAI and Google under their own terms. AI assistants can make mistakes, so double-check anything important. An assistant may keep information it has already received, even after you disconnect it from KROK; you can delete it with that company.
 
 ## Price
 
