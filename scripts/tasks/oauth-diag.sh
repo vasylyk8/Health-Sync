@@ -26,3 +26,6 @@ step "authorization errors and warnings (last ${HOURS}h)"
 gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"authorization\" AND severity>=WARNING" \
   --freshness="${HOURS}h" --limit=60 --format='value(timestamp,severity,jsonPayload.message,jsonPayload.op,jsonPayload.status,jsonPayload.code,jsonPayload.note,textPayload)' | cut -c1-240 || true
 
+step "memory-limit crashes by service (last 7 days)"
+gcloud logging read 'resource.type="cloud_run_revision" AND textPayload:"Memory limit of"' --freshness=7d --limit=500 \
+  --format='value(timestamp.date("%Y-%m-%d"),resource.labels.service_name)' | sort | uniq -c || true
