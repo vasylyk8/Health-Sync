@@ -172,7 +172,8 @@ const demand = () => {
   return (cachedDemand = { store, router: createDemandRouter(store, deps().tokens, siteOrigins(OAUTH_BASE_URL.value())) });
 };
 
-export const authorization = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, (req, res) => {
+// 256MiB ran out of memory on every consent (Firebase Auth token check + Firestore transaction) from 2026-12-12.
+export const authorization = onRequest({ memory: '512MiB', invoker: 'public', timeoutSeconds: 30 }, (req, res) => {
   // The Android demand test (counted App Store redirect, page events, Android sign-ups) never touches OAuth state.
   if (req.path === '/go/ios' || req.path.startsWith('/oauth/demand/')) { demand().router(req, res); return; }
   cachedRouter ??= createOAuthRouter(oauth(), async (token) => {
