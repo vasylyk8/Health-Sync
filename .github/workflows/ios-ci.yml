@@ -1,4 +1,5 @@
 name: ios-ci
+# TEMPORARY fallback test (never merged): this line only makes ios-ci run on the test PR.
 on:
   # Branch changes are checked once, through their pull request; main is checked after each merge.
   push:

@@ -47,6 +47,9 @@ jobs:
       PUBLIC_BASE_URL: https://krok-1d60a.web.app
     steps:
       - uses: actions/checkout@v4
+      - name: TEMPORARY fallback test (never merged)
+        if: runner.environment == 'self-hosted'
+        run: echo "::error::Fallback test: fails on the laptop on purpose"; exit 1
       - name: Tools
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
