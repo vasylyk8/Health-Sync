@@ -8,6 +8,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths: ['ios/**', 'shared/**', '.github/workflows/ios-ci.yml']
+  # On demand, e.g. for a change to the connection screens: runs the full screen test set (FULL_UI_TESTS below).
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -45,6 +47,9 @@ jobs:
       BUNDLE_ID: app.healthsync.dev
       APPLE_TEAM_ID: ''
       PUBLIC_BASE_URL: https://krok-1d60a.web.app
+      # Pull requests skip the connection-screen and accessibility tests; main after a merge and manual runs include them
+      # (ios/fastlane/Fastfile, lane test).
+      FULL_UI_TESTS: ${{ github.event_name != 'pull_request' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Tools

@@ -17,6 +17,10 @@ wait, and agents checking back on 40-minute timers.
   pull requests (owner, 12 Dec 2026: 80/20; at ~35 min it was the slowest check). A nightly failure sends the "A KROK
   check failed" alert. To check a risky screen change before merging, run it by hand on the branch
   (`workflow_dispatch`, ref = the branch).
+- **Connection-screen and accessibility tests** (`StravaUITests`, `FinalSurgeUITests`, `IntervalsUITests`,
+  `AuditUITests`, ~6 min) are skipped on pull requests (same decision). They run in `ios-ci` on `main` after each merge
+  (a failure sends the alert) and in a manual `ios-ci` run (`workflow_dispatch` on the branch): do that for a change to
+  those screens, and send the owner their screenshots from that run.
 - **`daily-check`** no longer runs on merges to `main`. PRs touching the sync path run the variant the phone ships
   (Release, width 2); the full 6-variant matrix runs nightly (07:23 UTC) and on demand.
 - **Flaky tests**: in `ios-ci` (fastlane lane `test`), when 1–3 tests fail, only those run once more, alone and without
