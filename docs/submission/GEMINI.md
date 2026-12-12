@@ -25,8 +25,11 @@ Status (2026-12-12): owner joined the Connected Apps Platform preview waitlist. 
   Custom apps: US, 18+, personal Google account, Gemini History on, English; added only on a computer, then usable on the phone.
 - Read-only log check: `bootstrap` task `oauth-diag` (OAuth requests and rejections, no tokens or bodies).
 
-## Not yet verified
-- A full connection and tool calls from Gemini.
+- Also needed for Gemini: `state` up to 4 KB (Google's account-linking state is long) and `scope=` (empty) meaning the
+  defaults. Refused authorizations log the reason (`oauth authorize rejected`).
+
+## Verified
+- 2026-12-12: owner connected KROK as a Gemini custom app (internal account) and got an answer from their data.
 
 ## Still to do if Google selects KROK
 1. Privacy policy, terms, DPIA and consent copy name Google (owner approval), then remove the gate.
