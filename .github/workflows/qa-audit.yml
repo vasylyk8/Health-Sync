@@ -67,14 +67,14 @@ jobs:
         run: |
           cd ios
           xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync -destination "platform=iOS Simulator,id=$QA_SMALL" -resultBundlePath qa-small.xcresult CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > qa-small.log 2>&1
-      - name: Large phone dark mode
+      - name: Large phone
         continue-on-error: true
         run: |
           cd ios
           xcrun simctl boot "$QA_LARGE" || true
           xcrun simctl bootstatus "$QA_LARGE" -b
-          xcrun simctl ui "$QA_LARGE" appearance dark
-          xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync -destination "platform=iOS Simulator,id=$QA_LARGE" -only-testing:HealthSyncUITests/AuditUITests -resultBundlePath qa-large-dark.xcresult CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > qa-large-dark.log 2>&1
+          xcrun simctl ui "$QA_LARGE" appearance light
+          xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync -destination "platform=iOS Simulator,id=$QA_LARGE" -only-testing:HealthSyncUITests/AuditUITests -resultBundlePath qa-large.xcresult CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > qa-large.log 2>&1
       - name: Export evidence
         if: always()
         run: |

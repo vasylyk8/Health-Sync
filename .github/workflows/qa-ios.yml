@@ -1,4 +1,4 @@
-# QA: runs the QA UI tests (QAUITests: delete and setup flows, largest text size, dark mode, accessibility audit) on the
+# QA: runs the QA UI tests (QAUITests: delete and setup flows, largest text size, accessibility audit) on the
 # smallest available iPhone; ios-ci covers the regular-size one. Nightly on main and on demand, not on every pull request
 # (owner's choice, 12 Dec 2026: 80/20, it was the slowest check at ~35 min). A nightly failure sends the "A KROK check
 # failed" alert (check-alerts.yml).
@@ -46,7 +46,7 @@ jobs:
         run: |
           xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl bootstatus "$SIM_UDID" -b
-          # The laptop keeps its simulators between runs: the dark-mode step below leaves this one dark.
+          # The laptop keeps its simulators between runs, and older runs left this one dark.
           xcrun simctl ui "$SIM_UDID" appearance light
       - name: Generate project
         run: xcodegen generate --spec project.yml
@@ -58,25 +58,14 @@ jobs:
             -only-testing:HealthSyncUITests/QAUITests \
             -only-testing:HealthSyncUITests/AuditUITests/testLaunchPerformance \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
-      - name: QA UI tests (dark appearance)
-        if: always() && !cancelled()
-        run: |
-          xcrun simctl boot "$SIM_UDID" || true
-          # By device, not "booted": on the laptop the other runner's simulator may be booted too.
-          xcrun simctl ui "$SIM_UDID" appearance dark
-          TEST_RUNNER_QA_APPEARANCE=dark "$GITHUB_WORKSPACE/scripts/ci/xcodebuild-test.sh" qa-dark -project HealthSync.xcodeproj -scheme HealthSync ${DERIVED_DATA_PATH:+-derivedDataPath "$DERIVED_DATA_PATH"} \
-            -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            -only-testing:HealthSyncUITests/QAUITests/testDarkModeScreens \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
       - name: Stop leftover builds (laptop)
         if: always() && runner.environment == 'self-hosted'
         run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'
       - name: Export screenshots
         if: always()
         run: |
-          mkdir -p qa-screenshots qa-screenshots-dark
+          mkdir -p qa-screenshots
           xcrun xcresulttool export attachments --path qa.xcresult --output-path qa-screenshots || true
-          xcrun xcresulttool export attachments --path qa-dark.xcresult --output-path qa-screenshots-dark || true
           if [ -d qa-retry.xcresult ]; then mkdir -p qa-screenshots-retry && xcrun xcresulttool export attachments --path qa-retry.xcresult --output-path qa-screenshots-retry || true; fi
       - uses: actions/upload-artifact@v4
         if: always()

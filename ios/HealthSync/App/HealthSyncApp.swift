@@ -11,11 +11,6 @@ struct HealthSyncApp: App {
     @StateObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
     private let benchMode = ProcessInfo.processInfo.arguments.contains("-healthBench")
-    /// UI-test screenshots in dark mode ("-dark"); nil follows the phone's setting.
-    private static let uiTestScheme: ColorScheme? = {
-        let a = ProcessInfo.processInfo.arguments
-        return a.contains("-uiTesting") && a.contains("-dark") ? .dark : nil
-    }()
 
     init() {
         let args = ProcessInfo.processInfo.arguments
@@ -108,13 +103,11 @@ struct HealthSyncApp: App {
                 RootView()
                     .environmentObject(model)
                     .tint(Theme.accent)
-                    .preferredColorScheme(Self.uiTestScheme)
             }
             #else
             RootView()
                 .environmentObject(model)
                 .tint(Theme.accent)
-                .preferredColorScheme(Self.uiTestScheme)
             #endif
         }
         .onChange(of: scenePhase) { _, phase in

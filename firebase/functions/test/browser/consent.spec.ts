@@ -198,10 +198,11 @@ test('switching accounts signs out and disables authorization', async ({ page })
   await expect(page.getByRole('button', { name: 'Sign in with Apple', exact: true })).toBeVisible();
 });
 
-test('dark consent page stays within a small mobile viewport', async ({ page }) => {
+test('consent page stays light and within a small mobile viewport when the device is in dark mode', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ colorScheme: 'dark' });
   await begin(page);
+  expect(await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(255, 255, 255)');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Cancel', exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport();

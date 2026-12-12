@@ -1,7 +1,7 @@
 import UIKit
 import XCTest
 
-/// QA pass (2026-09-29): accessibility audit, largest Dynamic Type, dark mode, launch time and
+/// QA pass (2026-09-29): accessibility audit, largest Dynamic Type, launch time and
 /// flow edge cases, against the in-memory fakes (-uiTesting). Audit issues and small preview
 /// screenshots are printed to the log with a "QA-" prefix so they can be read from CI output.
 final class QAUITests: XCTestCase {
@@ -125,24 +125,6 @@ final class QAUITests: XCTestCase {
         XCTAssertTrue(app.buttons["openPlugin"].waitForExistence(timeout: 5))
         shot("qa-xxxl-04-steps")
         audit(app, "steps-xxxl")
-    }
-
-    /// Runs in the second pass of qa-ios.yml, after `simctl ui appearance dark`.
-    func testDarkModeScreens() throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["QA_APPEARANCE"] == "dark", "dark pass only")
-        let app = launchFresh()
-        shot("qa-dark-01-welcome")
-        audit(app, "welcome-dark")
-        app.buttons["connectHealth"].tap()
-        app.signInThroughAccountPage()
-        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 5))
-        shot("qa-dark-02-home")
-        openClaudeSteps(app)
-        shot("qa-dark-03-consent")
-        tapContinue(app)
-        XCTAssertTrue(app.buttons["openPlugin"].waitForExistence(timeout: 5))
-        shot("qa-dark-04-steps")
-        audit(app, "steps-dark")
     }
 
     func testLightModeReferenceScreens() {
