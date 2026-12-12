@@ -20,7 +20,7 @@ the owner through "A KROK check failed" instead (`.github/workflows/check-alerts
 | Strava push needs attention | More than 2 Strava problems in 10 minutes (only while people use the Strava pilot) | `docs/STRAVA.md` |
 | A KROK check failed | A server deploy from `main` failed; the post-deploy sign-in check (`reviewer-provision`) failed; or a scheduled check failed: hourly connector check, nightly daily-metrics check, weekly AI-answer evals, weekly usage cross-check. The email names the check and links the run. | Open the run, fix or re-run |
 
-`alert-diag` (via `bootstrap`) prints how often each alert would have fired over the last 7 days.
+`alert-diag` (via `bootstrap`) prints how often each alert would have fired over the last 7 days. `check-alert-test` sends one test "A KROK check failed" email.
 
 Removed: "Server errors" (any 10 error lines in 10 minutes). It said nothing about what broke and missed the
 2026-12-12 sign-in outage; the specific alerts above replace it.
