@@ -40,7 +40,7 @@ for path in ['/', '/support', '/privacy', '/setup', '/mcp-docs', '/connect', '/a
         assert 'Your Apple Health, meet your AI.' in html and '/site.js' in html
     if path in ['/setup', '/mcp-docs']:
         # /mcp-docs is the old address (OAuth metadata and directory listings may still use it); it redirects to /setup.
-        assert 'Set up KROK in ChatGPT or Claude' in html and 'https://claude.ai/directory/krok-health-fitness' in html
+        assert 'Set up KROK in ChatGPT, Claude or Gemini' in html and 'https://claude.ai/directory/krok-health-fitness' in html
         assert 'Add custom connector' not in html
     if path == '/android':
         assert 'Email me if Android launches' in html and '/privacy#android-list' in html
@@ -68,6 +68,13 @@ for src in ['connect_qr', 'home', 'home_qr', 'header']:
         location = error.headers['Location']
         assert location.startswith('https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913') and ('ct=' + src) in location, location
 print('PASS: counted App Store redirect')
+try:
+    urllib.request.build_opener(_NoRedirect).open(base + '/gemini', timeout=30)
+    raise AssertionError('/gemini did not redirect')
+except urllib.error.HTTPError as error:
+    assert error.code == 302, error.code
+    assert error.headers['Location'] == 'https://gemini.google.com/customize/connectors?pli=1&mcp_url=https://krok-1d60a.firebaseapp.com/mcp', error.headers['Location']
+print('PASS: /gemini short link')
 css, _ = read('/style.css')
 assert b'--ink:#3a3a3c' in css and b'--background:#141414' in css
 assert b'#e8385e' not in css and b'[hidden]{display:none!important}' in css
