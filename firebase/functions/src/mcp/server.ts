@@ -294,6 +294,7 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
           }
           // Fresh for every tool: the stateless HTTP server's context is request-local.
           q.pendingUploadCheck = undefined;
+          q.readsFrom = undefined;
           const result = await withDeadline((async () => {
             await checkPendingUploads(q);
             return tool.run(q, args ?? {}, identity?.scopes);
@@ -382,7 +383,7 @@ export async function handleMcp(req: IncomingMessage & { body?: unknown }, res: 
       res.setHeader('Retry-After', '60'); return send(res, 429, { error: 'too_many_requests' });
     }
     await deps.connections.touch(uid, provider, now(), user.connections[provider]).catch(() => undefined);
-    const q: QueryDeps = { uid, meta: deps.meta, data: deps.data, incoming: deps.incoming, now, tz: user.tz ?? 'UTC', plans: deps.plans };
+    const q: QueryDeps = { uid, meta: deps.meta, data: deps.data, incoming: deps.incoming, now, tz: user.tz ?? 'UTC', plans: deps.plans, sharedFrom: user.healthAccess?.from ?? null };
     const server = buildServer(q, deps, provider, identity);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => { void transport.close(); void server.close(); });
@@ -421,7 +422,7 @@ export async function handleMcp(req: IncomingMessage & { body?: unknown }, res: 
 
   await deps.connections.touch(rec.uid, rec.provider, now(), user.connections[rec.provider]).catch(() => undefined);
 
-  const q: QueryDeps = { uid: rec.uid, meta: deps.meta, data: deps.data, incoming: deps.incoming, now, tz: user.tz ?? 'UTC', plans: deps.plans };
+  const q: QueryDeps = { uid: rec.uid, meta: deps.meta, data: deps.data, incoming: deps.incoming, now, tz: user.tz ?? 'UTC', plans: deps.plans, sharedFrom: user.healthAccess?.from ?? null };
   const server = buildServer(q, deps, rec.provider);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => {

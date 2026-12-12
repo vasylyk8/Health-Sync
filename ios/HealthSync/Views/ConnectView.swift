@@ -265,10 +265,34 @@ struct ConnectView: View {
                     .padding(.top, 12)
                     .accessibilityIdentifier("syncIssue")
             }
+            // iOS 27 "Past 30 Days": stays until the person shares everything in Settings; opens the steps.
+            if let from = p.limitedFrom {
+                Button { model.openHistoryAccess() } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Copy.History.homeLine(Copy.History.date(from)))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("\(Copy.History.homeAction) ›").fontWeight(.semibold)
+                        }
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                    }
+                    .smallText()
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 12)
+                .accessibilityHint(Copy.History.title)
+                .accessibilityIdentifier("historyLimited")
+            }
         }
         .motion(Motion.smooth, value: model.uploadFinished)
         .motion(Motion.smooth, value: p.historyComplete)
         .motion(Motion.snappy, value: model.syncIssue)
+        .motion(Motion.snappy, value: p.limitedFrom)
     }
 
     private var speedTest: some View {

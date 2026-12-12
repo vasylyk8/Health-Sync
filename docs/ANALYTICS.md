@@ -66,7 +66,7 @@ When it is asked: right after Sign in with Apple during onboarding (before the n
 - **Top user** (🔥 in the daily report): used KROK (a successful AI data call) on at least 3 different days in the last 14, in the person's own time zone (`TOP_USER_MIN_DAYS`, `TOP_USER_WINDOW_DAYS` in `src/feedback/feedback.ts`). Chosen on 10 Dec 2026 to cover about a quarter of people (6 of 27 then). Days, not question counts: one long chat cannot make someone a top user.
 - **Message us** (speech-bubble button left of ••• on Home) and the **top-user card** ("What should we build next?", shown once to top users whose account is at least 7 days old; "Not now" waits 14 days, never after the second) call `sendFeedback`, which returns the message id. Both are glass cards; after sending, the card asks for an optional reply email, saved with `addFeedbackEmail` on that message only. Stored in `users/{uid}/feedback/{id}` (deleted with the account): text (max 2,000 characters), date, kind, app version, whether the sender was a top user, a random `ref`, and the reply email only if the person added it after sending. The text and email never go to logs, analytics or the daily report (counts only).
 - The owner reads messages with the `feedback` analytics tool (no account IDs; each call is recorded in `analyticsAccess`).
-- `getStatus` returns `topUserAsk`; screens `message_us` and `top_user` are counted with `screen_viewed`.
+- `getStatus` returns `topUserAsk`; screens `message_us` and `top_user` are counted with `screen_viewed`. `history_limited` is the iOS 27 "Past 30 Days" explanation (opened by itself once, or from its line on Home).
 
 ## Why syncs fail
 

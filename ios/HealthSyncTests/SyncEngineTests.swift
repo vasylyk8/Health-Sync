@@ -72,6 +72,10 @@ final class ScriptedSource: HealthSource, @unchecked Sendable {
 
     func earliestDailyDate() async throws -> Date? { earliestDaily }
     func observeWorkouts(onChange: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void) {}
+
+    /// What Apple Health says it shares (iOS 27); `unknown` leaves the engine as before.
+    var access: HistoryAccess = .unknown
+    func historyAccess(categories: Set<String>) async -> HistoryAccess { access }
 }
 
 final class RecordingUploader: Uploader, @unchecked Sendable {

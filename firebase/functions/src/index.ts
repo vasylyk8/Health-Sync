@@ -193,7 +193,7 @@ export const ingest = onObjectFinalized(
       incoming: d.incoming,
       data: d.data,
       meta: d.meta,
-      onReconcileDone: (uid, type, rid) => finishReconcile(d, uid, type, rid).then(() => undefined),
+      onReconcileDone: (uid, type, rid, sharedFrom) => finishReconcile(d, uid, type, rid, sharedFrom).then(() => undefined),
     }, { sha256: event.data.metadata?.sha256 ?? '' });
   },
 );
