@@ -6,7 +6,7 @@ export const REGION = 'europe-west1';
 export const incomingBucketName = (projectId: string) => `${projectId}-incoming`;
 export const dataBucketName = (projectId: string) => `${projectId}-data`;
 
-export const PROVIDERS = ['claude', 'chatgpt'] as const;
+export const PROVIDERS = ['claude', 'chatgpt', 'gemini'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 export const LIMITS = {
