@@ -106,6 +106,22 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Claude setup goes through KROK's listing in Claude's directory, the same steps as ChatGPT.
+    func testClaudeSetupSteps() {
+        let app = launch(["-noAutoSetUp"])
+        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
+        app.buttons["provider.claude"].tap()
+        if app.buttons["consentContinue"].waitForExistence(timeout: 10) {
+            sleep(1)
+            shot("review-claude-1-consent")
+            app.buttons["consentContinue"].tap()
+        }
+        XCTAssertTrue(app.buttons["openPlugin"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-claude-2-directory")
+        app.terminate()
+    }
+
     func testSettings() {
         screen("settings") { app in
             XCTAssertTrue(app.buttons["moreMenu"].waitForExistence(timeout: 10))

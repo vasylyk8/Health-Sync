@@ -1,5 +1,6 @@
 # Weekly: compares KROK's own usage numbers with Firebase Authentication and Apple's App Store / TestFlight counts.
-# A failed run (numbers disagree, or the analytics job is stale) emails the repository owner. Read-only; counts only.
+# A failed scheduled run (numbers disagree, or the analytics job is stale) sends the "A KROK check failed" alert email
+# (check-alerts.yml, docs/ALERTS.md). Read-only; counts only.
 name: usage-crosscheck
 on:
   schedule:

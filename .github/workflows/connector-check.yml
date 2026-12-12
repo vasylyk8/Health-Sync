@@ -1,5 +1,5 @@
 # Hourly: asks the live AI connector one real question as the synthetic user, the same path Claude and ChatGPT use.
-# A failure emails the repository owner (GitHub's default for failed scheduled runs).
+# A failed scheduled run sends the "A KROK check failed" alert email (check-alerts.yml, docs/ALERTS.md).
 # This replaced a Google uptime check that ran every 5 minutes from several regions and was the main cost driver.
 name: connector-check
 on:
