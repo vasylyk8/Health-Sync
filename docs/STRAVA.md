@@ -69,6 +69,26 @@ Subject: Write-only upload integration for KROK: policy questions
 > Thank you,
 > KROK (support@2ndopinions.ai)
 
+## Developer Program application (beyond 10 athletes)
+Form: https://share.hsforms.com/1VXSwPUYqSH6IxK0y51FjHwcnkd8 (HubSpot; linked from Strava's developer pages, reported by other developers, not confirmed on Strava's own page from here). Owner submits from the Strava developer account. Strava reportedly reviews only apps close to their 10-athlete capacity, so submit once about 8 athletes are connected (daily report shows Strava connections). The exact form fields are not known in advance; these answers cover the usual ones.
+
+**Screenshots** (simulator, synthetic data; regenerate from `review-strava-*` / `review-home-chips*` in ios-ci): 1 Home with the Strava entry, 2 consent screen with the official Connect with Strava button, 3 connected settings, 4 recent workouts. Optionally 5: one KROK-uploaded activity on the owner's own Strava (set to Only Me), showing the title and the KROK line.
+
+**Application name:** KROK
+**Website:** https://krok-1d60a.web.app · **Privacy policy:** https://krok-1d60a.web.app/privacy · **Support:** support@2ndopinions.ai
+**Platform:** iPhone app (App Store), server in the EU (Google Cloud, europe-west1)
+**Scopes:** `activity:write` only
+**Requested capacity:** 500 athletes
+
+**Description (what the app does and how it uses Strava):**
+> KROK is an iPhone app that mirrors a person's own Apple Health data to a private EU server so they can ask an AI assistant of their choice about their training. Our Strava integration is upload-only: with the athlete's explicit consent, KROK sends workouts recorded by other apps in Apple Health (for example Runna, Hevy, Zwift or Bevel), which Strava's own Apple Health import skips, to the athlete's Strava account as FIT files built on the phone. Each upload gets a title and a one-line note computed from the athlete's own Apple Health history.
+>
+> We request `activity:write` only and call only the token, revoke and upload endpoints (POST /uploads, GET /uploads/{id}). We never call read endpoints, never display Strava data, and nothing Strava returns reaches any AI. Tokens are encrypted with a dedicated Cloud KMS key; we keep no activity ids, no athlete profile, and upload ids for at most 7 days. Athletes can disconnect in the app at any time (we call /oauth/revoke), and we subscribe to the athlete deauthorization webhook so access removed on Strava is reflected in KROK. We honour the rate-limit headers and upload each workout once, with no polling of athlete data or backfills.
+>
+> The consent screen states what is sent (type, times, GPS route, heart rate, power, cadence, distance, elevation, calories), that Strava, Inc. in the US receives it under its own terms, that visibility follows the athlete's Strava privacy settings, and how to stop. The connect button is Strava's official "Connect with Strava" artwork, and we describe the feature as "Compatible with Strava".
+
+**Expected usage:** a few uploads per athlete per week (one per recorded workout), each followed by up to a few upload-status checks.
+
 ## Real-phone checklist (owner, Strava profile visibility set to "Only Me" while testing)
 1. Record one of each: Watch Workout app run, iPhone Workout app walk, a Fitness+ workout, a workout from another Watch app, one from another iPhone app, let Strava write one activity into Apple Health, add one manual workout in the Health app. I read their sources (no values) to fix the source rules.
 2. A workout from another app reaches Strava within about 15 minutes; distance, time, elevation, heart rate and calories match KROK.
@@ -86,3 +106,6 @@ Subject: Write-only upload integration for KROK: policy questions
 **Consent screen (app):** what is sent; that Strava, Inc. in the US receives it as an independent controller; that sending is automatic for new workouts; that visibility follows the user's Strava default (with where to check it); how to stop; that workouts already on Strava stay there. Lawful basis: explicit consent, GDPR Art. 9(2)(a); transfer to the US on the user's instruction (Art. 49(1)(a) if Strava is not under the EU–US Data Privacy Framework for this data; to confirm).
 
 **App Store privacy answers:** "Health & Fitness" and "Precise Location" are shared with a third party (Strava) when the user turns it on; not used for tracking.
+
+**Privacy policy, "How long we keep it" (approved by the owner and published 12 Dec 2026):**
+> While you're connected, KROK also keeps a scrambled, one-way form of your Strava account number, so it can tell when you remove KROK in Strava's own settings. It is deleted when you disconnect or delete your account.
