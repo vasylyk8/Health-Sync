@@ -12,6 +12,8 @@ struct SetupSheet: View {
     /// Set while the person is connecting: once the assistant connects, the sheet shows the check mark and closes itself
     /// instead of jumping to the connected page.
     @State private var waitingForSetUp = false
+    /// Shows "Link copied" for a moment after the copy button.
+    @State private var linkCopied = false
 
     private enum Screen: Equatable { case consent, connected, plugin }
 
@@ -42,7 +44,12 @@ struct SetupSheet: View {
             switch screen {
             case .consent: consentView.transition(Self.pageTransition)
             case .connected: connectedView.transition(Self.pageTransition)
-            case .plugin: pluginView.transition(Self.pageTransition)
+            case .plugin:
+                if let link = provider.computerLink {
+                    computerView(link).transition(Self.pageTransition)
+                } else {
+                    pluginView.transition(Self.pageTransition)
+                }
             }
         }
         .motion(Motion.smooth, value: screen)
@@ -184,6 +191,104 @@ struct SetupSheet: View {
                 .padding(.bottom, 16)
         }
         .closesWhenSetUp(provider: provider) { dismiss() }
+    }
+
+    // MARK: Computer (the assistant adds KROK only in a browser on a computer: Gemini)
+
+    /// A note that this is done on a computer, the short link to open there (copy or send it), then the same sign-in.
+    /// The sheet still waits and closes once the assistant starts using KROK, which can be minutes later.
+    private func computerView(_ link: URL) -> some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "laptopcomputer")
+                            .font(.title3)
+                            .foregroundStyle(Theme.ink)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Copy.Sheet.computerNoteTitle)
+                                .bodyText(.semibold)
+                                .foregroundStyle(Theme.ink)
+                            Text(Copy.Sheet.computerNoteDetail(provider.name))
+                                .smallText()
+                                .foregroundStyle(Theme.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(16)
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("computerNote")
+                    .padding(.bottom, 24)
+                    OAuthStep(number: 1, title: Copy.Sheet.computerOpenTitle, detail: nil, isLast: false) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            linkBox(link)
+                            ShareLink(item: link) {
+                                Label(Copy.Sheet.sendLink, systemImage: "square.and.arrow.up")
+                            }
+                            .buttonStyle(StepActionStyle(filled: true))
+                            .accessibilityIdentifier("sendLink")
+                        }
+                    }
+                    OAuthStep(number: 2, title: Copy.Sheet.computerAddTitle(provider.name), detail: Copy.Sheet.computerAddDetail, isLast: false) {
+                        EmptyView()
+                    }
+                    OAuthStep(number: 3, title: Copy.Sheet.oauthSignInTitle, detail: model.isReviewDemo ? Copy.Review.oauthDetail : Copy.Sheet.computerSignInDetail, isLast: true) {
+                        EmptyView()
+                    }
+                    Text(Copy.Sheet.computerAccountNote)
+                        .smallText()
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 24)
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 16)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            waitingRow
+                .padding(.bottom, 16)
+        }
+        .closesWhenSetUp(provider: provider) { dismiss() }
+    }
+
+    /// The short link as text (no https://) with a copy button inside the box.
+    private func linkBox(_ link: URL) -> some View {
+        let text = (link.host() ?? "") + link.path()
+        return HStack(spacing: 8) {
+            Text(text)
+                .font(.system(.subheadline, design: .monospaced).weight(.medium))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .textSelection(.enabled)
+            Spacer(minLength: 0)
+            Button {
+                UIPasteboard.general.url = link
+                Haptics.success()
+                linkCopied = true
+                Task {
+                    try? await Task.sleep(for: .seconds(2))
+                    linkCopied = false
+                }
+            } label: {
+                Image(systemName: linkCopied ? "checkmark" : "doc.on.doc")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(linkCopied ? Copy.Sheet.linkCopied : Copy.Sheet.copyLink)
+            .accessibilityIdentifier("copyLink")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .frame(minHeight: 44)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityIdentifier("computerLink")
     }
 
     /// The assistant's own app when it is installed and claims the link; otherwise the in-app browser, so KROK

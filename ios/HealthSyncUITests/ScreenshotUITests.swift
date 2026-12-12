@@ -122,6 +122,34 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Gemini: the same consent naming Google, then setup on a computer (short link to copy or send), then Home with three
+    /// assistants (Gemini connected) and the same row with the largest text size.
+    func testGeminiSetupSteps() {
+        var app = launch(["-noAutoSetUp"])
+        XCTAssertTrue(app.buttons["provider.gemini"].waitForExistence(timeout: 10))
+        app.buttons["provider.gemini"].tap()
+        XCTAssertTrue(app.buttons["consentContinue"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-gemini-1-consent")
+        app.buttons["consentContinue"].tap()
+        XCTAssertTrue(app.buttons["copyLink"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-gemini-2-computer")
+        app.terminate()
+
+        app = launch(["-geminiSetUp"])
+        XCTAssertTrue(app.buttons["provider.gemini"].waitForExistence(timeout: 10))
+        sleep(2)
+        shot("review-home-gemini-connected")
+        app.terminate()
+
+        app = launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        XCTAssertTrue(app.buttons["provider.gemini"].waitForExistence(timeout: 10))
+        sleep(2)
+        shot("review-home-three-xxxl")
+        app.terminate()
+    }
+
     func testSettings() {
         screen("settings") { app in
             XCTAssertTrue(app.buttons["moreMenu"].waitForExistence(timeout: 10))

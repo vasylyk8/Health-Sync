@@ -184,9 +184,10 @@ struct ConnectView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 24)
             }
-            HStack(spacing: 12) {
+            // Three assistants share one row: the pills drop "Connect" so each name fits.
+            HStack(spacing: model.providers.count > 2 ? 8 : 12) {
                 ForEach(model.providers) { provider in
-                    ProviderPill(provider: provider, setUp: model.isSetUp(provider)) { selected = provider }
+                    ProviderPill(provider: provider, setUp: model.isSetUp(provider), compact: model.providers.count > 2) { selected = provider }
                 }
             }
             .padding(.top, showRecentReady ? 16 : 24)
@@ -451,10 +452,12 @@ struct StravaPill: View {
     }
 }
 
-/// One assistant as a half-width pill: "Connect Claude" until it is set up, then a grey pill with a small green dot and its name.
+/// One assistant as a pill: "Connect Claude" (or just "Claude" when three share a row) until it is set up, then a grey
+/// pill with a small green dot and its name.
 struct ProviderPill: View {
     let provider: AIProvider
     let setUp: Bool
+    var compact = false
     let action: () -> Void
 
     var body: some View {
@@ -465,15 +468,15 @@ struct ProviderPill: View {
                         .transition(.scale(scale: 0.4).combined(with: .opacity))
                     Text(provider.name)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(compact ? 0.7 : 0.8)
                 }
             } else {
-                Text(Copy.Home.connect(provider.name))
+                Text(compact ? provider.name : Copy.Home.connect(provider.name))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(compact ? 0.7 : 0.8)
             }
         }
-        .buttonStyle(PillButtonStyle(kind: setUp ? .secondary : .primary, horizontalPadding: 12))
+        .buttonStyle(PillButtonStyle(kind: setUp ? .secondary : .primary, horizontalPadding: compact ? 8 : 12))
         .motion(Motion.bouncy, value: setUp)
         .accessibilityLabel(setUp ? "\(provider.name), \(Copy.Home.connected)" : Copy.Home.connect(provider.name))
         .accessibilityHint(setUp ? "Shows connection details" : "Opens setup steps")

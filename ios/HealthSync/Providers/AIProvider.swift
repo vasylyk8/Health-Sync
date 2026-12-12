@@ -10,6 +10,9 @@ struct AIProvider: Identifiable, Hashable {
     let privacyURL: URL
     /// The assistant's own listing of KROK. Setup sends people there; it finds their data through their Apple Account.
     let pluginURL: URL
+    /// Set when the assistant can only add KROK in a browser on a computer (Gemini): setup then shows this short link to
+    /// open there instead of opening the listing on the phone.
+    var computerLink: URL? = nil
 
     static let claude = AIProvider(
         id: "claude", name: "Claude", company: "Anthropic",
@@ -21,6 +24,14 @@ struct AIProvider: Identifiable, Hashable {
         privacyURL: URL(string: "https://openai.com/policies/privacy-policy/")!,
         pluginURL: URL(string: "https://chatgpt.com/plugins/plugin_asdk_app_6ac03feaa2808191afca23329e9721fd")!)
 
+    /// Gemini adds custom apps only in its web app on a computer; once added, KROK also works in the Gemini phone app.
+    /// The short link (/gemini on our site) opens Gemini's add-app page with KROK's address filled in.
+    static let gemini = AIProvider(
+        id: "gemini", name: "Gemini", company: "Google",
+        privacyURL: URL(string: "https://support.google.com/gemini/answer/13594961")!,
+        pluginURL: URL(string: "https://gemini.google.com/customize/connectors")!,
+        computerLink: Theme.privacyURL.deletingLastPathComponent().appendingPathComponent("gemini"))
+
     /// Shown in this order on Home (ChatGPT first: most people use it).
-    static let all: [AIProvider] = [.chatgpt, .claude]
+    static let all: [AIProvider] = [.chatgpt, .claude, .gemini]
 }

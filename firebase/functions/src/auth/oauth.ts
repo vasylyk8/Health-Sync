@@ -37,10 +37,6 @@ interface Credential {
 const GEMINI_CALLBACK_ORIGINS = new Set(['https://oauth-redirect.googleusercontent.com',
   'https://oauth-redirect-sandbox.googleusercontent.com', 'https://oauth-redirect-test.googleusercontent.com']);
 
-/** Gemini may connect only internal accounts (the operator's own, marked by the analytics-internal task) and the review
- * account until the privacy policy and consent text name Google. Remove this gate when they do. */
-export const geminiAllowed = (uid: string, user: Pick<UserDoc, 'analytics'>): boolean => isReviewerUid(uid) || user.analytics?.internal === true;
-
 /** Only supported host callbacks and native loopback clients can register.
  * Never fetch client URLs: DCR avoids a client-metadata SSRF surface. */
 export function callbackProvider(uri: string, name = ''): Provider {
@@ -175,7 +171,6 @@ export class KrokOAuth implements OAuthServerProvider {
       if (!uid) throw new InvalidGrantError('Sign in first.');
       const user = await tx.get<UserDoc>(`users/${uid}`);
       if (!user || user.deleting) throw new InvalidGrantError('Open KROK on your iPhone and connect Apple Health before authorizing an assistant.');
-      if (p.provider === 'gemini' && !geminiAllowed(uid, user)) throw new InvalidGrantError('KROK is not available in Gemini yet. Use ChatGPT or Claude for now.');
       // Access tokens last 15 minutes, so every grant must be refreshable. ChatGPT requests only the per-tool
       // health scopes and never offline_access; without a refresh token it showed "Reconnect" after 15 minutes.
       // health:routes:full is still accepted from older clients but grants nothing extra: exact routes need only route read access.

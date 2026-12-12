@@ -57,7 +57,7 @@ enum Copy {
         static let askYourAI = "ASK YOUR AI"
         static let copied = "COPIED"
         static let gettingReady = "Getting ready…"
-        static let recentReady = "Your recent workouts are ready. You can already ask Claude or ChatGPT about them."
+        static let recentReady = "Your recent workouts are ready. You can already ask your AI about them."
         static let noData = "No readable Health data found"
         static let noDataDetail = "Check Settings › Health › Data Access & Devices › KROK and turn on Workouts, Workout Routes and the other categories you want to share."
         static func connect(_ name: String) -> String { "Connect \(name)" }
@@ -349,7 +349,7 @@ enum Copy {
 
     enum LogOut {
         static let title = "Log out of KROK?"
-        static let message = "Your data and your Claude and ChatGPT connections stay as they are. Sign in with the same Apple Account to come back."
+        static let message = "Your data and your AI connections stay as they are. Sign in with the same Apple Account to come back."
         static let confirm = "Log out"
     }
 
@@ -400,6 +400,19 @@ enum Copy {
         static func pluginOpenButton(_ name: String) -> String { "Open in \(name)" }
         static let pluginConnectTitle = "Tap Connect"
         static let pluginConnectDetail = "On the KROK page, tap Connect."
+        // Assistants that add KROK only on a computer (Gemini).
+        static let computerNoteTitle = "Do this on a computer"
+        static func computerNoteDetail(_ name: String) -> String {
+            "\(name) only lets you add KROK in a web browser on a computer. After that, KROK also works in the \(name) app on your phone."
+        }
+        static let computerOpenTitle = "Open this link on your computer"
+        static let copyLink = "Copy link"
+        static let linkCopied = "Link copied"
+        static let sendLink = "Send link"
+        static func computerAddTitle(_ name: String) -> String { "Add KROK in \(name)" }
+        static let computerAddDetail = "Sign in to Google. KROK is already filled in, so just confirm."
+        static let computerSignInDetail = "Use the same Apple Account, then click Allow access."
+        static let computerAccountNote = "Needs a personal Google account (not a work or school one)."
         static func connectedTitle(_ name: String) -> String { "\(name) is connected" }
         static func connectedLead(_ name: String) -> String { "\(name) can read the Apple Health data you chose to share." }
         static let askYourAI = "ASK YOUR AI"

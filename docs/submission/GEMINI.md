@@ -11,8 +11,8 @@ Status (2026-12-12): owner joined the Connected Apps Platform preview waitlist. 
 
 ## What KROK does today
 - The server accepts the Google callbacks above and records connections as provider `gemini`.
-- **Gate:** only internal accounts (`analytics.internal`, set by the `analytics-internal` task) and `krok-reviewer-*` can approve a Gemini connection (`geminiAllowed` in `firebase/functions/src/auth/oauth.ts`). Everyone else sees "KROK is not available in Gemini yet." Remove the gate only after the privacy policy, terms and consent copy name Google/Gemini and the owner approves them.
-- The iPhone app has no Gemini entry and cannot disconnect a Gemini connection; revoke via account deletion or the grant expiry until the app adds it.
+- **Gate:** removed once the owner approved the privacy policy, terms and consent copy naming Google/Gemini (2026-12-12). Any account can connect Gemini.
+- The iPhone app lists Gemini third on Home. Its setup sheet shows the short link `/gemini` (Hosting redirect to Gemini's add-app page with the MCP URL filled in) to copy or send to a computer; disconnect works like the other assistants. The setup page on the website has a Gemini section.
 
 - What Gemini actually sends (production log, 2026-12-12): a **public** client (`token_endpoint_auth_method: none`), grants
   `authorization_code refresh_token`, no scope, no `resource`, and **six** callbacks

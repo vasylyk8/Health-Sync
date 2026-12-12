@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Response } from 'express';
-import { KrokOAuth, DEFAULT_SCOPES, pkceChallenge, callbackProvider, geminiAllowed } from '../../src/auth/oauth.js';
+import { KrokOAuth, DEFAULT_SCOPES, pkceChallenge, callbackProvider } from '../../src/auth/oauth.js';
 import { MemoryOAuthStore } from '../helpers/oauth.js';
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { generateToken, hashToken } from '../../src/auth/tokens.js';
@@ -163,7 +163,7 @@ describe('KROK OAuth identity and credential lifecycle', () => {
       'https://oauth-redirect.googleusercontent.com/r/', 'https://oauth-redirect.googleusercontent.com/b/x', 'https://evil.googleusercontent.com/r/x',
       'https://oauth-redirect.googleusercontent.com/r/x#frag']) expect(() => callbackProvider(uri)).toThrow();
   });
-  it('lets only internal and review accounts connect Gemini until the policy names Google', async () => {
+  it('lets any account connect Gemini once it consents', async () => {
     const gemini = 'https://oauth-redirect.googleusercontent.com/r/krok-project';
     const g = await oauth.clientsStore.registerClient({ redirect_uris: [gemini], token_endpoint_auth_method: 'none', client_name: 'Gemini' });
     const start = async () => {
@@ -172,21 +172,14 @@ describe('KROK OAuth identity and credential lifecycle', () => {
       await oauth.authorize(g, { redirectUri: gemini, codeChallenge: pkceChallenge(generateToken()), resource: new URL(oauth.resource), scopes: DEFAULT_SCOPES }, res);
       return { csrf, id };
     };
-    const blocked = await start();
-    expect((await oauth.describeRequest(blocked.id, blocked.csrf)).provider).toBe('gemini');
-    await expect(oauth.finishConsent(blocked.id, blocked.csrf, uid, true)).rejects.toThrow(/not available in Gemini/);
-    expect([...store.docs.keys()].some((path) => path.startsWith(`users/${uid}/oauthGrants/`))).toBe(false);
     const cancelled = await start();
+    expect((await oauth.describeRequest(cancelled.id, cancelled.csrf)).provider).toBe('gemini');
     expect(new URL(await oauth.finishConsent(cancelled.id, cancelled.csrf, undefined, false)).searchParams.get('error')).toBe('access_denied');
-    const internal = 'operator-own-account';
-    await store.set(`users/${internal}`, { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: null, tz: 'UTC', connections: {}, links: {}, analytics: { internal: true } });
     const allowed = await start();
-    const url = new URL(await oauth.finishConsent(allowed.id, allowed.csrf, internal, true));
+    const url = new URL(await oauth.finishConsent(allowed.id, allowed.csrf, uid, true));
     expect(url.origin + url.pathname).toBe(gemini);
     expect(url.searchParams.get('code')).toBeTruthy();
-    expect(await store.get(`users/${internal}`)).toMatchObject({ connections: { gemini: expect.any(Object) } });
-    expect(geminiAllowed('krok-reviewer-directory', {})).toBe(true);
-    expect(geminiAllowed(uid, {})).toBe(false);
+    expect(await store.get(`users/${uid}`)).toMatchObject({ connections: { gemini: expect.any(Object) } });
   });
   it('retains a stable public profile ID across reconnections', async () => {
     const first = await tokens(), second = await tokens();
