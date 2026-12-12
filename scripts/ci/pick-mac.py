@@ -1,12 +1,14 @@
-"""Chooses where ios-ci's main test job and testflight's upload job run and prints it as a GitHub output (`mac=<JSON runs-on value>`).
+"""Chooses the Mac for a workflow's Mac jobs and prints it as a GitHub output (`mac=<JSON runs-on value>`).
 
-The KROK laptop runner (label krok-mac, docs/MAC_RUNNER.md) is used only when all of these hold; otherwise GitHub's Macs:
+Everything that can run on the laptop runs there (owner, 12 Dec 2026); a check that fails there is re-run on GitHub's
+Macs by laptop-fallback.yml. The KROK laptop runners (label krok-mac, docs/MAC_RUNNER.md) are used when all hold:
 - the repository variable KROK_MAC_RUNNER is "on" (the switch: set it to "off" to stop using the laptop at once);
 - the change comes from this repository, never from a fork (the repository is public);
-- PREFER_GITHUB is not "true" (set for ios-ci's check of main after a merge, which nothing waits on, so the laptop
-  stays free for that merge's TestFlight build);
-- RUNNER_STATUS_TOKEN (read-only "Administration" access to this repository) shows the laptop online and not busy,
-  so a laptop that is off, asleep or busy never leaves a job waiting.
+- PREFER_GITHUB is not "true" (set for runs nobody waits on: checks of main after a merge, nightly and manual runs);
+- this is the run's first attempt: a re-run, including laptop-fallback.yml's after a laptop failure, goes to GitHub;
+- RUNNER_STATUS_TOKEN (read-only "Administration" access to this repository) shows a laptop runner online, and with
+  MAC_RULE=free one that is also not busy (TestFlight: a release goes to GitHub rather than wait behind checks).
+  With MAC_RULE=online (checks) a busy laptop is still used: the job waits there for a free laptop runner.
 """
 import json, os, urllib.request
 
@@ -17,9 +19,11 @@ def choose():
     if os.environ.get("KROK_MAC_RUNNER", "").strip().lower() != "on":
         return GITHUB, "laptop runner switched off (KROK_MAC_RUNNER)"
     if os.environ.get("PREFER_GITHUB") == "true":
-        return GITHUB, "laptop kept free for the TestFlight build"
+        return GITHUB, "a run nobody waits on stays on GitHub"
     if os.environ.get("SAME_REPO") != "true":
         return GITHUB, "change from a fork"
+    if int(os.environ.get("GITHUB_RUN_ATTEMPT", "1")) > 1:
+        return GITHUB, "re-run: GitHub's Macs (fallback after a laptop failure, or a manual re-run)"
     token = os.environ.get("RUNNER_STATUS_TOKEN")
     if not token:
         return GITHUB, "no RUNNER_STATUS_TOKEN to check the laptop"
@@ -31,13 +35,19 @@ def choose():
             runners = json.load(response).get("runners", [])
     except Exception as error:  # never block CI on this check
         return GITHUB, f"could not read runner status ({type(error).__name__})"
-    for runner in runners:
-        labels = {label["name"] for label in runner.get("labels", [])}
-        if "krok-mac" in labels and runner.get("status") == "online" and not runner.get("busy"):
-            return LAPTOP, f"laptop {runner.get('name')} is online and free"
+    laptops = [r for r in runners if "krok-mac" in {label["name"] for label in r.get("labels", [])}]
+    online = [r for r in laptops if r.get("status") == "online"]
+    free = [r for r in online if not r.get("busy")]
+    if os.environ.get("MAC_RULE", "free") == "online":
+        if online:
+            return LAPTOP, f"{len(online)} laptop runner(s) online, {len(free)} free"
+        return GITHUB, "laptop offline"
+    if free:
+        return LAPTOP, f"laptop {free[0].get('name')} is online and free"
     return GITHUB, "laptop offline or busy"
 
-mac, why = choose()
-print(f"Mac for this run: {mac} ({why})")
-with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-    out.write(f"mac={mac}\n")
+if __name__ == "__main__":
+    mac, why = choose()
+    print(f"Mac for this run: {mac} ({why})")
+    with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        out.write(f"mac={mac}\n")

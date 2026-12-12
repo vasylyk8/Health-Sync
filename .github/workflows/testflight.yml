@@ -55,6 +55,8 @@ jobs:
           KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
           RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
           SAME_REPO: 'true'
+          # A release takes a free laptop runner or goes to GitHub; it never waits behind checks on the laptop.
+          MAC_RULE: free
         run: python3 scripts/ci/pick-mac.py
   upload:
     needs: version

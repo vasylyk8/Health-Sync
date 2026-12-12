@@ -36,13 +36,30 @@ wait, and agents checking back on 40-minute timers.
   for `qa-ios`), never a hard-coded name, and boot in the background while the build runs.
 
 ## The laptop runner
-A spare M1 MacBook Pro registered to this repository as a self-hosted runner (name `krok-laptop`, label `krok-mac`).
-`ios-ci`'s main `test` job uses it when `scripts/ci/pick-mac.py` finds all of: repository variable
-`KROK_MAC_RUNNER=on`, a change from this repository (never a fork), and the laptop online and not busy (read with the
-`RUNNER_STATUS_TOKEN` secret). Otherwise the job goes to GitHub's Macs, so a laptop that is off never blocks anything.
-It runs under the owner's own Mac account (owner's choice, 11 Dec 2026; 8 GB M1), uses Homebrew's
-Ruby, and keeps gems and build products in `~/krok-ci` between runs. `qa-ios`, `release-collector` and deploys stay
-on GitHub.
+A spare M1 MacBook Pro registered to this repository as self-hosted runners (`krok-laptop` and `krok-laptop-2`, label
+`krok-mac`). It runs under the owner's own Mac account (owner's choice, 11 Dec 2026; 8 GB M1), uses Homebrew's Ruby,
+and keeps gems and build products in `~/krok-ci` between runs.
+
+**Everything that can run on the laptop runs there** (owner, 12 Dec 2026). Every Mac job of a pull request's checks
+(`ios-ci` `test` and `release-collector`, `qa-ios` `small-device`, `daily-check` `check`) goes where its workflow's
+`runner` job says (`scripts/ci/pick-mac.py`): the laptop when `KROK_MAC_RUNNER=on`, the change is from this repository
+(never a fork), it is the run's first attempt, and a laptop runner is online (`RUNNER_STATUS_TOKEN`). A busy laptop is
+still used: the job waits there for a runner (two at a time), it does not spill over to GitHub.
+- **Fallback** (`laptop-fallback.yml`, `scripts/ci/laptop-fallback.py`): a check (workflow run) that fails, times out or
+  is stopped on the laptop is re-run in full, and a re-run always goes to GitHub's Macs. The change's other checks stay
+  where they are. `test` and `release-collector` are one workflow (`ios-ci`), so they move together. Every 10 minutes
+  it also moves checks that have waited over 15 minutes for a laptop that is offline. Only a pull request's newest
+  commit, and only a first attempt, is moved: nothing is re-run twice. The next push starts on the laptop again.
+- A real test failure therefore shows up twice: first on the laptop (about 15 min), then on GitHub (about 40 min plus
+  any wait for a Mac). Read the laptop's failure at once; don't wait for GitHub's.
+- A manual re-run goes to GitHub's Macs too (it is not a first attempt).
+- Stays on GitHub: the check of `main` after a merge (nobody waits on it, and the laptop stays free for the TestFlight
+  build), the nightly `daily-check` matrix (six jobs), branch pushes and manual runs, the bench workflows, deploys.
+- TestFlight (below) takes a laptop runner only when one is free, with its own fallback to GitHub.
+- On the laptop each job first runs `scripts/ci/laptop.sh`: its runner's own build folder, a stop of that runner's
+  leftover builds and simulators, and a check that the simulator opens an app. Each job shuts its simulator down at the
+  end: three left booted at once on 8 GB left none able to open an app (12 Dec 2026). `daily-check` erases its simulator first (fresh Health
+  data, as on a new GitHub Mac); `qa-ios` resets the simulator to light mode and makes a small iPhone if none exists.
 
 Two jobs at once (trial from 12 Dec 2026, owner's choice): a second runner, `krok-laptop-2`, on the same laptop and
 account, label `krok-mac` too. `bash setup.sh <TOKEN> 2` installs it in `~/actions-runner-2`. Each runner has its own
@@ -52,8 +69,8 @@ leftover builds only stops its own runner's. About 5–7 GB more disk. Risk: 8 G
 simulators may make both slower or stall a simulator; compare overlapping runs with single ones. Back to one:
 `bash setup.sh --remove 2`, then delete `krok-laptop-2` on GitHub's Runners page.
 
-TestFlight builds use the laptop too (owner's choice, 12 Dec 2026, after the risk below was explained), picked the same
-way. `ios-ci`'s check of `main` after a merge goes to GitHub's Macs so the laptop stays free for that merge's TestFlight
+TestFlight builds use the laptop too (owner's choice, 12 Dec 2026, after the risk below was explained) when a laptop
+runner is free. `ios-ci`'s check of `main` after a merge goes to GitHub's Macs so the laptop stays free for that merge's TestFlight
 build. On the laptop:
 - The App Store Connect key is in the job only while it runs: written to `ios/build/AuthKey.p8` and deleted after the
   build (and again by a final step). Signing is done in Apple's cloud, so no signing certificate is stored on the
