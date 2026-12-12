@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { LIMITS, shortName } from '../config.js';
 import { covers, type BlobStore, type MetaStore, type TypeManifest } from '../store/types.js';
 import { lit } from './duck.js';
-import type { PlanReader } from './plans.js';
+import type { IntervalsReader, PlanReader } from './plans.js';
 
 export class ToolError extends Error {
   constructor(readonly code: 'not_found' | 'too_large' | 'bad_request' | 'no_data' | 'unavailable' | 'category_disabled', message: string) {
@@ -25,6 +25,10 @@ export interface QueryDeps {
   plans?: PlanReader;
   /** Whether training plans are available to this account yet (false: the tools say so). Undefined counts as yes. */
   planOffered?: boolean;
+  /** Intervals.icu connection state (its plans are read through plans). */
+  intervals?: IntervalsReader;
+  /** Whether Intervals.icu is available to this account (only true counts as yes). */
+  intervalsOffered?: boolean;
   /**
    * The earliest date Apple Health shares with KROK (iOS 27 "Past 30 Days"), epoch ms; null or missing = all of it.
    * Nothing before it ever reaches the server, so tools must not read its absence as "no workouts".

@@ -41,6 +41,9 @@ final class FakeBackend: Backend, @unchecked Sendable {
         return url
     }
 
+    /// UI-test screenshots: an assistant already set up at launch (`-claudeSetUp`).
+    func presetSetUp(_ provider: String) { lock.withLock { setUp[provider] = true } }
+
     func disconnect(provider: String) async throws {
         lock.withLock {
             links[provider] = nil
@@ -56,7 +59,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, topUserAsk: topUserAsk)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, topUserAsk: topUserAsk)
         }
     }
 
@@ -80,6 +83,20 @@ final class FakeBackend: Backend, @unchecked Sendable {
             return s
         }
     }
+
+    /// Intervals.icu (UI tests: `-intervals` offers it, `-intervalsConnected` starts connected). Signing in succeeds at once.
+    var intervals: IntervalsStatus?
+    static let intervalsConnected = IntervalsStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                                    lastSyncAt: Date().timeIntervalSince1970 * 1000, planned: 8)
+    func startIntervalsConnect() async throws -> IntervalsConnectStart {
+        lock.withLock { intervals = Self.intervalsConnected }
+        // The app's own link: the model skips the browser sheet for it.
+        return IntervalsConnectStart(url: URL(string: "krok-connect://intervals?status=ok")!, attempt: String(repeating: "a", count: 64))
+    }
+    func intervalsConnectResult(attempt: String) async throws -> IntervalsConnectResult {
+        lock.withLock { IntervalsConnectResult(status: "ok", error: nil, intervals: intervals) }
+    }
+    func disconnectIntervals() async throws { lock.withLock { intervals = .notConnected } }
 
     /// Strava (UI tests: `-strava` offers it, `-stravaFull` makes the pilot full). Connecting succeeds at once.
     var strava: StravaStatus?

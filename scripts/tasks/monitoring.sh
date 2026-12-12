@@ -77,6 +77,11 @@ log_policy "A server ran out of memory" hs_memory_crash 0
 gcloud logging metrics describe hs_finalsurge_problem >/dev/null 2>&1 || gcloud logging metrics create hs_finalsurge_problem \
   --description="Final Surge sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="finalsurge problem"'
 log_policy "Final Surge sync needs attention" hs_finalsurge_problem 2
+# Intervals.icu (official API, docs/INTERVALS.md): "changed" (answers no longer as expected), "crypto" (token key or sync
+# identity broken), a failed queueing, a missing client secret or a revoke given up on.
+gcloud logging metrics describe hs_intervals_problem >/dev/null 2>&1 || gcloud logging metrics create hs_intervals_problem \
+  --description="Intervals.icu sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="intervals problem"'
+log_policy "Intervals.icu sync needs attention" hs_intervals_problem 2
 # Strava push: tokens unreadable, revokes not queued, lost upload answers, rate limits near the cap (docs/STRAVA.md).
 gcloud logging metrics describe hs_strava_problem >/dev/null 2>&1 || gcloud logging metrics create hs_strava_problem \
   --description="Strava push: delivery unknown, revoke or queueing failed, rate limit above 70%" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="strava problem"'

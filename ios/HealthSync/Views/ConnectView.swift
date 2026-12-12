@@ -57,6 +57,9 @@ struct ConnectView: View {
         .sheet(isPresented: $model.showStrava) {
             StravaSheet().environmentObject(model)
         }
+        .sheet(isPresented: $model.showIntervals) {
+            IntervalsSheet().environmentObject(model)
+        }
         .sheet(isPresented: $model.showBenchmark, onDismiss: { model.finishSpeedTest() }) {
             speedTest
         }
@@ -187,18 +190,31 @@ struct ConnectView: View {
                 }
             }
             .padding(.top, showRecentReady ? 16 : 24)
-            .padding(.bottom, model.finalSurgeOffered || model.stravaOffered ? 4 : 24)
-            // Training plan and Strava: quiet text links under the assistant buttons (each under one pill).
-            if model.finalSurgeOffered || model.stravaOffered {
-                HStack(spacing: 12) {
-                    if model.finalSurgeOffered {
-                        FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.showFinalSurge = true }
-                    }
-                    if model.stravaOffered {
-                        StravaPill(status: model.strava ?? .notConnected, waiting: !model.stravaPendingTypes.isEmpty) { model.showStrava = true }
+            .padding(.bottom, showServices ? 0 : 24)
+            // Strava, Final Surge and Intervals.icu: small outlined chips under the assistant buttons, a lesser action.
+            // One row; with large text it scrolls sideways and the last chip is cut off at the edge, so it reads as swipeable.
+            if showServices {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 8) {
+                        if model.stravaOffered {
+                            StravaPill(status: model.strava ?? .notConnected, waiting: !model.stravaPendingTypes.isEmpty) { model.showStrava = true }
+                        }
+                        if model.finalSurgeOffered {
+                            FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.showFinalSurge = true }
+                        }
+                        if model.intervalsOffered {
+                            IntervalsPill(status: model.intervals ?? .notConnected) { model.showIntervals = true }
+                        }
                     }
                 }
+                .scrollIndicators(.never)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                // Runs to the screen edges, starting in line with the buttons above.
+                .contentMargins(.horizontal, Theme.margin, for: .scrollContent)
+                .padding(.horizontal, -Theme.margin)
+                .padding(.top, 12)
                 .padding(.bottom, 16)
+                .accessibilityIdentifier("servicesRow")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -295,6 +311,9 @@ struct ConnectView: View {
         .motion(Motion.snappy, value: p.limitedFrom)
     }
 
+    /// Any of Strava, Final Surge or Intervals.icu offered to this account.
+    private var showServices: Bool { model.stravaOffered || model.finalSurgeOffered || model.intervalsOffered }
+
     private var speedTest: some View {
         NavigationStack {
             ScrollView {
@@ -320,7 +339,7 @@ struct ConnectView: View {
     }
 }
 
-/// Final Surge as a quiet link under the assistants: "Final Surge ›", "Final Surge ✓", or an orange mark to sign in again.
+/// Final Surge as a chip under the assistants: a green dot once connected, an orange mark to sign in again, "+" to connect.
 struct FinalSurgePill: View {
     let status: FinalSurgeStatus
     let action: () -> Void
@@ -329,40 +348,83 @@ struct FinalSurgePill: View {
 
     var body: some View {
         Button(action: action) {
-            LinkLabel(name: Copy.FinalSurge.name, mark: ok ? .done : status.needsReconnect ? .attention : .open)
+            ServiceChipLabel(name: Copy.FinalSurge.name, mark: ok ? .connected : status.needsReconnect ? .attention : .add)
         }
-        // A quiet text link: a lesser action than the assistant buttons above it.
-        .buttonStyle(QuietLinkStyle())
+        .buttonStyle(ServiceChipStyle())
         .accessibilityLabel(ok ? "\(Copy.FinalSurge.name), \(Copy.Home.connected)" : status.needsReconnect ? Copy.FinalSurge.reconnectRow : Copy.FinalSurge.connectRow)
         .accessibilityHint("Opens your training plan settings")
         .accessibilityIdentifier("finalSurge")
     }
 }
 
-/// The name of a lesser link on Home, then a check mark (connected), an orange mark (needs the person) or a chevron (not set up).
-struct LinkLabel: View {
-    enum Mark { case done, attention, open }
+/// Intervals.icu as a chip, like Final Surge: green dot, orange mark (connect again) or "+".
+struct IntervalsPill: View {
+    let status: IntervalsStatus
+    let action: () -> Void
+
+    private var ok: Bool { status.connected && !status.needsReconnect }
+
+    var body: some View {
+        Button(action: action) {
+            ServiceChipLabel(name: Copy.Intervals.name, mark: ok ? .connected : status.needsReconnect ? .attention : .add)
+        }
+        .buttonStyle(ServiceChipStyle())
+        .accessibilityLabel(ok ? "\(Copy.Intervals.name), \(Copy.Home.connected)" : status.needsReconnect ? Copy.Intervals.reconnectRow : Copy.Intervals.connectRow)
+        .accessibilityHint("Opens your Intervals.icu settings")
+        .accessibilityIdentifier("intervals")
+    }
+}
+
+/// The small green dot that means "connected" on Home, the same on the assistant buttons and the chips.
+struct ConnectedDot: View {
+    var body: some View {
+        Circle().fill(Color.green).frame(width: 8, height: 8).accessibilityHidden(true)
+    }
+}
+
+/// Inside a chip: the mark on the left (green dot, orange mark or "+"), then the service's name.
+struct ServiceChipLabel: View {
+    enum Mark { case connected, attention, add }
     let name: String
     let mark: Mark
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(name).lineLimit(1).minimumScaleFactor(0.8)
+        HStack(spacing: 7) {
             switch mark {
-            case .done:
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(Theme.ink)
+            case .connected:
+                ConnectedDot()
             case .attention:
-                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 15)).foregroundStyle(.orange)
-            case .open:
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 14)).foregroundStyle(.orange)
+            case .add:
+                Image(systemName: "plus").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted)
             }
+            Text(name).lineLimit(1).fixedSize()
         }
         .accessibilityHidden(true)
     }
 }
 
-/// Strava as a quiet link that just says "Strava": with a check mark once connected, an orange mark when it needs the person
-/// (connect again, a question waiting). VoiceOver reads the full sentence.
+/// A small outlined chip (40 pt tall, 44 pt to tap): clearly lesser than the filled assistant buttons above it.
+struct ServiceChipStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .smallText(.medium)
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 40)
+            .background(Capsule().fill(configuration.isPressed ? Theme.surface : Theme.background))
+            .overlay(Capsule().strokeBorder(Theme.track, lineWidth: 1))
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? 1 : 0.5)
+            .motion(Motion.press, value: configuration.isPressed)
+    }
+}
+
+/// Strava as a chip that just says "Strava": a green dot once connected, an orange mark when it needs the person
+/// (connect again, a question waiting), "+" to connect. VoiceOver reads the full sentence.
 struct StravaPill: View {
     let status: StravaStatus
     let waiting: Bool
@@ -380,16 +442,16 @@ struct StravaPill: View {
 
     var body: some View {
         Button(action: action) {
-            LinkLabel(name: Copy.Strava.name, mark: ok ? .done : needsAttention ? .attention : .open)
+            ServiceChipLabel(name: Copy.Strava.name, mark: ok ? .connected : needsAttention ? .attention : .add)
         }
-        .buttonStyle(QuietLinkStyle())
+        .buttonStyle(ServiceChipStyle())
         .accessibilityLabel(ok ? "\(Copy.Strava.name), \(Copy.Home.connected)" : label)
         .accessibilityHint("Opens your Strava settings")
         .accessibilityIdentifier("strava")
     }
 }
 
-/// One assistant as a half-width pill: "Connect Claude" until it is set up, then its name and a check mark.
+/// One assistant as a half-width pill: "Connect Claude" until it is set up, then a grey pill with a small green dot and its name.
 struct ProviderPill: View {
     let provider: AIProvider
     let setUp: Bool
@@ -399,11 +461,11 @@ struct ProviderPill: View {
         Button(action: action) {
             if setUp {
                 HStack(spacing: 8) {
+                    ConnectedDot()
+                        .transition(.scale(scale: 0.4).combined(with: .opacity))
                     Text(provider.name)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    CheckBadge(size: 22)
-                        .transition(.scale(scale: 0.4).combined(with: .opacity))
                 }
             } else {
                 Text(Copy.Home.connect(provider.name))
@@ -419,4 +481,3 @@ struct ProviderPill: View {
         .accessibilityIdentifier("provider.\(provider.id)")
     }
 }
-

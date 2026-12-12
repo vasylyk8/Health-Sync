@@ -115,4 +115,24 @@ final class ScreenshotUITests: XCTestCase {
             XCTAssertTrue(app.switches["settingsNotifications"].waitForExistence(timeout: 10))
         }
     }
+
+    /// Home with Strava, Final Surge and Intervals.icu as chips under the assistants: none connected, then some connected
+    /// (green dot on the left, the same on Claude), then swiped to the end of the row.
+    func testHomeServiceChips() {
+        var app = launch(["-strava", "-finalSurge", "-intervals"])
+        XCTAssertTrue(app.buttons["intervals"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-home-chips")
+        app.terminate()
+
+        app = launch(["-claudeSetUp", "-stravaConnected", "-finalSurge", "-intervalsConnected"])
+        XCTAssertTrue(app.buttons["intervals"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
+        sleep(2)
+        shot("review-home-chips-connected")
+        app.scrollViews["servicesRow"].swipeLeft()
+        sleep(1)
+        shot("review-home-chips-swiped")
+        app.terminate()
+    }
 }
