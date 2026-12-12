@@ -95,7 +95,9 @@ platform :ios do
     key = api_key
     bundle = ENV.fetch("BUNDLE_ID")
     team = ENV.fetch("APPLE_TEAM_ID")
-    setup_ci
+    # A temporary keychain for GitHub's throwaway Macs. Not on the KROK laptop (the owner's own Mac account): signing is
+    # done in Apple's cloud, so no certificate is stored there.
+    setup_ci unless ENV["RUNNER_ENVIRONMENT"] == "self-hosted"
     generate
     root = File.expand_path("..", __dir__)
     build_dir = File.join(root, "build")
