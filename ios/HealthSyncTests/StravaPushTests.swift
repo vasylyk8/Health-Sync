@@ -171,6 +171,7 @@ final class StravaPushTests: XCTestCase {
         XCTAssertEqual(Copy.Strava.recentFooter(days: 365, max: 200), "The past year, up to 200 workouts.")
         XCTAssertEqual(Copy.Strava.recentFooter(days: 730, max: 300), "The past 2 years, up to 300 workouts.")
         XCTAssertEqual(Copy.Strava.recentEmpty(days: 90), "No workouts in the last 90 days.")
+        XCTAssertEqual(Copy.Strava.recentFooter(days: 90, max: 50), "The last 90 days, up to 50 workouts.")
         XCTAssertEqual(StravaPush.recentDays(nil), 365)
         XCTAssertEqual(StravaPush.recentDays(0), 1, "never nothing")
     }
