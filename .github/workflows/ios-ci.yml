@@ -28,6 +28,8 @@ jobs:
           KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
           RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
           SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          # main after a merge: the laptop is kept for that merge's TestFlight build.
+          PREFER_GITHUB: ${{ github.event_name == 'push' }}
         run: python3 scripts/ci/pick-mac.py
   test:
     needs: runner

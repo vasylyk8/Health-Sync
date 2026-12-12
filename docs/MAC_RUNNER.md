@@ -41,8 +41,23 @@ A spare M1 MacBook Pro registered to this repository as a self-hosted runner (na
 `KROK_MAC_RUNNER=on`, a change from this repository (never a fork), and the laptop online and not busy (read with the
 `RUNNER_STATUS_TOKEN` secret). Otherwise the job goes to GitHub's Macs, so a laptop that is off never blocks anything.
 It runs under the owner's own Mac account (owner's choice, 11 Dec 2026; 8 GB M1, one job at a time), uses Homebrew's
-Ruby, and keeps gems and build products in `~/krok-ci` between runs. TestFlight and deploys stay on GitHub's machines:
-no Apple or Google key ever reaches the laptop. `qa-ios` and `release-collector` stay on GitHub for now.
+Ruby, and keeps gems and build products in `~/krok-ci` between runs. `qa-ios`, `release-collector` and deploys stay
+on GitHub.
+
+TestFlight builds use the laptop too (owner's choice, 12 Dec 2026, after the risk below was explained), picked the same
+way. `ios-ci`'s check of `main` after a merge goes to GitHub's Macs so the laptop stays free for that merge's TestFlight
+build. On the laptop:
+- The App Store Connect key is in the job only while it runs: written to `ios/build/AuthKey.p8` and deleted after the
+  build (and again by a final step). Signing is done in Apple's cloud, so no signing certificate is stored on the
+  laptop, and fastlane's temporary keychain is not created there (it is the owner's own Mac account).
+- No Google access: the workflow's Linux job downloads the app's Firebase config and hands it to the Mac.
+- If the laptop's build fails or times out, or the laptop drops out mid-job, `upload-github` builds again on GitHub's
+  Macs, so a release never depends on the laptop. A laptop that goes offline in the seconds between being picked and
+  starting the job leaves the release waiting until it is back (switch `KROK_MAC_RUNNER` off and re-run to move it).
+- Risk accepted by the owner: the App Store Connect key works for the whole Apple developer account (shared with
+  another app). Code that ran on the laptop earlier (any branch's checks, its gems and Swift packages) could read it
+  during a release. If the laptop is lost or anything looks wrong: revoke the key in App Store Connect > Users and
+  Access > Integrations, make a new one and update the `ASC_KEY_*` secrets.
 
 Before testing, the laptop job checks that the simulator boots and opens an app within a few minutes, and prints the
 screen-lock and sleep state if not (11 Dec 2026: the build took 30 s, then the first test waited 59 minutes). The
@@ -54,7 +69,7 @@ the simulator once if it does not open an app.
 Security: the repository is public. The laptop runs only workflows from this repository's own branches, GitHub requires
 a maintainer's approval before any fork's workflow runs (setting below), and Xcode on the laptop is not signed in to
 the Apple developer account (it is shared with another app). The jobs can read what the owner's account can, so the
-laptop should hold no work keys. Agents never approve workflow runs from forks.
+laptop should hold no other work keys. Agents never approve workflow runs from forks.
 
 Switch it off at once: GitHub > Settings > Secrets and variables > Actions > Variables > `KROK_MAC_RUNNER` > `off`.
 
