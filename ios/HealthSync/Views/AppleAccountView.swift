@@ -1,11 +1,10 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Apple's Sign in with Apple button, styled like the app's own buttons (same height and corner radius, black in
-/// light mode and white in dark mode, like the filled pills).
+/// Apple's Sign in with Apple button, styled like the app's own buttons (same height and corner radius, black like
+/// the filled pills).
 struct AppleSignInButton: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.colorScheme) private var colorScheme
     @State private var nonce: String?
 
     var body: some View {
@@ -31,7 +30,7 @@ struct AppleSignInButton: View {
                 if (error as NSError).code != ASAuthorizationError.canceled.rawValue { model.errorMessage = error.localizedDescription }
             }
         }
-        .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
+        .signInWithAppleButtonStyle(.black)
         .frame(height: Theme.pillHeight)
         .clipShape(RoundedRectangle(cornerRadius: Theme.buttonRadius, style: .continuous))
         .disabled(model.busy)

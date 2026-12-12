@@ -1,6 +1,5 @@
-/* Mirrors ios/HealthSync/Support/Theme.swift from PR30. */
-:root{color-scheme:light dark;--background:#fff;--ink:#3a3a3c;--accent:var(--ink);--muted:#6e6e73;--line:#d8d8dc;--card:#f4f4f5}
-@media (prefers-color-scheme:dark){:root{--background:#141414;--ink:#ededed;--muted:#98989d;--line:#3c3c3e;--card:#242424}}
+/* Mirrors ios/HealthSync/Support/Theme.swift from PR30. Light only: a phone or computer in dark mode still sees this. */
+:root{color-scheme:light;--background:#fff;--ink:#3a3a3c;--accent:var(--ink);--muted:#6e6e73;--line:#d8d8dc;--card:#f4f4f5}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{font:17px/1.6 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;max-width:720px;margin:0 auto;padding:24px 24px 56px;background:var(--background);color:var(--ink)}

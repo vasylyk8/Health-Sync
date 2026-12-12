@@ -6,7 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var showDetails = false
-    /// Standard iOS green: the app's own highlight is white in dark mode, which makes an "on" switch look off.
+    /// Standard iOS green: the app's own highlight is dark grey, which makes an "on" switch hard to tell from off.
     private static let switchOn = Color.green
 
     var body: some View {

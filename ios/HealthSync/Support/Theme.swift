@@ -2,26 +2,26 @@ import SwiftUI
 import UIKit
 
 /// Design tokens: a neutral grey ramp (no accent colour), a short type scale, two font weights.
-/// Values come from the approved design (light, dark).
+/// Values come from the approved design. The app is light only (Info.plist UIUserInterfaceStyle = Light).
 enum Theme {
     // MARK: Colour
 
     /// Screen background.
-    static let background = dynamic(0xFFFFFF, 0x141414)
+    static let background = rgb(0xFFFFFF)
     /// Text and filled buttons.
-    static let ink = dynamic(0x3A3A3C, 0xEDEDED)
+    static let ink = rgb(0x3A3A3C)
     /// Text on an ink-filled button.
     static let onInk = background
-    /// Fill of the main buttons: the same black (light) and white (dark) as Apple's own sign-in button, which may not be recoloured.
-    static let buttonFill = dynamic(0x000000, 0xFFFFFF)
-    /// Text on a main button (white on black, black on white), like Apple's button.
-    static let buttonText = dynamic(0xFFFFFF, 0x000000)
+    /// Fill of the main buttons: the same black as Apple's own sign-in button, which may not be recoloured.
+    static let buttonFill = rgb(0x000000)
+    /// Text on a main button (white on black), like Apple's button.
+    static let buttonText = rgb(0xFFFFFF)
     /// Secondary text (5:1 or better on the background).
-    static let muted = dynamic(0x6E6E73, 0x98989D)
+    static let muted = rgb(0x6E6E73)
     /// Cards, secondary buttons and chips.
-    static let surface = dynamic(0xF4F4F5, 0x242424)
+    static let surface = rgb(0xF4F4F5)
     /// Unfilled step segments, spinner rings and other quiet strokes.
-    static let track = dynamic(0xD8D8DC, 0x3C3C3E)
+    static let track = rgb(0xD8D8DC)
 
     /// Tint for system controls (menus, links, progress views).
     static let accent = ink
@@ -57,8 +57,8 @@ enum Theme {
         #endif
     }()
 
-    private static func dynamic(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(UIColor { traits in UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light) })
+    private static func rgb(_ hex: UInt32) -> Color {
+        Color(UIColor(hex: hex))
     }
 }
 

@@ -40,7 +40,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         expect(await icon.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth === 1024)).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         expect(await page.locator('body').evaluate((element) => getComputedStyle(element).backgroundColor))
-          .toBe(colorScheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(20, 20, 20)');
+          .toBe('rgb(255, 255, 255)'); // light only, even when the device is in dark mode
         if (route === '/') {
           await expect(page.getByRole('link', { name: 'Already have KROK? Set up your assistant →' }).first()).toHaveAttribute('href', '/setup');
           await expect(page.getByRole('link', { name: 'Download on the App Store' }).first()).toHaveAttribute('href', '/go/ios?src=home');

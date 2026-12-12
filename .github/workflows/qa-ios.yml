@@ -63,7 +63,7 @@ jobs:
         run: |
           xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl bootstatus "$SIM_UDID" -b
-          # The laptop keeps its simulators between runs: the dark-mode step below leaves this one dark.
+          # The laptop keeps its simulators between runs, and older runs left this one dark.
           xcrun simctl ui "$SIM_UDID" appearance light
       - name: Generate project
         run: xcodegen generate --spec project.yml
@@ -77,28 +77,14 @@ jobs:
             -retry-tests-on-failure -test-iterations 2 -test-repetition-relaunch-enabled YES \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= | tee qa.log | grep -E "QA-|Test Case|error:|passed|failed"
           exit ${PIPESTATUS[0]}
-      - name: QA UI tests (dark appearance)
-        if: always() && !cancelled()
-        run: |
-          xcrun simctl boot "$SIM_UDID" || true
-          # By device, not "booted": on the laptop the other runner's simulator may be booted too.
-          xcrun simctl ui "$SIM_UDID" appearance dark
-          TEST_RUNNER_QA_APPEARANCE=dark xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync ${DERIVED_DATA_PATH:+-derivedDataPath "$DERIVED_DATA_PATH"} \
-            -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            -only-testing:HealthSyncUITests/QAUITests/testDarkModeScreens \
-            -resultBundlePath qa-dark.xcresult \
-            -retry-tests-on-failure -test-iterations 2 -test-repetition-relaunch-enabled YES \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= | tee qa-dark.log | grep -E "QA-|Test Case|error:"
-          exit ${PIPESTATUS[0]}
       - name: Stop leftover builds (laptop)
         if: always() && runner.environment == 'self-hosted'
         run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'
       - name: Export screenshots
         if: always()
         run: |
-          mkdir -p qa-screenshots qa-screenshots-dark
+          mkdir -p qa-screenshots
           xcrun xcresulttool export attachments --path qa.xcresult --output-path qa-screenshots || true
-          xcrun xcresulttool export attachments --path qa-dark.xcresult --output-path qa-screenshots-dark || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
