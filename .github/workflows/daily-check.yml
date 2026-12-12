@@ -27,6 +27,9 @@ jobs:
   runner:
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     outputs:
       mac: ${{ steps.pick.outputs.mac }}
     steps:
@@ -35,10 +38,35 @@ jobs:
         env:
           KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
           RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          # A re-run reads why the last attempt ended (moved while waiting for a Mac, or failed).
+          GH_TOKEN: ${{ github.token }}
           SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           PREFER_GITHUB: ${{ github.event_name != 'pull_request' }}
           MAC_RULE: online
         run: python3 scripts/ci/pick-mac.py
+  # Moves this check to the other kind of Mac if it waits for one: after 5 minutes on the laptop, or as soon as a laptop
+  # runner is free while it waits for a GitHub Mac (scripts/ci/mac-watchdog.py; laptop-fallback.yml re-runs it).
+  watchdog:
+    needs: runner
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - name: Move this check if it waits for a Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          MAC: ${{ needs.runner.outputs.mac }}
+        run: python3 scripts/ci/mac-watchdog.py
   check:
     needs: runner
     # Debug and the optimized Release build the phone runs: they can behave differently.

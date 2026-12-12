@@ -1,39 +1,36 @@
-# When a pull request's Mac check fails on the KROK laptop (or waits for it while it is offline), that check is re-run on
-# GitHub's Macs; the change's other checks stay on the laptop (owner, 12 Dec 2026). Runs trusted code from main only and
-# reads run metadata; see scripts/ci/laptop-fallback.py and docs/MAC_RUNNER.md.
+# When a pull request's Mac check fails on the KROK laptop, or was stopped while still waiting for a Mac
+# (scripts/ci/mac-watchdog.py), it is re-run on the other kind of Mac; the change's other checks stay where they are
+# (owner, 12 Dec 2026). Runs trusted code from main only and reads run metadata; see scripts/ci/laptop-fallback.py and
+# docs/MAC_RUNNER.md.
 name: laptop-fallback
 on:
   workflow_run:
     workflows: [ios-ci, daily-check]
     types: [completed]
-  schedule:
-    - cron: '*/10 * * * *'
 permissions:
   actions: write
   contents: read
 concurrency:
-  group: laptop-fallback-${{ github.event.workflow_run.id || 'sweep' }}
+  group: laptop-fallback-${{ github.event.workflow_run.id }}
   cancel-in-progress: false
 jobs:
   fallback:
     if: >-
-      github.event_name == 'schedule' ||
-      (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.event == 'pull_request' &&
       (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled' ||
-      github.event.workflow_run.conclusion == 'timed_out'))
+      github.event.workflow_run.conclusion == 'timed_out')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: scripts/ci
-      - name: Move a check that failed on the laptop to GitHub's Macs
+      - name: Move the check to the other kind of Mac
         env:
           GH_TOKEN: ${{ github.token }}
-          RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
-        run: python3 scripts/ci/laptop-fallback.py ${{ github.event_name == 'schedule' && 'sweep' || 'event' }}
+        run: python3 scripts/ci/laptop-fallback.py

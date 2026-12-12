@@ -52,16 +52,23 @@ and keeps gems and build products in `~/krok-ci` between runs.
 **Everything that can run on the laptop runs there** (owner, 12 Dec 2026). Every Mac job of a pull request's checks
 (`ios-ci` `test` and `release-collector`, `daily-check` `check`) goes where its workflow's
 `runner` job says (`scripts/ci/pick-mac.py`): the laptop when `KROK_MAC_RUNNER=on`, the change is from this repository
-(never a fork), it is the run's first attempt, and a laptop runner is online (`RUNNER_STATUS_TOKEN`). A busy laptop is
-still used: the job waits there for a runner (two at a time), it does not spill over to GitHub.
-- **Fallback** (`laptop-fallback.yml`, `scripts/ci/laptop-fallback.py`): a check (workflow run) that fails, times out or
-  is stopped on the laptop is re-run in full, and a re-run always goes to GitHub's Macs. The change's other checks stay
-  where they are. `test` and `release-collector` are one workflow (`ios-ci`), so they move together. Every 10 minutes
-  it also moves checks that have waited over 15 minutes for a laptop that is offline. Only a pull request's newest
-  commit, and only a first attempt, is moved: nothing is re-run twice. The next push starts on the laptop again.
+(never a fork) and a laptop runner is online (`RUNNER_STATUS_TOKEN`). A busy laptop is still used at first: the job
+queues there for a runner (two at a time).
+- **No waiting for a Mac** (owner, 12 Dec 2026: waiting was the biggest hold-up): a `watchdog` job on GitHub's free Linux
+  machines runs next to each pull request's `ios-ci` and `daily-check` (`scripts/ci/mac-watchdog.py`) and checks every
+  minute until a Mac job has started. On the laptop, nothing started after 5 minutes: it stops the run, to move it to
+  GitHub's Macs. On GitHub's Macs, still waiting and a laptop runner is free: it stops the run, to move it back to the
+  laptop. `laptop-fallback.yml` re-runs the stopped run and `pick-mac.py` sends the re-run to the other side (to the
+  laptop only if a runner is free at that moment). It also moves a run GitHub gave up on ("The job was not acquired by
+  Runner"). A run moves only while none of its Mac jobs has started (`test` and `release-collector` move together),
+  at most until attempt 8. A run stopped by hand before any Mac job started is moved the same way.
+- **Fallback after a failure** (`laptop-fallback.yml`, `scripts/ci/laptop-fallback.py`): a check that fails, times out
+  or is stopped on the laptop after it started is re-run once, on GitHub's Macs, and stays there (the watchdog does not
+  move it back). The change's other checks stay where they are. Only a pull request's newest commit is re-run. The next
+  push starts on the laptop again.
 - A real test failure therefore shows up twice: first on the laptop (about 15 min), then on GitHub (about 40 min plus
   any wait for a Mac). Read the laptop's failure at once; don't wait for GitHub's.
-- A manual re-run goes to GitHub's Macs too (it is not a first attempt).
+- A manual re-run of a check that ran goes to GitHub's Macs.
 - Stays on GitHub: the check of `main` after a merge (nobody waits on it, and the laptop stays free for the TestFlight
   build), the nightly `daily-check` matrix (six jobs), the nightly `qa-ios`, branch pushes and manual runs, the bench workflows, deploys.
 - TestFlight (below) takes a laptop runner only when one is free, with its own fallback to GitHub.
