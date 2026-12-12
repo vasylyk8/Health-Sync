@@ -109,13 +109,14 @@ final class StravaPushTests: XCTestCase {
         await push.update(config: config(mode: "types", types: ["Cycling"]))
         let old = workout("P", minutesAgo: 3 * 24 * 60)
         let strava = workout("S", source: .stravaOrigin, minutesAgo: 2 * 24 * 60)
-        let tooOld = workout("O", minutesAgo: 31 * 24 * 60)
-        health.list = [old, strava, tooOld]
+        let months = workout("M", minutesAgo: 200 * 24 * 60)
+        let tooOld = workout("O", minutesAgo: 366 * 24 * 60)
+        health.list = [old, strava, months, tooOld]
         await run()
         XCTAssertEqual(backend.stravaUploads, [], "before connecting: not sent automatically")
         let recent = await push.recentWorkouts()
-        XCTAssertEqual(recent.map(\.id), ["S", "P"], "every workout of the last 30 days, newest first")
-        XCTAssertEqual(recent.filter(\.canSync).map(\.id), ["P"], "Strava's own copies can't be synced")
+        XCTAssertEqual(recent.map(\.id), ["S", "P", "M"], "every workout of the past year, newest first")
+        XCTAssertEqual(recent.filter(\.canSync).map(\.id), ["P", "M"], "Strava's own copies can't be synced")
         XCTAssertEqual(StravaRowStatus.of(recent[0], delivery: nil, sending: false), .cantSync("strava_origin"))
         XCTAssertEqual(StravaRowStatus.of(recent[1], delivery: nil, sending: false), .sync)
         XCTAssertEqual(StravaRowStatus.of(recent[1], delivery: nil, sending: true), .syncing)
@@ -149,6 +150,30 @@ final class StravaPushTests: XCTestCase {
         XCTAssertEqual(StravaRowStatus.of(row, delivery: "duplicate", sending: false), .synced)
         await run()
         XCTAssertEqual(backend.stravaUploads, ["P", "P"], "nothing more afterwards")
+    }
+
+    /// The server sets how far back "Recent workouts" reaches and how many it lists; a year and 200 until it says.
+    func testRecentReachComesFromTheServer() async {
+        health.list = [workout("A", minutesAgo: 1 * 24 * 60), workout("B", minutesAgo: 5 * 24 * 60), workout("C", minutesAgo: 400 * 24 * 60)]
+        await push.update(config: config())
+        var ids = await push.recentWorkouts().map(\.id)
+        XCTAssertEqual(ids, ["A", "B"], "default: the past year")
+        var c = config()
+        c.recentDays = 3
+        await push.update(config: c)
+        ids = await push.recentWorkouts().map(\.id)
+        XCTAssertEqual(ids, ["A"], "the server's 3 days")
+        c.recentDays = 730
+        c.recentMax = 2
+        await push.update(config: c)
+        ids = await push.recentWorkouts().map(\.id)
+        XCTAssertEqual(ids, ["A", "B"], "at most the server's 2")
+        XCTAssertEqual(Copy.Strava.recentFooter(days: 365, max: 200), "The past year, up to 200 workouts.")
+        XCTAssertEqual(Copy.Strava.recentFooter(days: 730, max: 300), "The past 2 years, up to 300 workouts.")
+        XCTAssertEqual(Copy.Strava.recentEmpty(days: 90), "No workouts in the last 90 days.")
+        XCTAssertEqual(Copy.Strava.recentFooter(days: 90, max: 50), "The last 90 days, up to 50 workouts.")
+        XCTAssertEqual(StravaPush.recentDays(nil), 365)
+        XCTAssertEqual(StravaPush.recentDays(0), 1, "never nothing")
     }
 
     func testRecentRowDetailLine() {

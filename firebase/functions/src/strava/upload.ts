@@ -16,7 +16,7 @@ import { classifySource, type SourceClass } from './classify.js';
 import { describeWorkout, type PastWorkout } from './describe.js';
 import { checkFit, fitSport } from './fit.js';
 import { StravaError, type StravaClient, type UploadState } from './client.js';
-import { FINAL_STATES, UPLOAD_ID_MAX_MS, type ConnGuard, type Delivery, type StravaConnection, type StravaSettings, type StravaStore } from './store.js';
+import { FINAL_STATES, RECENT_DAYS, UPLOAD_ID_MAX_MS, type ConnGuard, type Delivery, type StravaConnection, type StravaSettings, type StravaStore } from './store.js';
 import { accessToken, StravaGone } from './tokens.js';
 import { log } from '../log.js';
 
@@ -45,7 +45,7 @@ export interface WorkoutLookup {
 }
 
 /** How far back the person may send a workout by hand (as Strava's own Apple Health import). */
-export const MANUAL_DAYS = 30;
+export const MANUAL_DAYS = RECENT_DAYS;
 
 export type Decision =
   | { send: true; indoor: boolean; source: SourceClass }
@@ -57,7 +57,7 @@ const truthy = (v: unknown) => v === true || v === 1 || v === '1' || v === 'true
 
 /**
  * The push rules, from the server's own copy of the workout (the phone applies the same rules first). A workout the
- * person sends by hand ("Past workouts") may be from before connecting (up to 30 days old) and of any type.
+ * person sends by hand ("Past workouts") may be from before connecting (up to a year old) and of any type.
  */
 export function decide(target: WorkoutFacts, neighbours: WorkoutFacts[], conn: Pick<StravaConnection, 'connectedAt'>, settings: StravaSettings,
   by: { manual: boolean; now: number } = { manual: false, now: Date.now() }): Decision {

@@ -258,8 +258,13 @@ enum Copy {
         static let no = "Don’t sync"
         static let recentRow = "Recent workouts"
         static let recentTitle = "Recent workouts"
-        static let recentFooter = "The last 30 days, up to 50 workouts."
-        static let recentEmpty = "No workouts in the last 30 days."
+        /// "past year", "past 2 years", or "last 90 days" (the server sets how far back).
+        static func recentSpan(_ days: Int) -> String {
+            if days % 365 == 0 { let years = days / 365; return years == 1 ? "past year" : "past \(years) years" }
+            return days == 1 ? "last day" : "last \(days) days"
+        }
+        static func recentFooter(days: Int, max: Int) -> String { "The \(recentSpan(days)), up to \(max) workouts." }
+        static func recentEmpty(days: Int) -> String { "No workouts in the \(recentSpan(days))." }
         static let recentLoading = "Loading workouts…"
         static let sync = "Sync"
         static let syncingNow = "Syncing…"

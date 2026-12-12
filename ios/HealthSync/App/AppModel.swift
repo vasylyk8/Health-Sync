@@ -967,7 +967,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var stravaUserTypes: [String] = []
     /// Reading the person's workout types from Apple Health (a spinner under "Choose workout types").
     @Published private(set) var stravaTypesLoading = false
-    /// "Recent workouts": every workout of the last 30 days, newest first (at most 50).
+    /// "Recent workouts": every workout within the server's reach (a year), newest first (at most 200).
     @Published private(set) var stravaRecent: [StravaRecentRow] = []
     @Published private(set) var stravaRecentLoading = false
     /// Workouts being synced by hand right now (their rows show "Syncing…").
@@ -984,6 +984,9 @@ final class AppModel: ObservableObject {
     /// The Home row shows only when the server offers Strava to this account (owner first, then the pilot).
     var stravaOffered: Bool { strava?.offered == true || strava?.connected == true }
     var stravaSettings: StravaStatus.Settings { strava?.settings ?? .defaults }
+    /// "Recent workouts" reach and size, as the server last said.
+    var stravaRecentDays: Int { StravaPush.recentDays(strava?.recentDays) }
+    var stravaRecentMax: Int { StravaPush.recentMax(strava?.recentMax) }
 
     /// Hands the server's view of the connection to the push (a new connection starts over).
     private func applyStravaStatus() async {
@@ -992,7 +995,7 @@ final class AppModel: ObservableObject {
         if let s = status.strava, s.connected, let gen = s.connGen, let at = s.connectedAt {
             let set = s.settings ?? .defaults
             config = StravaPushConfig(connGen: gen, connectedAtMs: Int64(at), mode: set.mode, types: set.types,
-                                      insightsOn: insightsOn, needsReconnect: s.needsReconnect)
+                                      insightsOn: insightsOn, needsReconnect: s.needsReconnect, recentDays: s.recentDays, recentMax: s.recentMax)
             if s.needsReconnect, defaults.integer(forKey: Self.stravaReconnectReportedKey) != gen {
                 defaults.set(gen, forKey: Self.stravaReconnectReportedKey)
                 reportProductEvent("strava_disconnected", extra: ["reason": "reconnect_needed"])

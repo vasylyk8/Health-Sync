@@ -9,9 +9,9 @@ import {
   APP_RETURN_URL, disconnectStrava, handleStravaCallback, parseSettings, revokeStrava, setStravaSettings, startStravaConnect, stravaOfferedTo, stravaStatus,
 } from '../../src/strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent, webhookVerifyToken } from '../../src/strava/deauth.js';
-import { athleteKeyOf, stateKey, DEFAULT_SETTINGS } from '../../src/strava/store.js';
+import { athleteKeyOf, RECENT_DAYS, RECENT_MAX, stateKey, DEFAULT_SETTINGS } from '../../src/strava/store.js';
 import { accessToken, confirmAccess, openTokens, sealTokens, StravaGone } from '../../src/strava/tokens.js';
-import { cleanUpDeliveries, decide, parseUploadRequest, pollUpload, POLL_BACKOFF_S, relayUpload, type WorkoutFacts } from '../../src/strava/upload.js';
+import { cleanUpDeliveries, decide, MANUAL_DAYS, parseUploadRequest, pollUpload, POLL_BACKOFF_S, relayUpload, type WorkoutFacts } from '../../src/strava/upload.js';
 import { readStravaSecret, resetStravaSecretCache } from '../../src/strava/secret.js';
 import { encodeFit, type FitInput } from '../../src/strava/fit.js';
 import { FakeCrypter } from '../helpers/finalsurge.js';
@@ -254,6 +254,14 @@ describe('Strava connect', () => {
     const st = await stravaStatus(t.store, 'u1', true);
     expect(st.recent).toEqual([{ workoutId: WID, state: 'processed', reason: null, handedAt: NOW, updatedAt: NOW }]);
   });
+
+  it('tells the phone how far back "Recent workouts" reaches, matching what the server accepts', async () => {
+    const t = setup();
+    expect(await stravaStatus(t.store, 'u1', true)).toMatchObject({ recentDays: RECENT_DAYS, recentMax: RECENT_MAX });
+    await t.connect();
+    expect(await stravaStatus(t.store, 'u1', true)).toMatchObject({ recentDays: 365, recentMax: 200 });
+    expect(MANUAL_DAYS).toBe(RECENT_DAYS);
+  });
 });
 
 describe('Strava disconnect and revoke', () => {
@@ -374,13 +382,14 @@ describe('Strava push rules', () => {
   it('sends nothing recorded before connecting', () => {
     expect(decide(workout({ e: conn.connectedAt }), [], conn, all)).toEqual({ send: false, why: 'before_connect' });
   });
-  it('lets the person send a past workout of any type, but not one older than 30 days or from Strava', () => {
+  it('lets the person send a past workout of any type, but not one older than a year or from Strava', () => {
     const now = NOW;
     const old = workout({ s: NOW - 10 * 86_400_000, e: NOW - 10 * 86_400_000 + MIN });
     const types = { mode: 'types' as const, types: ['Cycling'], krokLine: true };
     expect(decide(old, [], conn, types)).toEqual({ send: false, why: 'before_connect' });
     expect(decide(old, [], conn, types, { manual: true, now }).send).toBe(true);
-    expect(decide(workout({ s: NOW - 31 * 86_400_000, e: NOW - 31 * 86_400_000 + MIN }), [], conn, all, { manual: true, now })).toEqual({ send: false, why: 'before_connect' });
+    expect(decide(workout({ s: NOW - 300 * 86_400_000, e: NOW - 300 * 86_400_000 + MIN }), [], conn, all, { manual: true, now }).send).toBe(true);
+    expect(decide(workout({ s: NOW - 366 * 86_400_000, e: NOW - 366 * 86_400_000 + MIN }), [], conn, all, { manual: true, now })).toEqual({ send: false, why: 'before_connect' });
     expect(decide(workout({ bid: 'com.strava.stravaride' }), [], conn, all, { manual: true, now })).toEqual({ send: false, why: 'strava_origin' });
   });
   it('follows the chosen types', () => {
@@ -644,7 +653,7 @@ describe('Strava upload relay', () => {
     expect(t.strava.uploads[0]).toMatchObject({ name: null, description: null });
   });
 
-  it('sends a past workout (up to 30 days) only when the person picks it', async () => {
+  it('sends a past workout (up to a year) only when the person picks it', async () => {
     const t = setup();
     await t.connect();
     const before = workout({ s: NOW - 3 * 86_400_000, e: NOW - 3 * 86_400_000 + 50 * MIN });
