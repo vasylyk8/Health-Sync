@@ -67,6 +67,11 @@ log_policy() { # display metric threshold
 log_policy "Server errors" hs_errors 10
 log_policy "Uploads being rejected" hs_batch_rejected 20
 log_policy "Analytics numbers need attention" hs_analytics_problem 0
+# Any server killed for running out of memory. One is enough to alert: on 2026-12-12 the sign-in service crashed on every
+# "Allow access" for 10 minutes and stayed under the "Server errors" threshold.
+gcloud logging metrics describe hs_memory_crash >/dev/null 2>&1 || gcloud logging metrics create hs_memory_crash \
+  --description="A server ran out of memory and was restarted" --log-filter='resource.type="cloud_run_revision" AND textPayload:"Memory limit of"'
+log_policy "A server ran out of memory" hs_memory_crash 0
 # Final Surge (unofficial API): "changed" means its answers no longer look as expected, "crypto" means the login key or
 # sync identity is broken. A few in 10 minutes means it is not one user's problem (docs/FINAL_SURGE.md).
 gcloud logging metrics describe hs_finalsurge_problem >/dev/null 2>&1 || gcloud logging metrics create hs_finalsurge_problem \
