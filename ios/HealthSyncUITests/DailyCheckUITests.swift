@@ -10,19 +10,25 @@ final class DailyCheckUITests: XCTestCase {
         app.launch()
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        // Newer iOS versions may show the Health permission sheet from a system process instead of inside the app.
+        let hosts = [app, springboard] + HealthPermissionSheet.systemHosts
         let output = app.staticTexts["benchOutput"]
         XCTAssertTrue(output.waitForExistence(timeout: 60))
         var printed = 0
         var sheetSteps = 0
+        var descriptions = 0
+        var lastTap = Date()
         let deadline = Date().addingTimeInterval(10 * 60)
         while Date() < deadline {
-            for host in [app, springboard] {
-                for name in ["Turn On All", "Allow", "Done"] where sheetSteps < 6 {
-                    let button = host.buttons[name]
-                    let cell = host.staticTexts[name]
-                    if button.exists && button.isHittable { button.tap(); sheetSteps += 1; print("DAILYUI tapped \(name)"); break }
-                    if name == "Turn On All", cell.exists, cell.isHittable { cell.tap(); sheetSteps += 1; print("DAILYUI tapped text \(name)"); break }
-                }
+            let tapped = HealthPermissionSheet.tapNextStep(hosts: hosts, tag: "DAILYUI", stepsSoFar: sheetSteps)
+            sheetSteps += tapped
+            if tapped > 0 { lastTap = Date() }
+            // Still authorizing and nothing tapped for a minute: print what is on screen (at most twice), so a changed
+            // Health sheet can be fixed from the log.
+            if descriptions < 2, printed <= 2, Date().timeIntervalSince(lastTap) > 60 {
+                descriptions += 1
+                lastTap = Date()
+                print("DAILYUI screen: " + HealthPermissionSheet.describe(hosts: hosts))
             }
             let text = output.label
             let lines = text.components(separatedBy: "\n")

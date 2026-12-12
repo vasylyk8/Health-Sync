@@ -119,6 +119,51 @@ enum Copy {
         static let done = "Done"
     }
 
+    /// "Message us" and the top-user card. Short, plain words: many people read them in a second language.
+    enum Feedback {
+        static let menu = "Message us"
+        static let title = "Message us"
+        static let body = "Questions, problems or ideas? Tell us."
+        static let placeholder = "Your message"
+        static let topTitle = "You are a top KROK user"
+        static let topBody = "What should we build next?"
+        static let topPlaceholder = "Which feature or integration would you like us to add?"
+        static let send = "Send"
+        static let notNow = "Not now"
+        static let cancel = "Cancel"
+        static let thanks = "Thank you! We read every message."
+        static let emailAsk = "Want a reply? Add your email."
+        static let emailPlaceholder = "Your email"
+        static let sendEmail = "Send email"
+        static let emailSaved = "Thanks! We'll reply by email."
+        static let done = "Done"
+        static let failed = "Could not send. Check your connection and try again."
+        static let badEmail = "Please check your email address."
+    }
+
+    /// iOS 27 lets people share only the past 30 days of Apple Health; KROK needs all of it.
+    enum History {
+        /// Under "Connect to Apple Health" on iOS 27, before Apple's sheet asks.
+        static let beforeSheet = "When Apple asks how much data to share, choose All Recorded Data."
+        /// The line on Home while only recent data is shared (it opens the explanation).
+        static func homeLine(_ date: String) -> String { "KROK can only see your Health data from \(date)." }
+        static let homeAction = "Share all of it"
+        static let title = "Share your full history"
+        static func body(_ date: String) -> String {
+            "You chose to share only the past 30 days with KROK. Your AI can't see anything before \(date), so it can't judge your training load or race readiness."
+        }
+        static let stepsTitle = "To share everything:"
+        static let steps = ["Open the Settings app.", "Tap Health, then Data Access & Devices.", "Tap KROK.", "Choose All Recorded Data."]
+        static let after = "Then open KROK again. Your older data is sent automatically."
+        static let done = "Got it"
+
+        /// "Nov 11", or "Nov 11, 2025" in another year.
+        static func date(_ d: Date, now: Date = Date()) -> String {
+            let sameYear = Calendar.current.component(.year, from: d) == Calendar.current.component(.year, from: now)
+            return sameYear ? d.formatted(.dateTime.month(.abbreviated).day()) : d.formatted(.dateTime.month(.abbreviated).day().year())
+        }
+    }
+
     enum Notifications {
         static let title = "Get a nudge from KROK"
         static let body = "We'll let you know when a workout is ready to ask your AI about, if syncing stops, and when we add something new."
@@ -132,23 +177,117 @@ enum Copy {
         static let connectRow = "Connect Final Surge"
         static let reconnectRow = "Final Surge: sign in again"
         static let title = "Training plan"
-        static let intro = "Connect Final Surge so your AI can see the workouts your coach planned, with their notes, and compare them with what you actually did."
+        static let intro = "See your coach’s plan in KROK, so your AI can compare it with what you did."
         static let email = "Email"
         static let password = "Password"
         static let connect = "Connect"
         static let connecting = "Connecting…"
-        static let loginFooter = "Use the email and password you sign in to Final Surge with. KROK keeps them encrypted on its EU server, uses them only to read your plan, and deletes them when you disconnect. KROK never changes anything in Final Surge."
-        static let forgot = "Forgot your Final Surge password?"
-        static let notOfficial = "Final Surge hasn’t built this connection with KROK. If Final Surge changes its website, reading your plan may stop working for a while."
+        static let loginFooter = "Your Final Surge login. KROK stores it encrypted in the EU, only reads your plan, and deletes it when you disconnect."
+        static let notOfficial = "Not an official Final Surge connection. It may pause if their site changes."
         static let disconnect = "Disconnect Final Surge"
         static let disconnectConfirm = "Disconnect"
-        static let disconnectMessage = "KROK deletes your Final Surge login and every planned workout it stored. Nothing changes in Final Surge."
-        static let reconnectNeeded = "Final Surge no longer accepts the saved password. Sign in again to keep your plan up to date."
-        static let syncing = "Reading your plan from Final Surge…"
-        static let problem = "Couldn’t read Final Surge just now. KROK will try again automatically."
+        static let disconnectMessage = "Deletes your Final Surge login and plan from KROK. Nothing changes in Final Surge."
+        static let reconnectNeeded = "Final Surge rejected the saved password. Sign in again."
+        static let connected = "Connected"
+        static let syncing = "Reading your plan…"
+        static let problem = "Couldn’t reach Final Surge. KROK will try again."
         static func planned(_ n: Int) -> String { n == 1 ? "1 planned workout" : "\(n) planned workouts" }
-        static func updated(_ ago: String) -> String { "Updated \(ago)" }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
         static let done = "Done"
+    }
+    enum Strava {
+        static let name = "Strava"
+        /// Spoken on Home; the link itself just says "Strava".
+        static let connectRow = "Sync workouts to Strava"
+        static let pendingRow = "Strava: a workout type needs your answer"
+        static let reconnectRow = "Strava: connect again"
+        static let title = "Strava"
+        static let intro = "Sync your workouts to Strava automatically."
+        static let compatible = "Compatible with Strava"
+        static let connect = "Connect with Strava"
+        static let connecting = "Connecting…"
+        static let consentTitle = "Before you connect"
+        static let consentWhat = "Each workout goes to Strava, Inc. in the US, with its route, heart rate and stats."
+        static let consentVisibility = "Your Strava privacy settings decide who sees it."
+        static let consentStop = "Disconnect any time. Synced workouts stay on Strava."
+        static let consentFooter = "By connecting, you agree that KROK sends this health and location data to Strava."
+        static let sendTitle = "Automatically sync"
+        static let allWorkouts = "All workouts"
+        static let chooseTypes = "Some workouts"
+        static let loadingTypes = "Loading your workout types…"
+        static let noTypes = "No workouts yet."
+        static let waitingTitle = "Needs your answer"
+        static func askType(_ type: String) -> String { "Sync \(type) workouts to Strava?" }
+        static let askFooter = "Skipped if you don’t answer within 7 days."
+        static let yes = "Sync"
+        static let no = "Don’t sync"
+        static let recentRow = "Recent workouts"
+        static let recentTitle = "Recent workouts"
+        static let recentFooter = "The last 30 days, up to 50 workouts."
+        static let recentEmpty = "No workouts in the last 30 days."
+        static let recentLoading = "Loading workouts…"
+        static let sync = "Sync"
+        static let syncingNow = "Syncing…"
+        static let synced = "Synced"
+        static let failed = "Failed"
+        static let check = "Check Strava"
+        static let cantSync = "Can’t sync"
+        static let already = "Already on Strava"
+        static let syncAgain = "Sync again"
+        static let syncAgainMessage = "If you deleted this workout on Strava, you can sync it again. If it’s still there, nothing changes."
+        static let syncedAgain = "Synced to Strava again"
+        static let save = "Save"
+        static let cancel = "Cancel"
+        static let discardTitle = "Discard your changes?"
+        static let discard = "Discard changes"
+        static let keepEditing = "Keep editing"
+        static let disconnect = "Disconnect Strava"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "KROK stops syncing. Synced workouts stay on Strava."
+        static let reconnectNeeded = "Strava access ended. Connect again to keep syncing."
+        static let connected = "Connected"
+        static let capacityFull = "Strava sync is in a small test that’s full right now. Please try again later."
+        static let done = "Done"
+
+        /// The connect page's answer, in plain words (nil for success and for a cancel).
+        static func connectMessage(_ result: String) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "expired": return "That took too long. Please try connecting again."
+            case "missing_write_scope": return "Strava didn’t give KROK permission to upload workouts. Connect again and leave “Upload your activities” ticked."
+            case "capacity_full": return capacityFull
+            default: return "Couldn’t connect to Strava. Please try again."
+            }
+        }
+
+        /// The words on the right of a row in "Recent workouts".
+        static func status(_ status: StravaRowStatus) -> String {
+            switch status {
+            case .sync: return sync
+            case .syncing: return syncingNow
+            case .synced: return synced
+            case .already: return already
+            case .failed: return failed
+            case .check: return check
+            case .cantSync: return cantSync
+            }
+        }
+
+        /// Why a workout can't sync, under its date (short; the phone's own reasons).
+        static func cantSyncReason(_ reason: String) -> String {
+            switch reason {
+            case "strava_origin": return "Recorded by Strava"
+            case "manual_entry": return "Entered by hand"
+            case "unknown_source": return "App not recognised yet"
+            case "unsupported_type": return "Type not supported yet"
+            case "new_type": return "Waiting for your answer"
+            case "not_found": return "No longer in Apple Health"
+            default: return "Not synced"
+            }
+        }
+
+        static func notificationTitle(_ type: String) -> String { askType(type) }
+        static let notificationBody = "A new workout type. Tap to choose."
     }
 
     enum Settings {

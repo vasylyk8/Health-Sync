@@ -56,7 +56,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, topUserAsk: topUserAsk)
         }
     }
 
@@ -81,6 +81,51 @@ final class FakeBackend: Backend, @unchecked Sendable {
         }
     }
 
+    /// Strava (UI tests: `-strava` offers it, `-stravaFull` makes the pilot full). Connecting succeeds at once.
+    var strava: StravaStatus?
+    var stravaFull = false
+    private(set) var stravaUploads: [String] = []
+    /// Uploads the person synced from "Recent workouts".
+    private(set) var stravaManualUploads: [String] = []
+    /// Uploads the person sent again ("Sync again").
+    private(set) var stravaAgainUploads: [String] = []
+    /// What `stravaUpload` answers (unit tests set it).
+    var stravaAnswer: StravaUploadAnswer = .sent("posted")
+    func stravaConnectStart() async throws -> StravaConnectStart {
+        if stravaFull { return .capacityFull }
+        lock.withLock {
+            strava = StravaStatus(offered: true, connected: true, status: "ok", connectedAt: Date().timeIntervalSince1970 * 1000, connGen: 1,
+                                  settings: .defaults, recent: [])
+        }
+        return .url(URL(string: "krok-strava://done?status=ok")!)
+    }
+    func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus {
+        try lock.withLock {
+            guard var s = strava, s.connected else { throw BackendError.badResponse }
+            s.settings = settings
+            strava = s
+            return s
+        }
+    }
+    func disconnectStrava() async throws { lock.withLock { strava = .notConnected } }
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        lock.withLock {
+            stravaUploads.append(workoutId)
+            if manual { stravaManualUploads.append(workoutId) }
+            if again { stravaAgainUploads.append(workoutId) }
+            // Strava finishes at once in the fake, so "Recent workouts" shows the row as Synced.
+            if case .sent = stravaAnswer, var s = strava {
+                let now = Date().timeIntervalSince1970 * 1000
+                // "Sync again" in UI tests: Strava still has it (a duplicate), so nothing changes there.
+                s.recent.removeAll { $0.workoutId == workoutId }
+                s.recent.insert(.init(workoutId: workoutId, state: again ? "duplicate" : "processed", reason: nil, handedAt: now, updatedAt: now), at: 0)
+                strava = s
+            }
+            if again, case .sent = stravaAnswer { return .sent("duplicate") }
+            return stravaAnswer
+        }
+    }
+
     /// What the app last sent (unit tests read these).
     private(set) var insightsAnswers: [String] = []
     private(set) var pushSettings: [(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool)] = []
@@ -95,6 +140,26 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {
         lock.withLock { pushSettings.append((token, clearToken, sync, workout, news)) }
     }
+    /// What `status()` reports for the top-user card; nil (an older server) by default.
+    var topUserAsk: Bool?
+    private(set) var feedback: [(kind: String, text: String, replyEmail: String?)] = []
+    private(set) var topUserSnoozes = 0
+    var feedbackFails = false
+    func sendFeedback(kind: String, text: String, appVersion: String) async throws -> String {
+        try lock.withLock {
+            if feedbackFails { throw BackendError.badResponse }
+            feedback.append((kind, text, nil))
+            if kind == "top_user" { topUserAsk = false }
+            return "f\(feedback.count - 1)"
+        }
+    }
+    func addFeedbackEmail(id: String, email: String) async throws {
+        try lock.withLock {
+            guard id.hasPrefix("f"), let i = Int(id.dropFirst()), feedback.indices.contains(i) else { throw BackendError.badResponse }
+            feedback[i].replyEmail = email
+        }
+    }
+    func snoozeTopUserCard() async throws { lock.withLock { topUserSnoozes += 1; topUserAsk = false } }
 
     func signOut() async {}
 
@@ -103,9 +168,13 @@ final class FakeBackend: Backend, @unchecked Sendable {
     }
 }
 
-/// Health source with no data (UI tests, simulator demos).
+/// Health source with no data (UI tests, simulator demos). `-limitedHistory` shares only the past 30 days, as iOS 27 offers.
 final class FakeHealthSource: HealthSource, @unchecked Sendable {
+    private let limited = ProcessInfo.processInfo.arguments.contains("-limitedHistory")
     var isAvailable: Bool { true }
+    func historyAccess(categories: Set<String>) async -> HistoryAccess {
+        limited ? .limited(from: Calendar.current.startOfDay(for: Date().addingTimeInterval(-30 * 86_400))) : .full
+    }
     func requestAuthorization(scope: SyncScope) async throws {}
     func workouts(from: Date, to: Date) async throws -> [Record] { [] }
     func anchoredPage(_ type: SyncType, anchor: Data?, limit: Int) async throws -> AnchoredPage {
@@ -121,4 +190,32 @@ final class FakeHealthSource: HealthSource, @unchecked Sendable {
 enum FakeFinalSurgeError: LocalizedError {
     case badLogin
     var errorDescription: String? { "Final Surge did not accept this email and password." }
+}
+
+/// Strava's view of Apple Health in UI tests: a few workout types and one run from three days ago (before connecting, so
+/// only "Past workouts" offers it).
+struct FakeStravaHealth: StravaHealth {
+    static let pastRunId = "0F0F0F0F-0000-4000-8000-000000000001"
+    private static let pastRun: StravaWorkout = {
+        let end = Int64((Date().timeIntervalSince1970 - 3 * 86_400) * 1000)
+        return StravaWorkout(id: pastRunId, startMs: end - 1_800_000, endMs: end, actName: "Running", source: .thirdParty, indoor: false,
+                             durationS: 1_800, distanceM: 5_020, appName: "Runna")
+    }()
+    /// Strava's own copy of a ride (written back to Apple Health by the Strava app): listed, but never synced.
+    static let stravaRideId = "0F0F0F0F-0000-4000-8000-000000000002"
+    private static let stravaRide: StravaWorkout = {
+        let end = Int64((Date().timeIntervalSince1970 - 5 * 86_400) * 1000)
+        return StravaWorkout(id: stravaRideId, startMs: end - 3_600_000, endMs: end, actName: "Cycling", source: .stravaOrigin, indoor: false,
+                             durationS: 3_600, distanceM: 24_300, appName: "Strava")
+    }()
+    func workouts(endedAfter: Date) async throws -> [StravaWorkout] {
+        [Self.pastRun, Self.stravaRide].filter { Double($0.endMs) / 1000 >= endedAfter.timeIntervalSince1970 }
+    }
+    func hasRoute(_ workoutId: String) async throws -> Bool? { workoutId == Self.pastRunId ? true : nil }
+    func fitInput(_ workout: StravaWorkout, sport: (sport: Int, subSport: Int)) async throws -> FITInput? {
+        guard workout.id == Self.pastRunId else { return nil }
+        return FITInput(sport: sport.sport, subSport: sport.subSport, startMs: workout.startMs, endMs: workout.endMs, tzOffsetS: 0, pauses: [], route: [],
+                        hr: [], power: [], cadence: [], distance: [], totals: .init())
+    }
+    func workoutTypes() async throws -> [String] { ["Running", "Strength Training", "Cycling"] }
 }

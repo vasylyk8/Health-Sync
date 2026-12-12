@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.2.2"
+    MARKETING_VERSION: "1.2.3"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ${APPLE_TEAM_ID}
     CODE_SIGN_STYLE: Automatic
@@ -24,6 +24,10 @@ targets:
     sources:
       - path: HealthSync
       - path: ../shared/coverage.json
+        buildPhase: resources
+      - path: ../shared/strava-sources.json
+        buildPhase: resources
+      - path: ../shared/strava-sports.json
         buildPhase: resources
     dependencies:
       - package: Firebase
@@ -60,7 +64,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiredDeviceCapabilities: [healthkit]
-        NSHealthShareUsageDescription: "KROK reads your workouts from Apple Health, including heart rate, other measurements and GPS routes, plus daily and hourly summaries such as sleep, heart rate, steps and resting heart rate, so the AI assistants you connect (Claude, ChatGPT) can answer questions about your training and recovery. It also reads nutrition, cycle tracking and profile details if you track them; Apple Health lets you choose each type. Nothing is shared until you connect an assistant."
+        NSHealthShareUsageDescription: "KROK reads your workouts from Apple Health, including heart rate, other measurements and GPS routes, plus daily and hourly summaries such as sleep, heart rate, steps and resting heart rate, so the AI assistants you connect (Claude, ChatGPT) can answer questions about your training and recovery. It also reads nutrition, cycle tracking and profile details if you track them; Apple Health lets you choose each type. Nothing is shared until you connect an assistant. If you connect Strava, KROK sends the new workouts you choose (with their route, heart rate and other measurements) to your Strava account."
         NSHealthUpdateUsageDescription: "KROK never writes to Apple Health."
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [app.healthsync.sync, app.healthsync.refresh]
@@ -81,6 +85,8 @@ targets:
     sources:
       - path: HealthSyncTests
       - path: ../shared/compact-fixtures.json
+        buildPhase: resources
+      - path: ../shared/strava-fit-fixtures.json
         buildPhase: resources
     dependencies:
       - target: HealthSync

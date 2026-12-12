@@ -77,6 +77,10 @@ log_policy "Final Surge sync needs attention" hs_finalsurge_problem 2
 gcloud logging metrics describe hs_intervals_problem >/dev/null 2>&1 || gcloud logging metrics create hs_intervals_problem \
   --description="Intervals.icu sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="intervals problem"'
 log_policy "Intervals.icu sync needs attention" hs_intervals_problem 2
+# Strava push: tokens unreadable, revokes not queued, lost upload answers, rate limits near the cap (docs/STRAVA.md).
+gcloud logging metrics describe hs_strava_problem >/dev/null 2>&1 || gcloud logging metrics create hs_strava_problem \
+  --description="Strava push: delivery unknown, revoke or queueing failed, rate limit above 70%" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="strava problem"'
+log_policy "Strava push needs attention" hs_strava_problem 2
 # The cost job (rollupCosts) reports each budget threshold, an over-budget forecast, a spike, a silent billing export or
 # missing AI-spend metering once. No resource type in the metric filter, so the cost-check task's test line
 # (written from GitHub as a "global" log entry) proves the email path end to end.

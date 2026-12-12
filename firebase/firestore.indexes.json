@@ -31,8 +31,14 @@
     { "collectionGroup": "accessLog", "fieldPath": "expireAt", "ttl": true, "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }] },
     { "collectionGroup": "productEvents", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "analyticsAccess", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "demandAttempts", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "demandDaily", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "androidWaitlist", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "batches", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "batches", "fieldPath": "at", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
+    { "collectionGroup": "feedback", "fieldPath": "at", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
+    { "collectionGroup": "feedback", "fieldPath": "text", "indexes": [] },
+    { "collectionGroup": "feedback", "fieldPath": "replyEmail", "indexes": [] },
     { "collectionGroup": "analyticsDaySets", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "analyticsPendingRestores", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "orphanBatches", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
@@ -40,6 +46,12 @@
     { "collectionGroup": "integrations", "fieldPath": "session", "indexes": [] },
     { "collectionGroup": "plannedWorkouts", "fieldPath": "rowJson", "indexes": [] },
     { "collectionGroup": "plannedWorkouts", "fieldPath": "stepsJson", "indexes": [] },
-    { "collectionGroup": "plannedWorkouts", "fieldPath": "history", "indexes": [] }
+    { "collectionGroup": "plannedWorkouts", "fieldPath": "history", "indexes": [] },
+    { "collectionGroup": "integrations", "fieldPath": "provider", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
+    { "collectionGroup": "integrations", "fieldPath": "tokens", "indexes": [] },
+    { "collectionGroup": "stravaOAuthStates", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "stravaDeliveries", "fieldPath": "upload", "indexes": [] },
+    { "collectionGroup": "stravaDeliveries", "fieldPath": "tidyAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
+    { "collectionGroup": "stravaDeliveries", "fieldPath": "claimedAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "DESCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] }
   ]
 }

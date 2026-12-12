@@ -19,7 +19,7 @@ def read(path, expected_status=200):
         assert response.status == expected_status
         return response.read(), {name.lower(): value for name, value in response.headers.items()}
 
-for path in ['/', '/support', '/privacy', '/mcp-docs', '/connect', '/terms', '/contact-cleanup-missing-page']:
+for path in ['/', '/support', '/privacy', '/setup', '/mcp-docs', '/connect', '/android', '/terms', '/contact-cleanup-missing-page']:
     content, headers = read(path, 404 if path == '/contact-cleanup-missing-page' else 200)
     html = content.decode()
     assert 'KROK' in html and '/icon.png' in html
@@ -31,12 +31,18 @@ for path in ['/', '/support', '/privacy', '/mcp-docs', '/connect', '/terms', '/c
         script_sources = headers['content-security-policy'].split('script-src ', 1)[1].split(';', 1)[0].split()
         assert 'https://apis.google.com' in script_sources, 'Firebase redirect helper blocked by deployed script policy'
     assert headers['x-content-type-options'] == 'nosniff'
-    if path in ['/', '/connect', '/mcp-docs']:
-        assert 'data-krok-download="app-store"' in html and 'https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913' in html
+    if path in ['/', '/connect', '/setup', '/mcp-docs']:
+        # App Store buttons go through the counted redirect /go/ios (checked below), not straight to Apple.
+        assert 'data-krok-download="app-store"' in html and '/go/ios?src=' in html
         assert 'App Store link coming soon' not in html
         assert 'iPhone' in html and 'Apple Health' in html
     if path == '/':
-        assert 'Your Apple Health, meet your AI.' in html
+        assert 'Your Apple Health, meet your AI.' in html and '/site.js' in html
+    if path in ['/setup', '/mcp-docs']:
+        # /mcp-docs is the old address (OAuth metadata and directory listings may still use it); it redirects to /setup.
+        assert 'Set up KROK in ChatGPT or Claude' in html and 'https://krok-1d60a.firebaseapp.com/mcp' in html
+    if path == '/android':
+        assert 'Email me if Android launches' in html and '/privacy#android-list' in html
     if path == '/support':
         assert 'same Apple Account' in html
         assert 'mailto:support@2ndopinions.ai' in html
@@ -44,11 +50,23 @@ for path in ['/', '/support', '/privacy', '/mcp-docs', '/connect', '/terms', '/c
         assert '2ndOp Inc' in html and 'Public assistant connections' in html
         assert 'support@2ndopinions.ai' in html
     if path == '/terms':
-        assert 'KROK Terms of Service' in html and 'October 2, 2026' in html
+        assert 'KROK Terms of Service' in html and '10 December 2026' in html
         assert '2ndOp Inc' in html and 'people aged 16 or older' in html
         assert '1 Yule Ave' not in html and 'vasylyk@outlook.com' not in html
         assert 'draft terms' not in html and 'Items for publisher/legal approval' not in html
     print('PASS: deployed public page ' + path)
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+for src in ['connect_qr', 'home', 'home_qr', 'header']:
+    try:
+        urllib.request.build_opener(_NoRedirect).open(base + '/go/ios?src=' + src, timeout=30)
+        raise AssertionError('/go/ios did not redirect')
+    except urllib.error.HTTPError as error:
+        assert error.code == 302, error.code
+        location = error.headers['Location']
+        assert location.startswith('https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913') and ('ct=' + src) in location, location
+print('PASS: counted App Store redirect')
 css, _ = read('/style.css')
 assert b'--ink:#3a3a3c' in css and b'--background:#141414' in css
 assert b'#e8385e' not in css and b'[hidden]{display:none!important}' in css

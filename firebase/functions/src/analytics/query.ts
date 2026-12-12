@@ -58,12 +58,22 @@ export async function activationFunnel(db: Firestore, startDate: string, endDate
   const first = steps.first_opened as number;
   const channels: Record<string, number> = {};
   for (const r of rs) for (const [c, counts] of Object.entries(r.cohort.byChannel ?? {})) channels[c] = (channels[c] ?? 0) + counts.first_opened;
+  const restored = appVersion ? null : sum(rs.map((r) => r.cohort.restored ?? 0));
+  // A restored install signed in with Apple on the Apple page, then switched to the account its Apple ID already owned, so
+  // its own (deleted) account never gets appleLinkedAt. It passed the page: counting it as a drop-off made the Apple step
+  // look like the biggest leak. The two sets never overlap (a restored install is never linked itself). Not per app
+  // version: restores are not stored by version.
+  const passed = { name: 'apple_page_passed', installs: restored === null ? null : (steps.apple_linked as number) + restored,
+    rate_from_first_open: restored === null ? null : rate((steps.apple_linked as number) + restored, first) };
+  const stepRows: { name: string; installs: number | null; rate_from_first_open: number | null }[] = STEP_NAMES.map((name) => ({ name, installs: steps[name] as number | null, rate_from_first_open: rate(steps[name] as number, first) }));
+  stepRows.splice(STEP_NAMES.indexOf('apple_linked') + 1, 0, passed);
   return { period: { start_date: startDate, end_date: endDate, timezone: 'UTC' }, app_version: appVersion ?? null,
     unit: 'installs (by the day of their first open); a reinstall or new phone is a new install until it signs in',
-    steps: STEP_NAMES.map((name) => ({ name, installs: steps[name], rate_from_first_open: rate(steps[name] as number, first) })),
-    restored_existing_account: appVersion ? null : sum(rs.map((r) => r.cohort.restored ?? 0)),
+    steps: stepRows,
+    restored_existing_account: restored,
     installs_by_channel: appVersion ? null : channels,
     notes: ['restored_existing_account: installs that signed in with an Apple ID that already had a KROK account; they continue as that person, not as a drop-off.',
+      'apple_page_passed = apple_linked + restored_existing_account: use it, not apple_linked, for the drop-off at the Sign in with Apple page. Steps after it count new accounts only (a restored install continues as its existing account). Not available with app_version.',
       'Channel "testflight" includes App Review; "unknown" is an install from an app version that does not report its channel.'],
     data_notes: dataNotes(rs, first),
     data_fresh_as_of: fresh(rs) };
@@ -128,9 +138,11 @@ export async function reliability(db: Firestore, startDate: string, endDate: str
     : percentile(rs, 'syncDurationBuckets', 0.95);
   return { period: { start_date: startDate, end_date: endDate, timezone: 'UTC' }, app_version: appVersion ?? null,
     sync: { attempts, successes: syncOk, failures: attempts - syncOk, success_rate: rate(syncOk, attempts), mean_duration_ms: syncN ? Math.round(syncMs / syncN) : null, p95_duration_upper_bound_ms: syncP95 },
+    sync_failure_reasons: appVersion ? null : Object.fromEntries(Object.entries(rs.reduce<Record<string, number>>((m, r) => { for (const [k, v] of Object.entries(r.reliability.syncErrorKinds ?? {})) m[k] = (m[k] ?? 0) + v; return m; }, {})).sort((x, y) => y[1] - x[1])),
     mcp: { calls, successes: mcpOk, failures: calls - mcpOk, success_rate: rate(mcpOk, calls), mean_duration_ms: mcpN ? Math.round(mcpMs / mcpN) : null, p95_duration_upper_bound_ms: percentile(rs, 'mcpDurationBuckets', 0.95) },
     notes: ['Crash-free users remain in Firebase Crashlytics and are not joined to KROK analytics.',
       'Sync attempts made offline are queued on the phone and counted when it is back online (app versions with the event queue).',
+      'sync_failure_reasons: why failed syncs failed. health_locked means iOS ran the sync while the phone was locked, when Apple Health cannot be read (it is retried once unlocked). not_reported comes from app versions that do not send a reason.',
       ...(appVersion ? ['The app-version filter applies to sync only; MCP requests do not carry an app version.'] : [])],
     data_notes: dataNotes(rs), data_fresh_as_of: fresh(rs) };
 }

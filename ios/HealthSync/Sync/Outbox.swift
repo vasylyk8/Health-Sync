@@ -72,12 +72,17 @@ final class Outbox: @unchecked Sendable {
         var hourlyVersion = 0
         /// Version of workout-detail extraction; a newer app re-reads each workout once when new streams become reachable.
         var detailVersion = 1
+        /// Apple Health was asked how much history it shares (iOS 27), and the answer: the earliest readable date, or nil
+        /// for all recorded data. Sent in every batch header (`sharedFrom`).
+        var accessChecked = false
+        var accessFrom: Date?
 
         init() {}
 
         private enum CodingKeys: String, CodingKey {
             case schemaVersion, anchors, seq, recentDone, caughtUp, reconcile, dailyFullAt, detailsDone, workoutTotal, lastSyncAt, lastCheckedAt
             case dailyHashes, hourlyThrough, hourlyAt, historyFrom, profileAt, dailyVersion, hourlyVersion, detailVersion
+            case accessChecked, accessFrom
         }
 
         /// Tolerant decoding: a state file written by an older app version (missing or extra keys)
@@ -103,6 +108,8 @@ final class Outbox: @unchecked Sendable {
             dailyVersion = try c.decodeIfPresent(Int.self, forKey: .dailyVersion) ?? 0
             hourlyVersion = try c.decodeIfPresent(Int.self, forKey: .hourlyVersion) ?? 0
             detailVersion = try c.decodeIfPresent(Int.self, forKey: .detailVersion) ?? 0
+            accessChecked = try c.decodeIfPresent(Bool.self, forKey: .accessChecked) ?? false
+            accessFrom = try c.decodeIfPresent(Date.self, forKey: .accessFrom)
         }
     }
 

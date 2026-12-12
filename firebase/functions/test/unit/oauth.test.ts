@@ -22,7 +22,7 @@ async function begin(scopes = DEFAULT_SCOPES) {
 }
 async function tokens(scopes = DEFAULT_SCOPES) {
   const p = await begin(scopes);
-  const url = new URL(await oauth.finishConsent(p.id, p.csrf, uid, true, false));
+  const url = new URL(await oauth.finishConsent(p.id, p.csrf, uid, true));
   const code = url.searchParams.get('code')!;
   const result = await oauth.exchangeAuthorizationCode(client, code, undefined, callback, new URL(oauth.resource));
   return { ...p, code, ...result };
@@ -34,9 +34,9 @@ describe('KROK OAuth identity and credential lifecycle', () => {
     const reviewer = 'krok-reviewer-directory';
     await store.set(`users/${reviewer}`, { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: null, tz: 'UTC', connections: {}, links: {} });
     const p = await begin();
-    await oauth.finishConsent(p.id, p.csrf, reviewer, true, false);
+    await oauth.finishConsent(p.id, p.csrf, reviewer, true);
     const q = await begin();
-    await oauth.finishConsent(q.id, q.csrf, uid, true, false);
+    await oauth.finishConsent(q.id, q.csrf, uid, true);
     const [review] = grantExpiries(reviewer), [ordinary] = grantExpiries(uid);
     expect(review! - now).toBe(180 * 86_400_000);
     expect(ordinary! - now).toBe(30 * 86_400_000);
@@ -53,29 +53,33 @@ describe('KROK OAuth identity and credential lifecycle', () => {
   it('preserves OAuth state and checks the browser binding', async () => {
     const p = await begin();
     await expect(oauth.finishConsent(p.id, generateToken(), uid, true, false)).rejects.toThrow(/expired/);
-    const url = new URL(await oauth.finishConsent(p.id, p.csrf, uid, true, false));
+    const url = new URL(await oauth.finishConsent(p.id, p.csrf, uid, true));
     expect(url.searchParams.get('state')).toBe('my-state');
-    await expect(oauth.finishConsent(p.id, p.csrf, uid, true, false)).rejects.toThrow(/expired/);
+    await expect(oauth.finishConsent(p.id, p.csrf, uid, true)).rejects.toThrow(/expired/);
   });
   it('allows cancellation without login and issues no grant', async () => {
     const p = await begin();
-    expect(new URL(await oauth.finishConsent(p.id, p.csrf, undefined, false, false)).searchParams.get('error')).toBe('access_denied');
+    expect(new URL(await oauth.finishConsent(p.id, p.csrf, undefined, false)).searchParams.get('error')).toBe('access_denied');
     expect([...store.docs.keys()].filter((p) => p.includes('oauthGrants'))).toHaveLength(0);
   });
   it('requires an existing KROK dataset owner; browser login cannot create one', async () => {
     const p = await begin();
-    await expect(oauth.finishConsent(p.id, p.csrf, 'someone-else', true, false)).rejects.toThrow(/iPhone/);
+    await expect(oauth.finishConsent(p.id, p.csrf, 'someone-else', true)).rejects.toThrow(/iPhone/);
+  });
+  it('keeps a connection request open for 30 minutes, long enough to set up the app', async () => {
+    const p = await begin(); now += 25 * 60_000;
+    await expect(oauth.describeRequest(p.id, p.csrf)).resolves.toMatchObject({ provider: expect.any(String) });
   });
   it('refuses expired pending requests and codes', async () => {
-    const p = await begin(); now += 11 * 60_000;
+    const p = await begin(); now += 31 * 60_000;
     await expect(oauth.describeRequest(p.id, p.csrf)).rejects.toThrow(/expired/);
     const p2 = await begin();
-    const url = new URL(await oauth.finishConsent(p2.id, p2.csrf, uid, true, false));
+    const url = new URL(await oauth.finishConsent(p2.id, p2.csrf, uid, true));
     now += 61_000;
     await expect(oauth.exchangeAuthorizationCode(client, url.searchParams.get('code')!, undefined, callback, new URL(oauth.resource))).rejects.toThrow(/expired/);
   });
   it('enforces resource, client binding, callback and one-use codes', async () => {
-    const p = await begin(); const url = new URL(await oauth.finishConsent(p.id, p.csrf, uid, true, false));
+    const p = await begin(); const url = new URL(await oauth.finishConsent(p.id, p.csrf, uid, true));
     const code = url.searchParams.get('code')!;
     await expect(oauth.exchangeAuthorizationCode(client, code, undefined, callback, new URL('https://evil.test/mcp'))).rejects.toThrow(/resource/);
     await expect(oauth.exchangeAuthorizationCode({ ...client, client_id: 'other' }, code, undefined, callback, new URL(oauth.resource))).rejects.toThrow(/invalid/);
@@ -83,13 +87,9 @@ describe('KROK OAuth identity and credential lifecycle', () => {
     await oauth.exchangeAuthorizationCode(client, code, undefined, callback, new URL(oauth.resource));
     await expect(oauth.exchangeAuthorizationCode(client, code, undefined, callback, new URL(oauth.resource))).rejects.toThrow(/used/);
   });
-  it('requires separate explicit full-route consent', async () => {
+  it('accepts the legacy full-route permission without asking for separate consent', async () => {
     const t = await tokens([...DEFAULT_SCOPES, 'health:routes:full']);
-    expect((await oauth.verifyAccessToken(t.access_token)).scopes).not.toContain('health:routes:full');
-    const p = await begin([...DEFAULT_SCOPES, 'health:routes:full']);
-    const url = new URL(await oauth.finishConsent(p.id, p.csrf, uid, true, true));
-    const t2 = await oauth.exchangeAuthorizationCode(client, url.searchParams.get('code')!, undefined, callback, new URL(oauth.resource));
-    expect((await oauth.verifyAccessToken(t2.access_token)).scopes).toContain('health:routes:full');
+    expect((await oauth.verifyAccessToken(t.access_token)).scopes).toContain('health:routes:full');
   });
   it('issues a refreshable grant even when the client never requests offline_access (ChatGPT)', async () => {
     const chatgptScopes = DEFAULT_SCOPES.filter((s) => s !== 'offline_access');

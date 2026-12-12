@@ -55,7 +55,9 @@ export interface DailyRollup {
   usage: { activeUsers: number; calls: number; successfulCalls: number; failedCalls: number; byProvider: Record<string, { activeUsers: number; calls: number }>;
     questions?: number; questionsAnswered?: number; questionsWithIncompleteData?: number; completeCalls?: number; incompleteCalls?: number; internalCalls?: number };
   reliability: { syncAttempts: number; syncSuccesses: number; syncFailures: number; syncDurationCount: number; syncDurationSumMs: number; syncDurationBuckets: number[]; mcpDurationCount: number; mcpDurationSumMs: number; mcpDurationBuckets: number[];
-    syncByAppVersion: Record<string, { attempts: number; successes: number; durationCount: number; durationSumMs: number; durationBuckets: number[] }> };
+    syncByAppVersion: Record<string, { attempts: number; successes: number; durationCount: number; durationSumMs: number; durationBuckets: number[] }>;
+    /** Failed syncs by reason (offline, a reported SYNC_ERROR_KINDS value, or not_reported from older app versions). */
+    syncErrorKinds?: Record<string, number> };
   retention: { activated: number; w1Eligible: number; w1Retained: number; w4Eligible: number; w4Retained: number };
   records?: { batches: number; published: number; rejected: number; discarded: number; sent: number; kept: number; skipped: number;
     lossByType: Record<string, { batches: number; skipped: number }>; rejectedReasons: Record<string, number>;
@@ -105,7 +107,7 @@ function blank(date: string, generatedAt: number): DailyRollup {
   return { date, generatedAt, version: ROLLUP_VERSION, cohort: { steps: blankCounts(), byProvider: {}, byAppVersion: {}, byChannel: {}, restored: 0 },
     people: { new: 0, active1d: 0, active7d: 0, active28d: 0, syncing7d: 0, deleted: 0, active28dByProvider: {} },
     usage: { activeUsers: 0, calls: 0, successfulCalls: 0, failedCalls: 0, byProvider: {}, questions: 0, questionsAnswered: 0, questionsWithIncompleteData: 0, completeCalls: 0, incompleteCalls: 0, internalCalls: 0 },
-    reliability: { syncAttempts: 0, syncSuccesses: 0, syncFailures: 0, syncDurationCount: 0, syncDurationSumMs: 0, syncDurationBuckets: blankBuckets(), mcpDurationCount: 0, mcpDurationSumMs: 0, mcpDurationBuckets: blankBuckets(), syncByAppVersion: {} },
+    reliability: { syncAttempts: 0, syncSuccesses: 0, syncFailures: 0, syncDurationCount: 0, syncDurationSumMs: 0, syncDurationBuckets: blankBuckets(), mcpDurationCount: 0, mcpDurationSumMs: 0, mcpDurationBuckets: blankBuckets(), syncByAppVersion: {}, syncErrorKinds: {} },
     retention: { activated: 0, w1Eligible: 0, w1Retained: 0, w4Eligible: 0, w4Retained: 0 },
     records: { batches: 0, published: 0, rejected: 0, discarded: 0, sent: 0, kept: 0, skipped: 0, lossByType: {}, rejectedReasons: {}, phoneUploaded: 0, phoneReports: 0, accountsWithPending: 0, internalBatches: 0 },
     checks: [] };
@@ -200,6 +202,7 @@ export function computeRollups(input: RollupInput, start: number, end: number, g
     if (!real(event.uid)) continue;
     out.reliability.syncAttempts++;
     if (event.outcome === 'success') out.reliability.syncSuccesses++; else out.reliability.syncFailures++;
+    if (event.outcome !== 'success') { const kinds = out.reliability.syncErrorKinds ??= {}; const k = event.outcome === 'offline' ? 'offline' : event.errorKind ?? 'not_reported'; kinds[k] = (kinds[k] ?? 0) + 1; }
     if (typeof event.durationMs === 'number') { out.reliability.syncDurationCount++; out.reliability.syncDurationSumMs += event.durationMs; addDuration(out.reliability.syncDurationBuckets, event.durationMs); }
     if (event.appVersion) {
       const by = out.reliability.syncByAppVersion[event.appVersion] ??= { attempts: 0, successes: 0, durationCount: 0, durationSumMs: 0, durationBuckets: blankBuckets() };
@@ -240,7 +243,10 @@ export function computeRollups(input: RollupInput, start: number, end: number, g
     if (!a?.firstOpenedAt) continue;
     const out = days.get(dateKey(a.firstOpenedAt));
     if (out) {
-      const add = (counts: Counts) => STEP_FIELDS.forEach((field, i) => { if (a[field] !== undefined) counts[STEP_NAMES[i]!]++; });
+      const reached = (field: (typeof STEP_FIELDS)[number]) => a[field] !== undefined
+        // Data can only sync after Health access, so a synced first batch implies both Health steps (app versions before 1.1 did not report them).
+        || ((field === 'healthConnectStartedAt' || field === 'healthConnectedAt') && a.firstSyncReadyAt !== undefined);
+      const add = (counts: Counts) => STEP_FIELDS.forEach((field, i) => { if (reached(field)) counts[STEP_NAMES[i]!]++; });
       add(out.cohort.steps);
       if (a.restoredAt !== undefined) out.cohort.restored!++;
       if (a.activationProvider) add(out.cohort.byProvider[a.activationProvider] ??= blankCounts());

@@ -1,9 +1,9 @@
 name: server-ci
 on:
   push:
-    paths: ['firebase/**', 'web/**', 'shared/**', '.github/workflows/server-ci.yml']
+    paths: ['firebase/**', 'web/**', 'shared/**', 'scripts/**', '.github/workflows/server-ci.yml']
   pull_request:
-    paths: ['firebase/**', 'web/**', 'shared/**', '.github/workflows/server-ci.yml']
+    paths: ['firebase/**', 'web/**', 'shared/**', 'scripts/**', '.github/workflows/server-ci.yml']
 permissions:
   contents: read
 jobs:

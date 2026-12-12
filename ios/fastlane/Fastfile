@@ -1,6 +1,7 @@
 # Automated build, test and TestFlight upload. Runs on GitHub's macOS machines; no Mac needed.
 # Credentials come from environment variables set by the GitHub workflow (see docs/SETUP.md).
 require "fileutils"
+require "json"
 require "tmpdir"
 
 default_platform(:ios)
@@ -26,22 +27,62 @@ platform :ios do
   desc "Unit + UI tests on the simulator (no signing). Saves screenshots as test attachments."
   lane :test do
     generate
-    run_tests(
+    # CI picks (and starts booting) one exact simulator (scripts/ci/pick-simulator.sh); test on that one.
+    simulator = ENV["SIM_UDID"].to_s.empty? ? { device: ENV.fetch("SIM_DEVICE", "iPhone 16 Pro") } : { destination: "platform=iOS Simulator,id=#{ENV["SIM_UDID"]}" }
+    common = {
+      **simulator,
       project: PROJECT,
       scheme: SCHEME,
-      device: ENV.fetch("SIM_DEVICE", "iPhone 16 Pro"),
       result_bundle: true,
-      # The QA suite reproduces known findings and runs in the qa-ios workflow instead.
-      # The launch-speed test runs there too: a simulator cannot measure phone speed.
-      skip_testing: ["HealthSyncUITests/QAUITests", "HealthSyncUITests/HealthBenchUITests", "HealthSyncUITests/DailyCheckUITests", "HealthSyncUITests/AuditUITests/testLaunchPerformance"],
-      derived_data_path: "DerivedData",
+      # The laptop runner keeps build products outside the checkout between runs (docs/MAC_RUNNER.md).
+      derived_data_path: ENV.fetch("DERIVED_DATA_PATH", "DerivedData"),
       # No parallel testing: two simulator copies on a 3-core CI Mac made screen tests 5x slower and time out.
       parallel_testing: false,
-      output_directory: "fastlane/test_output",
       # Ad-hoc simulator signing keeps entitlements (HealthKit) without an Apple account.
       xcargs: "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=",
       fail_build: true
-    )
+    }
+    first = "fastlane/test_output"
+    begin
+      run_tests(
+        **common,
+        # The QA suite reproduces known findings and runs in the qa-ios workflow instead.
+        # The launch-speed test runs there too: a simulator cannot measure phone speed.
+        skip_testing: ["HealthSyncUITests/QAUITests", "HealthSyncUITests/HealthBenchUITests", "HealthSyncUITests/DailyCheckUITests", "HealthSyncUITests/AuditUITests/testLaunchPerformance"],
+        output_directory: first
+      )
+    rescue StandardError => e
+      # A few failed tests run once more, alone, without rebuilding; failing again still fails the build. ios-ci lists
+      # every test that needed this, so flaky tests stay visible. xcodebuild's own -retry-tests-on-failure re-ran all 31
+      # screen tests (another ~9 minutes, 11 Dec 2026), and so did fastlane's number_of_retries.
+      failed = failed_tests(File.expand_path("../#{first}/HealthSync.xcresult", __dir__))
+      raise e if failed.empty? || failed.size > 3
+      UI.important("Running only the failed tests once more: #{failed.join(', ')}")
+      File.write(File.expand_path("../#{first}/retried.txt", __dir__), failed.join("\n") + "\n")
+      run_tests(**common, test_without_building: true, only_testing: failed, output_directory: "fastlane/test_output_retry")
+    end
+  end
+
+  # "Bundle/Class/testMethod" for every failed test case in a result bundle (empty if it cannot be read, e.g. no
+  # bundle because the build itself failed).
+  def failed_tests(bundle)
+    return [] unless File.directory?(bundle)
+    json = JSON.parse(sh("xcrun xcresulttool get test-results tests --path #{bundle.shellescape} --compact", log: false))
+    found = []
+    walk = lambda do |node, path|
+      kind = node["nodeType"]
+      if kind == "Test Case"
+        found << (path + [node["name"].to_s.sub(/\(\)\z/, "")]).join("/") if node["result"] == "Failed"
+        next
+      end
+      named = ["Unit test bundle", "UI test bundle", "Test Suite"].include?(kind) ? path + [node["name"]] : path
+      (node["children"] || []).each { |child| walk.call(child, named) }
+    end
+    (json["testNodes"] || []).each { |node| walk.call(node, []) }
+    found.uniq
+  rescue StandardError => e
+    UI.important("Could not read failed tests (#{e.class}); not retrying")
+    []
   end
 
   desc "Build, sign with Apple's cloud-managed distribution certificate, verify, upload to TestFlight"
@@ -54,7 +95,9 @@ platform :ios do
     key = api_key
     bundle = ENV.fetch("BUNDLE_ID")
     team = ENV.fetch("APPLE_TEAM_ID")
-    setup_ci
+    # A temporary keychain for GitHub's throwaway Macs. Not on the KROK laptop (the owner's own Mac account): signing is
+    # done in Apple's cloud, so no certificate is stored there.
+    setup_ci unless ENV["RUNNER_ENVIRONMENT"] == "self-hosted"
     generate
     root = File.expand_path("..", __dir__)
     build_dir = File.join(root, "build")
@@ -64,8 +107,12 @@ platform :ios do
     File.write(key_path, ENV.fetch("ASC_KEY_P8"))
     auth = "-allowProvisioningUpdates -authenticationKeyPath #{key_path.shellescape} -authenticationKeyID #{ENV.fetch('ASC_KEY_ID')} -authenticationKeyIssuerID #{ENV.fetch('ASC_ISSUER_ID')}"
 
-    latest = latest_testflight_build_number(api_key: key, app_identifier: bundle, initial_build_number: 0)
+    latest = with_apple_retries("Latest TestFlight build number") do
+      latest_testflight_build_number(api_key: key, app_identifier: bundle, initial_build_number: 0)
+    end
     increment_build_number(xcodeproj: PROJECT, build_number: latest + 1)
+    # The testflight workflow's Linux job waits for Apple to process this build number (scripts/tasks/testflight-wait.py).
+    File.open(ENV["GITHUB_OUTPUT"], "a") { |f| f.puts("build=#{latest + 1}") } if ENV["GITHUB_OUTPUT"]
 
     if ENV["SIGNING_MODE"] == "xcode"
       build_app(
@@ -99,10 +146,31 @@ platform :ios do
       ipa = Dir[File.join(build_dir, "*.ipa")].first or UI.user_error!("Export produced no .ipa")
     end
     verify_entitlements(ipa)
-    upload_to_testflight(api_key: key, ipa: ipa, app_identifier: bundle, skip_waiting_for_build_processing: false, distribute_external: false)
+    # Returns once Apple has accepted the upload. Apple's processing (2 min typically, 70 min on 11 Dec 2026) is waited for
+    # on Linux by the workflow's next job, so the Mac is not held for it. No changelog is passed: with one, pilot waits.
+    with_apple_retries("TestFlight upload") do
+      upload_to_testflight(api_key: key, ipa: ipa, app_identifier: bundle, skip_waiting_for_build_processing: true, distribute_external: false)
+    end
     add_internal_testers(key)
   ensure
     File.delete(key_path) if key_path && File.exist?(key_path)
+  end
+
+  # App Store Connect sometimes answers with a server error (HTTP 500 on 8 Dec 2026). Retry those twice instead of
+  # rebuilding the app from scratch; anything else (an invalid bundle, a closed version) fails at once.
+  def with_apple_retries(what)
+    attempts = 0
+    begin
+      attempts += 1
+      yield
+    rescue => e
+      transient = e.message.match?(/\b50[0-4]\b|could not be completed|timed out|timeout|connection reset|ECONNRESET/i) &&
+                  !e.message.match?(/bundle is invalid|train version|must contain a higher version/i)
+      raise unless transient && attempts < 3
+      UI.important("#{what}: App Store Connect did not answer (#{e.class}); retrying in #{60 * attempts}s")
+      sleep(60 * attempts)
+      retry
+    end
   end
 
   # Signs the archived app ad-hoc (nested code first) so the archive records its entitlements.

@@ -29,6 +29,12 @@ export const HeaderSchema = z.object({
   /** Set on every page of a reconcile pass; `reconcileDone` on the last page. */
   reconcileId: z.string().uuid().optional(),
   reconcileDone: z.boolean().optional(),
+  /**
+   * How much history Apple Health shares with KROK when the batch was made: the earliest date the app may read (iOS 27
+   * "Past 30 Days"), or null for all recorded data. Missing: not checked (older app). Data before it is hidden from the
+   * phone, never deleted: deletions and reconcile passes leave older records alone.
+   */
+  sharedFrom: epochMs.nullable().optional(),
   /** Client timings for the batch (never health data): read = HealthKit query, upload = previous upload. */
   perf: z.object({
     readMs: z.number().int().min(0).max(3_600_000).optional(),

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
-import { BatchError, RetiredTypeError, WORKOUT_TYPE, parseBatch, type ParsedBatch, type StreamChunk } from './batch.js';
-import { idsToParquet, rowsToParquet, streamToParquet, withDuck } from '../query/duck.js';
-import { addInterval, type BlobStore, type FileRef, type MetaStore, type StreamInfo, type TypeManifest, type WorkoutDataDoc } from '../store/types.js';
+import { join } from 'node:path';
+import { BatchError, RetiredTypeError, WORKOUT_TYPE, parseBatch, type BatchHeader, type ParsedBatch, type StreamChunk } from './batch.js';
+import { idsToParquet, lit, rowsToParquet, streamToParquet, withDuck } from '../query/duck.js';
+import { addInterval, type BlobStore, type FileRef, type MetaStore, type StreamInfo, type TypeManifest, type UserPatch, type WorkoutDataDoc } from '../store/types.js';
 import { log } from '../log.js';
 import { DEFAULT_CATEGORIES, categoryOfType } from '../config.js';
 
@@ -11,8 +12,9 @@ export interface IngestDeps {
   data: BlobStore;
   meta: MetaStore;
   now?: () => number;
-  /** Called when a reconcile pass completes, to compute deletions missed while offline. */
-  onReconcileDone?: (uid: string, type: string, reconcileId: string) => Promise<void>;
+  /** Called when a reconcile pass completes, to compute deletions missed while offline.
+   *  `sharedFrom`: the earliest date Apple Health shared when the pass ended (null: all of it; undefined: not reported). */
+  onReconcileDone?: (uid: string, type: string, reconcileId: string, sharedFrom?: number | null) => Promise<void>;
 }
 
 export type IngestOutcome = 'published' | 'duplicate' | 'discarded' | 'rejected' | 'ignored';
@@ -44,7 +46,7 @@ export async function ingestObject(objectPath: string, deps: IngestDeps, opts: {
     if (prior === 'published' && await incoming.exists(objectPath)) {
       const user = await meta.getUser(uid);
       if (user && !user.deleting) {
-        const parsed = parseBatch(await incoming.read(objectPath));
+        const parsed = await withTrustedTombstones(deps, uid, batchId, parseBatch(await incoming.read(objectPath)));
         await finishPublishedEffects(deps, uid, parsed);
       }
     }
@@ -104,6 +106,7 @@ export async function ingestObject(objectPath: string, deps: IngestDeps, opts: {
   if (header.mode === 'status') return ingestStatus(uid, batchId, objectPath, parsed, user.generation, deps);
   const type = header.type;
   const written: Record<string, FileRef> = {};
+  parsed = await withTrustedTombstones(deps, uid, batchId, parsed);
 
   // Up to 4 ingestions share an instance (2 GiB), so each gets a bounded DuckDB memory budget.
   await withDuck(async (c, dir) => {
@@ -131,7 +134,7 @@ export async function ingestObject(objectPath: string, deps: IngestDeps, opts: {
     type,
     batchId,
     generation: user.generation,
-    userPatch: { lastVisibleAt: t, ...(header.tz ? { tz: header.tz } : {}) },
+    userPatch: userPatchOf(header, t),
     mutate: (man) => applyBatch(man, parsed, written, t),
   });
 
@@ -148,7 +151,51 @@ export async function ingestObject(objectPath: string, deps: IngestDeps, opts: {
 async function finishPublishedEffects(deps: IngestDeps, uid: string, parsed: ParsedBatch): Promise<void> {
   const { header } = parsed;
   if (header.type === WORKOUT_TYPE && parsed.tombstones.length) await dropWorkoutData(deps, uid, parsed.tombstones);
-  if (header.reconcileId && header.reconcileDone && deps.onReconcileDone) await deps.onReconcileDone(uid, header.type, header.reconcileId);
+  if (header.reconcileId && header.reconcileDone && deps.onReconcileDone) await deps.onReconcileDone(uid, header.type, header.reconcileId, header.sharedFrom);
+}
+
+/** What the batch header says about the user: last visible time, timezone and how much history Apple Health shares. */
+export function userPatchOf(header: BatchHeader, at: number): UserPatch {
+  return {
+    lastVisibleAt: at,
+    ...(header.tz ? { tz: header.tz } : {}),
+    ...(header.sharedFrom !== undefined ? { healthAccess: { from: header.sharedFrom, at: header.createdAt } } : {}),
+  };
+}
+
+/**
+ * With limited history (iOS 27 "Past 30 Days") older records are hidden from the phone, not deleted: the batch's deletions
+ * of records the server holds from before that date are left out.
+ */
+async function withTrustedTombstones(deps: IngestDeps, uid: string, batchId: string, parsed: ParsedBatch): Promise<ParsedBatch> {
+  const from = parsed.header.sharedFrom;
+  if (typeof from !== 'number' || !parsed.tombstones.length) return parsed;
+  const kept = await tombstonesToApply(deps, uid, parsed.header.type, parsed.tombstones, from);
+  if (kept.length === parsed.tombstones.length) return parsed;
+  log.info('deletions of records older than the shared history ignored', { uid, batchId, type: parsed.header.type, ignored: parsed.tombstones.length - kept.length });
+  return { ...parsed, tombstones: kept };
+}
+
+/**
+ * The deletions to apply when Apple Health shares only the history from `sharedFrom` on: a record the server holds that
+ * starts before that date is out of the phone's sight, so its deletion is not trusted. Unknown ids are kept (harmless).
+ */
+export async function tombstonesToApply(deps: Pick<IngestDeps, 'meta' | 'data'>, uid: string, type: string, ids: string[], sharedFrom: number): Promise<string[]> {
+  const man = await deps.meta.getManifest(uid, type);
+  const files = Object.entries(man?.files ?? {}).filter(([k]) => !k.startsWith('_')).flatMap(([, f]) => f);
+  if (!files.length) return ids;
+  const older = await withDuck(async (c, dir) => {
+    const local = await Promise.all(files.map(async (f, i) => {
+      const p = join(dir, `t${i}.parquet`);
+      await deps.data.download(f.path, p);
+      return p;
+    }));
+    const r = await c.runAndReadAll(`SELECT split_part(id, '#', 1) AS id FROM read_parquet([${local.map(lit).join(',')}], union_by_name=true)
+      WHERE split_part(id, '#', 1) IN (${[...new Set(ids)].map(lit).join(',')})
+      GROUP BY 1 HAVING min(s) < ${Math.trunc(sharedFrom)}`);
+    return new Set(r.getRows().map((row) => String(row[0])));
+  }, { memoryLimit: '384MB' });
+  return ids.filter((id) => !older.has(id));
 }
 
 /** Deletes the raw-data index and Parquet files of workouts that no longer exist. */
@@ -227,7 +274,7 @@ async function ingestStreams(uid: string, batchId: string, objectPath: string, p
       // One publish per workout, each idempotent on its own id, so an event retry is harmless.
       batchId: `${batchId}.${wid}`,
       generation,
-      userPatch: { lastVisibleAt: now, ...(parsed.header.tz ? { tz: parsed.header.tz } : {}) },
+      userPatch: userPatchOf(parsed.header, now),
       mutate: (doc) => {
         outcome = applyWorkoutData(doc, mine, parsed.marks.filter((m) => m.wid === wid), now);
         return outcome.doc;
@@ -313,7 +360,7 @@ async function ingestStatus(uid: string, batchId: string, objectPath: string, pa
       // One publish per type, each idempotent on its own id, so an event retry is harmless.
       batchId: `${batchId}.${i}`,
       generation,
-      userPatch: { lastVisibleAt: now, ...(parsed.header.tz ? { tz: parsed.header.tz } : {}) },
+      userPatch: userPatchOf(parsed.header, now),
       mutate: (man) => applyStatus(man, st, now),
     });
     if (r === 'discarded') {

@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { resolveRestoredInstall } from './archive.js';
-import { CHANNELS, ENUM_EVENTS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome } from './contract.js';
+import { CHANNELS, ENUM_EVENTS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, SERVER_ONLY_EVENTS, STRAVA_CATEGORIES, STRAVA_DECISIONS, STRAVA_LATENCY, STRAVA_MODES, STRAVA_PRE_SUBMIT_REASONS, STRAVA_STREAM_EVENTS, STRAVA_TYPE_BUCKETS, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome, SYNC_ERROR_KINDS, type SyncErrorKind } from './contract.js';
 import type { UserDoc } from '../store/types.js';
 
 const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/;
@@ -16,6 +16,7 @@ export interface ParsedProductEvent {
   appVersion?: string;
   channel?: Channel;
   outcome?: SyncOutcome;
+  errorKind?: SyncErrorKind;
   durationMs?: number;
   uploadedBatches?: number;
   pendingBatches?: number;
@@ -31,6 +32,50 @@ export interface ParsedProductEvent {
   answer?: string;
   type?: string;
   reason?: string;
+  stravaMode?: string;
+  typesBucket?: string;
+  skipAppleNative?: boolean;
+  decision?: string;
+  category?: string;
+  latency?: string;
+}
+
+const STRAVA_FIELDS = ['stravaMode', 'typesBucket', 'skipAppleNative', 'decision', 'category', 'latency'] as const;
+
+function oneOf(raw: Record<string, unknown>, key: string, values: readonly string[], name: string): string {
+  const v = raw[key];
+  if (typeof v !== 'string' || !values.includes(v)) throw new AnalyticsEventError('invalid-argument', `${name} requires ${key}: one of ${values.join(', ')}.`);
+  return v;
+}
+
+/** Strava push events with more than one enum property (docs/STRAVA.md). Nothing Strava returned is accepted here. */
+function parseStravaStream(name: ProductEventName, raw: Record<string, unknown>): Partial<ParsedProductEvent> {
+  const allowed: Record<string, readonly string[]> = {
+    strava_connect_started: [],
+    strava_settings_changed: ['stravaMode', 'typesBucket', 'skipAppleNative'],
+    strava_push_decision: ['decision', 'category'],
+    strava_handed_over: ['latency'],
+    strava_pre_submit_failed: ['reason'],
+  };
+  const keys = allowed[name] ?? [];
+  for (const k of [...STRAVA_FIELDS, 'reason']) {
+    if (raw[k] !== undefined && !keys.includes(k)) throw new AnalyticsEventError('invalid-argument', `${name} does not accept ${k}.`);
+  }
+  switch (name) {
+    case 'strava_settings_changed': {
+      // skipAppleNative: sent by app 1.2.3 only; checked, then dropped (the setting no longer exists).
+      if (raw.skipAppleNative !== undefined && typeof raw.skipAppleNative !== 'boolean') throw new AnalyticsEventError('invalid-argument', `${name} takes skipAppleNative as true or false.`);
+      return { stravaMode: oneOf(raw, 'stravaMode', STRAVA_MODES, name), typesBucket: oneOf(raw, 'typesBucket', STRAVA_TYPE_BUCKETS, name) };
+    }
+    case 'strava_push_decision':
+      return { decision: oneOf(raw, 'decision', STRAVA_DECISIONS, name), ...(raw.category !== undefined ? { category: oneOf(raw, 'category', STRAVA_CATEGORIES, name) } : {}) };
+    case 'strava_handed_over':
+      return { latency: oneOf(raw, 'latency', STRAVA_LATENCY, name) };
+    case 'strava_pre_submit_failed':
+      return { reason: oneOf(raw, 'reason', STRAVA_PRE_SUBMIT_REASONS, name) };
+    default:
+      return {};
+  }
 }
 
 const EVENT_ID_RE = /^[0-9A-Fa-f-]{36}$/;
@@ -47,16 +92,20 @@ function intField(raw: Record<string, unknown>, key: string, max: number): numbe
 }
 
 /** Strict allowlist: unknown keys are rejected so sensitive fields cannot sneak in later. */
-export function parseProductEvent(value: unknown): ParsedProductEvent {
+export function parseProductEvent(value: unknown, opts: { server?: boolean } = {}): ParsedProductEvent {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AnalyticsEventError('invalid-argument', 'event must be an object.');
   const raw = value as Record<string, unknown>;
-  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs', 'region', 'osMajor', 'screen', 'answer', 'type', 'reason']);
+  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'errorKind', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs', 'region', 'osMajor', 'screen', 'answer', 'type', 'reason', ...STRAVA_FIELDS]);
   const unknown = Object.keys(raw).filter((k) => !allowed.has(k));
   if (unknown.length) throw new AnalyticsEventError('invalid-argument', `unsupported analytics field: ${unknown[0]}`);
   if (typeof raw.name !== 'string' || !(PRODUCT_EVENTS as readonly string[]).includes(raw.name)) {
     throw new AnalyticsEventError('invalid-argument', `name must be one of: ${PRODUCT_EVENTS.join(', ')}`);
   }
   const name = raw.name as ProductEventName;
+  if (SERVER_ONLY_EVENTS.has(name) && !opts.server) throw new AnalyticsEventError('invalid-argument', `${name} is recorded by the server only.`);
+  if (!STRAVA_STREAM_EVENTS.has(name)) {
+    for (const k of STRAVA_FIELDS) if (raw[k] !== undefined) throw new AnalyticsEventError('invalid-argument', `${name} does not accept ${k}.`);
+  }
   const appVersion = raw.appVersion === undefined ? undefined : raw.appVersion;
   if (appVersion !== undefined && (typeof appVersion !== 'string' || !VERSION_RE.test(appVersion))) {
     throw new AnalyticsEventError('invalid-argument', 'appVersion is invalid.');
@@ -75,6 +124,13 @@ export function parseProductEvent(value: unknown): ParsedProductEvent {
     ...(raw.eventId !== undefined ? { eventId: (raw.eventId as string).toLowerCase() } : {}),
     ...(queuedMs !== undefined ? { queuedMs } : {}),
   };
+  if (STRAVA_STREAM_EVENTS.has(name)) {
+    if (raw.outcome !== undefined || raw.durationMs !== undefined || raw.uploadedBatches !== undefined || raw.pendingBatches !== undefined || raw.region !== undefined || raw.osMajor !== undefined
+      || raw.screen !== undefined || raw.answer !== undefined || raw.type !== undefined) {
+      throw new AnalyticsEventError('invalid-argument', `${name} accepts only its Strava properties.`);
+    }
+    return { ...common, ...parseStravaStream(name, raw) };
+  }
   const spec = ENUM_EVENTS[name];
   for (const f of ['screen', 'answer', 'type', 'reason'] as const) {
     if (raw[f] !== undefined && spec?.field !== f) throw new AnalyticsEventError('invalid-argument', `${name} does not accept ${f}.`);
@@ -87,6 +143,7 @@ export function parseProductEvent(value: unknown): ParsedProductEvent {
     }
     return { ...common, [spec.field]: v };
   }
+  if (name !== 'sync_finished' && raw.errorKind !== undefined) throw new AnalyticsEventError('invalid-argument', `${name} does not accept errorKind.`);
   if (name !== 'device_reported' && (raw.region !== undefined || raw.osMajor !== undefined)) throw new AnalyticsEventError('invalid-argument', `${name} does not accept device properties.`);
   if (name === 'sync_finished') {
     if (typeof raw.outcome !== 'string' || !OUTCOMES.has(raw.outcome as SyncOutcome)) {
@@ -97,7 +154,10 @@ export function parseProductEvent(value: unknown): ParsedProductEvent {
     }
     const uploadedBatches = intField(raw, 'uploadedBatches', MAX_BATCH_COUNT);
     const pendingBatches = intField(raw, 'pendingBatches', MAX_BATCH_COUNT);
-    return { ...common, outcome: raw.outcome as SyncOutcome, durationMs: raw.durationMs,
+    if (raw.errorKind !== undefined && (raw.outcome !== 'error' || typeof raw.errorKind !== 'string' || !(SYNC_ERROR_KINDS as readonly string[]).includes(raw.errorKind))) {
+      throw new AnalyticsEventError('invalid-argument', `errorKind goes with outcome error only and is one of: ${SYNC_ERROR_KINDS.join(', ')}.`);
+    }
+    return { ...common, outcome: raw.outcome as SyncOutcome, durationMs: raw.durationMs, ...(raw.errorKind !== undefined ? { errorKind: raw.errorKind as SyncErrorKind } : {}),
       ...(uploadedBatches !== undefined ? { uploadedBatches } : {}), ...(pendingBatches !== undefined ? { pendingBatches } : {}) };
   }
   if (name === 'device_reported') {
@@ -126,7 +186,7 @@ function emptyUser(now: number): UserDoc {
 }
 
 /** Records an app event and atomically sets its one-time milestone. */
-export async function recordProductEvent(db: Firestore, uid: string, input: unknown, now = Date.now(), caller: CallerFacts = {}): Promise<{ recorded: boolean }> {
+export async function recordProductEvent(db: Firestore, uid: string, input: unknown, now = Date.now(), caller: CallerFacts = {}, opts: { server?: boolean } = {}): Promise<{ recorded: boolean }> {
   // Sent by the account a reinstall switched to, naming its throwaway install account; never stored as an event.
   if (input && typeof input === 'object' && (input as { name?: unknown }).name === 'restore_completed') {
     const raw = input as Record<string, unknown>;
@@ -134,7 +194,7 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
     if (extra.length) throw new AnalyticsEventError('invalid-argument', `unsupported analytics field: ${extra[0]}`);
     return resolveRestoredInstall(db, uid, raw.previousInstall, now);
   }
-  const parsed = parseProductEvent(input);
+  const parsed = parseProductEvent(input, opts);
   const at = now - (parsed.queuedMs ?? 0);
   const userRef = db.collection('users').doc(uid);
   // A phone-generated id makes a resent queued event idempotent; without one every send is a new event.
@@ -150,12 +210,17 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
     const event: ProductEvent = { uid, name: parsed.name, at, expireAt: new Date(at + EVENT_TTL_MS),
       ...(parsed.appVersion ? { appVersion: parsed.appVersion } : {}),
       ...(parsed.channel ? { channel: parsed.channel } : {}),
-      ...(parsed.outcome ? { outcome: parsed.outcome } : {}),
+      ...(parsed.outcome ? { outcome: parsed.outcome } : {}), ...(parsed.errorKind ? { errorKind: parsed.errorKind } : {}),
       ...(parsed.durationMs !== undefined ? { durationMs: parsed.durationMs } : {}),
       ...(parsed.uploadedBatches !== undefined ? { uploadedBatches: parsed.uploadedBatches } : {}),
       ...(parsed.pendingBatches !== undefined ? { pendingBatches: parsed.pendingBatches } : {}),
       ...(parsed.screen ? { screen: parsed.screen } : {}), ...(parsed.answer ? { answer: parsed.answer } : {}),
-      ...(parsed.type ? { type: parsed.type } : {}), ...(parsed.reason ? { reason: parsed.reason } : {}) };
+      ...(parsed.type ? { type: parsed.type } : {}), ...(parsed.reason ? { reason: parsed.reason } : {}),
+      ...(parsed.stravaMode ? { stravaMode: parsed.stravaMode } : {}), ...(parsed.typesBucket ? { typesBucket: parsed.typesBucket } : {}),
+      ...(parsed.skipAppleNative !== undefined ? { skipAppleNative: parsed.skipAppleNative } : {}),
+      ...(parsed.decision ? { decision: parsed.decision } : {}), ...(parsed.latency ? { latency: parsed.latency } : {}),
+      // Sport group only for people who said yes to "Help us build a better KROK"; dropped otherwise.
+      ...(parsed.category && user.insights?.on === true ? { category: parsed.category } : {}) };
     const patch: Record<string, unknown> = {};
     if (milestone && !already) patch[milestone] = at;
     if (parsed.appVersion && !analytics.appVersion) patch.appVersion = parsed.appVersion;
@@ -163,9 +228,11 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
     // The app's own apple_linked report can be lost; the verified token is the authority.
     if (caller.apple && analytics.appleLinkedAt === undefined && !('appleLinkedAt' in patch)) patch.appleLinkedAt = at;
     // Device facts: only the latest coarse values are kept, on the user doc; no event history.
+    // Every app open is stored as an event (90 days); the latest is also kept on the user doc for quick reads.
+    if (parsed.name === 'app_opened' && at > (typeof analytics.lastOpenedAt === 'number' ? analytics.lastOpenedAt : 0)) patch.lastOpenedAt = at;
     if (parsed.name === 'device_reported') patch.device = { region: parsed.region, osMajor: parsed.osMajor, updatedAt: at };
-    // Repeated one-time events are not stored again. Sync attempts remain an event stream.
-    const storeEvent = parsed.name === 'sync_finished' || ENUM_EVENTS[parsed.name] !== undefined || (milestone !== undefined && !already);
+    // Repeated one-time milestones are not stored again. Sync attempts and app opens are event streams.
+    const storeEvent = parsed.name === 'sync_finished' || parsed.name === 'app_opened' || STRAVA_STREAM_EVENTS.has(parsed.name) || ENUM_EVENTS[parsed.name] !== undefined || (milestone !== undefined && !already);
     if (!snap.exists) tx.set(userRef, { ...user, analytics: patch });
     else if (Object.keys(patch).length) tx.update(userRef, Object.fromEntries(Object.entries(patch).map(([k, v]) => [`analytics.${k}`, v])));
     if (storeEvent) tx.set(eventRef, event);

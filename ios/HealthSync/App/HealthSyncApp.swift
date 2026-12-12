@@ -24,18 +24,26 @@ struct HealthSyncApp: App {
         let backend: Backend
         let source: HealthSource
         let telemetry: Telemetry
+        let stravaHealth: StravaHealth
+        let stravaStore: StravaPushStore
         if uiTesting || args.contains("-healthBench") || !FirebaseBackend.configure() {
             let fake = FakeBackend(appleLinked: uiTesting && args.contains("-appleLinked"), autoSetUp: !(uiTesting && args.contains("-noAutoSetUp")))
             // UI-test screenshots of Settings with "Help us build a better KROK" offered.
             if uiTesting && args.contains("-insightsOffered") { fake.insights = InsightsStatus(on: false, offered: true, askAgain: false) }
             if uiTesting && args.contains("-finalSurge") { fake.finalSurge = .notConnected }
+            if uiTesting && args.contains("-strava") { fake.strava = .notConnected }
+            if uiTesting && args.contains("-stravaFull") { fake.strava = .notConnected; fake.stravaFull = true }
             backend = fake
             source = FakeHealthSource()
             telemetry = NoTelemetry()
+            stravaHealth = FakeStravaHealth()
+            stravaStore = MemoryStravaPushStore()
         } else {
             backend = FirebaseBackend()
             source = HealthKitSource(scope: scope)
             telemetry = FirebaseTelemetry()
+            stravaHealth = HealthKitStravaHealth()
+            stravaStore = FileStravaPushStore()
         }
         let defaults = uiTesting ? UserDefaults(suiteName: "uitest-\(UUID().uuidString)")! : .standard
         #if DEBUG
@@ -47,7 +55,8 @@ struct HealthSyncApp: App {
             defaults.set(true, forKey: AppModel.pendingAccountKey)
         }
         let outboxRoot = uiTesting ? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) : Outbox.defaultRoot()
-        let model = AppModel(backend: backend, source: source, outbox: Outbox(root: outboxRoot), scope: scope, telemetry: telemetry, defaults: defaults)
+        let model = AppModel(backend: backend, source: source, outbox: Outbox(root: outboxRoot), scope: scope, telemetry: telemetry, defaults: defaults,
+                             stravaHealth: stravaHealth, stravaStore: stravaStore)
         model.workoutRemindersEnabled = backend is FirebaseBackend
         AppDelegate.onPushToken = { [weak model] token in model?.pushTokenReceived(token) }
         AppDelegate.onNotificationOpened = { [weak model] type in model?.notificationOpened(type) }
@@ -128,6 +137,20 @@ struct RootView: View {
             InsightsConsentView()
                 .environmentObject(model)
                 .interactiveDismissDisabled()
+        }
+        // The one-question card for top users ("What should we build next?"), when the server asks.
+        .sheet(isPresented: $model.showTopUserAsk) {
+            TopUserAskView()
+                .environmentObject(model)
+                .interactiveDismissDisabled()
+        }
+        // iOS 27 "Past 30 Days": what it means and the taps to share everything (Home, once by itself, then from its line).
+        .sheet(isPresented: $model.showHistoryAccess, onDismiss: { model.historyAccessClosed() }) {
+            HistoryAccessView().environmentObject(model)
+        }
+        // "Message us" (the speech-bubble button on Home).
+        .sheet(isPresented: $model.showMessageUs) {
+            MessageUsView().environmentObject(model)
         }
         .alert("Something went wrong", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}

@@ -29,6 +29,23 @@ final class FinalSurgeUITests: XCTestCase {
         app.buttons["finalSurgeConnect"].tap()
     }
 
+    /// A screenshot for review, exported from the test results by CI (attachments named review-*).
+    private func capture(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// Home with both lesser links (Final Surge, Strava) under the assistant buttons, for review.
+    func testHomeLinksForReview() {
+        let app = launch(["-finalSurge", "-strava"])
+        XCTAssertTrue(app.buttons["finalSurge"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["strava"].exists)
+        XCTAssertTrue(app.buttons["messageUsButton"].exists)
+        capture(app, "review-home-links")
+    }
+
     func testFinalSurgeIsHiddenUntilOffered() {
         let app = launch()
         XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
@@ -46,8 +63,10 @@ final class FinalSurgeUITests: XCTestCase {
     func testConnectAndDisconnect() {
         let app = launch(["-finalSurge"])
         openSheet(app)
+        capture(app, "review-finalsurge-login")
         signIn(app, password: "ui-test-password")
         XCTAssertTrue(app.buttons["finalSurgeDisconnect"].waitForExistence(timeout: 10))
+        capture(app, "review-finalsurge-connected")
         // Connecting is the choice to let the assistants read the plan: there is no separate switch.
         XCTAssertFalse(app.switches["finalSurgeShare"].exists)
         app.buttons["finalSurgeDisconnect"].tap()

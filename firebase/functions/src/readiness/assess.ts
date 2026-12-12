@@ -97,6 +97,12 @@ export async function assessRaceReadiness(deps: QueryDeps, args: AssessArgs, o: 
   });
   const result = computeReadiness(inputs, cfg, args.detail ?? 'summary');
   if (result.assumptions) result.assumptions.goal_time_source = goalOverride !== null ? 'parameter' : 'race_goal';
+  // The estimate reads months of training before as_of: with limited history (iOS 27 "Past 30 Days") most of it is
+  // hidden, which is a gap in the data, not a lack of training.
+  if (typeof deps.sharedFrom === 'number') {
+    deps.readsFrom = Number.NEGATIVE_INFINITY;
+    result.data_gaps = [...result.data_gaps, `Apple Health shares only data from ${new Date(deps.sharedFrom).toISOString().slice(0, 10)} onward with KROK, so older training may be missing from this estimate: a gap there is not a lack of training.`];
+  }
 
   const notes = [
     'Read-only estimate of the chance of meeting the runner\'s own goal time, from recorded Apple Health workouts. Report the likelihood, the 80% range, the confidence and the data gaps together; do not state the likelihood alone.',

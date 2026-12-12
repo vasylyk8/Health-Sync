@@ -1,14 +1,54 @@
 import { initializeApp } from '../firebase/functions/node_modules/firebase/app';
 import { getAuth, OAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInWithEmailAndPassword } from '../firebase/functions/node_modules/firebase/auth';
+import { device, setUpWaitlist, track } from './waitlist';
 
 const status = document.querySelector<HTMLElement>('#status')!;
 const signIn = document.querySelector<HTMLButtonElement>('#sign-in')!;
 const approve = document.querySelector<HTMLButtonElement>('#approve')!;
 const deny = document.querySelector<HTMLButtonElement>('#deny')!;
 const request = new URL(location.href).searchParams.get('request');
-const fullRoutes = document.querySelector<HTMLInputElement>('#full-routes')!;
+const newUser = document.querySelector<HTMLElement>('#new-user')!;
+
+/**
+ * New visitors: on a computer, ask which phone they will use; on a phone, go straight to the matching path.
+ * Existing users never need this: Sign in with Apple stays the main button above it.
+ */
+function setUpNewUser() {
+  const kind = device();
+  const iphone = document.querySelector<HTMLElement>('#iphone-path')!, android = document.querySelector<HTMLElement>('#android-path')!;
+  const question = document.querySelector<HTMLElement>('#phone-question')!;
+  const store = document.querySelector<HTMLAnchorElement>('#store-link')!;
+  const show = (path: 'iphone' | 'android', chosen: boolean) => {
+    question.hidden = kind !== 'computer';
+    iphone.hidden = path !== 'iphone';
+    android.hidden = path !== 'android';
+    if (chosen) track(request, 'choice', path);
+    for (const b of question.querySelectorAll<HTMLButtonElement>('[data-choice]')) b.setAttribute('aria-pressed', String(b.dataset.choice === path));
+  };
+  // The QR code is for people on a computer; on a phone the App Store button is enough.
+  document.querySelector<HTMLElement>('#qr')!.hidden = kind !== 'computer';
+  store.href = `/go/ios?src=${kind === 'computer' ? 'connect_link' : 'connect_mobile'}`;
+  store.onclick = () => { if (kind !== 'computer') track(request, 'choice', 'iphone'); };
+  for (const b of question.querySelectorAll<HTMLButtonElement>('[data-choice]')) b.onclick = () => show(b.dataset.choice as 'iphone' | 'android', true);
+  for (const b of newUser.querySelectorAll<HTMLButtonElement>('[data-show]')) b.onclick = () => show(b.dataset.show as 'iphone' | 'android', true);
+  if (kind === 'iphone') show('iphone', false);
+  if (kind === 'android') show('android', false);
+  setUpWaitlist(android, 'connect', request);
+}
+setUpNewUser();
+
+/** Opened directly, not from an assistant: show the setup help at once, without waiting for sign-in to load. */
+function showDirectVisit() {
+  status.textContent = 'To connect, start in ChatGPT or Claude and select Connect. New to KROK? Set it up first.';
+  document.querySelector<HTMLElement>('#set-up-done')!.hidden = true;
+  document.querySelector<HTMLElement>('#expiry-note')!.hidden = true;
+  document.querySelector<HTMLElement>('#come-back')!.textContent = 'When your workouts have synced, start the connection in ChatGPT or Claude.';
+  newUser.hidden = false;
+}
+if (!request) showDirectVisit();
 
 async function start() {
+  if (!request) return;
   const configResponse = await fetch('/__/firebase/init.json');
   if (!configResponse.ok) throw new Error('KROK sign-in is not configured. Please try again later.');
   const config = await configResponse.json();
@@ -19,22 +59,21 @@ async function start() {
   let appleRedirectFailed = false;
   try { await getRedirectResult(auth); }
   catch { appleRedirectFailed = true; }
-  if (!request) {
-    status.textContent = 'Set up KROK on your iPhone using the steps below, then start the connection in Claude or ChatGPT. Already set up? Start the connection in your assistant.';
-    return;
-  }
   const infoResponse = await fetch(`/oauth/request/${encodeURIComponent(request)}`);
   const info = await infoResponse.json();
   if (!infoResponse.ok) throw new Error(info.message ?? 'This request expired. Start again in your assistant.');
-  document.querySelector<HTMLElement>('#assistant')!.textContent = info.provider === 'claude' ? 'Claude' : 'ChatGPT';
+  const assistantName = info.provider === 'claude' ? 'Claude' : 'ChatGPT';
+  document.querySelector<HTMLElement>('#assistant')!.textContent = assistantName;
+  document.querySelector<HTMLElement>('#title')!.textContent = `Connect KROK to ${assistantName}`;
+  for (const el of document.querySelectorAll<HTMLElement>('.assistant-name')) el.textContent = assistantName;
+  track(request, 'view');
   document.querySelector<HTMLElement>('#client')!.textContent = `Connecting ${info.clientName} (${info.callbackHost}).`;
   // One plain-language sentence; optional sensitive groups are named only when this connection requests them.
   const scopes = info.scopes as string[];
   const extras = [scopes.includes('health:events:read') && 'nutrition entries', scopes.includes('health:profile:read') && 'health profile (age, sex)']
     .filter(Boolean).join(' and ');
   document.querySelector<HTMLElement>('#permissions')!.textContent =
-    `Reads the Apple Health data you chose to sync in KROK: workouts, daily summaries and GPS routes (first and last 300 m hidden)${extras ? `, plus ${extras} if you turned them on` : ''}.`;
-  document.querySelector<HTMLElement>('#full-route-option')!.hidden = !info.scopes.includes('health:routes:full');
+    `Reads the Apple Health data you chose to sync in KROK: workouts, daily summaries and GPS routes (first and last 300 m hidden unless you ask for them)${extras ? `, plus ${extras} if you turned them on` : ''}.`;
   const consent = document.querySelector<HTMLElement>('#consent')!;
   consent.hidden = false;
   signIn.hidden = false;
@@ -43,6 +82,8 @@ async function start() {
   const updateUser = () => {
     const user = auth.currentUser;
     signIn.hidden = !!user;
+    // Signed in means an existing KROK account: the new-visitor setup is no longer needed.
+    newUser.hidden = !!user;
     approve.disabled = !user;
     document.querySelector<HTMLElement>('#switch-account')!.hidden = !user;
     // Make the two-step flow explicit: after Apple sign-in, the only thing left is "Allow access".
@@ -54,7 +95,7 @@ async function start() {
     wasSignedIn = !!user;
     status.textContent = user ? 'Signed in. Tap Allow access to finish connecting.'
       : appleRedirectFailed ? 'Apple sign-in did not complete. Try signing in again, or cancel and restart the connection in your assistant. If Apple shows a different app, cancel and contact KROK support.'
-      : 'Sign in with Apple (the Account linked in the KROK iPhone app), or, if you are a reviewer, use the test account below.';
+      : 'Already use KROK? Sign in with Apple, using the Apple Account from the KROK app. Reviewers: open the test account section below.';
   };
   onAuthStateChanged(auth, updateUser);
   signIn.onclick = async () => {
@@ -62,6 +103,8 @@ async function start() {
     try { await signInWithRedirect(auth, new OAuthProvider('apple.com')); }
     catch { status.textContent = 'Apple sign-in could not start. Try again.'; }
   };
+  // New iPhone users who set up the app while this page stayed open can finish here, without going back.
+  document.querySelector<HTMLButtonElement>('#set-up-sign-in')!.onclick = () => signIn.click();
   document.querySelector<HTMLButtonElement>('#switch-account')!.onclick = async () => { await signOut(auth); updateUser(); };
   const finish = async (accepted: boolean) => {
     approve.disabled = deny.disabled = true;
@@ -69,7 +112,7 @@ async function start() {
       const token = accepted ? await auth.currentUser?.getIdToken(true) : undefined;
       const response = await fetch('/oauth/consent', { method: 'POST', headers: {
         'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      }, body: JSON.stringify({ request, approve: accepted, fullRoutes: fullRoutes.checked }) });
+      }, body: JSON.stringify({ request, approve: accepted }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message ?? 'Could not authorize access. Try again.');
       location.assign(body.redirect);

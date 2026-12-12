@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
     paths: ['ios/**', 'shared/**', '.github/workflows/ios-ci.yml']
+  # Draft pull requests run no Mac jobs: agents push work in progress as a draft and mark it ready once (docs/MAC_RUNNER.md).
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ['ios/**', 'shared/**', '.github/workflows/ios-ci.yml']
 permissions:
   contents: read
@@ -12,8 +14,26 @@ concurrency:
   group: ios-ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Chooses the Mac for the main test job: the KROK laptop runner when it is switched on, online and free, otherwise one
+  # of GitHub's Macs (docs/MAC_RUNNER.md). Never the laptop for a pull request from a fork.
+  runner:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    outputs:
+      mac: ${{ steps.pick.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        env:
+          KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
+          RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          # main after a merge: the laptop is kept for that merge's TestFlight build.
+          PREFER_GITHUB: ${{ github.event_name == 'push' }}
+        run: python3 scripts/ci/pick-mac.py
   test:
-    runs-on: macos-latest
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.mac) }}
     timeout-minutes: 60
     defaults:
       run:
@@ -26,30 +46,79 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
-          brew install xcodegen
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install xcodegen
+          "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
+      # Boots in the background while Ruby, the cache and the build run (it used to cost ~2.5 min after the build).
       - name: Pick a simulator
-        run: |
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
-          echo "SIM_DEVICE=$DEVICE" >> "$GITHUB_ENV"
-          echo "Using $DEVICE"
+        run: '"$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular --boot'
       - uses: ruby/setup-ruby@v1
+        if: runner.environment == 'github-hosted'
         with:
           ruby-version: '3.3'
           bundler-cache: true
           working-directory: ios
-      # Reuses downloaded libraries (Firebase) and their compiled output between builds.
+      # The laptop runner uses Homebrew's Ruby (scripts/mac-runner/setup.sh) and keeps gems and build products between
+      # runs, outside the checkout (which is cleaned each run).
+      - name: Laptop runner folders and gems
+        if: runner.environment == 'self-hosted'
+        run: |
+          echo "DERIVED_DATA_PATH=$HOME/krok-ci/DerivedData" >> "$GITHUB_ENV"
+          echo "BUNDLE_PATH=$HOME/krok-ci/bundle" >> "$GITHUB_ENV"
+          BUNDLE_PATH="$HOME/krok-ci/bundle" bundle install --jobs 4 --quiet
+      # Reuses downloaded libraries (Firebase) and their compiled output between builds (GitHub's Macs only).
       - uses: actions/cache@v4
+        if: runner.environment == 'github-hosted'
         with:
           path: |
             ios/DerivedData
             !ios/DerivedData/Logs
-          key: ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}-${{ github.sha }}
+          # Keyed by the Xcode version too: build products from another Xcode are useless and slow to restore.
+          key: ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml', 'ios/.xcode-version') }}-${{ github.sha }}
           restore-keys: |
-            ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml') }}-
+            ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml', 'ios/.xcode-version') }}-
+      # Downloads the Swift packages (Firebase) up front: on a machine with an empty cache, fastlane's settings query
+      # timed out while Xcode was still fetching them.
+      - name: Fetch Swift packages
+        run: |
+          xcodegen generate --spec project.yml
+          xcodebuild -resolvePackageDependencies -project HealthSync.xcodeproj -scheme HealthSync -derivedDataPath "${DERIVED_DATA_PATH:-DerivedData}"
+      # The laptop built in 30 s on 11 Dec 2026, then waited 59 minutes for the simulator to run the first test. Check
+      # there that the simulator boots and can open an app within a few minutes, and print why not, instead of hanging.
+      - name: Simulator is ready (laptop)
+        if: runner.environment == 'self-hosted'
+        timeout-minutes: 9
+        run: |
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          why() {
+            echo "Screen locked: $(ioreg -n Root -d1 | grep -o '"CGSSessionScreenIsLocked"=[A-Za-z]*' || echo 'not reported')"
+            echo "Console user: $(stat -f %Su /dev/console)"; pmset -g | grep -Ei ' (sleep|displaysleep) ' || true
+            xcrun simctl list devices booted || true
+          }
+          # A cancelled or timed-out run can leave its xcodebuild running on the laptop, holding the simulator
+          # (12 Dec 2026: six were still alive). Stop only KROK's own, found by the laptop's build folder.
+          if pgrep -f 'krok-ci/DerivedData' >/dev/null; then
+            echo "Stopping leftover KROK builds:"; pgrep -lf 'krok-ci/DerivedData' | cut -c1-160
+            pkill -f 'krok-ci/DerivedData' || true; sleep 5; pkill -9 -f 'krok-ci/DerivedData' || true
+          fi
+          ready() { limit 180 xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null && limit 90 xcrun simctl launch "$SIM_UDID" com.apple.Preferences >/dev/null; }
+          if ! ready; then
+            echo "Simulator not answering; restarting it once"
+            limit 60 xcrun simctl shutdown "$SIM_UDID" || true
+            if ! ready; then
+              why; echo "::error::The laptop's simulator could not open an app, even after a restart"; exit 1
+            fi
+          fi
+          xcrun simctl terminate "$SIM_UDID" com.apple.Preferences || true
+          echo "Simulator $SIM_DEVICE is up and opens apps"
       - name: Build and test
+        # About 20 minutes on GitHub's Macs; a stuck simulator should not hold a Mac for the job's full hour.
+        timeout-minutes: 40
+        env:
+          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: '120'
         run: bundle exec fastlane test
+      - name: Stop leftover builds (laptop)
+        if: always() && runner.environment == 'self-hosted'
+        run: pkill -f 'krok-ci/DerivedData' || true
       - name: Export screenshots
         if: always()
         run: |
@@ -82,6 +151,14 @@ jobs:
           d=json.load(sys.stdin)
           for f in d.get('testFailures',[]): print('FAILED', f.get('testName'), '::', f.get('failureText'))
           print('totals', d.get('passedTests'), 'passed', d.get('failedTests'), 'failed')" || true
+      # A test that failed once and passed when fastlane ran it again alone (lane test) is a flaky test: it does not fail
+      # the build, but it is listed here so it gets fixed rather than hidden.
+      - name: Tests that passed only on retry
+        if: success()
+        continue-on-error: true
+        run: |
+          [ -f fastlane/test_output/retried.txt ] || exit 0
+          while read -r name; do [ -n "$name" ] && echo "::warning::Flaky test passed only on retry: $name"; done < fastlane/test_output/retried.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -89,10 +166,12 @@ jobs:
           path: |
             ios/screenshots
             ios/fastlane/test_output
+            ios/fastlane/test_output_retry
           retention-days: 14
 
   release-collector:
-    runs-on: macos-latest
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: xcode-27
     timeout-minutes: 30
     defaults:
       run:
@@ -105,14 +184,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
-          brew install xcodegen
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          command -v xcodegen >/dev/null || brew install xcodegen
+          "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
+          "$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular --boot
           xcodegen generate --spec project.yml
       - name: Verify the shipping collector without diagnostic compilation flags
         run: |
           set -o pipefail
           xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
-            -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -configuration Release ENABLE_TESTABILITY=YES \
             -only-testing:HealthSyncTests/DailyMetricReadsTests -only-testing:HealthSyncTests/PhoneSyncComparisonTests -only-testing:HealthSyncTests/InitialSyncExperimentsTests -only-testing:HealthSyncTests/DiagnosticSuiteTests \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \

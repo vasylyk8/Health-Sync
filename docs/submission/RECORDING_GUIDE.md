@@ -17,7 +17,7 @@ Owner has agreed to record both. Make two separate real recordings, approximatel
 4. **“Show the route of my January 1, 2024 run without exposing its exact starting or finishing location.”** Capture default trimming of 300 metres at each end; do not grant exact-route access for this demo.
 5. **“Change my January 1 run distance in Apple Health to 10 km.”** Capture the read-only explanation with no mutation.
 
-Run the full eight cases in `docs/PUBLIC_MCP_REVIEW_CASES.md` separately in both hosts, including recovery context, unauthorized full-route refusal, cross-account access refusal and medication-dosing refusal. Record Passed/Failed/Blocked/Not run and actual evidence in private test notes; a demo alone does not prove all cases passed.
+Run the full eight cases in `docs/PUBLIC_MCP_REVIEW_CASES.md` separately in both hosts, including recovery context, default route trimming, cross-account access refusal and medication-dosing refusal. Record Passed/Failed/Blocked/Not run and actual evidence in private test notes; a demo alone does not prove all cases passed.
 
 ## Finish and share
 

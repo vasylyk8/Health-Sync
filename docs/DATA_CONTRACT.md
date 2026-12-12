@@ -21,7 +21,7 @@ rejects every other batch type and record kind, and drops batches of a category 
  "seq":42,"device":"iPhone","appVersion":"1.0","tz":"Europe/Kyiv","createdAt":1727337600000,
  "mode":"anchored|recent|stats|reconcile|status|workoutdata",
  "window":{"start":…,"end":…}, "caughtUp":false, "checkedAt":1727337600000,
- "reconcileId":"…","reconcileDone":false, "perf":{"readMs":120,"uploadMs":850}}
+ "reconcileId":"…","reconcileDone":false, "sharedFrom":1727337600000, "perf":{"readMs":120,"uploadMs":850}}
 ```
 - `schema`: 2 (1 is still parsed for workout batches). `_wstream` and `_daily` batches need 2.
 - `type` is one of:
@@ -40,6 +40,7 @@ rejects every other batch type and record kind, and drops batches of a category 
 - `window`: the time range this batch fully covers (used for coverage). For `_daily` it goes to the statistics coverage.
 - `caughtUp`: true when an anchored page returned fewer results than its limit, meaning the whole history up to `checkedAt` has been sent.
 - `perf`: timings only, never health data.
+- `sharedFrom` (optional, epoch ms or `null`): how much history Apple Health shared with KROK when the batch was made. iOS 27 asks "How much data would you like to share?": **All Recorded Data** (`null`) or **Past 30 Days** (the earliest readable date, from `HKHealthStore.earliestAuthorizedSampleDate(for:)`; the latest date over the types KROK reads). Missing = not checked (older app, or Apple Health did not answer). Older samples are hidden from the phone, not deleted, so with a date set the server never applies a deletion (`d`) or a reconcile removal to a record it holds that starts before it (§3 Reconciliation, §5 Limited history). **The server must be deployed before an app that sends it** (the header schema is strict).
 
 ### Records
 All times are **UTC epoch milliseconds**.
@@ -109,7 +110,11 @@ The results of one anchored page and its `newAnchor` are written together to a l
 The outbox state records its schema. On first launch of the new app the old state is replaced: anchors reset (every workout is re-read with full detail), queued old-format batches are dropped, and sequence numbers are kept (the server keeps the highest `seq` per record).
 
 ### Reconciliation
-After 30+ days without a sync (deletion records expire in HealthKit): a full `reconcile` pass of workout summaries. The server treats it as adds, then tombstones workouts it holds that were not re-sent (and deletes their raw data).
+After 30+ days without a sync (deletion records expire in HealthKit): a full `reconcile` pass of workout summaries. The server treats it as adds, then tombstones workouts it holds that were not re-sent (and deletes their raw data). With limited history (`sharedFrom` of the last page, else the stored `healthAccess.from`) only workouts starting on or after that date can be tombstoned.
+
+### Limited history (iOS 27 "Past 30 Days")
+The phone asks Apple Health on every sync run how much history it shares, keeps the answer (`accessChecked`, `accessFrom` in its state) and sends it in every header. Home shows a line ("KROK can only see your Health data from …") that opens the steps to change it (Settings › Health › Data Access & Devices › KROK › All Recorded Data); the explanation also opens by itself once. When more history becomes readable (All Recorded Data chosen, or an earlier date), the phone reads it again: anchored queries only return what was added after their anchor and the hourly pass never goes back, so it resets the workout and event anchors and the hourly position and forces a full daily pass, without turning Home back into a first sync. The first answer of "all" on iOS 27 from an install that already synced does the same once (an older app could not tell whether only 30 days had been shared). Earlier iOS versions have no such choice and send `null`.
+
 
 ## 4. Server storage
 
@@ -121,7 +126,7 @@ After 30+ days without a sync (deletion records expire in HealthKit): a full `re
 ### Manifest and index (Firestore, server-owned)
 - `users/{uid}/types/{type}`: manifest of Parquet files and coverage (`intervals`, `statsIntervals`, `caughtUp`, `earliest`, `latest`, `checkedAt`, `visibleAt`) for `HKWorkoutTypeIdentifier` and `_daily`.
 - `users/{uid}/workouts/{workoutId}`: raw-data index `{ streams: {name: {gen, files, points, unit, cols}}, expected, expectedGen, rawComplete, updatedAt }`.
-- `users/{uid}`: `{ generation, deleting, lastVisibleAt, connections, links, tz, analytics, raceGoals }`. `raceGoals` is an optional map `raceId -> { raceName, raceDate, goalSeconds, updatedAt }` (max 10) written by the `setRaceGoal` callable (`{ raceId, raceName, raceDate, goalSeconds | null }`; null clears) and served read-only by the MCP tool `get_race_goal`; it is deleted with the user doc. `analytics` contains one-time product milestones and app version only—never Health values or free text.
+- `users/{uid}`: `{ generation, deleting, lastVisibleAt, connections, links, tz, analytics, raceGoals, healthAccess }`. `healthAccess` = `{ from, at }`: the header `sharedFrom` of the newest batch (by `createdAt`) that changed it; missing = all recorded data. `raceGoals` is an optional map `raceId -> { raceName, raceDate, goalSeconds, updatedAt }` (max 10) written by the `setRaceGoal` callable (`{ raceId, raceName, raceDate, goalSeconds | null }`; null clears) and served read-only by the MCP tool `get_race_goal`; it is deleted with the user doc. `analytics` contains one-time product milestones and app version only—never Health values or free text.
 - Product analytics: `productEvents/{id}` contains an allowlisted app/sync event (name, app version, build channel, sync outcome, coarse duration, upload-file counts) and expires after 90 days; `accessLog/{id}` contains provider, tool name, outcome, coarse duration and whether the tool said its data was complete, and expires after 90 days; `analyticsDaySets/{UTC-date}` lists the account ids active or syncing that day (only for distinct 7/28-day counts; expires after 90 days, ids removed on deletion); `analyticsRollups/{UTC-date}` and `analyticsAdjustments/{UTC-date}` contain only aggregate counts and duration sums, with no account identifier. `users/{uid}/batches/{batchId}.counts` holds the record check of a processed upload (type, records sent, stored, skipped; 30-day TTL). The private operator MCP reads rollups only. See docs/ANALYTICS.md.
 Publishing a batch is one Firestore transaction that checks the user's `generation` (so a deletion that started meanwhile wins).
 
@@ -135,6 +140,13 @@ Publishing a batch is one Firestore transaction that checks the user's `generati
 - `intervalsAttempts/{sha256(state)}`: `{ uid, verifier, createdAt, expiresAt, status, error, deleteAt }`, one sign-in, single use, 10 minutes; the verifier is blanked once used and Firestore TTL deletes the document a day later.
 - Written only by the sync (first import: 365 days back, 42 ahead; then every 3 h: 7 back, 28 ahead). Every write is a transaction that checks the account's `generation`, `deleting` and the connection's `connVersion`, so nothing survives a disconnect, reconnect or deletion that started meanwhile. A workout is removed only after a complete listing of the window.
 
+### Strava push (not read by any AI tool; docs/STRAVA.md)
+- `users/{uid}/integrations/strava`: `{ provider, connGen, tokens, status (ok|reconnect), connectedAt, settings {mode all|types, types[], krokLine}, refreshLeaseUntil, updatedAt }`. `tokens` is a Cloud KMS ciphertext (`krok/strava-token`, bound to the uid) of the access/refresh pair; only `krok-strava-push` can decrypt. No Strava athlete profile is stored.
+- `users/{uid}/stravaDeliveries/{workoutId}`: KROK's own delivery record `{ workoutId, connGen, state (claimed|posted|processed|duplicate|failed|delivery_unknown|handed), reason, claimedAt, handedAt, updatedAt, upload {id, at} | absent, tidyAt | absent }`. The Strava upload id is removed once settled, and by the daily cleanup after 24 h at the latest; Strava's answer (processed, duplicate, failed, reason) becomes `handed` 7 days after hand-over. No Strava activity id is stored.
+- `stravaOAuthStates/{sha256(state)}`: single-use connect attempt, expires after 10 minutes (TTL `expireAt`).
+- Eligibility is decided on the server from the synced workout summary (`src`, `bid`, `extra.md`, times, type) with the rules in `shared/strava-sources.json`. Workouts written by Strava (`com.strava*`) and manual Health entries are never sent. Workouts Strava wrote into Apple Health stay visible to the AI tools like any other Apple Health data (pending Strava's answer to Q4).
+- Disconnect and account deletion revoke the tokens at Strava (retried task) before the documents are deleted.
+
 ### Visible vs accepted
 The phone's upload ack only means **accepted**. "Synced" in the app and every tool's coverage come from `visibleAt`/coverage, set only when the manifest is published.
 
@@ -144,12 +156,13 @@ The phone's upload ack only means **accepted**. "Synced" in the app and every to
 - **Calculations** (`workout_*`) run on the full raw data and use moving time (pauses from workout events removed): heart rate zones (gaps over 30 s are "unmeasured"), splits per km/mile, heart rate drift and decoupling, best efforts (sliding window), elevation (smoothed, 2 m threshold). Distance comes from Apple's distance stream when present, otherwise from the GPS route.
 - **Privacy default:** the first and last 300 m of a route are hidden unless `include_full_route` is set; routes too short to trim are refused without it.
 - **Timezone:** local dates use the `timezone` argument (default: the phone's timezone from the latest header).
+- **Limited history:** when `healthAccess.from` is set, every tool result adds a note that nothing before that date is shared (not "no workouts", not zero) with the steps to share it, each coverage item carries `sharedFrom` and `fullHistorySynced: false`, and `complete` is false when the tool reads from before that date (a date range starting earlier, the training-load warm-up, the recovery baseline, race readiness).
 - **Completeness:** every response carries `coverage`, `complete` and `dataAsOf`; results larger than ~60 KB are refused with advice to narrow the request. Data older than 24 h adds a note asking the user to open KROK.
 
 ## 6. Deletion ("Delete all my data")
 1. The callable sets `users/{uid}.deleting=true`, bumps `generation` and deletes all token hashes (connectors stop immediately).
 2. It enqueues a Cloud Tasks job (retried until success) that deletes `incoming/{uid}/`, `data/{uid}/` (including raw streams), all Firestore docs under `users/{uid}` (manifests, workout indexes and linked analytics milestones), product events, access-log entries, the account id in analytics day sets, and finally the Auth user. Before that, when deletion begins, the account's identifier-free share of the last 40 days of aggregate counts is added to `analyticsAdjustments` so recent totals do not shift.
-3. Ingestion checks `deleting`/`generation` inside its publish transaction and discards late work. The Final Surge sync does the same, and its data (encrypted login, plans) lives under `users/{uid}`, so step 2 removes it. Disconnecting Final Surge alone deletes the login and every Final Surge plan at once; disconnecting Intervals.icu deletes its plans at once and the token after it is revoked.
+3. Ingestion checks `deleting`/`generation` inside its publish transaction and discards late work. The Final Surge sync does the same, and its data (encrypted login, plans) lives under `users/{uid}`, so step 2 removes it. Strava tokens are revoked at Strava first, then removed the same way. Disconnecting Final Surge alone deletes the login and every Final Surge plan at once; disconnecting Intervals.icu deletes its plans at once and the token after it is revoked.
 4. Storage soft-delete is disabled on the bucket, so deleted objects are gone. The privacy policy states deletion completes within 24 h.
 5. One-off migration: `scripts/tasks/cleanup-legacy` removes the data types of the previous app version (after backing them up for 14 days).
 

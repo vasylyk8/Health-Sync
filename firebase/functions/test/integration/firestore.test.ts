@@ -17,10 +17,13 @@ import { promisify } from 'node:util';
 import { getAuth } from 'firebase-admin/auth';
 import { recordProductEvent } from '../../src/analytics/events.js';
 import { releasePendingRestores } from '../../src/analytics/archive.js';
-import { buildInsightsProfiles } from '../../src/insights/profile.js';
+import { buildInsightsProfileFor, buildInsightsProfiles } from '../../src/insights/profile.js';
+import { consentThenQueue, type Enqueue } from '../../src/insights/on-consent.js';
+import { startSynthetic } from '../helpers/synthetic.js';
 import { audienceOverview, userDetail, userList } from '../../src/insights/owner.js';
 import { sendNews, setPushSettings, syncStoppedAlerts } from '../../src/push/push.js';
 import { rebuildAnalyticsRollups } from '../../src/analytics/rollup.js';
+import { DemandStore, androidDemand, emailKey } from '../../src/demand/demand.js';
 
 if (!getApps().length) initializeApp({ projectId: 'demo-health-sync' });
 const db = getFirestore();
@@ -43,7 +46,7 @@ async function oauthCredentials() {
     cookie: (_key: string, value: string) => { cookie = value; },
     redirect: (_status: number, location: string) => { request = new URL(location).searchParams.get('request')!; },
   } as unknown as Response);
-  const redirect = new URL(await oauth.finishConsent(request, cookie, 'oauth-user', true, false));
+  const redirect = new URL(await oauth.finishConsent(request, cookie, 'oauth-user', true));
   const credentials = await oauth.exchangeAuthorizationCode(client, redirect.searchParams.get('code')!, undefined, callback, new URL(oauth.resource));
   return { oauth, client, credentials };
 }
@@ -164,7 +167,14 @@ describe('accounts', () => {
   it('records allowlisted product events idempotently and rolls up identifier-free aggregates', async () => {
     const now = Date.UTC(2026, 8, 1, 12);
     expect(await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now)).toEqual({ recorded: true });
-    expect(await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now + 1)).toEqual({ recorded: false });
+    // Every open is stored; firstOpenedAt stays the first and lastOpenedAt is the latest (never moves backwards).
+    expect(await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now + 1)).toEqual({ recorded: true });
+    await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now + 5_000);
+    await recordProductEvent(db, 'analytics-user', { name: 'app_opened', appVersion: '1.0.0' }, now + 2_000);
+    const opened = (await db.collection('users').doc('analytics-user').get()).get('analytics');
+    expect(opened.firstOpenedAt).toBe(now);
+    expect(opened.lastOpenedAt).toBe(now + 5_000);
+    expect((await db.collection('productEvents').where('uid', '==', 'analytics-user').where('name', '==', 'app_opened').get()).size).toBe(4);
     await recordProductEvent(db, 'analytics-user', { name: 'health_connect_started', appVersion: '1.0.0' }, now + 2);
     await recordProductEvent(db, 'analytics-user', { name: 'sync_finished', appVersion: '1.0.0', outcome: 'success', durationMs: 400 }, now + 3);
     const tokens = new FirestoreTokens(db);
@@ -172,7 +182,8 @@ describe('accounts', () => {
     await tokens.record({ uid: 'analytics-user', provider: 'claude', tool: 'get_workouts', ok: true, ms: 20 });
     const user = await db.doc('users/analytics-user').get();
     expect(user.get('analytics')).toMatchObject({ firstOpenedAt: now, healthConnectStartedAt: now + 2, assistantConnectedAt: now + 4, activationProvider: 'claude' });
-    expect((await db.collection('productEvents').where('uid', '==', 'analytics-user').get()).size).toBe(3);
+    // 4 app opens, the Health connect start and the sync.
+    expect((await db.collection('productEvents').where('uid', '==', 'analytics-user').get()).size).toBe(6);
     await rebuildAnalyticsRollups(db, now + 10, 1);
     const rollup = (await db.doc('analyticsRollups/2026-09-01').get()).data()!;
     expect(rollup).toMatchObject({ cohort: { steps: { first_opened: 1, health_connect_started: 1 } }, reliability: { syncAttempts: 1, syncSuccesses: 1 } });
@@ -482,6 +493,86 @@ describe('buildInsightsProfiles', () => {
   });
 });
 
+describe('profile built right after a yes', () => {
+  const notice = INSIGHTS_NOTICE_VERSIONS[0];
+  /** Runs each queued task in-process (as Cloud Tasks would), with no wait for the delayed one. */
+  const runNow = (fn: (uid: string) => Promise<unknown>) => {
+    const ran: string[] = [];
+    const enqueue: Enqueue = async (data, opts) => { ran.push(opts.id); await fn(data.uid); };
+    return { ran, enqueue };
+  };
+
+  it('gives a fresh yes person on the synthetic dataset a profile without the daily job', async () => {
+    const s = await startSynthetic();
+    try {
+      const uid = s.env.uid;
+      const profileDeps = { db, meta: s.env.meta, data: s.env.data };
+      await db.doc(`users/${uid}`).set({ createdAt: 1, tz: 'Europe/Berlin', connections: {} });
+      const asOf = Date.parse('2024-12-30T12:00:00Z');
+      const q = runNow((u) => buildInsightsProfileFor(profileDeps, u, asOf));
+      const before = await db.doc(`users/${uid}/insights/profile`).get();
+      expect(before.exists).toBe(false);
+      const answer = { answer: 'yes', noticeVersion: notice };
+      expect(await consentThenQueue(answer, (now) => setInsightsConsent(db, uid, answer, { offered: true, now }), q.enqueue, uid)).toEqual({ on: true });
+      expect(q.ran).toHaveLength(2);
+      const label = (await db.doc(`users/${uid}`).get()).get('insights.label') as string;
+      const detail = await userDetail(db, label);
+      const p = detail.profile as { label: string; asOf: string; training: { last52Weeks: { sport: string; sessions: number }[]; runningWeekly: { km: number | null }[] }; health: { steps: { last28d: { value: number | null } } } } | null;
+      expect(p).not.toBeNull();
+      expect(p!.label).toBe(label);
+      expect(p!.asOf).toBe('2024-12-30');
+      expect(p!.training.last52Weeks.find((x) => x.sport === 'Running')?.sessions).toBeGreaterThan(40);
+      expect(p!.training.runningWeekly.some((w) => w.km !== null)).toBe(true);
+      expect(p!.health.steps.last28d.value).not.toBeNull();
+      expect(detail.notes.join(' ')).toMatch(/Rebuilt daily/);
+    } finally {
+      await s.close();
+    }
+  });
+
+  it('a build that fails leaves the yes recorded, and the daily job then builds the profile', async () => {
+    await db.doc('users/oc-fail').set({ createdAt: 1, connections: {} });
+    const failing = async () => { throw new Error('storage unavailable'); };
+    const q = runNow((u) => buildInsightsProfileFor({ db, meta: new FirestoreMeta(db), data: new DirBlobs() }, u, Date.now(), failing));
+    const answer = { answer: 'yes', noticeVersion: notice };
+    expect(await consentThenQueue(answer, (now) => setInsightsConsent(db, 'oc-fail', answer, { offered: true, now }), q.enqueue, 'oc-fail')).toEqual({ on: true });
+    expect((await db.doc('users/oc-fail').get()).get('insights.on')).toBe(true);
+    expect((await db.collection('users/oc-fail/consents').get()).docs.map((d) => d.get('answer'))).toEqual(['yes']);
+    expect((await db.doc('users/oc-fail/insights/profile').get()).exists).toBe(false);
+    expect(await buildInsightsProfileFor({ db, meta: new FirestoreMeta(db), data: new DirBlobs() }, 'oc-fail', Date.now(), failing)).toBe('failed');
+    const fakeBuild = async (_q: unknown, label: string) => ({ label }) as never;
+    await buildInsightsProfiles({ db, meta: new FirestoreMeta(db), data: new DirBlobs() }, Date.now(), fakeBuild);
+    expect((await db.doc('users/oc-fail/insights/profile').get()).exists).toBe(true);
+  });
+
+  it('a queue that throws leaves the yes recorded', async () => {
+    await db.doc('users/oc-q').set({ createdAt: 1, connections: {} });
+    const answer = { answer: 'yes', noticeVersion: notice };
+    const broken: Enqueue = async () => { throw new Error('queue down'); };
+    expect(await consentThenQueue(answer, (now) => setInsightsConsent(db, 'oc-q', answer, { offered: true, now }), broken, 'oc-q')).toEqual({ on: true });
+    expect((await db.doc('users/oc-q').get()).get('insights.on')).toBe(true);
+  });
+
+  it('builds nothing for someone without a yes, who turned it off, or an internal account; running twice is harmless', async () => {
+    const fakeBuild = async (_q: unknown, label: string) => ({ label, n: Math.random() }) as never;
+    const d = { db, meta: new FirestoreMeta(db), data: new DirBlobs() };
+    await db.doc('users/oc-no').set({ createdAt: 1, connections: {} });
+    expect(await buildInsightsProfileFor(d, 'oc-no', Date.now(), fakeBuild)).toBe('skipped');
+    expect(await buildInsightsProfileFor(d, 'oc-missing', Date.now(), fakeBuild)).toBe('skipped');
+    await db.doc('users/synthetic-oc').set({ createdAt: 1, connections: {} });
+    await setInsightsConsent(db, 'synthetic-oc', { answer: 'yes', noticeVersion: notice }, { offered: true });
+    expect(await buildInsightsProfileFor(d, 'synthetic-oc', Date.now(), fakeBuild)).toBe('skipped');
+    await db.doc('users/oc-off').set({ createdAt: 1, connections: {} });
+    await setInsightsConsent(db, 'oc-off', { answer: 'yes', noticeVersion: notice }, { offered: true });
+    expect(await buildInsightsProfileFor(d, 'oc-off', Date.now(), fakeBuild)).toBe('written');
+    expect(await buildInsightsProfileFor(d, 'oc-off', Date.now(), fakeBuild)).toBe('written');
+    expect((await db.collection('users/oc-off/insights').get()).size).toBe(1);
+    await setInsightsConsent(db, 'oc-off', { answer: 'off' }, { offered: true });
+    expect(await buildInsightsProfileFor(d, 'oc-off', Date.now(), fakeBuild)).toBe('skipped');
+    for (const uid of ['oc-no', 'oc-missing', 'synthetic-oc', 'oc-off']) expect((await db.doc(`users/${uid}/insights/profile`).get()).exists).toBe(false);
+  });
+});
+
 describe('owner insights tools', () => {
   const notice = INSIGHTS_NOTICE_VERSIONS[0];
   it('lists and shows only consenting people by label, records access, and never returns account IDs', async () => {
@@ -655,5 +746,118 @@ describe('Intervals.icu store on real Firestore', () => {
     expect(await icu.takeAttempt('h2', 500)).toBeNull();
     await icu.finishAttempt('h2', 'ok', null);
     expect(await icu.getAttempt('h2')).toMatchObject({ status: 'ok', verifier: '' });
+  });
+});
+
+describe('Android demand test', () => {
+  it('records one outcome per connection attempt, keeps emails apart and reports only counts', async () => {
+    const now = Date.UTC(2026, 11, 10, 12);
+    const demand = new DemandStore(db, () => now);
+    const request = generateToken(), other = generateToken(), unknown = generateToken();
+    await db.doc(`oauthRequests/${hashToken(request)}`).set({ provider: 'chatgpt', expires: now + 60_000 });
+    await db.doc(`oauthRequests/${hashToken(other)}`).set({ provider: 'claude', expires: now + 60_000 });
+    const desktop = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', android = 'Mozilla/5.0 (Linux; Android 15)';
+    expect(await demand.attemptEvent(unknown, 'view', undefined, desktop)).toBe(false);
+    await demand.attemptEvent(request, 'view', undefined, android);
+    await demand.attemptEvent(request, 'choice', 'iphone', desktop);
+    await demand.attemptEvent(request, 'choice', 'nonsense', desktop);
+    await demand.signUp({ email: 'runner@example.com', surface: 'connect', request, source: 'samsung' });
+    await demand.signUp({ email: 'runner@example.com', surface: 'android_page', source: 'garmin' });
+    await demand.signUp({ email: 'walker@example.com', surface: 'android_page', source: 'garmin' });
+    await demand.attemptEvent(other, 'view', undefined, desktop);
+    await demand.markConnected(other);
+    await demand.markConnected(unknown);
+    await demand.countStoreLink('connect_qr');
+    await demand.countStoreLink('connect_qr');
+    await demand.countStoreLink('<script>');
+    const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)';
+    expect(await demand.countPage('home', iphone)).toBe(true);
+    await demand.countPage('home', iphone);
+    await demand.countPage('setup', desktop);
+    expect(await demand.countPage('admin', desktop)).toBe(false);
+    expect(await demand.countCopy('claude_url')).toBe(true);
+    expect(await demand.countCopy('other')).toBe(false);
+
+    const attempt = (await db.doc(`demandAttempts/${hashToken(request)}`).get()).data()!;
+    expect(attempt).toMatchObject({ assistant: 'chatgpt', device: 'android', choice: 'android', source: 'samsung', signedUp: true });
+    expect(JSON.stringify(attempt)).not.toMatch(/@|Mozilla/);
+    const entry = (await db.doc(`androidWaitlist/${emailKey('runner@example.com')}`).get()).data()!;
+    expect(entry).toMatchObject({ email: 'runner@example.com', surface: 'connect', assistant: 'chatgpt', consentVersion: '2026-12-10' });
+    expect(entry.source).toBeUndefined();
+    expect(entry.expireAt.toMillis()).toBe(now + 365 * DAY);
+    expect((await db.doc(`demandAttempts/${hashToken(unknown)}`).get()).exists).toBe(false);
+
+    const r = await androidDemand(db, '2026-12-01', '2026-12-31');
+    expect(r.connect_page.attempts).toBe(2);
+    expect(r.connect_page.by_assistant).toEqual({ chatgpt: 1, claude: 1 });
+    expect(r.connect_page.outcomes).toMatchObject({ chose_android: 1, android_email_left: 1, connected_existing_user: 1 });
+    expect(r.android_list).toMatchObject({ new_emails_in_period: 2, emails_on_list_now: 2, what_records_their_workouts: { samsung: 1, garmin: 1 } });
+    expect(r.app_store_redirects).toEqual({ connect_qr: 2, other: 1 });
+    expect(r.website.page_visits.home).toEqual({ total: 2, iphone: 2, android: 0, computer: 0 });
+    expect(r.website.page_visits.setup?.computer).toBe(1);
+    expect(r.website.claude_url_copies).toBe(1);
+    const day = (await db.doc('demandDaily/2026-12-10').get()).data()!;
+    expect(JSON.stringify(day)).not.toMatch(/Mozilla|admin/);
+    expect(JSON.stringify(r)).not.toMatch(/example\.com/);
+  });
+});
+
+describe('feedback', () => {
+  const accessCalls = async (uid: string, days: number[], now: number) => {
+    for (const d of days) await db.collection('accessLog').add({ uid, ok: true, at: now - d * DAY, tool: 'get_workouts', provider: 'chatgpt' });
+  };
+
+  it('shows the top-user card only to people active on 3+ days in 14, until they answer or say not now twice', async () => {
+    const { topUserAsk, snoozeTopUserAsk, sendFeedback } = await import('../../src/feedback/feedback.js');
+    const now = Date.UTC(2026, 11, 10, 18);
+    await registerDevice(db, 'top', 'UTC');
+    await registerDevice(db, 'casual', 'UTC');
+    await accessCalls('top', [0, 4, 9], now);
+    await accessCalls('casual', [0, 0.01, 20], now);
+    // Active enough, but the account is only 5 days old: not yet.
+    await db.collection('users').doc('top').update({ createdAt: now - 5 * DAY });
+    expect(await topUserAsk(db, 'top', now)).toBe(false);
+    await db.collection('users').doc('top').update({ createdAt: now - 7 * DAY });
+    await db.collection('users').doc('casual').update({ createdAt: now - 30 * DAY });
+    expect(await topUserAsk(db, 'top', now)).toBe(true);
+    expect(await topUserAsk(db, 'casual', now)).toBe(false);
+    await snoozeTopUserAsk(db, 'top', now);
+    expect(await topUserAsk(db, 'top', now + DAY)).toBe(false);
+    expect(await topUserAsk(db, 'top', now + 15 * DAY)).toBe(false); // the calls are older than 14 days by then
+    await accessCalls('top', [0, 1, 2].map((d) => d - 15), now);
+    expect(await topUserAsk(db, 'top', now + 15 * DAY)).toBe(true);
+    await sendFeedback(db, 'top', { kind: 'top_user', text: 'A weekly summary' }, now + 15 * DAY);
+    expect(await topUserAsk(db, 'top', now + 16 * DAY)).toBe(false);
+  });
+
+  it('stores messages under the account, shows the owner no account id, and deletes them with the account', async () => {
+    const { sendFeedback, listFeedback } = await import('../../src/feedback/feedback.js');
+    const now = Date.now();
+    await registerDevice(db, 'writer', 'UTC');
+    await accessCalls('writer', [0, 2, 5], now);
+    await sendFeedback(db, 'writer', { kind: 'message', text: 'Sleep was missing', replyEmail: 'me@example.com', appVersion: '1.3.0' }, now);
+    await sendFeedback(db, 'pre-signup', { kind: 'message', text: 'How do I connect ChatGPT?' }, now);
+    const list = await listFeedback(db, 30, now + 1);
+    expect(list.total).toBe(2);
+    expect(list.messages[0]).toMatchObject({ kind: 'message', text: 'How do I connect ChatGPT?', fromTopUser: false, replyEmail: null });
+    expect(list.messages[1]).toMatchObject({ text: 'Sleep was missing', fromTopUser: true, replyEmail: 'me@example.com', appVersion: '1.3.0' });
+    expect(JSON.stringify(list)).not.toMatch(/writer|pre-signup/);
+    expect((await db.collection('analyticsAccess').where('tool', '==', 'feedback').get()).size).toBe(1);
+    await purgeUserData({ db, incoming: new DirBlobs(), data: new DirBlobs(), deleteAuthUser: async () => undefined }, 'writer');
+    expect((await listFeedback(db, 30, now + 2)).total).toBe(1);
+  });
+
+  it('adds the reply email asked after sending, to that message of that account only', async () => {
+    const { sendFeedback, addFeedbackEmail, listFeedback } = await import('../../src/feedback/feedback.js');
+    const now = Date.now();
+    await registerDevice(db, 'asker', 'UTC');
+    const { id } = await sendFeedback(db, 'asker', { kind: 'message', text: 'Add Garmin please' }, now);
+    expect(id).toMatch(/^[A-Za-z0-9]+$/);
+    await expect(addFeedbackEmail(db, 'someone-else', { id, replyEmail: 'me@example.com' })).rejects.toMatchObject({ code: 'not-found' });
+    await expect(addFeedbackEmail(db, 'asker', { id, replyEmail: 'not an email' })).rejects.toMatchObject({ code: 'invalid-argument' });
+    await expect(addFeedbackEmail(db, 'asker', { id: '../x', replyEmail: 'me@example.com' })).rejects.toMatchObject({ code: 'invalid-argument' });
+    await addFeedbackEmail(db, 'asker', { id, replyEmail: ' me@example.com ' });
+    const list = await listFeedback(db, 30, now + 1);
+    expect(list.messages.find((m) => m.text === 'Add Garmin please')).toMatchObject({ replyEmail: 'me@example.com' });
   });
 });

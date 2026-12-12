@@ -72,16 +72,25 @@ final class ScriptedSource: HealthSource, @unchecked Sendable {
 
     func earliestDailyDate() async throws -> Date? { earliestDaily }
     func observeWorkouts(onChange: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void) {}
+
+    /// What Apple Health says it shares (iOS 27); `unknown` leaves the engine as before.
+    var access: HistoryAccess = .unknown
+    func historyAccess(categories: Set<String>) async -> HistoryAccess { access }
 }
 
 final class RecordingUploader: Uploader, @unchecked Sendable {
     var uploaded: [(id: String, type: String, header: [String: Any], records: Int)] = []
     var failAfter: Int?
     private let lock = NSLock()
+    /// Uploads let through so far: counted at the check, so parallel uploads cannot all pass it before any is recorded.
+    private var admitted = 0
     struct Offline: Error {}
 
     func upload(batchId: String, gz: Data, sha256: String, typeId: String) async throws {
-        try locked { if let n = failAfter, uploaded.count >= n { throw Offline() } }
+        try locked {
+            if let n = failAfter, admitted >= n { throw Offline() }
+            admitted += 1
+        }
         let lines = String(data: Gzip.decompress(gz)!, encoding: .utf8)!.split(separator: "\n")
         let header = try JSONSerialization.jsonObject(with: Data(lines[0].utf8)) as! [String: Any]
         locked { uploaded.append((batchId, typeId, header, lines.count - 1)) }

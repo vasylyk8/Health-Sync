@@ -1,25 +1,47 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connect KROK</title><link rel="stylesheet" href="/style.css"><script type="module" src="/connect.js"></script></head>
-<body><header class="top"><a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">KROK</a><nav aria-label="Main"><a href="/mcp-docs">Connect</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav></header>
-<main><h1>Connect KROK to your assistant</h1><ol id="progress" class="progress" aria-label="Progress" hidden><li id="step-signin" class="current"><span>1</span>Sign in with Apple</li><li id="step-allow"><span>2</span>Allow access</li></ol>
+<title>Connect KROK to ChatGPT or Claude</title>
+<meta name="description" content="Sign in with Apple to let ChatGPT or Claude read your KROK data, read-only. New to KROK? Set up the free iPhone app first.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#3a3a3c"><link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="/style.css"><script type="module" src="/connect.js"></script></head>
+<body><header class="top"><a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">KROK</a><nav aria-label="Main"><a href="/setup">Set up</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav></header>
+<main><h1 id="title">Connect KROK to your assistant</h1><ol id="progress" class="progress" aria-label="Progress" hidden><li id="step-signin" class="current"><span>1</span>Sign in with Apple</li><li id="step-allow"><span>2</span>Allow access</li></ol>
 <p id="status" role="status" aria-live="polite">Loading sign-in…</p>
 <button id="sign-in" type="button" hidden>Sign in with Apple</button>
+<section id="new-user" class="card" aria-labelledby="new-user-title" hidden><h2 id="new-user-title">New to KROK?</h2>
+<div id="phone-question"><p>Which phone will you use with KROK?</p>
+<div class="choices"><button type="button" data-choice="iphone">iPhone</button><button type="button" data-choice="android">Android</button></div></div>
+<div id="iphone-path" hidden><h3>Set up KROK on your iPhone</h3>
+<figure id="qr" class="qr" hidden><img src="/qr-ios.svg" width="168" height="168" alt="QR code that opens KROK on the App Store"><figcaption>Scan with your iPhone camera to open the App Store.</figcaption></figure>
+<p><a id="store-link" class="action" href="/go/ios?src=connect_link" target="_blank" rel="noopener" data-krok-download="app-store">Get KROK free on the App Store</a></p>
+<ol class="steps"><li>Open KROK and connect Apple Health. When iOS asks, tap <strong>Turn On All</strong>. KROK only reads your data; it never changes it.</li><li>Sign in with Apple in the app.</li><li id="come-back">When your workouts have synced, come back to this page.</li></ol>
+<p id="set-up-done"><button id="set-up-sign-in" type="button">I've set up the app – Sign in with Apple</button></p>
+<p id="expiry-note" class="small">If this page has expired by then, go back to <span class="assistant-name">your assistant</span> and select Connect again.</p>
+<p class="center"><button class="link" type="button" data-show="android">Using Android instead?</button></p></div>
+<div id="android-path" hidden><h3>KROK is iPhone-only for now</h3>
+<p>Want it on Android? We're deciding whether to build it, and sign-ups help decide. If it launches, we'll email you once.</p>
+<form class="waitlist-form" novalidate>
+<fieldset class="sources"><legend>What records your workouts? <span class="small">(optional)</span></legend>
+<label><input type="radio" name="source" value="garmin">Garmin</label><label><input type="radio" name="source" value="samsung">Samsung watch</label><label><input type="radio" name="source" value="pixel_fitbit">Pixel Watch or Fitbit</label><label><input type="radio" name="source" value="other_app">Another watch or app</label><label><input type="radio" name="source" value="phone_only">Just my phone</label>
+</fieldset>
+<p><label for="android-email">Email address</label><input id="android-email" type="email" autocomplete="email" inputmode="email" maxlength="254" required></p>
+<p class="trap" aria-hidden="true"><label>Leave this empty <input name="website" type="text" tabindex="-1" autocomplete="off"></label></p>
+<button type="submit" class="action">Email me if Android launches</button>
+<p class="waitlist-message" role="alert"></p>
+<p class="small">We'll use your email only for this one message and delete it within 12 months. To be removed sooner, write to support@2ndopinions.ai. <a href="/privacy#android-list">Privacy Policy</a></p>
+</form>
+<p class="waitlist-done" tabindex="-1" role="status" hidden>You're on the list. If KROK launches on Android, we'll email you once.</p>
+<p class="center"><button class="link" type="button" data-show="iphone">Using an iPhone?</button></p></div>
+</section>
 <section id="consent" class="card" hidden><h2>Allow <span id="assistant">your assistant</span> to read your data?</h2>
 <p id="client"></p><p id="permissions"></p>
-<p id="full-route-option" hidden><label><input id="full-routes" type="checkbox"> Also allow exact start/end locations when I request them.</label></p>
 <p class="small">Read-only. Your assistant uses what it reads under its own terms. Disconnect or delete your data in KROK anytime.</p>
 <div class="actions"><button id="approve" type="button" disabled>Allow access</button><button id="deny" type="button">Cancel</button></div>
 <p class="center"><button id="switch-account" class="link" type="button" hidden>Use a different account</button></p>
-<section id="reviewer" class="reviewer" aria-labelledby="reviewer-title"><h3 id="reviewer-title">Reviewing KROK? Use the test account</h3>
+<details id="reviewer" class="reviewer"><summary id="reviewer-title">Reviewing KROK? Use the test account</summary>
 <p class="small">For App Review and directory reviewers: no iPhone, Apple Account or verification code needed. Enter the test credentials from the review notes.</p>
 <form id="reviewer-form"><p><label>Email <input id="reviewer-email" type="email" autocomplete="username" required></label></p>
-<p><label>Password <input id="reviewer-password" type="password" autocomplete="current-password" required></label></p><button type="submit">Sign in with test account</button></form></section>
-</section><section id="iphone-setup" class="card" aria-labelledby="iphone-setup-title"><h2 id="iphone-setup-title">New to KROK? Start on your iPhone.</h2>
-<p>KROK requires its iPhone app to sync the Apple Health data you choose.</p>
-<ol class="steps"><li><strong>Install KROK</strong> on your iPhone.</li><li><strong>Connect Apple Health</strong> and sign in with Apple, then let your data sync.</li><li><strong>Come back to your assistant</strong> and connect KROK using the same Apple Account.</li></ol>
-<p class="small">Reviewer? You don't need the iPhone app: start the connection in your assistant and use the test account on this page.</p>
-<p><a class="action" href="https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913" target="_blank" rel="noopener" data-krok-download="app-store">Download on the App Store</a></p>
-<p class="small">Already set up? Sign in above. If this connection expires while you set up the app, start a new one in your assistant.</p></section>
-<p class="small"><a href="/privacy">Privacy policy</a> · <a href="/mcp-docs">Connection instructions</a></p></main>
+<p><label>Password <input id="reviewer-password" type="password" autocomplete="current-password" required></label></p><button type="submit">Sign in with test account</button></form></details>
+</section>
+<p class="small"><a href="/privacy">Privacy policy</a> · <a href="/setup">Connection instructions</a></p></main>
 <footer class="foot">© 2ndOp Inc · <a href="/support">Support</a> · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms</a></footer></body></html>

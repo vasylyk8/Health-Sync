@@ -12,10 +12,58 @@ concurrency:
   group: testflight
   cancel-in-progress: false
 jobs:
-  upload:
-    runs-on: macos-latest
-    timeout-minutes: 90
+  # Seconds on Linux before a Mac is taken: Apple refuses builds for an already approved version. Also fetches the app's
+  # Firebase config here, so the Mac that builds the app needs no Google access, and picks that Mac.
+  version:
+    runs-on: ubuntu-latest
     env:
+      HAS_GCP: ${{ secrets.GCP_WIF_PROVIDER != '' }}
+    outputs:
+      mac: ${{ steps.pick.outputs.mac }}
+      firebase: ${{ steps.firebase.outputs.config }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: App version is still open for TestFlight builds
+        env:
+          BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: python3 scripts/tasks/app-version-check.py
+      - if: env.HAS_GCP == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+      - if: env.HAS_GCP == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+      # Compressed: GitHub refuses to pass on a job output that contains a secret's text (the project ID and bundle ID
+      # are in this file). The file itself is not secret; it ships inside every copy of the app.
+      - name: Firebase config for the app
+        id: firebase
+        if: env.HAS_GCP == 'true'
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+        run: |
+          scripts/tasks/firebase-ios-config.sh > "$RUNNER_TEMP/GoogleService-Info.plist"
+          grep -q "$BUNDLE_ID" "$RUNNER_TEMP/GoogleService-Info.plist" || { echo "::error::could not download GoogleService-Info.plist"; exit 1; }
+          echo "config=$(gzip -9n < "$RUNNER_TEMP/GoogleService-Info.plist" | base64 -w0)" >> "$GITHUB_OUTPUT"
+      # The KROK laptop when it is switched on, online and free, otherwise GitHub's Macs (docs/MAC_RUNNER.md).
+      - id: pick
+        env:
+          KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
+          RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          SAME_REPO: 'true'
+        run: python3 scripts/ci/pick-mac.py
+  upload:
+    needs: version
+    runs-on: ${{ fromJSON(needs.version.outputs.mac) }}
+    timeout-minutes: 60
+    outputs:
+      build: ${{ steps.upload.outputs.build }}
+      result: ${{ steps.upload.outcome }}
+    env: &upload-env
       HAS_SECRETS: ${{ secrets.ASC_KEY_P8 != '' && secrets.GCP_WIF_PROVIDER != '' }}
       GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
       BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
@@ -24,23 +72,80 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
       TESTER_EMAILS: ${{ secrets.TESTER_EMAILS }}
+      GOOGLE_SERVICE_INFO_GZ_B64: ${{ needs.version.outputs.firebase }}
+      # Xcode may still be fetching Swift packages when fastlane first asks for build settings (fresh machine).
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: '120'
     steps:
       - if: env.HAS_SECRETS != 'true'
         run: echo "::notice::Apple/Google secrets not set yet (docs/SETUP.md). Skipping."
       - if: env.HAS_SECRETS == 'true'
         uses: actions/checkout@v4
-      - if: env.HAS_SECRETS == 'true'
+      # GitHub's Macs keep Google access as a fallback, in case the config from the Linux job is missing.
+      - if: env.HAS_SECRETS == 'true' && runner.environment == 'github-hosted'
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_DEPLOY_SA }}
-      - if: env.HAS_SECRETS == 'true'
+      - if: env.HAS_SECRETS == 'true' && runner.environment == 'github-hosted'
         uses: google-github-actions/setup-gcloud@v2
-      - if: env.HAS_SECRETS == 'true'
+      - if: env.HAS_SECRETS == 'true' && runner.environment == 'github-hosted'
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
+      # The laptop uses Homebrew's Ruby and keeps its gems in ~/krok-ci between runs (scripts/mac-runner/setup.sh).
+      - if: env.HAS_SECRETS == 'true' && runner.environment == 'self-hosted'
+        run: echo "BUNDLE_PATH=$HOME/krok-ci/bundle" >> "$GITHUB_ENV"
+      # On the laptop a failure here does not fail the run: the next job builds again on GitHub's Macs.
       - if: env.HAS_SECRETS == 'true'
-        run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-          scripts/tasks/testflight.sh
+        id: upload
+        timeout-minutes: 45
+        continue-on-error: ${{ runner.environment == 'self-hosted' }}
+        run: scripts/tasks/testflight.sh
+      - if: steps.upload.outcome == 'failure' && runner.environment == 'self-hosted'
+        run: echo "::warning::The TestFlight build failed on the laptop; GitHub's Mac builds it again"
+      # The App Store Connect key is written for the build and deleted after it; make sure, even after a crash.
+      - if: always() && runner.environment == 'self-hosted'
+        run: rm -f ios/build/AuthKey.p8
+  # Only when the laptop's attempt did not finish (failed, timed out, or the laptop dropped out): the same build on
+  # GitHub's Macs, so a release never depends on the laptop.
+  upload-github:
+    needs: [version, upload]
+    if: >-
+      always() && needs.version.result == 'success' && needs.version.outputs.mac != '"xcode-27"' &&
+      needs.upload.outputs.result != 'success' && needs.upload.outputs.result != 'skipped'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    outputs:
+      build: ${{ steps.upload.outputs.build }}
+    env: *upload-env
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - id: upload
+        run: scripts/tasks/testflight.sh
+  # Apple's processing is waited for here, on Linux, not on the Mac (2 min typically, 70 min on 11 Dec 2026). Part of the
+  # same run, so the next TestFlight build (concurrency group above) still waits for this build number to be known.
+  ready:
+    needs: [upload, upload-github]
+    if: >-
+      always() && ((needs.upload-github.result == 'success' && needs.upload-github.outputs.build != '') ||
+      (needs.upload-github.result == 'skipped' && needs.upload.outputs.result == 'success' && needs.upload.outputs.build != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for Apple's processing, then for internal testers
+        env:
+          BUILD: ${{ needs.upload-github.outputs.build || needs.upload.outputs.build }}
+          BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: python3 scripts/tasks/testflight-wait.py

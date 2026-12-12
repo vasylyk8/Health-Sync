@@ -113,11 +113,14 @@ export interface PurgeDeps {
   incoming: BlobStore;
   data: BlobStore;
   deleteAuthUser: (uid: string) => Promise<void>;
+  /** Runs first: integrations that must act outside KROK before their data goes (Strava: queue the token revoke). */
+  beforeDelete?: (uid: string) => Promise<void>;
 }
 
 /** Step 2 of deletion: remove every stored byte. Idempotent, safe to retry. */
 export async function purgeUserData(deps: PurgeDeps, uid: string): Promise<void> {
   const { db } = deps;
+  await deps.beforeDelete?.(uid);
   // Tokens pointing at this user, in case any were created concurrently.
   const tokens = await db.collection('tokens').where('uid', '==', uid).get();
   await Promise.all(tokens.docs.map((d) => d.ref.delete()));

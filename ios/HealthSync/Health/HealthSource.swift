@@ -20,6 +20,25 @@ struct DailyBatch: Sendable {
     var incomplete = false
 }
 
+/// How much of the Apple Health history KROK may read. iOS 27 asks "How much data would you like to share with KROK?":
+/// "All Recorded Data and Future Data" (`full`) or "Past 30 Days and Future Data" (`limited`), where every sample older
+/// than the date is hidden from the app (not deleted). Earlier iOS versions always share everything (`notOffered`).
+enum HistoryAccess: Equatable, Sendable {
+    /// Not known: Apple Health did not answer (locked, busy) or the source cannot tell (tests). Changes nothing.
+    case unknown
+    /// iOS before 27: no such choice, all recorded data is shared.
+    case notOffered
+    case full
+    /// Only samples from this date on can be read.
+    case limited(from: Date)
+
+    /// The earliest readable date, nil when all recorded data is shared (or not known).
+    var limitedFrom: Date? {
+        if case .limited(let from) = self { return from }
+        return nil
+    }
+}
+
 /// A workout on this iPhone (id only), used to find those whose raw data is not uploaded yet.
 struct WorkoutRef: Sendable, Equatable {
     let id: String
@@ -54,6 +73,8 @@ protocol HealthSource: Sendable {
     func profileRecords() async throws -> [Record]
     /// Earliest sample across the daily-context metrics, to know how far back to start.
     func earliestDailyDate() async throws -> Date?
+    /// How much history Apple Health shares with KROK for the types of these consent categories (never throws: `unknown`).
+    func historyAccess(categories: Set<String>) async -> HistoryAccess
     /// What the last daily-context read found, as one short diagnostic line (nil for sources with nothing to report).
     func dailyDiagnosticNote() -> String?
     /// Which source-aware fallbacks the last hourly read needed (type names only; never health values).
@@ -78,6 +99,7 @@ extension HealthSource {
     func hourlySeries(from: Date, to: Date) async throws -> [Record] { [] }
     func observeOtherData(categories: Set<String>, onChange: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void) {}
     func profileRecords() async throws -> [Record] { [] }
+    func historyAccess(categories: Set<String>) async -> HistoryAccess { .unknown }
     var queryConcurrency: Int { 1 }
     func setQueryConcurrency(_ n: Int) {}
     func benchmark(onUpdate: @escaping @Sendable (String) -> Void) async { onUpdate("The speed test needs Apple Health on a real iPhone.") }

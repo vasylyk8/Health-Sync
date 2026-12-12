@@ -26,6 +26,7 @@ final class AppModel: ObservableObject {
                 uploadFinished = true
                 defaults.set(true, forKey: Self.uploadFinishedKey)
             }
+            if progress.limitedFrom != oldValue.limitedFrom { historyAccessChanged() }
         }
     }
     /// Rough time left for the first sync, in coarse steps (see `SyncEstimator`).
@@ -63,6 +64,10 @@ final class AppModel: ObservableObject {
     private let defaults: UserDefaults
     private let appVersion: String
     private let consent: ConsentStore
+    private let stravaHealth: StravaHealth
+    private let stravaStore: StravaPushStore
+    /// Sends new workouts to Strava (set at the end of init; nil only while init runs).
+    private(set) var stravaPush: StravaPush?
     /// Data categories switched on (core is always on).
     @Published private(set) var enabledCategories: Set<String> = ["core"]
     private var started = false
@@ -80,6 +85,15 @@ final class AppModel: ObservableObject {
     /// The notification pre-prompt is on screen.
     @Published var showNotificationsAsk = false
     @Published var showSettings = false
+    /// "Message us" is open.
+    @Published var showMessageUs = false
+    /// The one-question card for top users ("What feature should we build next?") is on screen.
+    @Published var showTopUserAsk = false
+    /// "Share your full history" is on screen: Apple Health shares only the past 30 days (iOS 27), with the taps to change it.
+    @Published var showHistoryAccess = false
+    /// The explanation opened by itself once while the history is limited (Home keeps a line that opens it again).
+    static let historyAccessShownKey = "historyAccessExplained"
+    private var topUserAskedThisLaunch = false
     @Published private(set) var notificationPrefs = NotificationPrefs()
     @Published private(set) var notificationsAuthorized = false
     @Published private(set) var crashReportsOn = true
@@ -129,8 +143,11 @@ final class AppModel: ObservableObject {
     private(set) var goalSend: Task<Void, Never>?
     private var goals: RaceGoalStore { RaceGoalStore(defaults: defaults) }
 
-    init(backend: Backend, source: HealthSource, outbox: Outbox, scope: SyncScope, telemetry: Telemetry, defaults: UserDefaults = .standard) {
+    init(backend: Backend, source: HealthSource, outbox: Outbox, scope: SyncScope, telemetry: Telemetry, defaults: UserDefaults = .standard,
+         stravaHealth: StravaHealth? = nil, stravaStore: StravaPushStore? = nil) {
         self.backend = backend
+        self.stravaHealth = stravaHealth ?? NoStravaHealth()
+        self.stravaStore = stravaStore ?? MemoryStravaPushStore()
         self.source = source
         self.outbox = outbox
         self.scope = scope
@@ -166,6 +183,12 @@ final class AppModel: ObservableObject {
             appleAccountLinked = true
             phase = .home
         }
+        stravaPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.stravaStore,
+                                report: { [weak self] name, props in Task { @MainActor in self?.reportProductEvent(name, extra: props) } },
+                                ask: { [weak self] type in
+                                    await StravaNotice.ask(type: type)
+                                    await self?.refreshStravaItems()
+                                })
     }
 
     /// The first sync only makes progress while the phone is unlocked (HealthKit data is unreadable
@@ -465,9 +488,12 @@ final class AppModel: ObservableObject {
         observing = true
         let engine = self.engine
         let reminders = workoutRemindersEnabled
+        let push = stravaPush
         source.observeWorkouts { done in
             Task {
                 try? await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(20))
+                // After the sync, so the server already has the workout it checks the file against.
+                await push?.run(deadline: Date().addingTimeInterval(15))
                 if reminders {
                     await WorkoutReminder.check(store: HKHealthStore(), defaults: .standard, assistant: UserDefaults.standard.string(forKey: WorkoutReminder.assistantKey))
                 }
@@ -475,6 +501,14 @@ final class AppModel: ObservableObject {
             }
         }
         observeOtherData()
+        if stravaStore.load().config != nil { observeStravaRoutes() }
+        // Apple Health can be read again once the phone is unlocked: catch up on a workout that ended while it was locked.
+        NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { _ in
+            Task {
+                try? await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(20))
+                await push?.run(deadline: Date().addingTimeInterval(15))
+            }
+        }
     }
 
     /// Background wake-ups for heart rate, steps and the extra data groups that are switched on (also after one is switched on).
@@ -586,6 +620,7 @@ final class AppModel: ObservableObject {
             let uploads = await engine.takeUploadCounts()
             reportProductEvent("sync_finished", outcome: "success", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending)
             scheduleBackgroundSyncIfNeeded()
+            Task { await self.runStravaPush() }
             switch outcome {
             case .finished: return "complete"
             case .outOfTime: return "incomplete (ran out of time; it continues on the next sync)"
@@ -602,9 +637,28 @@ final class AppModel: ObservableObject {
                 : "Sync paused. Pull down to try again."
             let duration = Int(max(0, (ProcessInfo.processInfo.systemUptime - syncStarted) * 1_000))
             let uploads = await engine.takeUploadCounts()
-            reportProductEvent("sync_finished", outcome: offline ? "offline" : "error", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending)
+            reportProductEvent("sync_finished", outcome: offline ? "offline" : "error", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending,
+                               extra: offline ? nil : ["errorKind": Self.syncErrorKind(error, healthReadable: UIApplication.shared.isProtectedDataAvailable)])
             return "incomplete (\(offline ? "offline" : "error \((error as NSError).domain) \((error as NSError).code)"))"
         }
+    }
+
+    /// Why a sync failed, as one of the server's fixed reasons (never the error text). "health_locked": iOS ran the sync while
+    /// the phone was locked, when Apple Health cannot be read; it is retried once the phone is unlocked.
+    nonisolated static func syncErrorKind(_ error: Error, healthReadable: Bool) -> String {
+        let e = error as NSError
+        if e.domain == HKErrorDomain {
+            if e.code == HKError.Code.errorDatabaseInaccessible.rawValue { return "health_locked" }
+            if e.code == HKError.Code.errorAuthorizationDenied.rawValue || e.code == HKError.Code.errorAuthorizationNotDetermined.rawValue { return "health_denied" }
+        }
+        if !healthReadable { return "health_locked" }
+        if e.domain == NSURLErrorDomain { return "network" }
+        if error is BackendError { return (error as? BackendError) == .notSignedIn ? "auth" : "server" }
+        let domain = e.domain.lowercased()
+        if domain.contains("functions") { return "server" }
+        if domain.contains("storage") || domain.contains("upload") { return "upload" }
+        if domain.contains("auth") { return "auth" }
+        return "other"
     }
 
     /// While workout details are still uploading, ask iOS for background time to continue. (HealthKit
@@ -625,6 +679,7 @@ final class AppModel: ObservableObject {
         guard !benchmarkRunning, !isReviewDemo else { return }
         scheduleBackgroundRefresh()
         try? await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(25))
+        await stravaPush?.run(deadline: Date().addingTimeInterval(15))
     }
 
     func scheduleBackgroundSyncIfNeeded() {
@@ -641,6 +696,7 @@ final class AppModel: ObservableObject {
     func refreshStatus() async {
         guard let s = try? await backend.status() else { return }
         status = s
+        await applyStravaStatus()
         // The workout reminder runs in background wake-ups without the model: it reads which assistant to name from here.
         let names = providers.filter { s.setUp[$0.id] == true }.map(\.name)
         defaults.set(names.count == 1 ? names[0] : (names.isEmpty ? nil : "your AI"), forKey: WorkoutReminder.assistantKey)
@@ -764,6 +820,7 @@ final class AppModel: ObservableObject {
             goalSeconds = nil
             uploadFinished = false
             status = .empty
+            forgetStrava()
             appleAccountLinked = false
             started = false
             // Clear `busy` before the screen changes: the new welcome screen must never render (or
@@ -805,6 +862,7 @@ final class AppModel: ObservableObject {
         goalSeconds = nil
         uploadFinished = false
         status = .empty
+        forgetStrava()
         appleAccountLinked = false
         started = false
         busy = false
@@ -859,13 +917,234 @@ final class AppModel: ObservableObject {
         return message(for: error)
     }
 
+    // MARK: Strava push (docs/STRAVA.md)
+
+    /// The app's own link the server returns to after Strava's connect page.
+    static let stravaScheme = "krok-strava"
+    static let stravaReconnectReportedKey = "stravaReconnectReported"
+    @Published var showStrava = false
+    /// Workouts on their way to Strava (the phone's own record), newest first.
+    @Published private(set) var stravaItems: [StravaPushItem] = []
+    /// Types waiting for "Send <type> workouts to Strava?".
+    @Published private(set) var stravaPendingTypes: [String] = []
+    /// The person's own workout types, most frequent first.
+    @Published private(set) var stravaUserTypes: [String] = []
+    /// Reading the person's workout types from Apple Health (a spinner under "Choose workout types").
+    @Published private(set) var stravaTypesLoading = false
+    /// "Recent workouts": every workout of the last 30 days, newest first (at most 50).
+    @Published private(set) var stravaRecent: [StravaRecentRow] = []
+    @Published private(set) var stravaRecentLoading = false
+    /// Workouts being synced by hand right now (their rows show "Syncing…").
+    @Published private(set) var stravaSending: Set<String> = []
+    /// Rows that just answered "Already on Strava" after Sync again (for a few seconds).
+    @Published private(set) var stravaAlready: Set<String> = []
+    /// A short confirmation at the bottom of "Recent workouts" ("Synced to Strava again").
+    @Published var stravaNotice: String?
+    /// The latest settings change; an older server answer arriving late does not undo a newer tap.
+    private var stravaSettingsSeq = 0
+    private var observingRoutes = false
+
+    var strava: StravaStatus? { status.strava }
+    /// The Home row shows only when the server offers Strava to this account (owner first, then the pilot).
+    var stravaOffered: Bool { strava?.offered == true || strava?.connected == true }
+    var stravaSettings: StravaStatus.Settings { strava?.settings ?? .defaults }
+
+    /// Hands the server's view of the connection to the push (a new connection starts over).
+    private func applyStravaStatus() async {
+        guard let push = stravaPush else { return }
+        var config: StravaPushConfig?
+        if let s = status.strava, s.connected, let gen = s.connGen, let at = s.connectedAt {
+            let set = s.settings ?? .defaults
+            config = StravaPushConfig(connGen: gen, connectedAtMs: Int64(at), mode: set.mode, types: set.types,
+                                      insightsOn: insightsOn, needsReconnect: s.needsReconnect)
+            if s.needsReconnect, defaults.integer(forKey: Self.stravaReconnectReportedKey) != gen {
+                defaults.set(gen, forKey: Self.stravaReconnectReportedKey)
+                reportProductEvent("strava_disconnected", extra: ["reason": "reconnect_needed"])
+            }
+        }
+        await push.update(config: config)
+        if config != nil { observeStravaRoutes() }
+        await refreshStravaItems()
+    }
+
+    /// Log out, delete and leaving review mode: nothing more is sent for this account.
+    private func forgetStrava() {
+        let push = stravaPush
+        stravaItems = []
+        stravaRecent = []
+        stravaPendingTypes = []
+        Task { await push?.update(config: nil) }
+    }
+
+    func refreshStravaItems() async {
+        guard let push = stravaPush else { return }
+        stravaItems = await push.items()
+        stravaPendingTypes = await push.pendingTypes()
+    }
+
+    func runStravaPush(seconds: TimeInterval = 20) async {
+        guard let push = stravaPush, phase != .welcome, !isReviewDemo, !benchmarkRunning else { return }
+        await push.run(deadline: Date().addingTimeInterval(seconds))
+        await refreshStravaItems()
+    }
+
+    /// Apple Health often saves the GPS route a little after the workout: wake up for it too.
+    private func observeStravaRoutes() {
+        guard !observingRoutes, !isReviewDemo, phase != .welcome, let push = stravaPush else { return }
+        observingRoutes = true
+        stravaHealth.observeRoutes { done in
+            Task {
+                await push.run(deadline: Date().addingTimeInterval(20))
+                done()
+            }
+        }
+    }
+
+    func loadStravaRecent() async {
+        guard let push = stravaPush else { return }
+        stravaRecentLoading = true
+        defer { stravaRecentLoading = false }
+        stravaRecent = await push.recentWorkouts()
+    }
+
+    /// The person tapped Sync on a row of "Recent workouts", or "Sync again" on a synced one.
+    func syncStravaWorkout(_ w: StravaWorkout, again: Bool = false) async {
+        guard let push = stravaPush, !stravaSending.contains(w.id) else { return }
+        stravaSending.insert(w.id)
+        await push.sendNow(w, again: again)
+        await refreshStravaItems()
+        await refreshStatus()
+        stravaRecent = await push.recentWorkouts()
+        stravaSending.remove(w.id)
+        guard again else { return }
+        let state = await push.items().first { $0.id == w.id }?.reason
+        if state == "duplicate" {
+            // Strava still has it: say so for a moment, then the row reads Synced again.
+            stravaAlready.insert(w.id)
+            try? await Task.sleep(for: .seconds(4))
+            stravaAlready.remove(w.id)
+        } else if state == "processed" || state == "posted" {
+            stravaNotice = Copy.Strava.syncedAgain
+            try? await Task.sleep(for: .seconds(3))
+            if stravaNotice == Copy.Strava.syncedAgain { stravaNotice = nil }
+        }
+    }
+
+    /// What a row of "Recent workouts" shows, from the phone's record and KROK's server record.
+    func stravaRowStatus(_ row: StravaRecentRow) -> StravaRowStatus {
+        let delivery = strava?.recent.first { $0.workoutId == row.id }?.state
+        return StravaRowStatus.of(row, delivery: delivery, sending: stravaSending.contains(row.id), already: stravaAlready.contains(row.id))
+    }
+
+    func loadStravaTypes() async {
+        stravaTypesLoading = true
+        defer { stravaTypesLoading = false }
+        let found = (try? await stravaHealth.workoutTypes()) ?? []
+        // Chosen types stay listed even when Apple Health no longer has one of them.
+        stravaUserTypes = found + stravaSettings.types.filter { !found.contains($0) }.sorted()
+    }
+
+    /// Opens Strava's own page (a secure browser sheet) and reports how it ended. The server keeps the tokens.
+    func connectStrava() async {
+        reportProductEvent("strava_connect_started")
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        do {
+            switch try await backend.stravaConnectStart() {
+            case .capacityFull:
+                result = "capacity_full"
+            case .url(let url):
+                // The test backend answers with the app's own link straight away.
+                if url.scheme == Self.stravaScheme {
+                    result = Self.stravaConnectResult(url)
+                } else {
+                    result = Self.stravaConnectResult(try await StravaAuth.start(url: url, callbackScheme: Self.stravaScheme))
+                }
+            }
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("strava_connect", code: (error as NSError).code)
+        }
+        reportProductEvent("strava_connect_result", extra: ["answer": result])
+        await refreshStatus()
+        if let message = Copy.Strava.connectMessage(result) { errorMessage = message }
+        if result == "ok" {
+            await loadStravaTypes()
+            await runStravaPush()
+        }
+    }
+
+    /// The `status` the server put on the app's link; anything unexpected counts as an error.
+    nonisolated static func stravaConnectResult(_ url: URL) -> String {
+        let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "status" })?.value
+        let known = ["ok", "cancelled", "expired", "missing_write_scope", "capacity_full", "error"]
+        guard let value, known.contains(value) else { return "error" }
+        return value
+    }
+
+    nonisolated static func stravaTypesBucket(_ n: Int) -> String {
+        n == 0 ? "0" : n == 1 ? "1" : n <= 3 ? "2-3" : "4+"
+    }
+
+    /// Returns false when the server refused the change (the message is in `errorMessage`).
+    @discardableResult
+    func setStravaSettings(_ next: StravaStatus.Settings) async -> Bool {
+        guard next != stravaSettings else { return true }
+        // The types on screen count as seen: a later workout of an unticked one is skipped without asking.
+        if next.mode == "types", let push = stravaPush { await push.noteKnownTypes(stravaUserTypes) }
+        // The screen follows the tap at once; the server's answer then replaces it (or the change is undone).
+        let previous = stravaSettings
+        status.strava?.settings = next
+        stravaSettingsSeq += 1
+        let seq = stravaSettingsSeq
+        do {
+            let answer = try await backend.setStravaSettings(next)
+            reportProductEvent("strava_settings_changed", extra: ["stravaMode": next.mode, "typesBucket": Self.stravaTypesBucket(next.types.count)])
+            guard seq == stravaSettingsSeq else { return true }
+            status.strava = answer
+            await applyStravaStatus()
+            return true
+        } catch {
+            if seq == stravaSettingsSeq { status.strava?.settings = previous }
+            errorMessage = friendly(error)
+            return false
+        }
+    }
+
+    /// The answer to "Send <type> workouts to Strava?".
+    func answerStravaType(_ type: String, send: Bool) async {
+        guard let push = stravaPush else { return }
+        await push.answer(type: type, send: send)
+        var next = stravaSettings
+        if send, next.mode == "types", !next.types.contains(type) {
+            next.types = (next.types + [type]).sorted()
+            await setStravaSettings(next)
+        }
+        await runStravaPush()
+    }
+
+    func disconnectStrava() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectStrava()
+            status.strava = .notConnected
+            reportProductEvent("strava_disconnected", extra: ["reason": "user"])
+            await applyStravaStatus()
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
     // MARK: Help us build a better KROK, notifications, settings
 
     var insightsOffered: Bool { status.insights?.offered == true || status.insights?.on == true }
     var insightsOn: Bool { status.insights?.on == true }
 
     /// Home calls this after refreshing: at most one prompt, the insights screen first.
-    /// UI tests only: "-showCard insights" or "-showCard notifications" opens that card on Home, for screenshots.
+    /// UI tests only: "-showCard insights|notifications|topUser|messageUs" opens that card on Home, for screenshots.
     private static let uiCard: String? = {
         let a = ProcessInfo.processInfo.arguments
         guard uiTesting, let i = a.firstIndex(of: "-showCard"), i + 1 < a.count else { return nil }
@@ -874,17 +1153,91 @@ final class AppModel: ObservableObject {
 
     func considerPrompts() {
         if let card = Self.uiCard {
-            if card == "insights" { showInsightsAsk = true } else if card == "notifications" { showNotificationsAsk = true }
+            if card == "insights" { showInsightsAsk = true } else if card == "notifications" { showNotificationsAsk = true } else if card == "topUser" { showTopUserAsk = true } else if card == "messageUs" { showMessageUs = true } else if card == "historyAccess" { showHistoryAccess = true }
             return
         }
+        // First: without the full history the rest of KROK gives wrong answers.
+        considerHistoryAccess()
         considerInsightsAsk()
         considerNotificationsAsk()
+        considerTopUserAsk()
+    }
+
+    /// "Share your full history": opens by itself once on Home when Apple Health shares only the past 30 days (iOS 27),
+    /// right after the permission sheet or on a later launch. Never on top of another card.
+    func considerHistoryAccess() {
+        guard progress.limitedFrom != nil, Self.uiCard == nil, !isReviewDemo, phase == .home, !defaults.bool(forKey: Self.historyAccessShownKey),
+              !showHistoryAccess, !showInsightsAsk, !showNotificationsAsk, !showTopUserAsk, !showMessageUs else { return }
+        defaults.set(true, forKey: Self.historyAccessShownKey)
+        showHistoryAccess = true
+        reportScreen("history_limited")
+    }
+
+    /// The other cards wait while it is open; one may be due now.
+    func historyAccessClosed() {
+        guard Self.uiCard == nil else { return }
+        considerInsightsAsk()
+        considerNotificationsAsk()
+        considerTopUserAsk()
+    }
+
+    /// Opened from the line on Home.
+    func openHistoryAccess() {
+        showHistoryAccess = true
+        reportScreen("history_limited")
+    }
+
+    /// Apple Health's answer changed: limited now (explain it), or everything shared again (explain again if it is ever
+    /// limited later).
+    private func historyAccessChanged() {
+        if progress.limitedFrom == nil {
+            defaults.removeObject(forKey: Self.historyAccessShownKey)
+            showHistoryAccess = false
+        } else {
+            considerHistoryAccess()
+        }
+    }
+
+    /// The top-user card: when the server asks (a top user who has not answered), at most once per launch and never on top of
+    /// another prompt. "Not now" is counted on the server, which waits 14 days and stops after the second one.
+    func considerTopUserAsk() {
+        guard status.topUserAsk == true, !topUserAskedThisLaunch, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !showMessageUs, !showHistoryAccess else { return }
+        topUserAskedThisLaunch = true
+        showTopUserAsk = true
+        reportScreen("top_user")
+    }
+
+    func openMessageUs() {
+        showMessageUs = true
+        reportScreen("message_us")
+    }
+
+    /// Sends a message ("message") or the top-user answer ("top_user"). Returns whether it was sent; never logs the text.
+    /// Sends the message; returns its id (for the optional email asked afterwards), or nil if it could not be sent.
+    func sendFeedback(kind: String, text: String) async -> String? {
+        do {
+            let id = try await backend.sendFeedback(kind: kind, text: text, appVersion: appVersion)
+            if kind == "top_user" { status.topUserAsk = false }
+            return id
+        } catch {
+            return nil
+        }
+    }
+
+    func addFeedbackEmail(id: String, email: String) async -> Bool {
+        do { try await backend.addFeedbackEmail(id: id, email: email); return true } catch { return false }
+    }
+
+    func snoozeTopUserAsk() async {
+        showTopUserAsk = false
+        status.topUserAsk = false
+        try? await backend.snoozeTopUserCard()
     }
 
     /// Shows "Help us build a better KROK" when the server asks for it: on a fresh start or when the person comes back to the
     /// app, at most once per launch ("Not now" is counted on the server, which asks again once after 30 days).
     func considerInsightsAsk() {
-        guard status.insights?.askAgain == true, !insightsAskedThisLaunch, !isReviewDemo, phase != .welcome, !showNotificationsAsk else { return }
+        guard status.insights?.askAgain == true, !insightsAskedThisLaunch, !isReviewDemo, phase != .welcome, !showNotificationsAsk, !showHistoryAccess else { return }
         insightsAskedThisLaunch = true
         showInsightsAsk = true
         reportScreen("insights")
@@ -920,7 +1273,7 @@ final class AppModel: ObservableObject {
 
     /// The notification pre-prompt: once, on Home, right after sign-up (after "Help us build a better KROK" when that is asked).
     func considerNotificationsAsk() {
-        guard !Self.uiTesting, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !notificationPrefs.asked else { return }
+        guard !Self.uiTesting, !isReviewDemo, phase == .home, !showInsightsAsk, !showNotificationsAsk, !showHistoryAccess, !notificationPrefs.asked else { return }
         showNotificationsAsk = true
         reportScreen("notifications")
     }
@@ -976,8 +1329,9 @@ final class AppModel: ObservableObject {
     }
 
     func notificationOpened(_ type: String) {
-        guard ["sync", "workout", "news"].contains(type) else { return }
+        guard ["sync", "workout", "news", "strava"].contains(type) else { return }
         reportProductEvent("notification_opened", extra: ["type": type])
+        if type == "strava", phase == .home { showStrava = true }
     }
 
     /// Sends the choices (and the token while notifications are allowed; otherwise removes it on the server). Best effort.
@@ -1062,6 +1416,7 @@ final class AppModel: ObservableObject {
         defaults.removeObject(forKey: Self.aiConsentKey)
         defaults.removeObject(forKey: Self.pendingAccountKey)
         status = .empty
+        forgetStrava()
         isReviewDemo = false
         appleAccountLinked = false
         started = false

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strava, not connected</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+/*KIT*/
+</style>
+</helmet>
+<!-- Matches review-strava-consent (ios-ci on main). -->
+<div class="k-phone k-sheet">
+<div class="k-nav"><span></span><span class="k-nav-title">Strava</span><button class="k-done">Done</button></div>
+<p class="k-plain">Sync your workouts to Strava automatically.</p>
+<div class="k-plain-head">Before you connect</div>
+<ul class="k-bullets">
+<li>Each workout goes to Strava, Inc. in the US, with its route, heart rate and stats.</li>
+<li>Your Strava privacy settings decide who sees it.</li>
+<li>Disconnect any time. Synced workouts stay on Strava.</li>
+</ul>
+<button class="k-black">Connect with Strava</button>
+<div class="k-foot" style="margin: 0 16px">By connecting, you agree that KROK sends this health and location data to Strava.<br>Compatible with Strava</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

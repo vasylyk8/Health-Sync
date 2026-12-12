@@ -54,6 +54,9 @@ struct ConnectView: View {
         .sheet(isPresented: $model.showFinalSurge) {
             FinalSurgeSheet().environmentObject(model)
         }
+        .sheet(isPresented: $model.showStrava) {
+            StravaSheet().environmentObject(model)
+        }
         .sheet(isPresented: $model.showBenchmark, onDismiss: { model.finishSpeedTest() }) {
             speedTest
         }
@@ -86,6 +89,17 @@ struct ConnectView: View {
         HStack {
             Wordmark()
             Spacer()
+            // "Message us": questions, problems and ideas, to the left of the ••• menu.
+            Button { model.openMessageUs() } label: {
+                // Drawn a little lighter than the ••• so the KROK wordmark stays the strongest thing in the bar.
+                Image(systemName: "bubble.left")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Copy.Feedback.menu)
+            .accessibilityIdentifier("messageUsButton")
             Menu {
                 if !model.isReviewDemo {
                     Button { model.showSettings = true } label: { Label(Copy.Menu.settings, systemImage: "gearshape") }
@@ -173,10 +187,18 @@ struct ConnectView: View {
                 }
             }
             .padding(.top, showRecentReady ? 16 : 24)
-            .padding(.bottom, model.finalSurgeOffered ? 12 : 24)
-            if model.finalSurgeOffered {
-                FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.showFinalSurge = true }
-                    .padding(.bottom, 24)
+            .padding(.bottom, model.finalSurgeOffered || model.stravaOffered ? 4 : 24)
+            // Training plan and Strava: quiet text links under the assistant buttons (each under one pill).
+            if model.finalSurgeOffered || model.stravaOffered {
+                HStack(spacing: 12) {
+                    if model.finalSurgeOffered {
+                        FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.showFinalSurge = true }
+                    }
+                    if model.stravaOffered {
+                        StravaPill(status: model.strava ?? .notConnected, waiting: !model.stravaPendingTypes.isEmpty) { model.showStrava = true }
+                    }
+                }
+                .padding(.bottom, 16)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -243,10 +265,34 @@ struct ConnectView: View {
                     .padding(.top, 12)
                     .accessibilityIdentifier("syncIssue")
             }
+            // iOS 27 "Past 30 Days": stays until the person shares everything in Settings; opens the steps.
+            if let from = p.limitedFrom {
+                Button { model.openHistoryAccess() } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(Copy.History.homeLine(Copy.History.date(from)))
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text("\(Copy.History.homeAction) ›").fontWeight(.semibold)
+                        }
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                    }
+                    .smallText()
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 12)
+                .accessibilityHint(Copy.History.title)
+                .accessibilityIdentifier("historyLimited")
+            }
         }
         .motion(Motion.smooth, value: model.uploadFinished)
         .motion(Motion.smooth, value: p.historyComplete)
         .motion(Motion.snappy, value: model.syncIssue)
+        .motion(Motion.snappy, value: p.limitedFrom)
     }
 
     private var speedTest: some View {
@@ -274,7 +320,7 @@ struct ConnectView: View {
     }
 }
 
-/// Final Surge as a full-width pill under the assistants: "Connect Final Surge", "Final Surge ✓", or a nudge to sign in again.
+/// Final Surge as a quiet link under the assistants: "Final Surge ›", "Final Surge ✓", or an orange mark to sign in again.
 struct FinalSurgePill: View {
     let status: FinalSurgeStatus
     let action: () -> Void
@@ -283,22 +329,63 @@ struct FinalSurgePill: View {
 
     var body: some View {
         Button(action: action) {
-            if ok {
-                HStack(spacing: 8) {
-                    Text(Copy.FinalSurge.name).lineLimit(1).minimumScaleFactor(0.8)
-                    CheckBadge(size: 22)
-                }
-            } else {
-                Text(status.needsReconnect ? Copy.FinalSurge.reconnectRow : Copy.FinalSurge.connectRow)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
+            LinkLabel(name: Copy.FinalSurge.name, mark: ok ? .done : status.needsReconnect ? .attention : .open)
         }
-        // Outlined: a lesser action than the assistant buttons above it.
-        .buttonStyle(PillButtonStyle(kind: .outline, horizontalPadding: 12))
+        // A quiet text link: a lesser action than the assistant buttons above it.
+        .buttonStyle(QuietLinkStyle())
         .accessibilityLabel(ok ? "\(Copy.FinalSurge.name), \(Copy.Home.connected)" : status.needsReconnect ? Copy.FinalSurge.reconnectRow : Copy.FinalSurge.connectRow)
         .accessibilityHint("Opens your training plan settings")
         .accessibilityIdentifier("finalSurge")
+    }
+}
+
+/// The name of a lesser link on Home, then a check mark (connected), an orange mark (needs the person) or a chevron (not set up).
+struct LinkLabel: View {
+    enum Mark { case done, attention, open }
+    let name: String
+    let mark: Mark
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(name).lineLimit(1).minimumScaleFactor(0.8)
+            switch mark {
+            case .done:
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(Theme.ink)
+            case .attention:
+                Image(systemName: "exclamationmark.circle.fill").font(.system(size: 15)).foregroundStyle(.orange)
+            case .open:
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Strava as a quiet link that just says "Strava": with a check mark once connected, an orange mark when it needs the person
+/// (connect again, a question waiting). VoiceOver reads the full sentence.
+struct StravaPill: View {
+    let status: StravaStatus
+    let waiting: Bool
+    let action: () -> Void
+
+    private var ok: Bool { status.connected && !status.needsReconnect && !waiting }
+    private var label: String {
+        if !status.connected { return Copy.Strava.connectRow }
+        if status.needsReconnect { return Copy.Strava.reconnectRow }
+        if waiting { return Copy.Strava.pendingRow }
+        return Copy.Strava.name
+    }
+
+    private var needsAttention: Bool { status.connected && (status.needsReconnect || waiting) }
+
+    var body: some View {
+        Button(action: action) {
+            LinkLabel(name: Copy.Strava.name, mark: ok ? .done : needsAttention ? .attention : .open)
+        }
+        .buttonStyle(QuietLinkStyle())
+        .accessibilityLabel(ok ? "\(Copy.Strava.name), \(Copy.Home.connected)" : label)
+        .accessibilityHint("Opens your Strava settings")
+        .accessibilityIdentifier("strava")
     }
 }
 

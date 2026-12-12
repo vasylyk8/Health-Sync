@@ -24,6 +24,13 @@ export async function rows(c: DuckDBConnection, sql: string): Promise<Record<str
 export function envelope(deps: QueryDeps, mans: [string, TypeManifest | null][], complete: boolean, notes: string[] = []): ToolResult {
   const now = deps.now();
   const coverage = mans.map(([t, m]) => coverageInfo(m, t, now));
+  if (typeof deps.sharedFrom === 'number') {
+    const from = new Date(deps.sharedFrom).toISOString();
+    // "Fully synced" would read as "everything there is": with limited history it is only everything shared.
+    coverage.forEach((item) => { item.sharedFrom = from; item.fullHistorySynced = false; });
+    notes.push(limitedHistoryNote(deps.sharedFrom));
+    if (deps.readsFrom !== undefined && deps.readsFrom < deps.sharedFrom) complete = false;
+  }
   if (deps.pendingUploadsDetected) {
     complete = false;
     coverage.forEach((item) => { item.fullHistorySynced = false; item.syncedRanges = []; });
@@ -44,6 +51,19 @@ export function envelope(deps: QueryDeps, mans: [string, TypeManifest | null][],
   return { dataAsOf: asOf ? new Date(asOf).toISOString() : null, complete, coverage, notes };
 }
 
+/**
+ * What the AI is told when Apple Health shares only recent data with KROK (the person chose "Past 30 Days" on iOS 27):
+ * missing older data is not evidence of no training, and how the person can share it.
+ */
+export function limitedHistoryNote(sharedFrom: number): string {
+  const date = new Date(sharedFrom).toISOString().slice(0, 10);
+  return `Apple Health currently shares only data from ${date} onward with KROK: the user chose "Past 30 Days" instead of "All Recorded Data" when allowing access. ` +
+    `Data from before ${date} is missing unless KROK received it earlier, so a gap before that date does not mean no workouts, no activity, zero values or a break ` +
+    'in training; say that the older history is not shared. Treat trends, training load and readiness that look back past that date as incomplete. To share ' +
+    'the full history, the user opens Settings > Health > Data Access & Devices > KROK and chooses All Recorded Data, then opens the KROK app; older data is ' +
+    'then sent automatically.';
+}
+
 export interface Range {
   tz: string;
   start: string;
@@ -54,5 +74,7 @@ export function range(deps: QueryDeps, args: { start_date: string; end_date: str
   const start = parseDate(args.start_date, 'start_date');
   const end = parseDate(args.end_date, 'end_date');
   if (end < start) throw new ToolError('bad_request', 'end_date is before start_date');
+  // The local start of the date in the earliest timezone (UTC+14): whether the range reaches before the shared history.
+  deps.readsFrom = Date.parse(start + 'T00:00:00Z') - 14 * 3_600_000;
   return { tz: validTz(args.timezone ?? deps.tz), start, end };
 }

@@ -1,23 +1,67 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>KROK</title>
-<meta name="description" content="Ask Claude or ChatGPT about your Apple Health workouts.">
+<title>KROK: Your Apple Health, meet your AI</title>
+<meta name="description" content="KROK connects Apple Health to ChatGPT and Claude. It calculates splits, heart-rate zones and trends from your recorded data, so the answers use your own numbers. Free iPhone app.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="KROK">
+<meta property="og:title" content="Your Apple Health, meet your AI">
+<meta property="og:description" content="Free iPhone app. Connects Apple Health to ChatGPT and Claude, and calculates your splits, heart-rate zones and trends.">
+<meta property="og:url" content="https://krok-1d60a.web.app/"><meta property="og:image" content="https://krok-1d60a.web.app/og-image.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="An example KROK answer: kilometre splits with heart rate for a 7 km run">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#3a3a3c">
-<link rel="icon" type="image/png" href="/icon.png">
-<link rel="stylesheet" href="/style.css"></head>
-<body><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">KROK</a><nav aria-label="Main"><a href="/mcp-docs">Connect</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav></header><main id="main">
-<h1 class="hero">Your Apple Health, meet your AI.</h1>
-<p class="lead">Ask Claude or ChatGPT about your runs, pace, sleep and recovery, using the Apple Health data you choose to share.</p>
-<section class="paths" aria-label="Get started">
-<div class="card path"><h2>New to KROK?</h2><p>Install the iPhone app first. It syncs your workouts so your assistant can read them.</p>
-<p><a class="action" href="https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913" rel="noopener" data-krok-download="app-store">Download on the App Store</a></p></div>
-<div class="card path"><h2>Already set up?</h2><p>Open Claude or ChatGPT, add KROK, and sign in with the Apple Account you use in the app.</p>
-<p><a class="action" href="/mcp-docs">Connect your assistant</a></p></div>
+<link rel="icon" type="image/png" href="/icon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/style.css"><script type="module" src="/site.js"></script></head>
+<body class="home" data-page="home"><a class="skip" href="#main">Skip to content</a><header class="top"><a class="brand" href="/"><img src="/icon.png" alt="" width="32" height="32">KROK</a><nav aria-label="Main"><a href="/setup">Set up</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a class="nav-cta" href="/go/ios?src=header" data-krok-download="app-store">Get the app</a></nav></header><main id="main">
+<section class="hero-grid" aria-labelledby="hero-title">
+<div class="hero-copy">
+<h1 id="hero-title" class="hero">Your Apple Health, meet your AI.</h1>
+<p class="lead">Ask ChatGPT or Claude about your health and fitness. Free worldwide.</p>
+<div class="get">
+<a class="action primary" href="/go/ios?src=home" data-krok-download="app-store">Download on the App Store</a>
+<figure class="qr qr-desktop"><img src="/qr-home.svg" width="112" height="112" alt="QR code that opens KROK on the App Store"><figcaption>On a computer? Scan with your iPhone camera.</figcaption></figure>
+</div>
+<p class="small">Free iPhone app. Works with Apple Watch and with apps that save workouts to Apple Health, like Garmin Connect and Strava.</p>
+<p class="links"><a href="/setup">Already have KROK? Set up your assistant →</a><br><a href="/android">On Android? Get an email if we make an Android app</a></p>
+</div>
+<figure class="example" aria-labelledby="example-caption">
+<p class="bubble you">Did my heart rate drift on Monday's 7 km run?</p>
+<div class="bubble ai"><p>Yes. You held 6:00/km the whole way, but your average heart rate went from 140 bpm in the first half to 150 bpm in the second, about 7% higher.</p>
+<table><thead><tr><th scope="col">km</th><th scope="col">Pace</th><th scope="col">Avg heart rate</th></tr></thead>
+<tbody><tr><td>1</td><td>6:00</td><td>140</td></tr><tr><td>2</td><td>6:00</td><td>140</td></tr><tr><td>3</td><td>6:00</td><td>140</td></tr><tr><td>4</td><td>6:00</td><td>145</td></tr><tr><td>5</td><td>6:00</td><td>150</td></tr><tr><td>6</td><td>6:00</td><td>150</td></tr><tr><td>7</td><td>6:00</td><td>150</td></tr></tbody></table></div>
+<figcaption id="example-caption">Example with demo data.</figcaption>
+</figure>
 </section>
-<h2>Ask things like</h2>
-<ul class="chips"><li>“What were my kilometre splits in yesterday’s run?”</li><li>“How did I sleep this week?”</li><li>“Is my heart rate drifting on long runs?”</li><li>“Am I on track for my marathon goal?”</li></ul>
-<h2>How it works</h2>
-<ol class="steps"><li><strong>Install and sync.</strong> Connect Apple Health in the KROK iPhone app.</li><li><strong>Sign in with Apple.</strong> This links your synced data to your account.</li><li><strong>Ask your assistant.</strong> Authorize KROK in Claude or ChatGPT and start asking.</li></ol>
-<div class="card"><h2>Your data, your choice.</h2>
-<ul><li>Read-only access, authorized separately for each assistant.</li><li>Routes hide the first and last 300 metres unless you give separate consent.</li><li>Disconnect an assistant or delete your server data in KROK at any time.</li></ul>
-<p class="small">KROK describes your data and trends; it does not provide medical advice.</p></div>
-</main><footer class="foot">© 2ndOp Inc · <a href="/support">Support</a> · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms</a></footer><script src="/motion.js"></script></body></html>
+
+<section aria-labelledby="why-title"><h2 id="why-title">What KROK does</h2>
+<div class="tiles">
+<div class="tile"><h3>Works in ChatGPT and Claude</h3><p>Use either one, in any country. ChatGPT's own Apple Health connection is only available in the US.</p></div>
+<div class="tile"><h3>Does the calculations</h3><p>Splits, heart-rate zones and drift, best efforts and elevation are calculated by KROK, so your assistant doesn't have to estimate them.</p></div>
+<div class="tile"><h3>Checks your training plan</h3><p>If your coach uses Final Surge, ask whether you did the planned sessions and hit the targets.</p></div>
+<div class="tile"><h3>Keeps your data private</h3><p>Stored in Belgium. Assistants can read it but not change it. The first and last 300 m of each route are hidden.</p></div>
+</div></section>
+
+<section aria-labelledby="ask-title"><h2 id="ask-title">Things to ask</h2>
+<ul class="quotes"><li>“What were my kilometre splits yesterday?”</li><li>“Is my heart rate lower at the same pace than last month?”</li><li>“How long was I in each heart-rate zone this week?”</li><li>“How did I sleep before my long runs?”</li></ul></section>
+
+<section aria-labelledby="how-title"><h2 id="how-title">Getting started</h2>
+<ol class="steps big"><li><strong>Install KROK and allow access to Apple Health.</strong><p class="tip">When iOS asks, tap <strong>Turn On All</strong>. KROK can read your Health data but can't change it.</p></li>
+<li><strong>Sign in with Apple in the app.</strong></li>
+<li><strong>Add KROK in ChatGPT or Claude</strong> and sign in with the same Apple Account. Then ask a question.</li></ol>
+<p><a href="/setup">Detailed setup steps →</a></p></section>
+
+<section class="card" aria-labelledby="privacy-title"><h2 id="privacy-title">Where your data goes</h2>
+<p>KROK stores a copy of the Apple Health data you allow on servers in Belgium. Only the assistants you connect can read it. We don't sell it or use it for ads.</p>
+<p>You can disconnect an assistant or delete everything from the app. Anything an assistant has already read is covered by that assistant's own settings. <a href="/privacy">Privacy Policy</a></p>
+<p class="small">KROK reports your data. It doesn't give medical advice.</p></section>
+
+<section class="faq" aria-labelledby="faq-title"><h2 id="faq-title">FAQ</h2>
+<details><summary>Is KROK free?</summary><p>Yes.</p></details>
+<details><summary>Which watches and apps work?</summary><p>Apple Watch, and any app that saves workouts to Apple Health, such as Garmin Connect or Strava. KROK can only see what Apple Health has, so heart rate and GPS depend on what your watch or app saves.</p></details>
+<details><summary>ChatGPT already connects to Apple Health. Why use KROK?</summary><p>ChatGPT's connection is only available in the US and only in ChatGPT. KROK works in any country and with Claude too, and it calculates splits, zones and trends for the assistant.</p></details>
+<details><summary>Is there an Android version?</summary><p>Not yet. <a href="/android">Leave your email</a> and we'll write once if we make one.</p></details>
+<details><summary>How do I delete my data?</summary><p>In KROK, tap ••• → Delete All My Data. We delete our copy within 24 hours. Your Apple Health data isn't touched.</p></details>
+</section>
+
+<section class="closing" aria-labelledby="closing-title"><h2 id="closing-title">Get KROK</h2>
+<p><a class="action primary" href="/go/ios?src=home_bottom" data-krok-download="app-store">Download on the App Store</a></p>
+<p class="links"><a href="/setup">Already have KROK? Set up your assistant →</a></p></section>
+</main><footer class="foot">© 2ndOp Inc · Hosted in the EU · <a href="/support">Support</a> · <a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms</a> · <a href="/android">Android</a></footer><script src="/motion.js"></script></body></html>

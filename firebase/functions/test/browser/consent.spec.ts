@@ -11,6 +11,7 @@ import { createOAuthRouter } from '../../src/auth/oauth-router.js';
 import { MemoryOAuthStore } from '../helpers/oauth.js';
 
 let server: Server, base: string, oauth: KrokOAuth;
+const demandCalls: { op: string; body: Record<string, unknown> }[] = [];
 const store = new MemoryOAuthStore();
 const reviewer = 'reviewer@example.test', password = 'Emulator-only-password-123';
 const callback = 'https://claude.ai/api/mcp/auth_callback';
@@ -34,7 +35,16 @@ test.beforeAll(async () => {
     .replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:9099")
     .replace("frame-src 'self'", "frame-src 'self' http://127.0.0.1:9099");
   app.get('/__/firebase/init.json', (_req, res) => res.json({ apiKey: 'fake-api-key', projectId: 'demo-health-sync', authDomain: 'localhost' }));
+  const androidBundle = await build({ entryPoints: ['../../web/android.ts'], bundle: true, write: false, format: 'esm', platform: 'browser' });
   app.get('/connect.js', (_req, res) => res.type('js').send(bundle.outputFiles[0]!.text));
+  app.get('/android.js', (_req, res) => res.type('js').send(androidBundle.outputFiles[0]!.text));
+  app.get('/android', (_req, res) => res.setHeader('Content-Security-Policy', policy).type('html').send(readFileSync('../hosting/android.html', 'utf8')));
+  app.get('/qr-ios.svg', (_req, res) => res.type('svg').send(readFileSync('../hosting/qr-ios.svg', 'utf8')));
+  // The demand endpoints are unit- and emulator-tested on the server; here we only capture what the pages send.
+  app.post('/oauth/demand/:op', express.json(), (req, res) => {
+    demandCalls.push({ op: String(req.params.op), body: req.body as Record<string, unknown> });
+    if (req.params.op === 'event') res.status(204).end(); else res.json({ ok: true });
+  });
   app.get('/connect', (_req, res) => res.setHeader('Content-Security-Policy', policy).type('html').send(readFileSync('../hosting/connect.html', 'utf8')));
   app.get('/style.css', (_req, res) => res.type('css').send(readFileSync('../hosting/style.css', 'utf8')));
   app.get('/icon.png', (_req, res) => res.type('png').send(readFileSync('../hosting/icon.png')));
@@ -60,21 +70,23 @@ async function begin(page: Page, scopes = DEFAULT_SCOPES, name = 'Claude') {
   await expect(page.locator('#consent')).toBeVisible();
 }
 async function signIn(page: Page) {
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill(reviewer);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in with test account' }).click();
   await expect(page.getByRole('button', { name: 'Allow access' })).toBeEnabled();
 }
 
-test('consent renders safely on mobile, requires sign-in and makes exact routes opt-in', async ({ page }) => {
+test('consent renders safely on mobile, requires sign-in and asks no separate exact-route question', async ({ page }) => {
   await begin(page, [...DEFAULT_SCOPES, 'health:routes:full'], '<img src=x onerror=alert(1)>');
   await expect(page.locator('#client')).toContainText('<img src=x onerror=alert(1)>');
-  await expect(page.locator('#iphone-setup')).toContainText('KROK requires its iPhone app');
-  await expect(page.locator('[data-krok-download="app-store"]')).toHaveAttribute('href', 'https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913');
-  await expect(page.locator('#iphone-setup')).toContainText('same Apple Account');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connect KROK to Claude');
+  await expect(page.locator('#status')).toContainText('Already use KROK? Sign in with Apple');
+  await expect(page.locator('#new-user')).toContainText('Which phone will you use with KROK?');
   await expect(page.locator('#client img')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Allow access' })).toBeDisabled();
-  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.locator('#permissions')).toContainText('hidden unless you ask for them');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'test-results/consent-mobile.png', fullPage: true });
 });
@@ -158,6 +170,7 @@ test('expired browser binding gives actionable recovery and no consent controls'
 });
 test('wrong reviewer password stays signed out with a recoverable error', async ({ page }) => {
   await begin(page);
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill(reviewer);
   await page.getByLabel('Password', { exact: true }).fill('wrong-password');
   await page.getByRole('button', { name: 'Sign in with test account' }).click();
@@ -167,6 +180,7 @@ test('wrong reviewer password stays signed out with a recoverable error', async 
 
 test('ordinary Firebase password accounts cannot authorize health access without the reviewer claim', async ({ page }) => {
   await begin(page);
+  await page.locator('#reviewer > summary').click();
   await page.getByLabel('Email', { exact: true }).fill('ordinary@example.test');
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in with test account' }).click();
@@ -192,4 +206,95 @@ test('dark consent page stays within a small mobile viewport', async ({ page }) 
   await page.getByRole('button', { name: 'Cancel', exact: true }).scrollIntoViewIfNeeded();
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport();
   await page.screenshot({ path: 'test-results/consent-dark-small.png', fullPage: true });
+});
+
+test('new visitor on a computer picks iPhone: QR code, counted App Store link and sign-in without going back', async ({ page }) => {
+  demandCalls.length = 0;
+  await begin(page);
+  await expect.poll(() => demandCalls.some((c) => c.op === 'event' && c.body.kind === 'view')).toBe(true);
+  await expect(page.locator('#iphone-path')).toBeHidden();
+  await page.getByRole('button', { name: 'iPhone', exact: true }).click();
+  await expect(page.locator('#qr img')).toBeVisible();
+  await expect(page.locator('#qr')).toContainText('Scan with your iPhone camera');
+  await expect(page.locator('#store-link')).toHaveAttribute('href', '/go/ios?src=connect_link');
+  await expect(page.getByRole('button', { name: "I've set up the app – Sign in with Apple" })).toBeVisible();
+  await expect(page.locator('#expiry-note')).toContainText('go back to Claude and select Connect again');
+  await expect.poll(() => demandCalls.find((c) => c.body.kind === 'choice')?.body).toMatchObject({ kind: 'choice', value: 'iphone' });
+  expect(demandCalls.every((c) => typeof c.body.request === 'string' && (c.body.request as string).length === 43)).toBe(true);
+  expect(await page.evaluate(() => document.cookie + JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).not.toMatch(/iphone|android|choice/);
+  await page.screenshot({ path: 'test-results/connect-new-iphone.png', fullPage: true });
+});
+
+test('existing users sign in straight away and never see the new-visitor setup', async ({ page }) => {
+  await begin(page);
+  await expect(page.locator('#new-user')).toBeVisible();
+  await signIn(page);
+  await expect(page.locator('#new-user')).toBeHidden();
+});
+
+test('Android sign-up on a computer sends the attempt, email and workout source, then confirms', async ({ page }) => {
+  demandCalls.length = 0;
+  await begin(page);
+  await page.getByRole('button', { name: 'Android', exact: true }).click();
+  await expect(page.locator('#android-path')).toContainText("We're deciding whether to build it");
+  await page.getByText('Garmin', { exact: true }).click();
+  await page.getByRole('button', { name: 'Email me if Android launches' }).click();
+  await expect(page.locator('.waitlist-message')).toHaveText('Enter a valid email address.');
+  await page.getByLabel('Email address').fill('runner@example.com');
+  await page.waitForTimeout(1600);
+  await page.getByRole('button', { name: 'Email me if Android launches' }).click();
+  await expect(page.locator('.waitlist-done')).toHaveText("You're on the list. If KROK launches on Android, we'll email you once.");
+  const signup = demandCalls.find((c) => c.op === 'signup')!.body;
+  expect(signup).toMatchObject({ email: 'runner@example.com', surface: 'connect', source: 'garmin', website: '' });
+  expect(signup.request).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(signup.elapsedMs).toBeGreaterThan(1500);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test.describe('on an iPhone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1' });
+  test('skips the phone question and shows the App Store button without a QR code', async ({ page }) => {
+    await begin(page);
+    await expect(page.locator('#phone-question')).toBeHidden();
+    await expect(page.locator('#iphone-path')).toBeVisible();
+    await expect(page.locator('#qr')).toBeHidden();
+    await expect(page.locator('#store-link')).toHaveAttribute('href', '/go/ios?src=connect_mobile');
+    await page.getByRole('button', { name: 'Using Android instead?' }).click();
+    await expect(page.locator('#android-path')).toBeVisible();
+  });
+});
+
+test.describe('on an Android phone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Linux; Android 15; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' });
+  test('goes straight to the Android sign-up, with a way back to iPhone', async ({ page }) => {
+    await begin(page);
+    await expect(page.locator('#phone-question')).toBeHidden();
+    await expect(page.locator('#android-path')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in with Apple', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Using an iPhone?' }).click();
+    await expect(page.locator('#iphone-path')).toBeVisible();
+    await page.screenshot({ path: 'test-results/connect-android-phone.png', fullPage: true });
+  });
+});
+
+test('opening the connect page directly shows setup help but no assistant sign-in', async ({ page }) => {
+  await page.goto(`${base}/connect`);
+  await expect(page.locator('#status')).toContainText('start in ChatGPT or Claude');
+  await expect(page.locator('#new-user')).toBeVisible();
+  await page.getByRole('button', { name: 'iPhone', exact: true }).click();
+  await expect(page.locator('#set-up-done')).toBeHidden();
+  await expect(page.locator('#come-back')).toContainText('start the connection in ChatGPT or Claude');
+});
+
+test('the Android page signs people up without a connection attempt', async ({ page }) => {
+  demandCalls.length = 0;
+  await page.goto(`${base}/android`);
+  await page.getByText('Samsung watch', { exact: true }).click();
+  await page.getByLabel('Email address').fill('walker@example.com');
+  await page.waitForTimeout(1600);
+  await page.getByRole('button', { name: 'Email me if Android launches' }).click();
+  await expect(page.locator('.waitlist-done')).toBeVisible();
+  expect(demandCalls.find((c) => c.op === 'signup')!.body).toMatchObject({ email: 'walker@example.com', surface: 'android_page', source: 'samsung', request: null });
+  expect(demandCalls.find((c) => c.op === 'page')!.body).toEqual({ page: 'android' });
+  await page.screenshot({ path: 'test-results/android-page.png', fullPage: true });
 });

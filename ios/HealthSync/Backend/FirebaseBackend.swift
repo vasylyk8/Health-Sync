@@ -83,6 +83,20 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("setInsightsConsent", payload)
     }
 
+    func sendFeedback(kind: String, text: String, appVersion: String) async throws -> String {
+        let result = try await call("sendFeedback", ["kind": kind, "text": text, "appVersion": appVersion])
+        guard let id = (result as? [String: Any])?["id"] as? String else { throw BackendError.badResponse }
+        return id
+    }
+
+    func addFeedbackEmail(id: String, email: String) async throws {
+        _ = try await call("addFeedbackEmail", ["id": id, "replyEmail": email])
+    }
+
+    func snoozeTopUserCard() async throws {
+        _ = try await call("snoozeTopUserCard", [:])
+    }
+
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {
         var payload: [String: Any] = ["sync": sync, "workout": workout, "news": news]
         if clearToken { payload["token"] = NSNull() } else if let token { payload["token"] = token }
@@ -135,6 +149,27 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
 
     func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus {
         try Self.decodeFinalSurge(await call("setFinalSurgeSharing", ["on": on]))
+    }
+
+    func stravaConnectStart() async throws -> StravaConnectStart {
+        let d = try await call("stravaConnectStart", [:]) as? [String: Any]
+        if d?["blocked"] as? String == "capacity_full" { return .capacityFull }
+        guard let text = d?["url"] as? String, let url = URL(string: text), url.scheme == "https" else { throw BackendError.badResponse }
+        return .url(url)
+    }
+
+    func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus {
+        let data = try await call("setStravaSettings", ["mode": settings.mode, "types": settings.types, "krokLine": settings.addsKrokLine])
+        guard let data else { throw BackendError.badResponse }
+        return try JSONDecoder().decode(StravaStatus.self, from: JSONSerialization.data(withJSONObject: data))
+    }
+
+    func disconnectStrava() async throws {
+        _ = try await call("disconnectStrava", [:])
+    }
+
+    func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        try StravaUploadAnswer.parse(await call("stravaUpload", ["workoutId": workoutId, "connGen": connGen, "startHint": startHint, "fitGzip": fitGzip, "manual": manual, "again": again]))
     }
 
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {

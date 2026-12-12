@@ -1,18 +1,45 @@
 # KROK terms of service
 
-Effective date: October 2, 2026.
+The short version: your data stays yours, you decide which assistants can read it, and you can leave at any time.
 
-## Service and eligibility
-KROK is provided by 2ndOp Inc. It copies Apple Health data you permit to its servers and gives read-only access to assistants you explicitly connect. KROK is intended for people aged 16 or older. The intended launch availability is all supported countries except Russia and Belarus, subject to the availability of Apple, Firebase and the assistant platform.
+_Effective date: 10 December 2026._
 
-## Your choices and responsibilities
-Use KROK only with your own account and data. Choose which optional data groups to sync and which assistants to connect. Protect private links and account credentials. Do not use KROK to access another person's data or interfere with the service. You may disconnect assistants and delete your server data from the app at any time.
+## Who we are
+
+KROK is provided by 2ndOp Inc, based in Toronto, Canada. You can reach us at support@2ndopinions.ai.
+
+## What KROK does
+
+KROK copies the Apple Health data you allow to our secure servers in the EU, and gives **read-only** access to the AI assistants you choose to connect. KROK never writes to or changes your Apple Health data.
+
+## Who can use KROK
+
+KROK is intended for people aged 16 or older. It is available in every country where the App Store offers it, except Russia and Belarus, as long as Apple, Firebase and your assistant are available there too.
+
+## Your data stays yours
+
+You keep all rights to your data. We use it only to run KROK as described in our [privacy policy](/privacy). You choose which data types to share and which assistants to connect, and you can disconnect assistants or delete all your data on our servers from the app at any time.
+
+## Using KROK fairly
+
+Use KROK only with your own account and your own data. Keep your private links and sign-in details safe. Don't use KROK to access another person's data or to interfere with the service.
 
 ## Health information
-KROK is not a medical device and does not diagnose, treat or provide medical advice. Its outputs describe data and trends; data may be incomplete or delayed. Seek a qualified healthcare professional for medical decisions and emergency services for an emergency. Your connected assistant operates under its own terms and may retain information it already received.
 
-## Price and future changes
-KROK is free at this release. No subscription purchase or checkout is provided by this MCP. Any future subscription would be presented separately with its price and terms before purchase; these terms do not authorize charging you.
+KROK is not a medical device and does not diagnose, treat or give medical advice. It describes your data and trends, and that data may sometimes be incomplete or delayed. For medical decisions, talk to a qualified healthcare professional. In an emergency, call your local emergency services.
+
+## AI assistants
+
+Claude and ChatGPT are run by Anthropic and OpenAI under their own terms. AI assistants can make mistakes, so double-check anything important. An assistant may keep information it has already received, even after you disconnect it from KROK; you can delete it with that company.
+
+## Price
+
+KROK is free. If we ever introduce a paid plan, we'll show you its price and terms first, and you will never be charged unless you agree to them.
+
+## Changes
+
+We keep improving KROK and may update these terms. If we make an important change, we'll let you know in the app.
 
 ## Privacy
-The KROK privacy policy explains data collection, processing, sharing and deletion. Publisher: 2ndOp Inc.
+
+Our [privacy policy](/privacy) explains what data we collect, how we use and share it, and how to delete it.

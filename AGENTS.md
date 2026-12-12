@@ -18,8 +18,17 @@ KROK mirrors Apple Health to a private EU server so Claude/ChatGPT can answer qu
 When the owner says "ship it": open the PR if none exists, wait for green checks, merge it (merge commit), confirm the server deploy and its smoke test pass, confirm the TestFlight upload, then tell the owner it is out. No questions in between. Merging to `main` auto-deploys the server (`firebase/`, `shared/`, `scripts/`) and uploads the app to TestFlight (`ios/`, `shared/`). If checks stay red, fix them or report. Never ship red.
 Without "ship it": do the work and push the branch.
 
+## Screen changes
+The owner sees every changed iPhone screen before it merges:
+- A real design change (new screen, layout or flow): first a mockup on the KROK mockups canvas, and build only after the owner OKs it. Recipe and when to skip it: `design/mockups/README.md`.
+- Add or update the screen's screenshot in `ios/HealthSyncUITests/ScreenshotUITests.swift` (light mode, regular iPhone).
+- Once `ios-ci` has run on the PR, save the images with `python3 scripts/ci/review-shots.py <branch>` and send the owner the changed screens only (before and after when useful).
+- Merge only after the owner OKs those screenshots. A "ship it" given before they saw them still waits for that OK. Feedback means change, push, and send the new screenshots.
+- Screenshots don't show motion, tilt or real Health data; say so when the change depends on those.
+
 ## Environment and speed
-- The cloud has no Swift/Xcode. GitHub Actions is the only place the app compiles and its tests run (`ios-ci`, about 15 min, costs real money). Batch iPhone changes into fewer pushes.
+- The cloud has no Swift/Xcode. GitHub Actions is the only place the app compiles and its tests run (`ios-ci`, about 25–40 min, costs real money). Batch iPhone changes into fewer pushes.
+- Open every PR as a draft (drafts run no Mac checks) and keep pushing there until the work is done. Mark it ready once. After that, push again only when a check has failed: each push restarts about 40 minutes of Mac checks and cancels the running ones. Merge as soon as checks are green and any needed owner OK is in.
 - Server: `cd firebase/functions && npm ci && npm run lint && npm run typecheck && npm test`. Run the relevant tests before pushing; CI runs the rest. Ask the server a question locally: `npx tsx scripts/local-probe.ts` (see `docs/SYNTHETIC_TESTING.md`).
 - Known random UI-test failures (re-run once, don't investigate first): `testConnectClaudeShowsSetUpCheckmark`, `testLaunchPerformance`, `testChatGPTConsentCanBeCancelled`, `testHomeAccessibilityAndCapture`, `testWelcomeAccessibilityAndCapture`, and the `qa-ios` small-device light-mode run.
 - `workflow_dispatch` only works for workflows that exist on `main`.

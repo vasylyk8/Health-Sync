@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strava, connected</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+/*KIT*/
+</style>
+</helmet>
+<!-- Matches review-strava-settings-unsaved (ios-ci on main). Cancel/Save show while a setting is changed; otherwise Done. -->
+<div class="k-phone k-sheet">
+<div class="k-nav"><button class="k-glass">Cancel</button><span class="k-nav-title">Strava</span><button class="k-done">Save</button></div>
+<div class="k-plain" style="color: #000; font-size: 17px; font-weight: 600; display: flex; gap: 10px; align-items: center"><span class="k-ok" style="width: 20px; height: 20px"></span>Connected</div>
+<div class="k-sec"><div class="k-head">Automatically sync</div><div class="k-card">
+<div class="k-row">All workouts</div>
+<div class="k-row">Some workouts <span class="k-tick" style="border-color: #000"></span></div>
+<div class="k-row k-indent">Running <span class="k-sw ink on" role="img" aria-label="On"></span></div>
+<div class="k-row k-indent">Strength Training <span class="k-sw" role="img" aria-label="Off"></span></div>
+<div class="k-row k-indent">Cycling <span class="k-sw" role="img" aria-label="Off"></span></div>
+</div></div>
+<div class="k-sec"><div class="k-card"><div class="k-row">Recent workouts <span class="k-muted">›</span></div></div></div>
+<div class="k-sec"><div class="k-card"><div class="k-row k-red">Disconnect Strava</div></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

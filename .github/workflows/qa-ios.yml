@@ -5,7 +5,9 @@ on:
     branches: ['claude/krok-app-qa-testing-*', 'claude/krok-improvements-overnight-*', 'claude/sharp-brown-*']
     paths: ['ios/**', '.github/workflows/qa-ios.yml']
   workflow_dispatch:
+  # Draft pull requests run no Mac jobs (docs/MAC_RUNNER.md).
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ['ios/**', '.github/workflows/qa-ios.yml']
 permissions:
   contents: read
@@ -14,7 +16,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   small-device:
-    runs-on: macos-latest
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:
@@ -27,43 +30,36 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tools
         run: |
-          brew install xcodegen
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install xcodegen
+          "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
       - name: Pick the smallest iPhone simulator
-        run: |
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)['devices']
-          names=[x['name'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
-          pref=[n for n in names if 'SE' in n] or [n for n in names if 'mini' in n] or [n for n in names if n.endswith('e')] or names
-          print(pref[0])")
-          echo "SIM_DEVICE=$DEVICE" >> "$GITHUB_ENV"
-          echo "Using $DEVICE"
+        run: '"$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" small'
       - name: Boot the simulator before the first UI launch
         run: |
-          xcrun simctl boot "$SIM_DEVICE" || true
-          xcrun simctl bootstatus "$SIM_DEVICE" -b
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
       - name: Generate project
         run: xcodegen generate --spec project.yml
       - name: QA UI tests
         run: |
           xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
-            -destination "platform=iOS Simulator,name=$SIM_DEVICE" \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -only-testing:HealthSyncUITests/QAUITests \
             -only-testing:HealthSyncUITests/AuditUITests/testLaunchPerformance \
             -resultBundlePath qa.xcresult \
+            -retry-tests-on-failure -test-iterations 2 -test-repetition-relaunch-enabled YES \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= | tee qa.log | grep -E "QA-|Test Case|error:|passed|failed"
           exit ${PIPESTATUS[0]}
       - name: QA UI tests (dark appearance)
         if: always() && !cancelled()
         run: |
-          xcrun simctl boot "$SIM_DEVICE" || true
+          xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl ui booted appearance dark
           TEST_RUNNER_QA_APPEARANCE=dark xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
-            -destination "platform=iOS Simulator,name=$SIM_DEVICE" \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -only-testing:HealthSyncUITests/QAUITests/testDarkModeScreens \
             -resultBundlePath qa-dark.xcresult \
+            -retry-tests-on-failure -test-iterations 2 -test-repetition-relaunch-enabled YES \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= | tee qa-dark.log | grep -E "QA-|Test Case|error:"
           exit ${PIPESTATUS[0]}
       - name: Export screenshots

@@ -25,6 +25,8 @@ jobs:
       # Intervals.icu OAuth app (docs/INTERVALS.md). Empty until Intervals.icu approves KROK's app; the feature stays off.
       INTERVALS_CLIENT_ID: ${{ secrets.INTERVALS_CLIENT_ID }}
       INTERVALS_CLIENT_SECRET: ${{ secrets.INTERVALS_CLIENT_SECRET }}
+      STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+      STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
     steps:
       - if: env.HAS_GCP != 'true'
         run: echo "::notice::Google Cloud secrets not set yet (docs/SETUP.md). Skipping deploy."

@@ -290,7 +290,8 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
         let complete: boolean | undefined;
         try {
           if (identity) {
-            const required = [...toolScopes(tool.name), ...(tool.name === 'get_workout_route' && args?.include_full_route === true ? ['health:routes:full'] : [])];
+            // Exact start/end points need no extra permission (owner decision, Dec 2026): route read access plus the user's explicit request.
+            const required = toolScopes(tool.name);
             if (required.some((s) => !identity.scopes.includes(s))) {
               return { isError: true, content: [{ type: 'text' as const, text: 'This connection does not have permission for that data. Reconnect KROK and grant the required permissions.' }],
                 _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${deps.oauth?.issuer}.well-known/oauth-protected-resource/mcp", error="insufficient_scope", scope="${required.join(' ')}"`] } };
@@ -298,6 +299,7 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
           }
           // Fresh for every tool: the stateless HTTP server's context is request-local.
           q.pendingUploadCheck = undefined;
+          q.readsFrom = undefined;
           const result = await withDeadline((async () => {
             await checkPendingUploads(q);
             return tool.run(q, args ?? {}, identity?.scopes);
@@ -386,7 +388,7 @@ export async function handleMcp(req: IncomingMessage & { body?: unknown }, res: 
       res.setHeader('Retry-After', '60'); return send(res, 429, { error: 'too_many_requests' });
     }
     await deps.connections.touch(uid, provider, now(), user.connections[provider]).catch(() => undefined);
-    const q: QueryDeps = { uid, meta: deps.meta, data: deps.data, incoming: deps.incoming, now, tz: user.tz ?? 'UTC', plans: deps.plans };
+    const q: QueryDeps = { uid, meta: deps.meta, data: deps.data, incoming: deps.incoming, now, tz: user.tz ?? 'UTC', plans: deps.plans, sharedFrom: user.healthAccess?.from ?? null };
     const server = buildServer(q, deps, provider, identity);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => { void transport.close(); void server.close(); });
@@ -425,7 +427,7 @@ export async function handleMcp(req: IncomingMessage & { body?: unknown }, res: 
 
   await deps.connections.touch(rec.uid, rec.provider, now(), user.connections[rec.provider]).catch(() => undefined);
 
-  const q: QueryDeps = { uid: rec.uid, meta: deps.meta, data: deps.data, incoming: deps.incoming, now, tz: user.tz ?? 'UTC', plans: deps.plans };
+  const q: QueryDeps = { uid: rec.uid, meta: deps.meta, data: deps.data, incoming: deps.incoming, now, tz: user.tz ?? 'UTC', plans: deps.plans, sharedFrom: user.healthAccess?.from ?? null };
   const server = buildServer(q, deps, rec.provider);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on('close', () => {

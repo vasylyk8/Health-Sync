@@ -13,7 +13,8 @@ export const OAUTH_SCOPES = ['health:workouts:read', 'health:daily:read', 'healt
 export const DEFAULT_SCOPES = ['health:workouts:read', 'health:daily:read', 'health:routes:read', 'offline_access'];
 const ACCESS_MS = 15 * 60_000;
 const GRANT_MS = 30 * 86_400_000;
-const REQUEST_MS = 10 * 60_000;
+// Long enough for a new user to install the app, connect Apple Health and come back to this page (was 10 minutes).
+const REQUEST_MS = 30 * 60_000;
 // Firebase Hosting forwards only __session to rewritten Cloud Functions.
 export const CONSENT_COOKIE = '__session';
 
@@ -112,7 +113,7 @@ export class KrokOAuth implements OAuthServerProvider {
     const p = this.pending(await this.store.get<Pending>(`oauthRequests/${hashToken(id)}`), csrf);
     return { clientName: p.name, provider: p.provider, callbackHost: new URL(p.redirectUri).hostname, scopes: p.scopes };
   }
-  async finishConsent(id: string, csrf: string, uid: string | undefined, approve: boolean, fullRoutes: boolean): Promise<string> {
+  async finishConsent(id: string, csrf: string, uid: string | undefined, approve: boolean): Promise<string> {
     if (!TOKEN_RE.test(id)) throw new InvalidGrantError('Invalid request.');
     const path = `oauthRequests/${hashToken(id)}`;
     return this.store.transaction(async (tx) => {
@@ -129,7 +130,8 @@ export class KrokOAuth implements OAuthServerProvider {
       if (!user || user.deleting) throw new InvalidGrantError('Open KROK on your iPhone and connect Apple Health before authorizing an assistant.');
       // Access tokens last 15 minutes, so every grant must be refreshable. ChatGPT requests only the per-tool
       // health scopes and never offline_access; without a refresh token it showed "Reconnect" after 15 minutes.
-      const scopes = [...new Set([...p.scopes.filter((s) => s !== 'health:routes:full' || fullRoutes), 'offline_access'])];
+      // health:routes:full is still accepted from older clients but grants nothing extra: exact routes need only route read access.
+      const scopes = [...new Set([...p.scopes, 'offline_access'])];
       const grantId = randomUUID(), code = generateToken(), connectedAt = this.now();
       const grant: Grant = { uid, clientId: p.clientId, provider: p.provider, scopes, generation: user.generation,
         epoch: user.oauthEpochs?.[p.provider] ?? 0, expires: connectedAt + (isReviewerUid(uid) ? LIMITS.reviewerGrantMs : GRANT_MS), revoked: false };
