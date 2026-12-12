@@ -46,6 +46,7 @@ import { disconnectIntervals as disconnectICU, intervalsCallback as handleInterv
 import { revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
+import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
 import { SyncedWorkoutLookup } from './strava/lookup.js';
 import { readStravaSecret } from './strava/secret.js';
 import { FirestoreStravaStore } from './strava/store.js';
@@ -100,6 +101,8 @@ const STRAVA_KMS_KEY = defineString('STRAVA_KMS_KEY', { default: '' });
 const STRAVA_SA = defineString('STRAVA_SA');
 const STRAVA_API_BASE_URL = defineString('STRAVA_API_BASE_URL', { default: 'https://www.strava.com/api/v3' });
 const STRAVA_ATHLETE_CAP = defineString('STRAVA_ATHLETE_CAP', { default: '10' });
+/** webhookVerifyToken(client secret), worked out at deploy: Strava's subscription check must be answered within 2 seconds. */
+const STRAVA_WEBHOOK_TOKEN = defineString('STRAVA_WEBHOOK_TOKEN', { default: '' });
 const stravaOffered = (uid: string) => stravaOfferedTo(uid, STRAVA_ENABLED.value(), STRAVA_TESTERS.value());
 
 initializeApp();
@@ -180,6 +183,7 @@ async function userGeneration(uid: string): Promise<number | null> {
 }
 const STRAVA_POLL_QUEUE = `locations/${REGION}/functions/stravaPollTask`;
 const STRAVA_REVOKE_QUEUE = `locations/${REGION}/functions/stravaRevokeTask`;
+const STRAVA_DEAUTH_QUEUE = `locations/${REGION}/functions/stravaDeauthTask`;
 const enqueueStravaPoll = async (uid: string, workoutId: string, connGen: number, delaySeconds: number, attempt = 0) => {
   const id = `sp-${createHash('sha256').update(`${uid}/${workoutId}/${connGen}/${attempt}`).digest('hex').slice(0, 32)}`;
   try { await getFunctions().taskQueue(STRAVA_POLL_QUEUE).enqueue({ uid, workoutId, connGen, attempt }, { scheduleDelaySeconds: delaySeconds, id }); }
@@ -536,6 +540,45 @@ export const stravaRevokeTask = onTaskDispatched(
     const { uid, tokens } = req.data as { uid?: unknown; tokens?: unknown };
     if (typeof uid !== 'string' || typeof tokens !== 'string') return;
     await revokeStrava({ client: await stravaClient(true), crypter: stravaCrypter() }, uid, tokens);
+  },
+);
+
+/**
+ * Strava's webhook (strava/deauth.ts): answers the subscription check, and queues a check when Strava says an athlete
+ * removed KROK. Always answers quickly (Strava waits 2 seconds); nothing from the request is logged.
+ */
+export const stravaWebhook = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 10, maxInstances: 3 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.method === 'GET') {
+    const token = STRAVA_WEBHOOK_TOKEN.value();
+    const challenge = token ? answerValidation(req.query as Record<string, unknown>, token) : null;
+    if (!challenge) { res.status(403).end(); return; }
+    res.status(200).json({ 'hub.challenge': challenge });
+    return;
+  }
+  if (req.method !== 'POST') { res.status(405).end(); return; }
+  const athleteKey = readDeauthEvent(req.body);
+  if (athleteKey) {
+    // One check per athlete per 10 minutes, however often the notice arrives.
+    const id = `sd-${createHash('sha256').update(`${athleteKey}/${Math.floor(Date.now() / 600_000)}`).digest('hex').slice(0, 32)}`;
+    try { await getFunctions().taskQueue(STRAVA_DEAUTH_QUEUE).enqueue({ athleteKey }, { id }); }
+    catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('strava problem', { check: 'deauth_enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
+  }
+  res.status(200).end();
+});
+
+/** Removes a connection Strava says the athlete removed, once Strava refuses its tokens; retried for about an hour. */
+export const stravaDeauthTask = onTaskDispatched(
+  { serviceAccount: STRAVA_SA, retryConfig: { maxAttempts: 6, minBackoffSeconds: 60, maxBackoffSeconds: 900 }, rateLimits: { maxConcurrentDispatches: 2, maxDispatchesPerSecond: 1 }, memory: '256MiB', timeoutSeconds: 120 },
+  async (req) => {
+    const { athleteKey } = req.data as { athleteKey?: unknown };
+    if (typeof athleteKey !== 'string' || !/^[0-9a-f]{64}$/.test(athleteKey)) return;
+    const d = deps();
+    await handleDeauth({
+      store: stravaStore(), userGeneration,
+      tokens: { store: stravaStore(), crypter: stravaCrypter(), client: await stravaClient(true), now: Date.now },
+      record: async (u, name, fields) => { await recordAnalyticsEvent(d.db, u, { name, ...fields }, Date.now(), {}, { server: true }); },
+    }, athleteKey);
   },
 );
 

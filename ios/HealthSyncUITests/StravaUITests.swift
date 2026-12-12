@@ -73,6 +73,8 @@ final class StravaUITests: XCTestCase {
         capture(app, "review-strava-consent")
         let connect = app.buttons["stravaConnect"]
         scrollTo(app, connect)
+        XCTAssertEqual(connect.label, "Connect with Strava", "Strava's official button reads as its words")
+        capture(app, "review-strava-connect-button")
         connect.tap()
 
         XCTAssertTrue(element(app, "stravaStatus").waitForExistence(timeout: 10))

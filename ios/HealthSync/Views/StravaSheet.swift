@@ -148,15 +148,20 @@ struct StravaSheet: View {
                 error = nil
                 Task { await model.connectStrava() }
             } label: {
-                HStack(spacing: 10) {
-                    Text(model.busy ? Copy.Strava.connecting : Copy.Strava.connect)
-                    if model.busy { ProgressView().tint(Theme.buttonText) }
-                }
+                // Strava's official "Connect with Strava" artwork, unmodified (brand guidelines), at its own size.
+                Image("StravaConnect")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 193, height: 48)
+                    .opacity(model.busy ? 0.5 : 1)
+                    .overlay { if model.busy { ProgressView() } }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PillButtonStyle())
+            .buttonStyle(.plain)
             .disabled(model.busy)
             .plainFormRow()
-            .listRowInsets(EdgeInsets())
+            .accessibilityLabel(model.busy ? Copy.Strava.connecting : Copy.Strava.connect)
             .accessibilityIdentifier("stravaConnect")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {

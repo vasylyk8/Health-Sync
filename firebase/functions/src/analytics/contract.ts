@@ -47,7 +47,8 @@ export const PRODUCT_EVENTS = [
 
 export const STRAVA_CONNECT_RESULTS = ['ok', 'cancelled', 'expired', 'missing_write_scope', 'capacity_full', 'error'] as const;
 export const STRAVA_PROMPT_ANSWERS = ['yes', 'no', 'timeout'] as const;
-export const STRAVA_DISCONNECT_REASONS = ['user', 'reconnect_needed'] as const;
+/** removed_on_strava: server only, the athlete removed KROK in Strava's own settings (strava/deauth.ts). */
+export const STRAVA_DISCONNECT_REASONS = ['user', 'reconnect_needed', 'removed_on_strava'] as const;
 export const STRAVA_DECISIONS = ['queued', 'skipped_type', 'skipped_apple_native', 'held_new_type', 'held_unknown_source', 'held_unsupported', 'blocked_strava_origin', 'blocked_manual'] as const;
 export const STRAVA_MODES = ['all', 'types'] as const;
 export const STRAVA_TYPE_BUCKETS = ['0', '1', '2-3', '4+'] as const;

@@ -44,6 +44,7 @@ STRAVA_KMS_KEY=$(cat /tmp/strava-key 2>/dev/null || true)
 STRAVA_SA=$(cat /tmp/strava-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
 STRAVA_API_BASE_URL=${STRAVA_API_BASE_URL:-https://www.strava.com/api/v3}
 STRAVA_ATHLETE_CAP=${STRAVA_ATHLETE_CAP:-10}
+STRAVA_WEBHOOK_TOKEN=$(if [[ -n "${STRAVA_CLIENT_SECRET:-}" ]]; then printf 'krok-strava-webhook:%s' "$STRAVA_CLIENT_SECRET" | sha256sum | cut -c1-32; fi)
 ENV
 cd "$ROOT/firebase"
 firebase_cli target:apply storage incoming "$INCOMING" >/dev/null
@@ -90,6 +91,10 @@ GOOGLE_OAUTH_ACCESS_TOKEN=$(TOKEN) node scripts/cost-check.mjs || echo "::warnin
 
 step "Live smoke test"
 "$ROOT/scripts/tasks/smoke.sh"
+
+step "Strava removal notices (webhook subscription; never blocks a deploy)"
+STRAVA_WEBHOOK_URL="https://$P.firebaseapp.com/strava/webhook" STRAVA_API_BASE_URL="${STRAVA_API_BASE_URL:-}" \
+  node "$ROOT/scripts/tasks/strava-webhook.mjs" || echo "::warning::Strava webhook subscription not confirmed; removals on Strava are noticed at the next upload instead"
 
 step "Monitoring"
 "$ROOT/scripts/tasks/monitoring.sh"

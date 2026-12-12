@@ -6,7 +6,8 @@
  *   users/{uid}/stravaDeliveries/{workoutId} one workout's delivery to Strava (Delivery)
  *   stravaOAuthStates/{sha256(state)}        a pending connect, single use, 10 minutes (expireAt TTL; purge removes by uid)
  *
- * KROK keeps no Strava activity id and no athlete data. The upload id Strava returns is kept only while KROK checks the
+ * KROK keeps no Strava activity id and no athlete data, except a one-way hash of the athlete id (athleteKey) so it can
+ * recognise Strava's notice that the athlete removed KROK (deauth.ts). The upload id Strava returns is kept only while KROK checks the
  * upload, and at most 7 days (Strava API Policy §6.2); Strava's error text is never stored, only KROK's enum.
  */
 import { createHash } from 'node:crypto';
@@ -36,6 +37,8 @@ export interface StravaConnection {
   /** Only workouts that end after this are pushed (no backfill). */
   connectedAt: number;
   settings: StravaSettings;
+  /** sha256 of the Strava athlete id (athleteKeyOf); absent on connections made before it was kept. */
+  athleteKey?: string;
   /** A token refresh in progress holds this lease (Strava rotates refresh tokens: two refreshes would lose one). */
   refreshLeaseUntil: number;
   updatedAt: number;
@@ -76,6 +79,8 @@ export const CLAIM_STALE_MS = 10 * 60_000;
 export interface OAuthState { uid: string; userGen: number; expireAt: number }
 
 export const stateKey = (state: string) => createHash('sha256').update(state).digest('hex');
+/** The stored form of a Strava athlete id: enough to match a deauthorization notice, not to look anyone up on Strava. */
+export const athleteKeyOf = (athleteId: string) => createHash('sha256').update(`krok-strava-athlete:${athleteId}`).digest('hex');
 
 export interface ConnGuard { uid: string; generation: number; connGen: number }
 
@@ -87,7 +92,14 @@ export interface StravaStore {
   /** Reads and deletes a state in one step: a second use finds nothing. */
   takeState(key: string): Promise<OAuthState | null>;
   /** Creates or replaces the connection. Null when the account is missing, being deleted, or its generation changed. */
-  connect(uid: string, userGen: number, tokens: string, now: number): Promise<ConnGuard | null>;
+  connect(uid: string, userGen: number, tokens: string, now: number, athleteKey?: string | null): Promise<ConnGuard | null>;
+  /**
+   * Users whose connection may belong to this athlete: the ones stored with this athleteKey, or, when there are none,
+   * every connection made before athlete keys were kept (they are checked one by one).
+   */
+  usersForAthlete(athleteKey: string): Promise<string[]>;
+  /** Removes the connection only if it is still this one (connGen); true when it was removed. */
+  removeIf(uid: string, connGen: number): Promise<boolean>;
   /** Removes the connection; returns the token ciphertext it held (to revoke) or null. */
   disconnect(uid: string): Promise<string | null>;
   setSettings(uid: string, s: StravaSettings, now: number): Promise<boolean>;
@@ -145,7 +157,7 @@ export class FirestoreStravaStore implements StravaStore {
     });
   }
 
-  async connect(uid: string, userGen: number, tokens: string, now: number) {
+  async connect(uid: string, userGen: number, tokens: string, now: number, athleteKey?: string | null) {
     return this.db.runTransaction(async (tx) => {
       const [user, old] = await Promise.all([tx.get(this.userRef(uid)), tx.get(this.connRef(uid))]);
       const u = user.data() as UserDoc | undefined;
@@ -156,9 +168,29 @@ export class FirestoreStravaStore implements StravaStore {
         provider: 'strava', connGen, tokens, status: 'ok', connectedAt: now,
         // A reconnect keeps the user's choices.
         settings: prev?.settings ?? DEFAULT_SETTINGS, refreshLeaseUntil: 0, updatedAt: now,
+        ...(athleteKey ? { athleteKey } : {}),
       };
       tx.set(this.connRef(uid), conn);
       return { uid, generation: u.generation, connGen };
+    });
+  }
+
+  async usersForAthlete(athleteKey: string) {
+    const integ = this.db.collectionGroup('integrations');
+    const owner = (d: { ref: { parent: { parent: { id: string } | null } } }) => d.ref.parent.parent?.id;
+    const match = await integ.where('athleteKey', '==', athleteKey).limit(5).get();
+    const found = match.docs.map(owner).filter((u): u is string => !!u);
+    if (found.length) return found;
+    const all = await integ.where('provider', '==', 'strava').limit(500).get();
+    return all.docs.filter((d) => !d.get('athleteKey')).map(owner).filter((u): u is string => !!u);
+  }
+
+  async removeIf(uid: string, connGen: number) {
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(this.connRef(uid));
+      if (!snap.exists || (snap.data() as StravaConnection).connGen !== connGen) return false;
+      tx.delete(this.connRef(uid));
+      return true;
     });
   }
 
