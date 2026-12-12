@@ -107,5 +107,5 @@ Form: https://share.hsforms.com/1VXSwPUYqSH6IxK0y51FjHwcnkd8 (HubSpot; linked fr
 
 **App Store privacy answers:** "Health & Fitness" and "Precise Location" are shared with a third party (Strava) when the user turns it on; not used for tracking.
 
-**Privacy policy, "How long we keep it" (addition to the Strava line, needs owner approval):**
+**Privacy policy, "How long we keep it" (approved by the owner and published 12 Dec 2026):**
 > While you're connected, KROK also keeps a scrambled, one-way form of your Strava account number, so it can tell when you remove KROK in Strava's own settings. It is deleted when you disconnect or delete your account.

@@ -2,7 +2,7 @@
 
 Your training data is personal. This page explains, in plain language, exactly what KROK collects, why, who can see it, and how you stay in control.
 
-_Last updated: 11 December 2026. Data controller: 2ndOp Inc, Toronto, Canada · support@2ndopinions.ai._
+_Last updated: 12 December 2026. Data controller: 2ndOp Inc, Toronto, Canada · support@2ndopinions.ai._
 
 ## At a glance
 
@@ -95,7 +95,7 @@ We share your data only with the recipients below, and only for the reasons give
 We keep your health data until you delete it (**••• menu → Delete All My Data**, completed within 24 hours). If you stop using KROK, we delete it automatically **one year after your last sync**.
 
 - App diagnostics and access logs (which tool was used and when, with no health values) are kept for 90 days. One-time setup milestones are deleted with your account. Daily usage totals are counts and durations only, with no account identifiers.
-- If you connect Strava, KROK keeps a record of which workouts it sent and when (no measurements), so it never sends one twice, until you delete your account. Strava's upload status for a workout is deleted within 7 days.
+- If you connect Strava, KROK keeps a record of which workouts it sent and when (no measurements), so it never sends one twice, until you delete your account. Strava's upload status for a workout is deleted within 7 days. While you're connected, KROK also keeps a scrambled, one-way form of your Strava account number, so it can tell when you remove KROK in Strava's own settings. It is deleted when you disconnect or delete your account.
 
 - If you said yes to "Help us build a better KROK", your profile is kept while that setting is on (rebuilt daily) and deleted when you turn it off or delete your account. Your consent answers are kept until your account is deleted. The log of our team's access to individual profiles (which profile and when, no health data) is kept for one year.
 
