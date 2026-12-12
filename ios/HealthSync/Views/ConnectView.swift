@@ -170,6 +170,31 @@ struct ConnectView: View {
         .motion(Motion.smooth, value: activeEdition != nil)
     }
 
+    /// Three assistants share one row with names only ("ChatGPT", "Claude", "Gemini"). When the names don't fit
+    /// (large text sizes), they stack as full-width "Connect …" pills instead of being cut off.
+    @ViewBuilder private var providerButtons: some View {
+        if model.providers.count > 2 {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(model.providers) { provider in
+                        ProviderPill(provider: provider, setUp: model.isSetUp(provider), compact: true) { selected = provider }
+                    }
+                }
+                VStack(spacing: 12) {
+                    ForEach(model.providers) { provider in
+                        ProviderPill(provider: provider, setUp: model.isSetUp(provider)) { selected = provider }
+                    }
+                }
+            }
+        } else {
+            HStack(spacing: 12) {
+                ForEach(model.providers) { provider in
+                    ProviderPill(provider: provider, setUp: model.isSetUp(provider)) { selected = provider }
+                }
+            }
+        }
+    }
+
     private var footer: some View {
         VStack(alignment: .leading, spacing: 0) {
             progress
@@ -184,12 +209,7 @@ struct ConnectView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 24)
             }
-            // Three assistants share one row: the pills drop "Connect" so each name fits.
-            HStack(spacing: model.providers.count > 2 ? 8 : 12) {
-                ForEach(model.providers) { provider in
-                    ProviderPill(provider: provider, setUp: model.isSetUp(provider), compact: model.providers.count > 2) { selected = provider }
-                }
-            }
+            providerButtons
             .padding(.top, showRecentReady ? 16 : 24)
             .padding(.bottom, showServices ? 0 : 24)
             // Strava, Final Surge and Intervals.icu: small outlined chips under the assistant buttons, a lesser action.
