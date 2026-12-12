@@ -1,11 +1,12 @@
 # Turns the failures that matter into the "A KROK check failed" alert email (docs/ALERTS.md), so the owner can switch off
 # GitHub's own "Run failed" emails, which are mostly checks failing while an agent is still working on a branch.
-# Alerts on: a failed server deploy from main, a failed post-deploy sign-in check, and a failed scheduled check
-# (hourly connector check, nightly daily-metrics check, weekly AI-answer evals, weekly usage cross-check).
+# Alerts on: a failed server deploy from main, a failed post-deploy sign-in check, a failed iPhone check of main after a
+# merge (ios-ci: it alone runs the connection-screen and accessibility tests), and a failed scheduled check
+# (hourly connector check, nightly daily-metrics check, nightly small-iPhone QA check, weekly AI-answer evals, weekly usage cross-check).
 name: check-alerts
 on:
   workflow_run:
-    workflows: [deploy, reviewer-provision, connector-check, daily-check, evals, usage-crosscheck]
+    workflows: [deploy, reviewer-provision, ios-ci, connector-check, daily-check, qa-ios, evals, usage-crosscheck]
     types: [completed]
 permissions:
   contents: read
@@ -15,6 +16,7 @@ jobs:
     if: >-
       github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main' && (
         (github.event.workflow_run.name == 'deploy' && github.event.workflow_run.event == 'push') ||
+        (github.event.workflow_run.name == 'ios-ci' && github.event.workflow_run.event == 'push') ||
         (github.event.workflow_run.name == 'reviewer-provision' && github.event.workflow_run.event == 'workflow_run') ||
         github.event.workflow_run.event == 'schedule')
     runs-on: ubuntu-latest

@@ -2,7 +2,7 @@
 everything that can run on the laptop runs there; a check that fails moves to GitHub, the others stay). Run by
 .github/workflows/laptop-fallback.yml; see docs/MAC_RUNNER.md.
 
-  laptop-fallback.py event   after an ios-ci, qa-ios or daily-check run of a pull request ends in failure (or was
+  laptop-fallback.py event   after an ios-ci or daily-check run of a pull request ends in failure (or was
                              stopped) on the laptop (RUN_ID, HEAD_SHA, HEAD_BRANCH, HEAD_REPO): that run is re-run in
                              full. A re-run goes to GitHub's Macs (scripts/ci/pick-mac.py). The change's other checks
                              stay where they are.
@@ -15,7 +15,7 @@ GITHUB_TOKEN (actions: write) and, for the sweep, RUNNER_STATUS_TOKEN (read-only
 import datetime, json, os, sys, time, urllib.request
 
 REPO = os.environ["REPO"]
-CHECKS = {"ios-ci", "qa-ios", "daily-check"}
+CHECKS = {"ios-ci", "daily-check"}
 LAPTOP_LABEL = "krok-mac"
 
 def api(path, method="GET", token=None):

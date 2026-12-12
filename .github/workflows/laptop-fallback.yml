@@ -4,7 +4,7 @@
 name: laptop-fallback
 on:
   workflow_run:
-    workflows: [ios-ci, qa-ios, daily-check]
+    workflows: [ios-ci, daily-check]
     types: [completed]
   schedule:
     - cron: '*/10 * * * *'
