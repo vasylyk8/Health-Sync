@@ -14,10 +14,12 @@ Status (2026-12-12): owner joined the Connected Apps Platform preview waitlist. 
 - **Gate:** only internal accounts (`analytics.internal`, set by the `analytics-internal` task) and `krok-reviewer-*` can approve a Gemini connection (`geminiAllowed` in `firebase/functions/src/auth/oauth.ts`). Everyone else sees "KROK is not available in Gemini yet." Remove the gate only after the privacy policy, terms and consent copy name Google/Gemini and the owner approves them.
 - The iPhone app has no Gemini entry and cannot disconnect a Gemini connection; revoke via account deletion or the grant expiry until the app adds it.
 
-- Gemini registers a **confidential** client (2026-12-12: its first `/register` got 400 from the public-only rule). KROK accepts
-  `client_secret_basic` / `client_secret_post` for Gemini callbacks only, stores only a hash of the secret and checks it
-  before the SDK's token and revocation handlers. Claude, ChatGPT and loopback clients stay public PKCE clients. PKCE is
-  required for everyone. Rejected registrations log the reason (`oauth registration rejected`).
+- What Gemini actually sends (production log, 2026-12-12): a **public** client (`token_endpoint_auth_method: none`), grants
+  `authorization_code refresh_token`, no scope, no `resource`, and **six** callbacks
+  (`oauth-redirect[-sandbox|-test].googleusercontent.com/{r,a}/user_bound_custom-mcp-<id>`). KROK allows up to 10 callbacks
+  (each must pass the allowlist) and lets Gemini clients omit `resource` (a value sent must still match; Claude and ChatGPT
+  must send it). Confidential Gemini registrations (`client_secret_basic`/`_post`) are also accepted, with only a hash of the
+  secret stored. PKCE is required for everyone. Rejected registrations log the reason (`oauth registration rejected`).
 - Custom-app link that pre-fills the URL (works, owner-tested 2026-12-12):
   `https://gemini.google.com/customize/connectors?pli=1&mcp_url=https://krok-1d60a.firebaseapp.com/mcp`.
   Custom apps: US, 18+, personal Google account, Gemini History on, English; added only on a computer, then usable on the phone.

@@ -90,7 +90,8 @@ export class KrokOAuth implements OAuthServerProvider {
   /** Gemini (Google Connected Apps) registers confidential clients; Claude, ChatGPT and loopback clients stay public PKCE clients.
    * PKCE is required for every client. Only a hash of a client secret is stored; the secret is returned once. */
   private async register(client: Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>): Promise<OAuthClientInformationFull> {
-      if (client.redirect_uris.length < 1 || client.redirect_uris.length > 5) throw new InvalidClientMetadataError('Provide 1–5 callback URLs.');
+      // Gemini registers six callbacks (3 hosts x /r and /a); each must still pass the allowlist.
+      if (client.redirect_uris.length < 1 || client.redirect_uris.length > 10) throw new InvalidClientMetadataError('Provide 1–10 callback URLs.');
       const providers = client.redirect_uris.map((u) => callbackProvider(u, client.client_name));
       if (new Set(providers).size !== 1) throw new InvalidClientMetadataError('Do not mix assistant callbacks.');
       // RFC 7591: an omitted method means client_secret_basic.
@@ -126,11 +127,14 @@ export class KrokOAuth implements OAuthServerProvider {
     if (scopes.includes('health:routes:full') && !scopes.includes('health:routes:read')) throw new InvalidScopeError('Full routes also require route-read permission.');
     return scopes;
   }
-  private audience(resource?: URL): void {
+  /** Gemini may omit the RFC 8707 resource parameter; KROK has one resource, so a missing value means this one.
+   * Any value sent must still match exactly, and other clients must send it. */
+  private audience(resource: URL | undefined, client?: Pick<OAuthClientInformationFull, 'redirect_uris'>): void {
+    if (!resource && client?.redirect_uris.length && client.redirect_uris.every((u) => { try { return callbackProvider(u) === 'gemini'; } catch { return false; } })) return;
     if (resource?.href !== this.resource) throw new InvalidRequestError('resource must match the canonical KROK MCP endpoint.');
   }
   async authorize(client: OAuthClientInformationFull, params: AuthorizationParams, res: Response): Promise<void> {
-    this.audience(params.resource);
+    this.audience(params.resource, client);
     if (!/^[A-Za-z0-9_-]{43}$/.test(params.codeChallenge)) throw new InvalidRequestError('A valid S256 PKCE challenge is required.');
     if ((params.state?.length ?? 0) > 1024) throw new InvalidRequestError('State is too long.');
     const id = generateToken(), csrf = generateToken();
@@ -205,11 +209,11 @@ export class KrokOAuth implements OAuthServerProvider {
     return c.challenge;
   }
   async exchangeAuthorizationCode(client: OAuthClientInformationFull, code: string, _verifier?: string, redirectUri?: string, resource?: URL): Promise<OAuthTokens> {
-    this.audience(resource);
+    this.audience(resource, client);
     return this.exchange(client, code, 'code', undefined, redirectUri);
   }
   async exchangeRefreshToken(client: OAuthClientInformationFull, token: string, scopes?: string[], resource?: URL): Promise<OAuthTokens> {
-    this.audience(resource);
+    this.audience(resource, client);
     return this.exchange(client, token, 'refresh', scopes);
   }
   private async exchange(client: OAuthClientInformationFull, token: string, kind: 'code' | 'refresh', requested?: string[], redirectUri?: string): Promise<OAuthTokens> {

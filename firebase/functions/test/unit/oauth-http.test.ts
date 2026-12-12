@@ -179,6 +179,45 @@ describe('Public OAuth HTTP boundary', () => {
     expect((await form(refresh)).status).toBe(401);
     expect((await form({ ...refresh, client_secret: client.client_secret })).status).toBe(200);
   });
+  it('accepts the exact public registration Gemini sends (six callbacks, method none) and completes PKCE without a secret', async () => {
+    const id = 'user_bound_custom-mcp-5c8eb145022d52f3491c96c2';
+    const callbacks = ['oauth-redirect-sandbox', 'oauth-redirect-test', 'oauth-redirect'].flatMap((h) => ['r', 'a'].map((k) => `https://${h}.googleusercontent.com/${k}/${id}`));
+    const user = await store.get<Record<string, unknown>>(`users/${env.uid}`);
+    await store.set(`users/${env.uid}`, { ...user, analytics: { internal: true } });
+    const registration = await post('/register', { redirect_uris: callbacks, token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }, { 'user-agent': 'OpenAuth' });
+    expect(registration.status).toBe(201);
+    const client = await registration.json() as { client_id: string; client_secret?: string; token_endpoint_auth_method: string };
+    expect(client.token_endpoint_auth_method).toBe('none');
+    expect(client.client_secret).toBeUndefined();
+    const redirect = callbacks[4]!, verifier = generateToken();
+    // Gemini may omit `resource`; a wrong one is still refused.
+    const params = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: redirect,
+      code_challenge: pkceChallenge(verifier), code_challenge_method: 'S256', scope: DEFAULT_SCOPES.join(' '), state: 's' });
+    const wrong = await fetch(`${base}/authorize?${params}&resource=${encodeURIComponent('https://evil.test/mcp')}`, { redirect: 'manual' });
+    expect(new URL(wrong.headers.get('location')!).searchParams.get('error')).toBe('invalid_request');
+    const started = await fetch(`${base}/authorize?${params}`, { redirect: 'manual' });
+    expect(started.headers.get('location')).toMatch(/^https:\/\/krok\.test\/connect\?request=/);
+    const cookie = started.headers.get('set-cookie')!.split(';')[0]!, request = new URL(started.headers.get('location')!).searchParams.get('request')!;
+    const consent = await post('/oauth/consent', { request, approve: true }, { origin: 'https://krok.test', cookie, authorization: 'Bearer apple' });
+    expect(consent.status).toBe(200);
+    const back = new URL((await consent.json() as { redirect: string }).redirect);
+    expect(back.origin + back.pathname).toBe(redirect);
+    const issued = await fetch(`${base}/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: client.client_id, code: back.searchParams.get('code')!, redirect_uri: redirect, code_verifier: verifier }) });
+    expect(issued.status).toBe(200);
+    const { refresh_token } = await issued.json() as { refresh_token: string };
+    const refreshed = await fetch(`${base}/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', client_id: client.client_id, refresh_token }) });
+    expect(refreshed.status).toBe(200);
+    expect((await post('/register', { redirect_uris: [...callbacks, ...callbacks], token_endpoint_auth_method: 'none' })).status).toBe(400);
+  });
+  it('still requires Claude to send the resource parameter', async () => {
+    const registration = await post('/register', { redirect_uris: [callback], client_name: 'Claude', token_endpoint_auth_method: 'none' });
+    const { client_id } = await registration.json() as { client_id: string };
+    const params = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: callback, code_challenge: pkceChallenge(generateToken()), code_challenge_method: 'S256' });
+    const refused = await fetch(`${base}/authorize?${params}`, { redirect: 'manual' });
+    expect(new URL(refused.headers.get('location')!).searchParams.get('error')).toBe('invalid_request');
+  });
   it('keeps Claude and ChatGPT callbacks public-only', async () => {
     for (const method of ['client_secret_post', 'client_secret_basic', undefined]) {
       const response = await post('/register', { redirect_uris: [callback], client_name: 'Claude', ...(method ? { token_endpoint_auth_method: method } : {}) });
