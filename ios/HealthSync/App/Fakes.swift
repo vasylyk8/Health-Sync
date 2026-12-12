@@ -17,8 +17,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
         self.autoSetUp = autoSetUp
     }
     func hasAppleAccount() async -> Bool { lock.withLock { appleLinked } }
-    /// Accepts the UI-test stand-in for Apple's sheet without linking: UI tests that follow onboarding see the "Sign in with
-    /// Apple first" setup page; the linked path (the assistant's listing) is covered by launching with `-appleLinked`.
+    /// Accepts the UI-test stand-in for Apple's sheet without linking (`-appleLinked` launches as a linked account).
     func linkAppleAccount(_ result: AppleSignInResult, allowExistingAccount: Bool, replacingFreshAccount freshUid: String?) async throws {}
 
     /// UI tests only: the reviewer sign-in accepts one fixed pair.

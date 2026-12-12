@@ -31,4 +31,4 @@ step "candidates: server failures (HTTP 5xx) by service (last ${DAYS} days)"
 gcloud logging read 'resource.type="cloud_run_revision" AND httpRequest.status>=500' --freshness="${DAYS}d" --limit=20000 \
   --format='value(resource.labels.service_name,httpRequest.status)' | sort | uniq -c | sort -rn | head -15 || true
 windows "People can't sign in (authorization 5xx)" 'resource.type="cloud_run_revision" AND resource.labels.service_name="authorization" AND httpRequest.status>=500' 1
-windows "Assistants can't read KROK data (mcp 5xx)" 'resource.type="cloud_run_revision" AND resource.labels.service_name="mcp" AND httpRequest.status>=500' 4
+windows "Assistants can't read KROK data (mcp 5xx)" 'resource.type="cloud_run_revision" AND resource.labels.service_name="mcp" AND httpRequest.status>=500' 2

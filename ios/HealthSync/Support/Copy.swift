@@ -361,10 +361,6 @@ enum Copy {
         static func authorizeTitle(_ name: String) -> String { "Authorize KROK in \(name)" }
         static let oauthSignInTitle = "Sign in with Apple"
         static let oauthSignInDetail = "Use the same Apple Account, then tap Allow access."
-        static let pluginSignInTitle = "Sign in with Apple first"
-        static func pluginSignInBody(_ name: String) -> String {
-            "\(name) finds your data through your Apple Account. Sign in here, then use the same Apple Account in \(name)."
-        }
         static func pluginOpenTitle(_ name: String) -> String { "Open KROK in \(name)" }
         static func pluginOpenButton(_ name: String) -> String { "Open in \(name)" }
         static let pluginConnectTitle = "Tap Connect"

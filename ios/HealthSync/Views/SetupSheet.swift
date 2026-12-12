@@ -1,8 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Consent (always first, naming the company and the data), then Sign in with Apple if needed, then the assistant's own
-/// KROK listing. Closes itself once the assistant connects.
+/// Consent (always first, naming the company and the data), then the assistant's own KROK listing. Closes itself once the assistant connects.
 struct SetupSheet: View {
     let provider: AIProvider
     @EnvironmentObject var model: AppModel
@@ -10,12 +9,11 @@ struct SetupSheet: View {
     @State private var webPage: WebPage?
     @State private var consented = false
     @State private var confirmDisconnect = false
-    @State private var signInError: String?
     /// Set while the person is connecting: once the assistant connects, the sheet shows the check mark and closes itself
     /// instead of jumping to the connected page.
     @State private var waitingForSetUp = false
 
-    private enum Screen: Equatable { case consent, connected, plugin, signInFirst }
+    private enum Screen: Equatable { case consent, connected, plugin }
 
     /// Pages fade in with a short rise and fade out in place.
     private static let pageTransition = AnyTransition.asymmetric(
@@ -26,15 +24,15 @@ struct SetupSheet: View {
         if model.isSetUp(provider) && !waitingForSetUp { return .connected }
         // App Review 5.1.2(i): nothing is shared with an AI company before the person allows it here.
         if !consented { return .consent }
-        // The assistant's listing finds the data through the Apple Account.
-        return model.appleAccountLinked ? .plugin : .signInFirst
+        // The assistant's listing finds the data through the Apple Account, which every account on Home has signed in with.
+        return .plugin
     }
 
     private var title: String {
         switch screen {
         case .consent: return Copy.Sheet.consentTitle(provider.name)
         case .connected: return Copy.Sheet.connectedTitle(provider.name)
-        case .plugin, .signInFirst: return Copy.Sheet.connectTitle(provider.name)
+        case .plugin: return Copy.Sheet.connectTitle(provider.name)
         }
     }
 
@@ -45,7 +43,6 @@ struct SetupSheet: View {
             case .consent: consentView.transition(Self.pageTransition)
             case .connected: connectedView.transition(Self.pageTransition)
             case .plugin: pluginView.transition(Self.pageTransition)
-            case .signInFirst: signInFirstView.transition(Self.pageTransition)
             }
         }
         .motion(Motion.smooth, value: screen)
@@ -128,7 +125,7 @@ struct SetupSheet: View {
         }
     }
 
-    /// Records the consent, then continues to Sign in with Apple or the assistant's listing.
+    /// Records the consent, then continues to the assistant's listing.
     private func allow() {
         model.recordAIConsent(provider)
         waitingForSetUp = true
@@ -196,44 +193,6 @@ struct SetupSheet: View {
         Task { @MainActor in
             let opened = await UIApplication.shared.open(url, options: [.universalLinksOnly: true])
             if !opened { webPage = WebPage(url: url) }
-        }
-    }
-
-    /// For accounts made before Sign in with Apple was required. Once linked, the sheet moves on to the plugin steps.
-    private var signInFirstView: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(Copy.Sheet.pluginSignInTitle)
-                        .bodyText(.semibold)
-                        .foregroundStyle(Theme.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(Copy.Sheet.pluginSignInBody(provider.name))
-                        .bodyText()
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 24)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            VStack(spacing: 12) {
-                if let signInError {
-                    Label(signInError, systemImage: "exclamationmark.triangle.fill")
-                        .smallText()
-                        .foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("signInError")
-                }
-                AppleSignInButton()
-            }
-            .padding(.vertical, 16)
-        }
-        // The app-level alert sits underneath this sheet, so show a failed sign-in here instead.
-        .onChange(of: model.errorMessage) { _, message in
-            guard let message else { return }
-            signInError = message
-            model.errorMessage = nil
         }
     }
 

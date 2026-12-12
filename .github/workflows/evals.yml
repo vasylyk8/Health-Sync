@@ -1,5 +1,5 @@
 # Weekly: real Claude and ChatGPT answer fixed questions through the live connector.
-# A failure emails the repository owner (GitHub's default for failed scheduled runs).
+# A failed scheduled run sends the "A KROK check failed" alert email (check-alerts.yml, docs/ALERTS.md).
 name: evals
 on:
   schedule:

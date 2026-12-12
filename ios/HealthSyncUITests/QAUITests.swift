@@ -98,7 +98,7 @@ final class QAUITests: XCTestCase {
         openClaudeSteps(app)
         audit(app, "consent")
         tapContinue(app)
-        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["openPlugin"].waitForExistence(timeout: 5))
         audit(app, "steps")
     }
 
@@ -118,7 +118,7 @@ final class QAUITests: XCTestCase {
         shot("qa-xxxl-03-consent")
         print("QA-FLOW xxxl consentContinue hittable without scrolling: \(app.buttons["consentContinue"].isHittable)")
         tapContinue(app)
-        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["openPlugin"].waitForExistence(timeout: 5))
         shot("qa-xxxl-04-steps")
         audit(app, "steps-xxxl")
     }
@@ -136,7 +136,7 @@ final class QAUITests: XCTestCase {
         openClaudeSteps(app)
         shot("qa-dark-03-consent")
         tapContinue(app)
-        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["openPlugin"].waitForExistence(timeout: 5))
         shot("qa-dark-04-steps")
         audit(app, "steps-dark")
     }
@@ -177,12 +177,12 @@ final class QAUITests: XCTestCase {
         app.signInThroughAccountPage()
         openClaudeSteps(app)
         tapContinue(app)
-        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["openPlugin"].waitForExistence(timeout: 5))
         app.buttons["Close"].tap()
         XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 5))
         app.buttons["provider.claude"].tap()
-        // Onboarding in the fakes does not link an Apple Account, so setup resumes at "Sign in with Apple first".
-        let resumed = app.buttons["appleSignIn"].waitForExistence(timeout: 5)
+        // Either still waiting (listing step) or already set up (the fake backend connects about 6 s after the sheet waits).
+        let resumed = app.buttons["openPlugin"].waitForExistence(timeout: 5) || app.buttons["disconnect"].exists
         XCTAssertTrue(resumed)
         XCTAssertFalse(app.buttons["consentContinue"].exists, "consent should not be asked twice")
     }
@@ -243,7 +243,7 @@ final class QAUITests: XCTestCase {
             cont.tap()
             print("QA-FLOW consentContinue still tappable after first tap (no busy/disabled state)")
         }
-        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["openPlugin"].waitForExistence(timeout: 5))
     }
 
     /// After "Delete All My Data" the user must be able to connect again without restarting.

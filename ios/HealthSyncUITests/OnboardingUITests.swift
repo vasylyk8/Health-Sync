@@ -51,31 +51,17 @@ final class OnboardingUITests: XCTestCase {
         snapshot("03c-Home-Medal-Ask")
     }
 
-    /// Opens a provider's setup sheet until it shows the assistant's listing step. The account state loads a moment after
-    /// launch, so the first try can land on "Sign in with Apple first": close and reopen. Returns whether consent naming
-    /// the company was shown on the way (it is skipped when an earlier test already allowed it).
-    @discardableResult
-    private func openListingStep(_ app: XCUIApplication, _ provider: String, company: String) -> Bool {
+    /// Opens a provider's setup sheet and goes through consent (shown unless an earlier test already allowed it, and naming
+    /// the company receiving the data: App Review 5.1.2(i)) to the assistant's listing step.
+    private func openListingStep(_ app: XCUIApplication, _ provider: String, company: String) {
         let row = app.buttons["provider.\(provider)"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
-        var listing = false
-        var sawConsent = false
-        for _ in 0..<10 where !listing {
-            row.tap()
-            // The consent screen always comes first (App Review 5.1.2(i)) and names the company receiving the data.
-            if app.buttons["consentContinue"].waitForExistence(timeout: 3) {
-                XCTAssertTrue(app.staticTexts["consentRecipient"].label.contains(company), "the consent names the company")
-                sawConsent = true
-                app.buttons["consentContinue"].tap()
-            }
-            listing = app.buttons["openPlugin"].waitForExistence(timeout: 3)
-            if !listing {
-                if app.buttons["Close"].waitForExistence(timeout: 2) { app.buttons["Close"].tap() }
-                _ = row.waitForExistence(timeout: 2)
-            }
+        row.tap()
+        if app.buttons["consentContinue"].waitForExistence(timeout: 10) {
+            XCTAssertTrue(app.staticTexts["consentRecipient"].label.contains(company), "the consent names the company")
+            app.buttons["consentContinue"].tap()
         }
-        XCTAssertTrue(listing, "a linked account is sent to KROK's listing in \(provider)")
-        return sawConsent
+        XCTAssertTrue(app.buttons["openPlugin"].waitForExistence(timeout: 10), "setup goes to KROK's listing in \(provider)")
     }
 
     func testClaudeSendsAnAppleAccountToTheDirectory() {
@@ -86,14 +72,12 @@ final class OnboardingUITests: XCTestCase {
         snapshot("05-Claude-Directory")
     }
 
-    func testClaudeAsksAnAccountWithoutAppleToSignInFirst() {
+    /// Every account on Home has signed in with Apple, so setup never asks again, even in the moment after launch before
+    /// the app has confirmed the account with the server (launched here without `-appleLinked`).
+    func testSetupGoesStraightToTheListing() {
         let app = launch(["-onboarded", "-noAutoSetUp"])
-        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
-        app.buttons["provider.claude"].tap()
-        if app.buttons["consentContinue"].waitForExistence(timeout: 10) { app.buttons["consentContinue"].tap() }
-        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 10), "Sign in with Apple comes before the directory")
-        XCTAssertFalse(app.buttons["copyLink"].exists, "no private link for Claude")
-        XCTAssertFalse(app.buttons["openPlugin"].exists, "the directory needs the Apple Account first")
+        openListingStep(app, "claude", company: "Anthropic")
+        XCTAssertFalse(app.buttons["appleSignIn"].exists, "no second Sign in with Apple")
     }
 
     func testChatGPTSendsAnAppleAccountToThePlugin() {
@@ -102,17 +86,6 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertFalse(app.buttons["copyOAuthURL"].exists, "no custom connector steps for ChatGPT")
         XCTAssertFalse(app.buttons["copyLink"].exists, "no private link for ChatGPT")
         snapshot("07-ChatGPT-Plugin")
-    }
-
-    func testChatGPTAsksAnAccountWithoutAppleToSignInFirst() {
-        let app = launch(["-onboarded", "-noAutoSetUp"])
-        XCTAssertTrue(app.buttons["provider.chatgpt"].waitForExistence(timeout: 10))
-        app.buttons["provider.chatgpt"].tap()
-        if app.buttons["consentContinue"].waitForExistence(timeout: 10) { app.buttons["consentContinue"].tap() }
-        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 10), "Sign in with Apple comes before the plugin")
-        XCTAssertFalse(app.buttons["copyLink"].exists, "no private link for ChatGPT")
-        XCTAssertFalse(app.buttons["openPlugin"].exists, "the plugin needs the Apple Account first")
-        snapshot("08-ChatGPT-Sign-In-First")
     }
 
     func testAccountPageFollowsHealthAndIsRequired() {

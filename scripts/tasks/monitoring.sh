@@ -64,7 +64,18 @@ log_policy() { # display metric threshold
       \"comparison\":\"COMPARISON_GT\",\"thresholdValue\":$3,\"duration\":\"0s\",
       \"aggregations\":[{\"alignmentPeriod\":\"600s\",\"perSeriesAligner\":\"ALIGN_SUM\",\"crossSeriesReducer\":\"REDUCE_SUM\"}]}}]}"
 }
-log_policy "Server errors" hs_errors 10
+# "Server errors" (any ERROR log, more than 10 in 10 minutes) was replaced by the specific alerts below: it said nothing
+# about what broke, and the sign-in outage of 2026-12-12 stayed under it. Remove it where it still exists.
+OLD_ERRORS_POLICY=$(gcloud alpha monitoring policies list --filter='displayName="Server errors"' --format='value(name)' 2>/dev/null | head -1 || true)
+[[ -n "$OLD_ERRORS_POLICY" ]] && { gcloud alpha monitoring policies delete "$OLD_ERRORS_POLICY" --quiet || true; }
+# People can't connect an assistant: the sign-in service (authorization) answered with a server failure.
+gcloud logging metrics describe hs_signin_failing >/dev/null 2>&1 || gcloud logging metrics create hs_signin_failing \
+  --description="Sign-in service failures (HTTP 5xx)" --log-filter='resource.type="cloud_run_revision" AND resource.labels.service_name="authorization" AND httpRequest.status>=500'
+log_policy "People can't sign in to connect an assistant" hs_signin_failing 1
+# Assistants can't read data: the AI connector (mcp) answered with server failures.
+gcloud logging metrics describe hs_mcp_failing >/dev/null 2>&1 || gcloud logging metrics create hs_mcp_failing \
+  --description="AI connector failures (HTTP 5xx)" --log-filter='resource.type="cloud_run_revision" AND resource.labels.service_name="mcp" AND httpRequest.status>=500'
+log_policy "Assistants can't read KROK data" hs_mcp_failing 2
 log_policy "Uploads being rejected" hs_batch_rejected 20
 log_policy "Analytics numbers need attention" hs_analytics_problem 0
 # Any server killed for running out of memory. One is enough to alert: on 2026-12-12 the sign-in service crashed on every
@@ -92,4 +103,17 @@ policy "KROK spending needs attention" "{\"displayName\":\"KROK spending needs a
     \"filter\":\"metric.type=\\\"logging.googleapis.com/user/hs_cost_problem\\\" AND resource.type=one_of(\\\"cloud_run_revision\\\",\\\"global\\\")\",
     \"comparison\":\"COMPARISON_GT\",\"thresholdValue\":0,\"duration\":\"0s\",
     \"aggregations\":[{\"alignmentPeriod\":\"600s\",\"perSeriesAligner\":\"ALIGN_SUM\",\"crossSeriesReducer\":\"REDUCE_SUM\"}]}}]}"
+# A GitHub check that matters failed (check-alerts.yml writes one line per failure): a server deploy, the post-deploy
+# sign-in check, or a scheduled check. The email names the check and links the run.
+if ! gcloud alpha monitoring policies list --format='value(displayName)' | grep -qFx "A KROK check failed"; then
+  cat > /tmp/policy.json <<JSON
+{"displayName":"A KROK check failed","combiner":"OR","notificationChannels":["$CHANNEL"],
+ "documentation":{"mimeType":"text/markdown","content":"Check: \${log.extracted_label.check}\n\nRun: \${log.extracted_label.run}\n\nWhat each check means: docs/ALERTS.md. Ask an agent to look at the run."},
+ "conditions":[{"displayName":"A KROK check failed","conditionMatchedLog":{"filter":"jsonPayload.message=\"krok check failed\"",
+   "labelExtractors":{"check":"EXTRACT(jsonPayload.check)","run":"EXTRACT(jsonPayload.run)"}}}],
+ "alertStrategy":{"notificationRateLimit":{"period":"300s"},"autoClose":"1800s"}}
+JSON
+  gcloud alpha monitoring policies create --policy-from-file=/tmp/policy.json >/dev/null && echo "created alert: A KROK check failed" \
+    || echo "::warning::could not create the 'A KROK check failed' alert"
+fi
 echo "Monitoring configured (alerts → ${ALERT_EMAIL})"
