@@ -49,6 +49,7 @@
     { "collectionGroup": "plannedWorkouts", "fieldPath": "history", "indexes": [] },
     { "collectionGroup": "integrations", "fieldPath": "provider", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
     { "collectionGroup": "integrations", "fieldPath": "tokens", "indexes": [] },
+    { "collectionGroup": "integrations", "fieldPath": "athleteKey", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
     { "collectionGroup": "stravaOAuthStates", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "stravaDeliveries", "fieldPath": "upload", "indexes": [] },
     { "collectionGroup": "stravaDeliveries", "fieldPath": "tidyAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },

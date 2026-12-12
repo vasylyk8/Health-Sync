@@ -76,6 +76,15 @@ function parseUsage(h: Headers): RateUsage | null {
   return { shortPct: Math.round((100 * usage[0]!) / limit[0]!), dailyPct: Math.round((100 * usage[1]!) / limit[1]!) };
 }
 
+/** The athlete's id from a token answer or a webhook event (id_str preferred: ids outgrow 32 bits). */
+export function readAthleteId(v: unknown): string | null {
+  if (typeof v === 'number') return Number.isSafeInteger(v) && v > 0 ? String(v) : null;
+  if (typeof v === 'string') return /^[0-9]{1,20}$/.test(v) ? v : null;
+  if (!v || typeof v !== 'object') return null;
+  const a = v as Record<string, unknown>;
+  return readAthleteId(a.id_str) ?? readAthleteId(a.id);
+}
+
 const DUPLICATE = /duplicate/i;
 
 export function readUpload(body: unknown): UploadState {
@@ -135,11 +144,14 @@ export class StravaClient {
     return { accessToken, refreshToken, expiresAt: expiresAt * 1000 };
   }
 
-  /** Exchanges the authorization code. Only the tokens and the granted scope are read; the athlete object is dropped. */
-  async exchangeCode(code: string): Promise<{ tokens: TokenSet; scope: string | null }> {
+  /**
+   * Exchanges the authorization code. Only the tokens, the granted scope and the athlete's id are read (the id only so
+   * KROK can recognise Strava's deauthorization notice; it is hashed before storing). The rest of the athlete is dropped.
+   */
+  async exchangeCode(code: string): Promise<{ tokens: TokenSet; scope: string | null; athleteId: string | null }> {
     const body = new URLSearchParams({ client_id: this.opts.clientId, client_secret: this.opts.clientSecret, code, grant_type: 'authorization_code' });
     const b = await this.json(await this.request('POST', `${STRAVA_OAUTH_BASE}/oauth/token`, { body }));
-    return { tokens: this.readTokens(b), scope: typeof b.scope === 'string' ? b.scope : null };
+    return { tokens: this.readTokens(b), scope: typeof b.scope === 'string' ? b.scope : null, athleteId: readAthleteId(b.athlete) };
   }
 
   /** Strava rotates the refresh token: the old one stops working as soon as this answers. */

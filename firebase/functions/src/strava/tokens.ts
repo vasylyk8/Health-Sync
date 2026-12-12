@@ -48,10 +48,34 @@ export async function accessToken(deps: TokenDeps, g: ConnGuard): Promise<string
   throw new StravaError('network', 0);
 }
 
-async function refreshUnderLease(deps: TokenDeps, g: ConnGuard, conn: StravaConnection): Promise<string> {
+/**
+ * Asks Strava whether KROK still has access, by refreshing the tokens even though they are still valid (KROK may call
+ * no read endpoint to check). Used when Strava says the athlete removed KROK: the notice is not signed, so KROK only
+ * acts on it once Strava refuses the connection's own refresh token.
+ */
+export async function confirmAccess(deps: TokenDeps, g: ConnGuard): Promise<'authorized' | 'revoked' | 'gone'> {
+  const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const conn = await deps.store.getConnection(g.uid);
+    if (!conn || conn.connGen !== g.connGen) return 'gone';
+    if (conn.status === 'reconnect') return 'revoked';
+    const leased = await deps.store.leaseRefresh(g, deps.now(), LEASE_MS);
+    if (!leased) { await sleep(1_000 + attempt * 500); continue; }
+    try {
+      await refreshUnderLease(deps, g, leased, true);
+      return 'authorized';
+    } catch (err) {
+      if (err instanceof StravaGone) return err.why === 'reconnect' ? 'revoked' : 'gone';
+      throw err;
+    }
+  }
+  throw new StravaError('network', 0);
+}
+
+async function refreshUnderLease(deps: TokenDeps, g: ConnGuard, conn: StravaConnection, force = false): Promise<string> {
   // Read inside the lease: a run that finished just before may have stored fresh tokens.
   const t = await openTokens(deps.crypter, g.uid, conn.tokens);
-  if (t.expiresAt > deps.now() + REFRESH_MARGIN_MS) { await deps.store.releaseLease(g); return t.accessToken; }
+  if (!force && t.expiresAt > deps.now() + REFRESH_MARGIN_MS) { await deps.store.releaseLease(g); return t.accessToken; }
   let fresh: TokenSet;
   try {
     fresh = await deps.client.refresh(t.refreshToken);

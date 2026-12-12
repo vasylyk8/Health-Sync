@@ -118,6 +118,7 @@
       { "source": "/oauth/**", "function": { "functionId": "authorization", "region": "europe-west1" } },
       { "source": "/connect/intervals/callback", "function": { "functionId": "intervalsCallback", "region": "europe-west1" } },
       { "source": "/strava/callback", "function": { "functionId": "stravaCallback", "region": "europe-west1" } },
+      { "source": "/strava/webhook", "function": { "functionId": "stravaWebhook", "region": "europe-west1" } },
       { "source": "/go/**", "function": { "functionId": "authorization", "region": "europe-west1" } },
       {
         "source": "/mcp/**",

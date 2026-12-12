@@ -8,8 +8,9 @@ import { endpointAllowed, readUpload, StravaClient, untilNextQuarter } from '../
 import {
   APP_RETURN_URL, disconnectStrava, handleStravaCallback, parseSettings, revokeStrava, setStravaSettings, startStravaConnect, stravaOfferedTo, stravaStatus,
 } from '../../src/strava/connect.js';
-import { stateKey, DEFAULT_SETTINGS } from '../../src/strava/store.js';
-import { accessToken, openTokens, sealTokens, StravaGone } from '../../src/strava/tokens.js';
+import { answerValidation, handleDeauth, readDeauthEvent, webhookVerifyToken } from '../../src/strava/deauth.js';
+import { athleteKeyOf, stateKey, DEFAULT_SETTINGS } from '../../src/strava/store.js';
+import { accessToken, confirmAccess, openTokens, sealTokens, StravaGone } from '../../src/strava/tokens.js';
 import { cleanUpDeliveries, decide, parseUploadRequest, pollUpload, POLL_BACKOFF_S, relayUpload, type WorkoutFacts } from '../../src/strava/upload.js';
 import { readStravaSecret, resetStravaSecretCache } from '../../src/strava/secret.js';
 import { encodeFit, type FitInput } from '../../src/strava/fit.js';
@@ -178,7 +179,10 @@ describe('Strava connect', () => {
     expect(out).toEqual({ outcome: 'ok', redirect: `${APP_RETURN_URL}?status=ok` });
     const c = t.store.conns.get('u1')!;
     expect(c.tokens).not.toContain('acc-');
-    expect(JSON.stringify(c)).not.toMatch(/Never|Kept|athlete/);
+    expect(JSON.stringify(c)).not.toMatch(/Never|Kept|firstname/);
+    // Only a one-way hash of the athlete id, to recognise Strava's removal notice.
+    expect(c.athleteKey).toBe(athleteKeyOf('42'));
+    expect(JSON.stringify(c)).not.toContain(':42');
     expect((await openTokens(t.crypter, 'u1', c.tokens)).accessToken).toMatch(/^acc-/);
     expect(c.settings).toEqual(DEFAULT_SETTINGS);
   });
@@ -792,5 +796,108 @@ describe('Strava usage analytics', async () => {
     expect(out.decisions.held_unknown_source).toEqual({ people: null, events: null });
     expect(out.notes.join(' ')).toMatch(/Small sample/);
     expect(JSON.stringify({ ...out, notes: [] })).not.toMatch(/processed|duplicate|"p0"/);
+  });
+});
+
+describe('Strava removal notice (athlete removed KROK on Strava)', () => {
+  const KEY = athleteKeyOf('42');
+  const event = (over: Record<string, unknown> = {}) => ({ aspect_type: 'update', event_time: 1, object_id: 42, object_type: 'athlete', owner_id: 42, subscription_id: 7, updates: { authorized: 'false' }, ...over });
+
+  it('answers Strava\'s subscription check only with KROK\'s verify token', () => {
+    const token = webhookVerifyToken('shh');
+    expect(token).toMatch(/^[0-9a-f]{32}$/);
+    expect(token).not.toBe(webhookVerifyToken('other'));
+    expect(answerValidation({ 'hub.mode': 'subscribe', 'hub.verify_token': token, 'hub.challenge': 'abc' }, token)).toBe('abc');
+    expect(answerValidation({ 'hub.mode': 'subscribe', 'hub.verify_token': 'wrong', 'hub.challenge': 'abc' }, token)).toBeNull();
+    expect(answerValidation({ 'hub.mode': 'unsubscribe', 'hub.verify_token': token, 'hub.challenge': 'abc' }, token)).toBeNull();
+    expect(answerValidation({ 'hub.mode': 'subscribe', 'hub.verify_token': token }, token)).toBeNull();
+  });
+
+  it('reads only the deauthorization event, as a hashed athlete key', () => {
+    expect(readDeauthEvent(event())).toBe(KEY);
+    expect(readDeauthEvent(event({ owner_id: '42' }))).toBe(KEY);
+    expect(readDeauthEvent(event({ updates: { authorized: 'true' } }))).toBeNull();
+    expect(readDeauthEvent(event({ updates: { title: 'x' } }))).toBeNull();
+    expect(readDeauthEvent(event({ object_type: 'activity', aspect_type: 'create', updates: {} }))).toBeNull();
+    expect(readDeauthEvent(event({ owner_id: 'x', object_id: null }))).toBeNull();
+    expect(readDeauthEvent(null)).toBeNull();
+    expect(readDeauthEvent([event()])).toBeNull();
+  });
+
+  async function connected(t: ReturnType<typeof setup>, athleteKey: string | null = KEY) {
+    const issued = t.strava.issue();
+    const sealed = await sealTokens(t.crypter, 'u1', { accessToken: issued.access_token, refreshToken: issued.refresh_token, expiresAt: NOW + 6 * 3_600_000 });
+    return (await t.store.connect('u1', 1, sealed, NOW - 24 * 60 * MIN, athleteKey))!;
+  }
+  const deauthDeps = (t: ReturnType<typeof setup>, recorded: string[] = []) => ({
+    store: t.store, userGeneration: t.userGeneration,
+    tokens: { store: t.store, crypter: t.crypter, client: t.client, now: t.now, sleep: async () => undefined },
+    record: async (uid: string, _n: 'strava_disconnected', f: { reason: 'removed_on_strava' }) => { recorded.push(`${uid}:${f.reason}`); },
+  });
+
+  it('removes the connection once Strava refuses its tokens, freeing the place', async () => {
+    const t = setup();
+    await connected(t);
+    t.strava.refresh.clear(); // Strava ended KROK's access
+    const recorded: string[] = [];
+    expect(await handleDeauth(deauthDeps(t, recorded), KEY)).toBe(1);
+    expect(t.store.conns.has('u1')).toBe(false);
+    expect(await t.store.countConnected()).toBe(0);
+    expect(recorded).toEqual(['u1:removed_on_strava']);
+    expect(t.strava.revoked).toEqual([]);
+    expect(t.strava.forbidden).toEqual([]);
+  });
+
+  it('ignores a notice Strava does not back up (the event is not signed)', async () => {
+    const t = setup();
+    const g = await connected(t);
+    expect(await handleDeauth(deauthDeps(t), KEY)).toBe(0);
+    const c = t.store.conns.get('u1')!;
+    expect(c.status).toBe('ok');
+    expect(c.connGen).toBe(g.connGen);
+    // The check rotated the tokens; the new ones are stored and still work.
+    expect(await accessToken({ store: t.store, crypter: t.crypter, client: t.client, now: t.now }, g)).toMatch(/^acc-/);
+  });
+
+  it('does not touch another athlete\'s connection', async () => {
+    const t = setup();
+    await connected(t, athleteKeyOf('99'));
+    t.strava.refresh.clear();
+    expect(await handleDeauth(deauthDeps(t), KEY)).toBe(0);
+    expect(t.store.conns.has('u1')).toBe(true);
+    expect(t.strava.requests).toEqual([]);
+  });
+
+  it('checks connections made before athlete keys were kept', async () => {
+    const t = setup();
+    await connected(t, null);
+    t.strava.refresh.clear();
+    expect(await handleDeauth(deauthDeps(t), KEY)).toBe(1);
+    expect(t.store.conns.has('u1')).toBe(false);
+  });
+
+  it('removes a connection already waiting for a reconnect without asking Strava', async () => {
+    const t = setup();
+    const g = await connected(t);
+    await t.store.setStatus(g, 'reconnect');
+    expect(await handleDeauth(deauthDeps(t), KEY)).toBe(1);
+    expect(t.strava.requests).toEqual([]);
+  });
+
+  it('retries later when Strava is down, and keeps the connection', async () => {
+    const t = setup();
+    await connected(t);
+    t.strava.refreshFails = 'http500';
+    await expect(handleDeauth(deauthDeps(t), KEY)).rejects.toMatchObject({ code: 'server' });
+    expect(t.store.conns.get('u1')!.refreshLeaseUntil).toBe(0);
+    expect(t.store.conns.get('u1')!.status).toBe('ok');
+  });
+
+  it('never removes a newer connection made during the check', async () => {
+    const t = setup();
+    const g = await connected(t);
+    expect(await confirmAccess({ store: t.store, crypter: t.crypter, client: t.client, now: t.now }, { ...g, connGen: g.connGen + 1 })).toBe('gone');
+    expect(await t.store.removeIf('u1', g.connGen + 1)).toBe(false);
+    expect(t.store.conns.has('u1')).toBe(true);
   });
 });

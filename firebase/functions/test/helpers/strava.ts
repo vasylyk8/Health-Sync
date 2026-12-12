@@ -23,14 +23,19 @@ export class MemoryStravaStore implements StravaStore {
   async countConnected() { return this.conns.size + this.otherConnected; }
   async putState(key: string, s: OAuthState) { this.states.set(key, { ...s }); }
   async takeState(key: string) { const s = this.states.get(key) ?? null; this.states.delete(key); return s; }
-  async connect(uid: string, userGen: number, tokens: string, now: number) {
+  async connect(uid: string, userGen: number, tokens: string, now: number, athleteKey?: string | null) {
     const u = this.users.get(uid);
     if (!u || u.deleting || u.generation !== userGen) return null;
     const prev = this.conns.get(uid);
     const connGen = (prev?.connGen ?? 0) + 1;
-    this.conns.set(uid, { provider: 'strava', connGen, tokens, status: 'ok', connectedAt: now, settings: prev?.settings ?? { ...DEFAULT_SETTINGS }, refreshLeaseUntil: 0, updatedAt: now });
+    this.conns.set(uid, { provider: 'strava', connGen, tokens, status: 'ok', connectedAt: now, settings: prev?.settings ?? { ...DEFAULT_SETTINGS }, refreshLeaseUntil: 0, updatedAt: now, ...(athleteKey ? { athleteKey } : {}) });
     return { uid, generation: u.generation, connGen };
   }
+  async usersForAthlete(athleteKey: string) {
+    const found = [...this.conns].filter(([, c]) => c.athleteKey === athleteKey).map(([u]) => u);
+    return found.length ? found : [...this.conns].filter(([, c]) => !c.athleteKey).map(([u]) => u);
+  }
+  async removeIf(uid: string, connGen: number) { if (this.conns.get(uid)?.connGen !== connGen) return false; this.conns.delete(uid); return true; }
   async disconnect(uid: string) { const c = this.conns.get(uid); this.conns.delete(uid); return c?.tokens ?? null; }
   async setSettings(uid: string, s: StravaSettings, now: number) { const c = this.conns.get(uid); if (!c) return false; c.settings = structuredClone(s); c.updatedAt = now; return true; }
   async setStatus(g: ConnGuard, status: ConnStatus) { if (!this.ok(g)) return false; this.conns.get(g.uid)!.status = status; return true; }

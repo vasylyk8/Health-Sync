@@ -11,7 +11,7 @@ import { isReviewerUid } from '../config.js';
 import type { Crypter } from '../finalsurge/crypto.js';
 import { STRAVA_SCOPE, StravaError, type StravaClient } from './client.js';
 import { openTokens, sealTokens } from './tokens.js';
-import { DEFAULT_SETTINGS, STATE_TTL_MS, stateKey, type ConnStatus, type Delivery, type DeliveryState, type FailReason, type PushMode, type StravaSettings, type StravaStore } from './store.js';
+import { athleteKeyOf, DEFAULT_SETTINGS, STATE_TTL_MS, stateKey, type ConnStatus, type Delivery, type DeliveryState, type FailReason, type PushMode, type StravaSettings, type StravaStore } from './store.js';
 import { log } from '../log.js';
 
 export const APP_RETURN_URL = 'krok-strava://done';
@@ -116,7 +116,7 @@ export async function handleStravaCallback(deps: CallbackDeps, query: Record<str
     return done('missing_write_scope');
   }
   const sealed = await sealTokens(deps.crypter, s.uid, exchanged.tokens);
-  const g = await deps.store.connect(s.uid, s.userGen, sealed, now);
+  const g = await deps.store.connect(s.uid, s.userGen, sealed, now, exchanged.athleteId ? athleteKeyOf(exchanged.athleteId) : null);
   if (!g) {
     await deps.client.revoke(exchanged.tokens).catch(() => undefined);
     log.info('strava connect failed', { uid: s.uid, reason: 'account_changed' });
