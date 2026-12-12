@@ -20,15 +20,32 @@ concurrency:
   group: daily-check-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  check:
+  # Same Mac as the change's other checks: the KROK laptop for pull requests when it is online, otherwise GitHub's Macs
+  # (scripts/ci/pick-mac.py, docs/MAC_RUNNER.md). The nightly matrix (six jobs) and other runs stay on GitHub.
+  runner:
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      mac: ${{ steps.pick.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        env:
+          KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
+          RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          PREFER_GITHUB: ${{ github.event_name != 'pull_request' }}
+          MAC_RULE: online
+        run: python3 scripts/ci/pick-mac.py
+  check:
+    needs: runner
     # Debug and the optimized Release build the phone runs: they can behave differently.
     strategy:
       fail-fast: false
       matrix:
         config: ${{ fromJSON(github.event_name == 'pull_request' && '["Release"]' || '["Debug", "Release"]') }}
         width: ${{ fromJSON(github.event_name == 'pull_request' && '[2]' || '[1, 2, 4]') }}
-    runs-on: xcode-27
+    runs-on: ${{ fromJSON(needs.runner.outputs.mac) }}
     timeout-minutes: 40
     defaults:
       run:
@@ -44,13 +61,31 @@ jobs:
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
           "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
-          "$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular --boot
+          "$GITHUB_WORKSPACE/scripts/ci/laptop.sh" prepare
+          if [[ "$RUNNER_ENVIRONMENT" == "self-hosted" ]]; then
+            "$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular
+          else
+            "$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular --boot
+          fi
+      # The laptop keeps its simulators between runs: start from an empty Health store and fresh permissions, as on
+      # GitHub's new Macs, so readings from earlier runs cannot change what this check reads back.
+      - name: Empty simulator (laptop)
+        if: runner.environment == 'self-hosted'
+        timeout-minutes: 5
+        run: |
+          "$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup
+          xcrun simctl shutdown "$SIM_UDID" 2>/dev/null || true
+          xcrun simctl erase "$SIM_UDID"
+      - name: Simulator is ready (laptop)
+        if: runner.environment == 'self-hosted'
+        timeout-minutes: 9
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" sim-ready'
       - name: Generate project
         run: xcodegen generate --spec project.yml
       - name: Daily check
         run: |
           run_check() {
-            xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
+            xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync ${DERIVED_DATA_PATH:+-derivedDataPath "$DERIVED_DATA_PATH"} \
               -destination "platform=iOS Simulator,id=$SIM_UDID" \
               -only-testing:HealthSyncUITests/DailyCheckUITests \
               -configuration ${{ matrix.config }} ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG' \
@@ -67,6 +102,9 @@ jobs:
           else
             exit 1
           fi
+      - name: Stop leftover builds (laptop)
+        if: always() && runner.environment == 'self-hosted'
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'
       - name: Keep the log
         if: always()
         uses: actions/upload-artifact@v4

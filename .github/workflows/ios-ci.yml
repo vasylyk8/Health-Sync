@@ -28,8 +28,9 @@ jobs:
           KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
           RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
           SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-          # main after a merge: the laptop is kept for that merge's TestFlight build.
+          # main after a merge: nobody waits on it, and the laptop is kept for that merge's TestFlight build.
           PREFER_GITHUB: ${{ github.event_name == 'push' }}
+          MAC_RULE: online
         run: python3 scripts/ci/pick-mac.py
   test:
     needs: runner
@@ -58,16 +59,10 @@ jobs:
           bundler-cache: true
           working-directory: ios
       # The laptop runner uses Homebrew's Ruby (scripts/mac-runner/setup.sh) and keeps gems and build products between
-      # runs, outside the checkout (which is cleaned each run).
+      # runs in its own folders outside the checkout (krok-laptop: ~/krok-ci/DerivedData, krok-laptop-2: DerivedData-2).
       - name: Laptop runner folders and gems
         if: runner.environment == 'self-hosted'
-        # Each laptop runner has its own folders (krok-laptop: DerivedData, krok-laptop-2: DerivedData-2), so two jobs at
-        # once never build into the same place.
-        run: |
-          SLOT="${RUNNER_NAME#krok-laptop}"
-          echo "DERIVED_DATA_PATH=$HOME/krok-ci/DerivedData$SLOT" >> "$GITHUB_ENV"
-          echo "BUNDLE_PATH=$HOME/krok-ci/bundle$SLOT" >> "$GITHUB_ENV"
-          BUNDLE_PATH="$HOME/krok-ci/bundle$SLOT" bundle install --jobs 4 --quiet
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" prepare --gems'
       # Reuses downloaded libraries (Firebase) and their compiled output between builds (GitHub's Macs only).
       - uses: actions/cache@v4
         if: runner.environment == 'github-hosted'
@@ -85,36 +80,11 @@ jobs:
         run: |
           xcodegen generate --spec project.yml
           xcodebuild -resolvePackageDependencies -project HealthSync.xcodeproj -scheme HealthSync -derivedDataPath "${DERIVED_DATA_PATH:-DerivedData}"
-      # The laptop built in 30 s on 11 Dec 2026, then waited 59 minutes for the simulator to run the first test. Check
-      # there that the simulator boots and can open an app within a few minutes, and print why not, instead of hanging.
+      # Stops this runner's leftover builds and checks that the simulator opens an app, instead of hanging (laptop).
       - name: Simulator is ready (laptop)
         if: runner.environment == 'self-hosted'
         timeout-minutes: 9
-        run: |
-          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
-          why() {
-            echo "Screen locked: $(ioreg -n Root -d1 | grep -o '"CGSSessionScreenIsLocked"=[A-Za-z]*' || echo 'not reported')"
-            echo "Console user: $(stat -f %Su /dev/console)"; pmset -g | grep -Ei ' (sleep|displaysleep) ' || true
-            xcrun simctl list devices booted || true
-          }
-          # A cancelled or timed-out run can leave its xcodebuild running on the laptop, holding the simulator
-          # (12 Dec 2026: six were still alive). Stop only this runner's own, found by its build folder (not the other
-          # laptop runner's, which may be testing right now).
-          MINE="-derivedDataPath $DERIVED_DATA_PATH( |\$)"
-          if pgrep -f -- "$MINE" >/dev/null; then
-            echo "Stopping leftover KROK builds:"; pgrep -lf -- "$MINE" | cut -c1-160
-            pkill -f -- "$MINE" || true; sleep 5; pkill -9 -f -- "$MINE" || true
-          fi
-          ready() { limit 180 xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null && limit 90 xcrun simctl launch "$SIM_UDID" com.apple.Preferences >/dev/null; }
-          if ! ready; then
-            echo "Simulator not answering; restarting it once"
-            limit 60 xcrun simctl shutdown "$SIM_UDID" || true
-            if ! ready; then
-              why; echo "::error::The laptop's simulator could not open an app, even after a restart"; exit 1
-            fi
-          fi
-          xcrun simctl terminate "$SIM_UDID" com.apple.Preferences || true
-          echo "Simulator $SIM_DEVICE is up and opens apps"
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" sim-ready'
       - name: Build and test
         # About 20 minutes on GitHub's Macs; a stuck simulator should not hold a Mac for the job's full hour.
         timeout-minutes: 40
@@ -123,7 +93,7 @@ jobs:
         run: bundle exec fastlane test
       - name: Stop leftover builds (laptop)
         if: always() && runner.environment == 'self-hosted'
-        run: pkill -f -- "-derivedDataPath $DERIVED_DATA_PATH( |\$)" || true
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'
       - name: Export screenshots
         if: always()
         run: |
@@ -175,8 +145,8 @@ jobs:
           retention-days: 14
 
   release-collector:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: xcode-27
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.mac) }}
     timeout-minutes: 30
     defaults:
       run:
@@ -192,13 +162,22 @@ jobs:
           command -v xcodegen >/dev/null || brew install xcodegen
           "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
           "$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular --boot
+          "$GITHUB_WORKSPACE/scripts/ci/laptop.sh" prepare
           xcodegen generate --spec project.yml
+      - name: Simulator is ready (laptop)
+        if: runner.environment == 'self-hosted'
+        timeout-minutes: 9
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" sim-ready'
       - name: Verify the shipping collector without diagnostic compilation flags
         run: |
           set -o pipefail
-          xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync \
+          # The laptop builds into its runner's own folder (warm from earlier runs); GitHub's Macs use Xcode's default.
+          xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync ${DERIVED_DATA_PATH:+-derivedDataPath "$DERIVED_DATA_PATH"} \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -configuration Release ENABLE_TESTABILITY=YES \
             -only-testing:HealthSyncTests/DailyMetricReadsTests -only-testing:HealthSyncTests/PhoneSyncComparisonTests -only-testing:HealthSyncTests/InitialSyncExperimentsTests -only-testing:HealthSyncTests/DiagnosticSuiteTests \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
             2>&1 | tee release-collector.log | grep -E 'error:|Test Case|Executed|TEST'
+      - name: Stop leftover builds (laptop)
+        if: always() && runner.environment == 'self-hosted'
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'
