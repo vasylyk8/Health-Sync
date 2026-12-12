@@ -22,4 +22,4 @@ gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.se
   --freshness="${HOURS}h" --limit=20 --format='value(timestamp,jsonPayload.reason,jsonPayload.mode,jsonPayload.count,jsonPayload.note)' || true
 step "authorization service warnings and errors (last ${HOURS}h)"
 gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"authorization\" AND severity>=WARNING AND jsonPayload.message:*" \
-  --freshness="${HOURS}h" --limit=30 --format='value(timestamp,severity,jsonPayload.message,jsonPayload.op,jsonPayload.status,jsonPayload.reason,jsonPayload.code)' || true
+  --freshness="${HOURS}h" --limit=30 --format='value(timestamp,severity,jsonPayload.message,jsonPayload.op,jsonPayload.status,jsonPayload.reason,jsonPayload.code,jsonPayload.note)' || true

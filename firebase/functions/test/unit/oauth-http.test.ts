@@ -143,6 +143,30 @@ describe('Public OAuth HTTP boundary', () => {
     expect(entry).toMatchObject({ severity: 'WARNING', op: '/token', status: 400, code: 'refresh_token', note: 'resource=false scope=health:daily:read' });
     expect(lines.join('')).not.toContain(first.refresh_token);
   });
+  it('accepts a long Google state and an empty scope, and logs a refused authorization without secrets', async () => {
+    const gemini = 'https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-x';
+    const { client_id } = await (await post('/register', { redirect_uris: [gemini], token_endpoint_auth_method: 'none' })).json() as { client_id: string };
+    const challenge = pkceChallenge(generateToken()), state = 'S'.repeat(2500);
+    const ok = await fetch(`${base}/authorize?${new URLSearchParams({ response_type: 'code', client_id, redirect_uri: gemini, code_challenge: challenge, code_challenge_method: 'S256', scope: '', state })}`, { redirect: 'manual' });
+    expect(ok.headers.get('location')).toMatch(/^https:\/\/krok\.test\/connect\?request=/);
+    const request = new URL(ok.headers.get('location')!).searchParams.get('request')!;
+    const cookie = ok.headers.get('set-cookie')!.split(';')[0]!;
+    expect((await (await fetch(`${base}/oauth/request/${request}`, { headers: { cookie } })).json() as { scopes: string[] }).scopes).toEqual(DEFAULT_SCOPES);
+    const lines: string[] = [];
+    const write = process.stdout.write.bind(process.stdout);
+    const hsLog = process.env.HS_LOG; delete process.env.HS_LOG;
+    process.stdout.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stdout.write;
+    try {
+      const refused = await fetch(`${base}/authorize?${new URLSearchParams({ response_type: 'code', client_id, redirect_uri: gemini, code_challenge: challenge, code_challenge_method: 'S256', scope: 'openid', state: 'secret-state' })}`, { redirect: 'manual' });
+      expect(new URL(refused.headers.get('location')!).searchParams.get('error')).toBe('invalid_scope');
+    } finally { process.stdout.write = write; if (hsLog !== undefined) process.env.HS_LOG = hsLog; }
+    const entry = lines.map((l) => { try { return JSON.parse(l) as Record<string, unknown>; } catch { return undefined; } }).find((e) => e?.message === 'oauth authorize rejected');
+    expect(entry).toMatchObject({ severity: 'WARNING', status: 302, code: 'invalid_scope', reason: 'Unknown KROK permission.' });
+    expect(String(entry?.note)).toContain('scope=openid');
+    expect(String(entry?.note)).toContain('callback=https://oauth-redirect.googleusercontent.com/r');
+    expect(lines.join('')).not.toContain('secret-state');
+    expect(lines.join('')).not.toContain(challenge);
+  });
   it('registers Gemini as a confidential PKCE client and checks its secret by HTTP Basic or body', async () => {
     const gemini = 'https://oauth-redirect.googleusercontent.com/r/krok-project';
     const user = await store.get<Record<string, unknown>>(`users/${env.uid}`);

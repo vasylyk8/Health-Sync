@@ -52,6 +52,20 @@ export function createOAuthRouter(provider: KrokOAuth, verifyLogin: (token: stri
     }
     next();
   });
+  // A refused authorization goes back to the assistant as a redirect and is otherwise invisible. Log the reason and the
+  // request's shape only: never state, code_challenge or client values.
+  app.use('/authorize', (req, res, next) => {
+    res.on('finish', () => {
+      const location = res.getHeader('location');
+      if (res.statusCode === 302 && typeof location === 'string' && location.startsWith(provider.issuer)) return;
+      let error = '', reason = '';
+      try { const u = new URL(String(location ?? '')); error = u.searchParams.get('error') ?? ''; reason = u.searchParams.get('error_description') ?? ''; } catch { /* not a redirect */ }
+      const q = req.query as Record<string, unknown>, str = (v: unknown) => (typeof v === 'string' ? v : '');
+      log.warn('oauth authorize rejected', { status: res.statusCode, code: error, reason,
+        note: `scope=${str(q.scope).slice(0, 300)} resource=${str(q.resource)} response_type=${str(q.response_type)} pkce=${str(q.code_challenge_method)} challengeLen=${str(q.code_challenge).length} stateLen=${str(q.state).length} callback=${(() => { try { const u = new URL(str(q.redirect_uri)); return u.origin + u.pathname.split('/').slice(0, 2).join('/'); } catch { return 'invalid'; } })()}` });
+    });
+    next();
+  });
   // Firebase Functions already parses the body. These also support standalone test servers.
   app.use(express.json({ limit: '8kb' }));
   app.use(express.urlencoded({ extended: false, limit: '8kb' }));

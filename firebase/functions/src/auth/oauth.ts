@@ -136,13 +136,15 @@ export class KrokOAuth implements OAuthServerProvider {
   async authorize(client: OAuthClientInformationFull, params: AuthorizationParams, res: Response): Promise<void> {
     this.audience(params.resource, client);
     if (!/^[A-Za-z0-9_-]{43}$/.test(params.codeChallenge)) throw new InvalidRequestError('A valid S256 PKCE challenge is required.');
-    if ((params.state?.length ?? 0) > 1024) throw new InvalidRequestError('State is too long.');
+    // Google's account-linking state is an opaque blob that can exceed 1 KB.
+    if ((params.state?.length ?? 0) > 4096) throw new InvalidRequestError('State is too long.');
     const id = generateToken(), csrf = generateToken();
     const pending: Pending = {
       clientId: client.client_id, name: client.client_name ?? 'MCP client',
       provider: callbackProvider(params.redirectUri, client.client_name), redirectUri: params.redirectUri,
       ...(params.state ? { state: params.state } : {}), challenge: params.codeChallenge,
-      resource: this.resource, scopes: this.scopes(params.scopes?.length ? params.scopes : DEFAULT_SCOPES),
+      // An empty scope (`scope=`) means the defaults, like an omitted one.
+      resource: this.resource, scopes: this.scopes(params.scopes?.some(Boolean) ? params.scopes : DEFAULT_SCOPES),
       csrfHash: hashToken(csrf), expires: this.now() + REQUEST_MS,
     };
     await this.store.set(`oauthRequests/${hashToken(id)}`, pending);
