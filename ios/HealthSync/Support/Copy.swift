@@ -195,6 +195,41 @@ enum Copy {
         static func updated(_ ago: String) -> String { "updated \(ago)" }
         static let done = "Done"
     }
+    /// Intervals.icu training plan (sheet from the Home chip). Official connection: sign-in on Intervals.icu's own page.
+    enum Intervals {
+        static let name = "Intervals.icu"
+        static let connectRow = "Connect Intervals.icu"
+        static let reconnectRow = "Intervals.icu: connect again"
+        static let title = "Training plan"
+        static let intro = "See your coach’s plan from Intervals.icu in KROK, so your AI can compare it with what you did."
+        static let pointSignIn = "You sign in on Intervals.icu’s own page. KROK never sees your password."
+        static let pointRead = "KROK only reads your calendar: planned workouts and races. It never changes anything."
+        static let pointStored = "Stored encrypted in the EU, deleted when you disconnect."
+        static let connect = "Connect Intervals.icu"
+        static let reconnect = "Connect again"
+        static let connecting = "Connecting…"
+        static let official = "Official Intervals.icu connection. KROK can only read your calendar; you can also remove it in Intervals.icu under Settings."
+        static let disconnect = "Disconnect Intervals.icu"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "Deletes your Intervals.icu plan from KROK and ends KROK’s access. Nothing changes in Intervals.icu."
+        static let reconnectNeeded = "Intervals.icu ended KROK’s access. Connect again to keep your plan up to date."
+        static let connected = "Connected"
+        static let syncing = "Reading your plan…"
+        static let problem = "Couldn’t reach Intervals.icu. KROK will try again."
+        static func planned(_ n: Int) -> String { n == 1 ? "1 planned workout" : "\(n) planned workouts" }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
+        static let done = "Done"
+
+        /// How the sign-in page ended, in plain words (nil for success and for a cancel).
+        static func connectMessage(_ result: String) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "denied": return "You didn’t allow KROK on Intervals.icu, so nothing was connected."
+            case "expired", "pending": return "That took too long. Please try connecting again."
+            default: return "Couldn’t connect to Intervals.icu. Please try again."
+            }
+        }
+    }
     enum Strava {
         static let name = "Strava"
         /// Spoken on Home; the link itself just says "Strava".

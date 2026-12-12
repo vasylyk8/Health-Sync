@@ -35,21 +35,6 @@ struct PillButtonStyle: ButtonStyle {
     }
 }
 
-/// A quiet text button for lesser links under the main buttons (Final Surge, Strava on Home): no fill, no outline, smaller text.
-struct QuietLinkStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .smallText(.semibold)
-            .foregroundStyle(Theme.muted)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .contentShape(Rectangle())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.5 : 1) : 0.5)
-            .motion(Motion.press, value: configuration.isPressed)
-    }
-}
-
 /// Plain text inside a Form: no white box around it, so it never looks like something to tap.
 extension View {
     func plainFormRow() -> some View {

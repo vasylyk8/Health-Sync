@@ -13,7 +13,7 @@ import {
   getDailyContext, getWorkout, getWorkoutRoute, getWorkoutSeries, getWorkouts, workoutBestEfforts, workoutElevation, workoutHrDrift, workoutHrZones, workoutSplits,
 } from '../query/workouts.js';
 import { getRaceGoal } from '../query/race.js';
-import { comparePlanToActual, getPlannedWorkouts, type PlanReader } from '../query/plans.js';
+import { comparePlanToActual, getPlannedWorkouts, type IntervalsReader, type PlanReader } from '../query/plans.js';
 import { assessRaceReadiness } from '../readiness/assess.js';
 import { compareWorkoutIntervals } from '../query/intervals.js';
 import { readinessShape } from '../readiness/schema.js';
@@ -37,6 +37,9 @@ export interface McpDeps {
    */
   plans?: PlanReader;
   planToolsFor?: (uid: string) => boolean;
+  /** Intervals.icu (docs/INTERVALS.md): its connection state, and which accounts it is offered to. */
+  intervals?: IntervalsReader;
+  intervalsFor?: (uid: string) => boolean;
 }
 
 export const SERVER_INSTRUCTIONS = `For questions about whether the runner can reach a goal finish time in a race (for example "am I in 3:45 shape for Chicago" or "can I run sub-4"), assess_race_readiness runs that analysis on the server; prefer it to estimating readiness from the other tools, and use their results to explain its answer. If it returns unsupported_distance or no_race_goal, say so and describe the relevant recorded training without inventing a likelihood.
@@ -270,6 +273,8 @@ export function toolScopes(name: string): string[] {
 
 function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?: AuthInfo): McpServer {
   q.planOffered = deps.planToolsFor?.(q.uid) ?? false;
+  q.intervals = deps.intervals;
+  q.intervalsOffered = deps.intervalsFor?.(q.uid) ?? false;
   const server = new McpServer({ name: 'krok', version: '1.0.0' }, { instructions: SERVER_INSTRUCTIONS + PLAN_INSTRUCTIONS });
   for (const tool of [...TOOLS, ...PLAN_TOOLS]) {
     server.registerTool(

@@ -36,6 +36,10 @@ export interface PlanTarget {
   zone: number | null;
   /** True when the service stored the range high-to-low (e.g. 152-148) and it was put in order. */
   order_fixed?: true;
+  /** Set when the plan service itself turned the coach's relative target (e.g. % of threshold) into this absolute one. */
+  resolved_by?: 'Intervals.icu';
+  /** The coach's original target this was resolved from, as text (e.g. "90-95 %lthr"). */
+  resolved_from?: string;
 }
 
 export interface PlanStep {
@@ -52,6 +56,12 @@ export interface PlanStep {
   steps?: PlanStep[];
   /** The coach's note on this step, verbatim. */
   note: string | null;
+  /** The other dimension of the step as the plan service estimated it (not the coach's target). */
+  estimate?: { seconds?: number; meters?: number; by: 'Intervals.icu' };
+  /** The target rises or falls across the step (a ramp) rather than holding steady. */
+  ramp?: true;
+  /** Longer than 6 hours: probably a typing slip in the plan (e.g. "400m" read as 400 minutes). */
+  suspect_duration?: true;
 }
 
 function target(t: unknown): PlanTarget | null {
@@ -100,7 +110,7 @@ function step(s: unknown, depth = 0): PlanStep | null {
 
 export interface PlannedWorkout {
   /** Which training-plan service the plan came from (more services can be added behind the same tools). */
-  source: 'final_surge';
+  source: 'final_surge' | 'intervals_icu';
   id: string;
   date: string;
   time: string | null;
@@ -122,6 +132,16 @@ export interface PlannedWorkout {
   steps: PlanStep[];
   first_seen_at: string;
   edits_since_first_seen: number;
+  /** Intervals.icu: structured (steps), or text_only (the coach wrote a description and maybe totals, no steps). */
+  structure_status?: 'structured' | 'text_only';
+  /** Intervals.icu races: A, B or C priority. */
+  race_priority?: string;
+  /** Intervals.icu's own totals computed from the steps (estimates, not the coach's targets). */
+  estimated_totals?: { duration_s: number | null; distance_m: number | null; by: 'Intervals.icu' };
+  /** Thresholds Intervals.icu used to resolve relative targets, as of when KROK read the plan. */
+  resolved_with?: { lthr_bpm?: number; ftp_w?: number; threshold_pace?: string; read_at: string };
+  /** The plan was changed after its day began: the version last seen before the day is used for comparisons. */
+  changed_after_the_day?: true;
 }
 
 /** A workout the coach planned, as opposed to a completed activity a watch or app uploaded to Final Surge. */

@@ -899,6 +899,60 @@ final class AppModel: ObservableObject {
         return message(for: error)
     }
 
+    // MARK: Intervals.icu training plan (docs/INTERVALS.md)
+
+    /// The app's own link the server sends the browser back to after Intervals.icu's sign-in page.
+    static let intervalsScheme = "krok-connect"
+    @Published var showIntervals = false
+    var intervals: IntervalsStatus? { status.intervals }
+    /// The Home chip shows only when the server offers Intervals.icu to this account (owner first, then everyone).
+    var intervalsOffered: Bool { intervals?.offered == true || intervals?.connected == true }
+
+    /// Opens Intervals.icu's own sign-in page (a secure browser sheet), then asks the server how it ended.
+    /// The token stays on the server; only "ok", "denied" or "error" reaches the phone.
+    func connectIntervals() async {
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        do {
+            let start = try await backend.startIntervalsConnect()
+            // The test backend answers with the app's own link straight away.
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let answer = try await backend.intervalsConnectResult(attempt: start.attempt)
+            if let view = answer.intervals { status.intervals = view }
+            result = answer.status
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("intervals_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if result == "ok" { telemetry.event("intervals_connected", [:]) }
+        await refreshStatus()
+        if let message = Copy.Intervals.connectMessage(result) { errorMessage = message }
+    }
+
+    func disconnectIntervals() async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectIntervals()
+            status.intervals = .notConnected
+            telemetry.event("intervals_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    /// The server's own words for "Too many attempts" and "not available yet" (nil for anything else).
+    nonisolated static func serverMessage(for error: Error) -> String? {
+        let ns = error as NSError
+        guard ns.domain == "com.firebase.functions", [8, 14].contains(ns.code) else { return nil }
+        return ns.localizedDescription
+    }
+
     // MARK: Strava push (docs/STRAVA.md)
 
     /// The app's own link the server returns to after Strava's connect page.

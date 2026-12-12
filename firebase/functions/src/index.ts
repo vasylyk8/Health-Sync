@@ -40,6 +40,10 @@ import { KmsCrypter } from './finalsurge/crypto.js';
 import { FirestorePlanStore } from './finalsurge/store.js';
 import { connectFinalSurge as connectFS, disconnectFinalSurge as disconnectFS, finalSurgeOfferedTo, finalSurgeStatus, setFinalSurgeSharing as setFSSharing } from './finalsurge/connect.js';
 import { syncUser } from './finalsurge/sync.js';
+import { IntervalsClient } from './intervals/client.js';
+import { FirestoreIntervalsStore } from './intervals/store.js';
+import { disconnectIntervals as disconnectICU, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, startIntervalsConnect as startICU } from './intervals/connect.js';
+import { revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { SyncedWorkoutLookup } from './strava/lookup.js';
@@ -72,6 +76,18 @@ const FINAL_SURGE_TESTERS = defineString('FINAL_SURGE_TESTERS', { default: '' })
 const FINAL_SURGE_KMS_KEY = defineString('FINAL_SURGE_KMS_KEY', { default: '' });
 const FINAL_SURGE_SA = defineString('FINAL_SURGE_SA');
 const finalSurgeOffered = (uid: string) => finalSurgeOfferedTo(uid, FINAL_SURGE_ENABLED.value(), FINAL_SURGE_TESTERS.value());
+/**
+ * Intervals.icu planned workouts (docs/INTERVALS.md), official OAuth. Off for everyone until INTERVALS_ENABLED; the listed
+ * test accounts see it before. INTERVALS_KMS_KEY encrypts access tokens; INTERVALS_SA is the only identity allowed to
+ * decrypt them. The client secret is read at run time from Secret Manager (intervals-client-secret), never from env.
+ */
+const INTERVALS_ENABLED = defineBoolean('INTERVALS_ENABLED', { default: false });
+const INTERVALS_TESTERS = defineString('INTERVALS_TESTERS', { default: '' });
+const INTERVALS_KMS_KEY = defineString('INTERVALS_KMS_KEY', { default: '' });
+const INTERVALS_SA = defineString('INTERVALS_SA');
+const INTERVALS_CLIENT_ID = defineString('INTERVALS_CLIENT_ID', { default: '' });
+const INTERVALS_REDIRECT_URI = defineString('INTERVALS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/intervals/callback' });
+const intervalsOffered = (uid: string) => intervalsOfferedTo(uid, INTERVALS_ENABLED.value(), INTERVALS_TESTERS.value());
 /**
  * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
  * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
@@ -115,6 +131,29 @@ const crypter = () => {
   try { return new KmsCrypter(FINAL_SURGE_KMS_KEY.value(), kmsToken); }
   catch { throw new AccountError('unavailable', 'Final Surge is not available right now.'); }
 };
+let cachedIcu: FirestoreIntervalsStore | undefined;
+const icuStore = () => (cachedIcu ??= new FirestoreIntervalsStore(deps().db));
+const icuCrypter = () => {
+  try { return new KmsCrypter(INTERVALS_KMS_KEY.value(), kmsToken, fetch, 'krok-intervals'); }
+  catch { throw new AccountError('unavailable', 'Intervals.icu is not available right now.'); }
+};
+const projectId = () => process.env.GCLOUD_PROJECT ?? process.env.GCP_PROJECT ?? (JSON.parse(process.env.FIREBASE_CONFIG ?? '{}') as { projectId?: string }).projectId ?? '';
+let cachedIcuSecret: { value: string; at: number } | undefined;
+/** KROK's Intervals.icu client secret from Secret Manager (cached 10 minutes). Empty when not set up yet. */
+async function icuClientSecret(): Promise<string> {
+  if (cachedIcuSecret && Date.now() - cachedIcuSecret.at < 600_000) return cachedIcuSecret.value;
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/intervals-client-secret/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) { log.warn('intervals problem', { job: 'intervalsCallback', check: 'client_secret', code: String(res.status) }); return ''; }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  cachedIcuSecret = { value, at: Date.now() };
+  return value;
+}
+const INTERVALS_QUEUE = `locations/${REGION}/functions/intervalsSyncTask`;
+const enqueueIntervals = (uid: string, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(INTERVALS_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 let cachedStrava: FirestoreStravaStore | undefined;
 const stravaStore = () => (cachedStrava ??= new FirestoreStravaStore(deps().db));
 const stravaUnavailable = () => new AccountError('unavailable', 'Strava is not available right now.');
@@ -208,7 +247,7 @@ export const mcp = onRequest(
     const d = deps();
     try {
       await handleMcp(req, res, { tokens: d.tokens, limiter: d.tokens, accessLog: d.tokens, connections: d.tokens, meta: d.meta, data: d.data, incoming: d.incoming, oauth: oauth(),
-        plans: plans(), planToolsFor: finalSurgeOffered });
+        plans: plans(), planToolsFor: finalSurgeOffered, intervals: icuStore(), intervalsFor: intervalsOffered });
     } catch (err) {
       log.error('mcp request failed', { code: (err as { code?: string }).code ?? 'internal' });
       if (!res.headersSent) res.status(500).json({ error: 'internal' });
@@ -265,13 +304,14 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, topUser] = await Promise.all([
+  const [status, finalSurge, strava, intervals, topUser] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
+    intervalsStatus(icuStore(), uid, intervalsOffered(uid)),
     topUserAsk(deps().db, uid),
   ]);
-  return { ...status, finalSurge, strava, topUserAsk: topUser };
+  return { ...status, finalSurge, strava, intervals, topUserAsk: topUser };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -373,6 +413,69 @@ export const finalSurgeSchedule = onSchedule({ schedule: '41 */3 * * *', timeZon
     catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('finalsurge problem', { job: 'finalSurgeSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
   }
   log.info('finalsurge schedule', { job: 'finalSurgeSchedule', count: queued });
+});
+
+// ---- Intervals.icu planned workouts (docs/INTERVALS.md) ---------------------------------------
+
+export const startIntervalsConnect = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startICU({ store: icuStore(), config: { clientId: INTERVALS_CLIENT_ID.value(), clientSecret: '', redirectUri: INTERVALS_REDIRECT_URI.value() }, hit: (k, l, w) => deps().tokens.hit(k, l, w) },
+    uid, intervalsOffered(uid));
+}));
+
+export const intervalsConnectResult = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return icuConnectResult(icuStore(), uid, req.data, intervalsOffered(uid)); }));
+
+export const disconnectIntervals = onCall(callableOpts, wrap((req) => disconnectICU({ store: icuStore(), enqueueRevoke: (u) => enqueueIntervals(u) }, uidOf(req))));
+
+/** Intervals.icu sends the browser here after the athlete approves or declines (hosting: /connect/intervals/callback). */
+export const intervalsCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let target = 'krok-connect://intervals?status=error';
+  try {
+    target = await handleIntervalsCallback({
+      store: icuStore(), crypter: icuCrypter(), client: new IntervalsClient(), enqueueSync: (u) => enqueueIntervals(u),
+      config: { clientId: INTERVALS_CLIENT_ID.value(), clientSecret: await icuClientSecret(), redirectUri: INTERVALS_REDIRECT_URI.value() },
+    }, req.query as Record<string, unknown>);
+  } catch (err) {
+    log.warn('intervals problem', { job: 'intervalsCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, target);
+});
+
+/** The only function that can decrypt an Intervals.icu token (it runs as INTERVALS_SA): syncs one account, or revokes after a disconnect. */
+export const intervalsSyncTask = onTaskDispatched(
+  { serviceAccount: INTERVALS_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '256MiB', timeoutSeconds: 540 },
+  async (req) => {
+    const uid = (req.data as { uid?: unknown }).uid;
+    if (typeof uid !== 'string' || !uid) return;
+    const d = { store: icuStore(), crypter: new KmsCrypter(INTERVALS_KMS_KEY.value(), kmsToken, fetch, 'krok-intervals'), client: new IntervalsClient() };
+    const conn = await d.store.getConnection(uid);
+    if (conn?.status === 'disconnecting') {
+      if ((await revokeIntervalsUser(d, uid)) === 'retry') throw new Error('Intervals.icu revoke will be retried.');
+      return;
+    }
+    await syncIntervalsUser(d, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync (or a pending revoke) for each Intervals.icu connection that is due. */
+export const intervalsSchedule = onSchedule({ schedule: '23 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await icuStore().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('intervals schedule waiting for index', { job: 'intervalsSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueueIntervals(uid, 0, `icu-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('intervals problem', { job: 'intervalsSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
+  }
+  log.info('intervals schedule', { job: 'intervalsSchedule', count: queued });
 });
 
 // ---- Strava push (docs/STRAVA.md) ----------------------------------------------------------

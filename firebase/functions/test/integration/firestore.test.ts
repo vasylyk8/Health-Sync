@@ -700,6 +700,55 @@ describe('Final Surge plan store on real Firestore', () => {
   });
 });
 
+describe('Intervals.icu store on real Firestore', () => {
+  const plan = (key: string, date: string, provider?: 'intervals') => ({ key, date, listHash: 'h', rowJson: '{}', stepsJson: null, firstSeenAt: 1, updatedAt: 1, history: [], ...(provider ? { provider } : {}) });
+
+  it('keeps each service\'s plans apart, guards writes, and uses sign-in attempts once', async () => {
+    const { FirestorePlanStore } = await import('../../src/finalsurge/store.js');
+    const { FirestoreIntervalsStore } = await import('../../src/intervals/store.js');
+    const fs = new FirestorePlanStore(db), icu = new FirestoreIntervalsStore(db);
+    await registerDevice(db, 'icu1', 'UTC');
+    const f = await fs.connect('icu1', { login: 'ct', session: null, shareWithAI: true }, 1);
+    await fs.writePlanned(f!.guard, [plan('FS1', '2026-12-10')], []);
+    const c = await icu.connect('icu1', { token: 'ct', athleteId: 'i1', scope: ['CALENDAR:READ'] }, 1);
+    expect(await icu.writePlanned(c!.guard, [plan('icu-i1-1', '2026-12-10', 'intervals')])).toBe(true);
+    expect((await icu.listPlanned('icu1')).map((p) => p.key)).toEqual(['icu-i1-1']);
+    expect(await icu.dueConnections(Date.now(), 10)).toEqual(['icu1']);
+    expect(await fs.dueConnections(Date.now(), 10)).toEqual(['icu1']);
+
+    // Final Surge reconnect and disconnect leave Intervals.icu plans alone.
+    await fs.connect('icu1', { login: 'ct2', session: null, shareWithAI: true }, 2);
+    await fs.disconnect('icu1');
+    expect((await db.collection('users/icu1/plannedWorkouts').get()).docs.map((d) => d.id)).toEqual(['icu-i1-1']);
+
+    // Same athlete again: plans kept. Another athlete: the old athlete's plans go. Old guards are refused.
+    const c2 = await icu.connect('icu1', { token: 'ct2', athleteId: 'i1', scope: ['CALENDAR:READ'] }, 3);
+    expect((await icu.listPlanned('icu1')).length).toBe(1);
+    expect(await icu.writePlanned(c!.guard, [plan('icu-i1-2', '2026-12-11', 'intervals')])).toBe(false);
+    await icu.connect('icu1', { token: 'ct3', athleteId: 'i2', scope: ['CALENDAR:READ'] }, 4);
+    expect(await icu.listPlanned('icu1')).toEqual([]);
+    expect(await icu.update(c2!.guard, { status: 'ok' })).toBe(false);
+
+    // Disconnect: hidden at once, plans deleted, removed after the revoke.
+    const l = await icu.lease('icu1', 10, 1);
+    expect(await icu.beginDisconnect('icu1', 20)).toBe(true);
+    expect((await icu.getConnection('icu1'))!.status).toBe('disconnecting');
+    await icu.finishDisconnect('icu1', l!.guard.connVersion);
+    expect(await icu.getConnection('icu1')).not.toBeNull();
+    await icu.finishDisconnect('icu1', (await icu.getConnection('icu1'))!.connVersion);
+    expect(await icu.getConnection('icu1')).toBeNull();
+
+    // Attempts: single use, expiry respected.
+    await icu.createAttempt('h1', { uid: 'icu1', verifier: 'v', createdAt: 0, expiresAt: 1000, status: 'pending', error: null });
+    expect(await icu.takeAttempt('h1', 2000)).toBeNull();
+    await icu.createAttempt('h2', { uid: 'icu1', verifier: 'v', createdAt: 0, expiresAt: 1000, status: 'pending', error: null });
+    expect(await icu.takeAttempt('h2', 500)).toMatchObject({ uid: 'icu1', verifier: 'v' });
+    expect(await icu.takeAttempt('h2', 500)).toBeNull();
+    await icu.finishAttempt('h2', 'ok', null);
+    expect(await icu.getAttempt('h2')).toMatchObject({ status: 'ok', verifier: '' });
+  });
+});
+
 describe('Android demand test', () => {
   it('records one outcome per connection attempt, keeps emails apart and reports only counts', async () => {
     const now = Date.UTC(2026, 11, 10, 12);
