@@ -143,6 +143,48 @@ describe('Public OAuth HTTP boundary', () => {
     expect(entry).toMatchObject({ severity: 'WARNING', op: '/token', status: 400, code: 'refresh_token', note: 'resource=false scope=health:daily:read' });
     expect(lines.join('')).not.toContain(first.refresh_token);
   });
+  it('registers Gemini as a confidential PKCE client and checks its secret by HTTP Basic or body', async () => {
+    const gemini = 'https://oauth-redirect.googleusercontent.com/r/krok-project';
+    const user = await store.get<Record<string, unknown>>(`users/${env.uid}`);
+    await store.set(`users/${env.uid}`, { ...user, analytics: { internal: true } });
+    // No token_endpoint_auth_method: RFC 7591 default client_secret_basic.
+    const registration = await post('/register', { redirect_uris: [gemini], client_name: 'Gemini' });
+    expect(registration.status).toBe(201);
+    const client = await registration.json() as { client_id: string; client_secret: string; token_endpoint_auth_method: string };
+    expect(client.token_endpoint_auth_method).toBe('client_secret_basic');
+    expect(client.client_secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(JSON.stringify(await store.get(`oauthClients/${client.client_id}`))).not.toContain(client.client_secret);
+    expect(await oauth.clientsStore.getClient(client.client_id)).not.toHaveProperty('client_secret_hash');
+    const verifier = generateToken();
+    const params = new URLSearchParams({ response_type: 'code', client_id: client.client_id, redirect_uri: gemini, resource: oauth.resource,
+      code_challenge: pkceChallenge(verifier), code_challenge_method: 'S256', scope: DEFAULT_SCOPES.join(' '), state: 's' });
+    const started = await fetch(`${base}/authorize?${params}`, { redirect: 'manual' });
+    const cookie = started.headers.get('set-cookie')!.split(';')[0]!, request = new URL(started.headers.get('location')!).searchParams.get('request')!;
+    const consent = await post('/oauth/consent', { request, approve: true }, { origin: 'https://krok.test', cookie, authorization: 'Bearer apple' });
+    expect(consent.status).toBe(200);
+    const code = new URL((await consent.json() as { redirect: string }).redirect).searchParams.get('code')!;
+    const form = (fields: Record<string, string>, auth?: string) => fetch(`${base}/token`, { method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', ...(auth ? { authorization: auth } : {}) }, body: new URLSearchParams(fields) });
+    const basic = (id: string, secret: string) => `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}`;
+    const exchange = { grant_type: 'authorization_code', code, redirect_uri: gemini, code_verifier: verifier, resource: oauth.resource };
+    expect((await form(exchange)).status).toBe(400);
+    expect((await form({ ...exchange, client_id: client.client_id })).status).toBe(401);
+    expect((await form(exchange, basic(client.client_id, generateToken()))).status).toBe(401);
+    expect((await form({ ...exchange, client_id: 'someone-else' }, basic(client.client_id, client.client_secret))).status).toBe(401);
+    const issued = await form(exchange, basic(client.client_id, client.client_secret));
+    expect(issued.status).toBe(200);
+    const tokens = await issued.json() as { access_token: string; refresh_token: string };
+    expect(tokens.refresh_token).toBeTruthy();
+    const refresh = { grant_type: 'refresh_token', refresh_token: tokens.refresh_token, resource: oauth.resource, client_id: client.client_id };
+    expect((await form(refresh)).status).toBe(401);
+    expect((await form({ ...refresh, client_secret: client.client_secret })).status).toBe(200);
+  });
+  it('keeps Claude and ChatGPT callbacks public-only', async () => {
+    for (const method of ['client_secret_post', 'client_secret_basic', undefined]) {
+      const response = await post('/register', { redirect_uris: [callback], client_name: 'Claude', ...(method ? { token_endpoint_auth_method: method } : {}) });
+      expect(response.status).toBe(400);
+    }
+  });
   it('rate limits public authorization and MCP traffic', async () => {
     const credentials = await token(); allowed = false;
     expect((await fetch(`${base}/.well-known/oauth-authorization-server`)).status).toBe(429);

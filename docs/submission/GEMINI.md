@@ -14,8 +14,16 @@ Status (2026-12-12): owner joined the Connected Apps Platform preview waitlist. 
 - **Gate:** only internal accounts (`analytics.internal`, set by the `analytics-internal` task) and `krok-reviewer-*` can approve a Gemini connection (`geminiAllowed` in `firebase/functions/src/auth/oauth.ts`). Everyone else sees "KROK is not available in Gemini yet." Remove the gate only after the privacy policy, terms and consent copy name Google/Gemini and the owner approves them.
 - The iPhone app has no Gemini entry and cannot disconnect a Gemini connection; revoke via account deletion or the grant expiry until the app adds it.
 
+- Gemini registers a **confidential** client (2026-12-12: its first `/register` got 400 from the public-only rule). KROK accepts
+  `client_secret_basic` / `client_secret_post` for Gemini callbacks only, stores only a hash of the secret and checks it
+  before the SDK's token and revocation handlers. Claude, ChatGPT and loopback clients stay public PKCE clients. PKCE is
+  required for everyone. Rejected registrations log the reason (`oauth registration rejected`).
+- Custom-app link that pre-fills the URL (works, owner-tested 2026-12-12):
+  `https://gemini.google.com/customize/connectors?pli=1&mcp_url=https://krok-1d60a.firebaseapp.com/mcp`.
+  Custom apps: US, 18+, personal Google account, Gemini History on, English; added only on a computer, then usable on the phone.
+- Read-only log check: `bootstrap` task `oauth-diag` (OAuth requests and rejections, no tokens or bodies).
+
 ## Not yet verified
-- Whether Gemini's DCR registers as a public client (`token_endpoint_auth_method: none`), which KROK requires. Check in Developer Mode.
 - A full connection and tool calls from Gemini.
 
 ## Still to do if Google selects KROK
