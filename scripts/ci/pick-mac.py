@@ -1,7 +1,7 @@
 """Chooses the Mac for a workflow's Mac jobs and prints it as a GitHub output (`mac=<JSON runs-on value>`).
 
-All Mac jobs of one change go to the same place (owner, 12 Dec 2026: everything on the laptop, everything on GitHub if
-the laptop fails, never a mix). The KROK laptop runners (label krok-mac, docs/MAC_RUNNER.md) are used when all hold:
+Everything that can run on the laptop runs there (owner, 12 Dec 2026); a check that fails there is re-run on GitHub's
+Macs by laptop-fallback.yml. The KROK laptop runners (label krok-mac, docs/MAC_RUNNER.md) are used when all hold:
 - the repository variable KROK_MAC_RUNNER is "on" (the switch: set it to "off" to stop using the laptop at once);
 - the change comes from this repository, never from a fork (the repository is public);
 - PREFER_GITHUB is not "true" (set for runs nobody waits on: checks of main after a merge, nightly and manual runs);

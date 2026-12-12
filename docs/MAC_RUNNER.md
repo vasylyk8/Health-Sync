@@ -40,16 +40,16 @@ A spare M1 MacBook Pro registered to this repository as self-hosted runners (`kr
 `krok-mac`). It runs under the owner's own Mac account (owner's choice, 11 Dec 2026; 8 GB M1), uses Homebrew's Ruby,
 and keeps gems and build products in `~/krok-ci` between runs.
 
-**All on the laptop, or all on GitHub, never a mix** (owner, 12 Dec 2026). Every Mac job of a pull request's checks
+**Everything that can run on the laptop runs there** (owner, 12 Dec 2026). Every Mac job of a pull request's checks
 (`ios-ci` `test` and `release-collector`, `qa-ios` `small-device`, `daily-check` `check`) goes where its workflow's
 `runner` job says (`scripts/ci/pick-mac.py`): the laptop when `KROK_MAC_RUNNER=on`, the change is from this repository
 (never a fork), it is the run's first attempt, and a laptop runner is online (`RUNNER_STATUS_TOKEN`). A busy laptop is
 still used: the job waits there for a runner (two at a time), it does not spill over to GitHub.
-- **Fallback** (`laptop-fallback.yml`, `scripts/ci/laptop-fallback.py`): when any of a commit's checks fails, times out
-  or is stopped on the laptop, every check of that commit that ran there is re-run in full (those still running are
-  stopped first). A re-run always goes to GitHub's Macs, so after a laptop failure the whole change is on GitHub. Every
-  10 minutes it also looks for checks waiting over 15 minutes for a laptop that is offline, and moves those changes the
-  same way. Only a pull request's newest commit, and only a first attempt, is moved: nothing is re-run twice.
+- **Fallback** (`laptop-fallback.yml`, `scripts/ci/laptop-fallback.py`): a check (workflow run) that fails, times out or
+  is stopped on the laptop is re-run in full, and a re-run always goes to GitHub's Macs. The change's other checks stay
+  where they are. `test` and `release-collector` are one workflow (`ios-ci`), so they move together. Every 10 minutes
+  it also moves checks that have waited over 15 minutes for a laptop that is offline. Only a pull request's newest
+  commit, and only a first attempt, is moved: nothing is re-run twice. The next push starts on the laptop again.
 - A real test failure therefore shows up twice: first on the laptop (about 15 min), then on GitHub (about 40 min plus
   any wait for a Mac). Read the laptop's failure at once; don't wait for GitHub's.
 - A manual re-run goes to GitHub's Macs too (it is not a first attempt).
