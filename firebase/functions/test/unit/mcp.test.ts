@@ -58,7 +58,8 @@ describe('MCP endpoint', () => {
   it('lists the training-plan tools for everyone but lets only accounts with the feature use them', async () => {
     const client = await connect(`${base}/mcp/${token}`);
     expect((await client.listTools()).tools.map((t) => t.name)).toEqual(expect.arrayContaining(PLAN_TOOL_NAMES));
-    expect(client.getInstructions()).toMatch(/Final Surge/);
+    expect(client.getInstructions()).toMatch(/training-plan services the user connected/);
+    expect(client.getInstructions()).not.toMatch(/currently Final Surge/);
     const call = () => client.callTool({ name: 'get_planned_workouts', arguments: { start_date: '2026-12-01', end_date: '2026-12-07' } });
     expect(JSON.stringify((await call()).content)).toMatch(/not available in KROK for this account/);
     planTools = true;

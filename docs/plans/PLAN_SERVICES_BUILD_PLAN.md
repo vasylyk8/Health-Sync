@@ -56,7 +56,7 @@ Seven test events were created with the owner's personal key (structured HR, pow
 ### Tool wording
 The frozen descriptions say "the training-plan service the user connected (currently Final Surge)". Both auditors expect an assistant to tell an Intervals.icu-only user that KROK doesn't support Intervals.icu, without even calling the tool. So:
 1. In tester rollout, test "What's on my Intervals.icu plan tomorrow?" and similar prompts in Claude and in the published ChatGPT app.
-2. Prepare one description update, "the training-plan services the user connected", with names and inputs unchanged. Claude picks it up at once; ChatGPT needs a re-scan and OpenAI approval. **(owner decides when to submit.)**
+2. Prepare one description update, "the training-plan services the user connected", with names and inputs unchanged. Claude picks it up at once; ChatGPT needs a re-scan and OpenAI approval. **(owner decides when to submit.)** Done December 2026: the descriptions now name no service ("the training-plan services the user connected"), so later services need no description change.
 3. Intervals.icu isn't turned on for everyone until the ChatGPT routing test passes or the update is approved.
 
 ### Intervals.icu connect (OAuth)
