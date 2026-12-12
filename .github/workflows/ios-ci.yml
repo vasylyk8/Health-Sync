@@ -84,7 +84,7 @@ jobs:
       # there that the simulator boots and can open an app within a few minutes, and print why not, instead of hanging.
       - name: Simulator is ready (laptop)
         if: runner.environment == 'self-hosted'
-        timeout-minutes: 6
+        timeout-minutes: 9
         run: |
           limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           why() {
@@ -92,11 +92,19 @@ jobs:
             echo "Console user: $(stat -f %Su /dev/console)"; pmset -g | grep -Ei ' (sleep|displaysleep) ' || true
             xcrun simctl list devices booted || true
           }
-          if ! limit 180 xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null; then
-            why; echo "::error::The laptop's simulator did not finish booting in 3 minutes"; exit 1
+          # A cancelled or timed-out run can leave its xcodebuild running on the laptop, holding the simulator
+          # (12 Dec 2026: six were still alive). Stop only KROK's own, found by the laptop's build folder.
+          if pgrep -f 'krok-ci/DerivedData' >/dev/null; then
+            echo "Stopping leftover KROK builds:"; pgrep -lf 'krok-ci/DerivedData' | cut -c1-160
+            pkill -f 'krok-ci/DerivedData' || true; sleep 5; pkill -9 -f 'krok-ci/DerivedData' || true
           fi
-          if ! limit 90 xcrun simctl launch "$SIM_UDID" com.apple.Preferences >/dev/null; then
-            why; echo "::error::The laptop's simulator booted but could not open an app"; exit 1
+          ready() { limit 180 xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null && limit 90 xcrun simctl launch "$SIM_UDID" com.apple.Preferences >/dev/null; }
+          if ! ready; then
+            echo "Simulator not answering; restarting it once"
+            limit 60 xcrun simctl shutdown "$SIM_UDID" || true
+            if ! ready; then
+              why; echo "::error::The laptop's simulator could not open an app, even after a restart"; exit 1
+            fi
           fi
           xcrun simctl terminate "$SIM_UDID" com.apple.Preferences || true
           echo "Simulator $SIM_DEVICE is up and opens apps"
@@ -106,6 +114,9 @@ jobs:
         env:
           FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: '120'
         run: bundle exec fastlane test
+      - name: Stop leftover builds (laptop)
+        if: always() && runner.environment == 'self-hosted'
+        run: pkill -f 'krok-ci/DerivedData' || true
       - name: Export screenshots
         if: always()
         run: |

@@ -47,7 +47,9 @@ no Apple or Google key ever reaches the laptop. `qa-ios` and `release-collector`
 Before testing, the laptop job checks that the simulator boots and opens an app within a few minutes, and prints the
 screen-lock and sleep state if not (11 Dec 2026: the build took 30 s, then the first test waited 59 minutes). The
 test step stops after 40 minutes on any Mac. The laptop must stay awake and logged in with the screen on: a sleeping
-display or a system prompt on screen can stall the simulator.
+display or a system prompt on screen can stall the simulator. A cancelled run can leave its xcodebuild running and holding
+the simulator (12 Dec 2026: six were left), so the job stops KROK's leftover builds before and after testing and restarts
+the simulator once if it does not open an app.
 
 Security: the repository is public. The laptop runs only workflows from this repository's own branches, GitHub requires
 a maintainer's approval before any fork's workflow runs (setting below), and Xcode on the laptop is not signed in to
@@ -75,8 +77,9 @@ On the laptop, logged in to your own account (it must be an administrator):
 4. Terminal:
    `curl -fsSL https://raw.githubusercontent.com/vasylyk8/Health-Sync/main/scripts/mac-runner/setup.sh -o setup.sh && bash setup.sh XXXXX`
    Enter the Mac password when asked. When it says Done, the runner shows as **Idle** on the Runners page.
-5. Leave it plugged in, lid open, logged in, on steady Wi-Fi. Locking the screen is fine; logging out or shutting down
-   stops it (checks then go to GitHub's Macs). Builds use most of its memory, so it will be slow to use while one runs.
+5. Leave it plugged in, lid open, logged in, on steady Wi-Fi. In System Settings > Lock Screen set "Turn display off on
+   power adapter when inactive" and "Require password after screen saver begins or display is turned off" to Never.
+   Logging out or shutting down stops it (checks then go to GitHub's Macs). Builds use most of its memory, so it will be slow to use while one runs.
    After a macOS or Xcode update, tell an agent.
 
 ## Rules for agents
