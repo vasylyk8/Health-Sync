@@ -57,7 +57,8 @@ still used: the job waits there for a runner (two at a time), it does not spill 
   build), the nightly `daily-check` matrix (six jobs), branch pushes and manual runs, the bench workflows, deploys.
 - TestFlight (below) takes a laptop runner only when one is free, with its own fallback to GitHub.
 - On the laptop each job first runs `scripts/ci/laptop.sh`: its runner's own build folder, a stop of that runner's
-  leftover builds, and a check that the simulator opens an app. `daily-check` erases its simulator first (fresh Health
+  leftover builds and simulators, and a check that the simulator opens an app. Each job shuts its simulator down at the
+  end: three left booted at once on 8 GB left none able to open an app (12 Dec 2026). `daily-check` erases its simulator first (fresh Health
   data, as on a new GitHub Mac); `qa-ios` resets the simulator to light mode and makes a small iPhone if none exists.
 
 Two jobs at once (trial from 12 Dec 2026, owner's choice): a second runner, `krok-laptop-2`, on the same laptop and
