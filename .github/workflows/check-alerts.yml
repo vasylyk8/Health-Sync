@@ -1,11 +1,11 @@
 # Turns the failures that matter into the "A KROK check failed" alert email (docs/ALERTS.md), so the owner can switch off
 # GitHub's own "Run failed" emails, which are mostly checks failing while an agent is still working on a branch.
 # Alerts on: a failed server deploy from main, a failed post-deploy sign-in check, and a failed scheduled check
-# (hourly connector check, nightly daily-metrics check, weekly AI-answer evals, weekly usage cross-check).
+# (hourly connector check, nightly daily-metrics check, nightly small-iPhone QA check, weekly AI-answer evals, weekly usage cross-check).
 name: check-alerts
 on:
   workflow_run:
-    workflows: [deploy, reviewer-provision, connector-check, daily-check, evals, usage-crosscheck]
+    workflows: [deploy, reviewer-provision, connector-check, daily-check, qa-ios, evals, usage-crosscheck]
     types: [completed]
 permissions:
   contents: read

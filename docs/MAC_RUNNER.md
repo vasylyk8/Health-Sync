@@ -12,12 +12,17 @@ wait, and agents checking back on 40-minute timers.
 - **App version** (`scripts/tasks/app-version-check.py`, job `app-version` in `apple-auth-preflight` on every iOS PR,
   and job `version` before the TestFlight build): fails in seconds if Apple has already approved `MARKETING_VERSION`.
   Fix: raise `MARKETING_VERSION` in `ios/project.yml` in the same PR.
-- **Drafts run no Mac jobs**: `ios-ci`, `qa-ios` and `daily-check` start when a PR is opened ready or marked ready.
+- **Drafts run no Mac jobs**: `ios-ci` and `daily-check` start when a PR is opened ready or marked ready.
+- **The small-iPhone QA check (`qa-ios`) runs nightly** (05:17 UTC, on `main`, GitHub's Macs) and on demand, not on
+  pull requests (owner, 12 Dec 2026: 80/20; at ~35 min it was the slowest check). A nightly failure sends the "A KROK
+  check failed" alert. To check a risky screen change before merging, run it by hand on the branch
+  (`workflow_dispatch`, ref = the branch).
 - **`daily-check`** no longer runs on merges to `main`. PRs touching the sync path run the variant the phone ships
   (Release, width 2); the full 6-variant matrix runs nightly (07:23 UTC) and on demand.
 - **Flaky tests**: in `ios-ci` (fastlane lane `test`), when 1–3 tests fail, only those run once more, alone and without
   rebuilding; failing twice still fails. xcodebuild's own `-retry-tests-on-failure` re-ran all 31 screen tests after one
-  failure (~9 more minutes, seen 11 Dec 2026), so ios-ci no longer uses it (`qa-ios` still does). `ios-ci` prints a
+  failure (~9 more minutes, seen 11 Dec 2026), so ios-ci no longer uses it. `qa-ios` does the same with `scripts/ci/xcodebuild-test.sh` (its retry
+  re-ran the whole QA suite, ~8 more minutes, 12 Dec 2026). `ios-ci` prints a
   warning for every test that passed only on its retry (`fastlane/test_output/retried.txt`): fix those, don't ignore them.
 - **No Mac from GitHub** ("The job was not acquired by Runner"): `mac-runner-retry` re-runs the run after 2 minutes,
   at most twice, only for the latest commit, and only when every failed job got no Mac.
@@ -41,7 +46,7 @@ A spare M1 MacBook Pro registered to this repository as self-hosted runners (`kr
 and keeps gems and build products in `~/krok-ci` between runs.
 
 **Everything that can run on the laptop runs there** (owner, 12 Dec 2026). Every Mac job of a pull request's checks
-(`ios-ci` `test` and `release-collector`, `qa-ios` `small-device`, `daily-check` `check`) goes where its workflow's
+(`ios-ci` `test` and `release-collector`, `daily-check` `check`) goes where its workflow's
 `runner` job says (`scripts/ci/pick-mac.py`): the laptop when `KROK_MAC_RUNNER=on`, the change is from this repository
 (never a fork), it is the run's first attempt, and a laptop runner is online (`RUNNER_STATUS_TOKEN`). A busy laptop is
 still used: the job waits there for a runner (two at a time), it does not spill over to GitHub.
@@ -54,7 +59,7 @@ still used: the job waits there for a runner (two at a time), it does not spill 
   any wait for a Mac). Read the laptop's failure at once; don't wait for GitHub's.
 - A manual re-run goes to GitHub's Macs too (it is not a first attempt).
 - Stays on GitHub: the check of `main` after a merge (nobody waits on it, and the laptop stays free for the TestFlight
-  build), the nightly `daily-check` matrix (six jobs), branch pushes and manual runs, the bench workflows, deploys.
+  build), the nightly `daily-check` matrix (six jobs), the nightly `qa-ios`, branch pushes and manual runs, the bench workflows, deploys.
 - TestFlight (below) takes a laptop runner only when one is free, with its own fallback to GitHub.
 - On the laptop each job first runs `scripts/ci/laptop.sh`: its runner's own build folder, a stop of that runner's
   leftover builds and simulators, and a check that the simulator opens an app. Each job shuts its simulator down at the

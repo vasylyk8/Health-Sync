@@ -1,42 +1,25 @@
-# QA: runs the QA UI tests on the smallest available iPhone (ios-ci already covers the newest).
+# QA: runs the QA UI tests (QAUITests: delete and setup flows, largest text size, dark mode, accessibility audit) on the
+# smallest available iPhone; ios-ci covers the regular-size one. Nightly on main and on demand, not on every pull request
+# (owner's choice, 12 Dec 2026: 80/20, it was the slowest check at ~35 min). A nightly failure sends the "A KROK check
+# failed" alert (check-alerts.yml).
 name: qa-ios
 on:
   push:
     branches: ['claude/krok-app-qa-testing-*', 'claude/krok-improvements-overnight-*', 'claude/sharp-brown-*']
     paths: ['ios/**', '.github/workflows/qa-ios.yml']
+  schedule:
+    - cron: '17 5 * * *'
   workflow_dispatch:
-  # Draft pull requests run no Mac jobs (docs/MAC_RUNNER.md).
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths: ['ios/**', '.github/workflows/qa-ios.yml']
 permissions:
   contents: read
 concurrency:
-  # Draft runs do nothing (no Mac jobs) and sit in their own group, so the one GitHub starts when a draft opens cannot
-  # cancel the real run started when it is marked ready (12 Dec 2026: qa-ios never ran on a PR that way).
-  group: qa-ios-${{ github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
+  group: qa-ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  # Same Mac as the change's other checks: the KROK laptop for pull requests when it is online, otherwise GitHub's Macs
-  # (scripts/ci/pick-mac.py, docs/MAC_RUNNER.md).
-  runner:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    outputs:
-      mac: ${{ steps.pick.outputs.mac }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: pick
-        env:
-          KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
-          RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
-          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-          PREFER_GITHUB: ${{ github.event_name != 'pull_request' }}
-          MAC_RULE: online
-        run: python3 scripts/ci/pick-mac.py
+  # GitHub's Macs, so the KROK laptop stays free for pull requests. The steps marked (laptop) only run on a self-hosted
+  # runner, if this job is ever pointed at one.
   small-device:
-    needs: runner
-    runs-on: ${{ fromJSON(needs.runner.outputs.mac) }}
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:
@@ -67,29 +50,24 @@ jobs:
           xcrun simctl ui "$SIM_UDID" appearance light
       - name: Generate project
         run: xcodegen generate --spec project.yml
+      # Only failed tests run a second time (scripts/ci/xcodebuild-test.sh), not the whole suite.
       - name: QA UI tests
         run: |
-          xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync ${DERIVED_DATA_PATH:+-derivedDataPath "$DERIVED_DATA_PATH"} \
+          "$GITHUB_WORKSPACE/scripts/ci/xcodebuild-test.sh" qa -project HealthSync.xcodeproj -scheme HealthSync ${DERIVED_DATA_PATH:+-derivedDataPath "$DERIVED_DATA_PATH"} \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -only-testing:HealthSyncUITests/QAUITests \
             -only-testing:HealthSyncUITests/AuditUITests/testLaunchPerformance \
-            -resultBundlePath qa.xcresult \
-            -retry-tests-on-failure -test-iterations 2 -test-repetition-relaunch-enabled YES \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= | tee qa.log | grep -E "QA-|Test Case|error:|passed|failed"
-          exit ${PIPESTATUS[0]}
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
       - name: QA UI tests (dark appearance)
         if: always() && !cancelled()
         run: |
           xcrun simctl boot "$SIM_UDID" || true
           # By device, not "booted": on the laptop the other runner's simulator may be booted too.
           xcrun simctl ui "$SIM_UDID" appearance dark
-          TEST_RUNNER_QA_APPEARANCE=dark xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync ${DERIVED_DATA_PATH:+-derivedDataPath "$DERIVED_DATA_PATH"} \
+          TEST_RUNNER_QA_APPEARANCE=dark "$GITHUB_WORKSPACE/scripts/ci/xcodebuild-test.sh" qa-dark -project HealthSync.xcodeproj -scheme HealthSync ${DERIVED_DATA_PATH:+-derivedDataPath "$DERIVED_DATA_PATH"} \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -only-testing:HealthSyncUITests/QAUITests/testDarkModeScreens \
-            -resultBundlePath qa-dark.xcresult \
-            -retry-tests-on-failure -test-iterations 2 -test-repetition-relaunch-enabled YES \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= | tee qa-dark.log | grep -E "QA-|Test Case|error:"
-          exit ${PIPESTATUS[0]}
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER=
       - name: Stop leftover builds (laptop)
         if: always() && runner.environment == 'self-hosted'
         run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'
@@ -99,11 +77,14 @@ jobs:
           mkdir -p qa-screenshots qa-screenshots-dark
           xcrun xcresulttool export attachments --path qa.xcresult --output-path qa-screenshots || true
           xcrun xcresulttool export attachments --path qa-dark.xcresult --output-path qa-screenshots-dark || true
+          if [ -d qa-retry.xcresult ]; then mkdir -p qa-screenshots-retry && xcrun xcresulttool export attachments --path qa-retry.xcresult --output-path qa-screenshots-retry || true; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: qa-small-device
           path: |
             ios/qa-screenshots
+            ios/qa-screenshots-retry
             ios/qa.log
+            ios/qa-retry.log
           retention-days: 14

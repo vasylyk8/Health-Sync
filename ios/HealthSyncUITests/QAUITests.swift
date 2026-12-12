@@ -55,8 +55,12 @@ final class QAUITests: XCTestCase {
         XCTAssertTrue(app.buttons["moreMenu"].waitForExistence(timeout: 5))
         app.buttons["moreMenu"].tap()
         let delete = app.buttons["Delete All My Data"].firstMatch
-        // At the largest text sizes the menu is taller than the screen: scroll it.
-        if !delete.waitForExistence(timeout: 3) { app.swipeUp() }
+        // At the largest text sizes the menu is taller than the screen: scroll it. On a busy CI Mac the menu can also
+        // take more than 3 s to open, and one early swipe then left the button off screen (12 Dec 2026): keep waiting
+        // and scrolling, a few times, until it can be tapped.
+        for _ in 0..<4 where !(delete.waitForExistence(timeout: 4) && delete.isHittable) {
+            app.swipeUp()
+        }
         delete.tap()
         // The menu action and confirmation share a label. Wait for the dialog before
         // finding its button, or a cold simulator can tap the disappearing menu twice.
