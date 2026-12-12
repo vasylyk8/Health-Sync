@@ -40,7 +40,8 @@ for path in ['/', '/support', '/privacy', '/setup', '/mcp-docs', '/connect', '/a
         assert 'Your Apple Health, meet your AI.' in html and '/site.js' in html
     if path in ['/setup', '/mcp-docs']:
         # /mcp-docs is the old address (OAuth metadata and directory listings may still use it); it redirects to /setup.
-        assert 'Set up KROK in ChatGPT or Claude' in html and 'https://krok-1d60a.firebaseapp.com/mcp' in html
+        assert 'Set up KROK in ChatGPT or Claude' in html and 'https://claude.ai/directory/krok-health-fitness' in html
+        assert 'Add custom connector' not in html
     if path == '/android':
         assert 'Email me if Android launches' in html and '/privacy#android-list' in html
     if path == '/support':

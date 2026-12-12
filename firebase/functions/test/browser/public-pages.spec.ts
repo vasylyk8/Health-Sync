@@ -49,7 +49,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
           if (width !== 320) await page.screenshot({ path: `test-results/public-home-${colorScheme}-${width}.png`, fullPage: true });
         }
         if (route === '/setup') {
-          await expect(page.locator('#claude-url')).toHaveText('https://krok-1d60a.firebaseapp.com/mcp');
+          await expect(page.getByRole('link', { name: 'Open KROK in Claude' })).toHaveAttribute('href', 'https://claude.ai/directory/krok-health-fitness');
+          await expect(page.getByRole('link', { name: 'Open KROK in ChatGPT' })).toHaveAttribute('href', /^https:\/\/chatgpt\.com\/plugins\//);
+          await expect(page.getByText('Add custom connector')).toHaveCount(0);
           if (width !== 320) await page.screenshot({ path: `test-results/public-setup-${colorScheme}-${width}.png`, fullPage: true });
         }
       }
@@ -58,17 +60,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }
 }
 
-test('homepage and setup page count one anonymous visit, and the copy button copies the Claude URL', async ({ page, context }) => {
+test('homepage and setup page count one anonymous visit each', async ({ page }) => {
   const beacons: unknown[] = [];
   await page.route('**/oauth/demand/page', async (route) => { beacons.push(route.request().postDataJSON()); await route.fulfill({ status: 204 }); });
   await page.goto(base + '/');
   await expect.poll(() => beacons).toEqual([{ page: 'home' }]);
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
   await page.goto(base + '/setup');
-  await page.getByRole('button', { name: 'Copy' }).click();
-  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://krok-1d60a.firebaseapp.com/mcp');
-  await expect.poll(() => beacons).toEqual([{ page: 'home' }, { page: 'setup' }, { action: 'copy', what: 'claude_url' }]);
+  await expect.poll(() => beacons).toEqual([{ page: 'home' }, { page: 'setup' }]);
   for (const body of beacons) expect(JSON.stringify(body)).not.toMatch(/Mozilla|request|@/);
 });
 
