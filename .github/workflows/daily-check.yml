@@ -17,7 +17,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: daily-check-${{ github.ref }}
+  # Draft runs do nothing (no Mac jobs) and sit in their own group, so the one GitHub starts when a draft opens cannot
+  # cancel the real run started when it is marked ready (12 Dec 2026: qa-ios never ran on a PR that way).
+  group: daily-check-${{ github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # Same Mac as the change's other checks: the KROK laptop for pull requests when it is online, otherwise GitHub's Macs

@@ -11,7 +11,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-ci-${{ github.ref }}
+  # Draft runs do nothing (no Mac jobs) and sit in their own group, so the one GitHub starts when a draft opens cannot
+  # cancel the real run started when it is marked ready (12 Dec 2026: qa-ios never ran on a PR that way).
+  group: ios-ci-${{ github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: true
 jobs:
   # Chooses the Mac for the main test job: the KROK laptop runner when it is switched on, online and free, otherwise one
