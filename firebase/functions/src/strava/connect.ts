@@ -11,7 +11,7 @@ import { isReviewerUid } from '../config.js';
 import type { Crypter } from '../finalsurge/crypto.js';
 import { STRAVA_SCOPE, StravaError, type StravaClient } from './client.js';
 import { openTokens, sealTokens } from './tokens.js';
-import { athleteKeyOf, DEFAULT_SETTINGS, STATE_TTL_MS, stateKey, type ConnStatus, type Delivery, type DeliveryState, type FailReason, type PushMode, type StravaSettings, type StravaStore } from './store.js';
+import { athleteKeyOf, DEFAULT_SETTINGS, RECENT_DAYS, RECENT_MAX, STATE_TTL_MS, stateKey, type ConnStatus, type Delivery, type DeliveryState, type FailReason, type PushMode, type StravaSettings, type StravaStore } from './store.js';
 import { log } from '../log.js';
 
 export const APP_RETURN_URL = 'krok-strava://done';
@@ -36,13 +36,16 @@ export interface StravaStatus {
   settings: (StravaSettings & { skipAppleNative: false }) | null;
   /** The latest deliveries (newest first): KROK's own record, no Strava data. */
   recent: { workoutId: string; state: DeliveryState; reason: FailReason | null; handedAt: number | null; updatedAt: number }[];
+  /** "Recent workouts" on the phone: how many days back, and at most how many workouts (RECENT_DAYS, RECENT_MAX). */
+  recentDays: number;
+  recentMax: number;
 }
 
 export async function stravaStatus(store: StravaStore, uid: string, offered: boolean): Promise<StravaStatus> {
   const c = await store.getConnection(uid);
-  if (!c) return { offered, connected: false, status: null, connectedAt: null, connGen: null, settings: null, recent: [] };
+  if (!c) return { offered, connected: false, status: null, connectedAt: null, connGen: null, settings: null, recent: [], recentDays: RECENT_DAYS, recentMax: RECENT_MAX };
   const recent = (await store.recentDeliveries(uid, 20)).map((d: Delivery) => ({ workoutId: d.workoutId, state: d.state, reason: d.reason, handedAt: d.handedAt, updatedAt: d.updatedAt }));
-  return { offered: true, connected: true, status: c.status, connectedAt: c.connectedAt, connGen: c.connGen, settings: { mode: c.settings.mode, types: c.settings.types, krokLine: c.settings.krokLine ?? true, skipAppleNative: false }, recent };
+  return { offered: true, connected: true, status: c.status, connectedAt: c.connectedAt, connGen: c.connGen, settings: { mode: c.settings.mode, types: c.settings.types, krokLine: c.settings.krokLine ?? true, skipAppleNative: false }, recent, recentDays: RECENT_DAYS, recentMax: RECENT_MAX };
 }
 
 export interface ConnectStartDeps {

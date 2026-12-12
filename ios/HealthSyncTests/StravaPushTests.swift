@@ -152,6 +152,29 @@ final class StravaPushTests: XCTestCase {
         XCTAssertEqual(backend.stravaUploads, ["P", "P"], "nothing more afterwards")
     }
 
+    /// The server sets how far back "Recent workouts" reaches and how many it lists; a year and 200 until it says.
+    func testRecentReachComesFromTheServer() async {
+        health.list = [workout("A", minutesAgo: 1 * 24 * 60), workout("B", minutesAgo: 5 * 24 * 60), workout("C", minutesAgo: 400 * 24 * 60)]
+        await push.update(config: config())
+        var ids = await push.recentWorkouts().map(\.id)
+        XCTAssertEqual(ids, ["A", "B"], "default: the past year")
+        var c = config()
+        c.recentDays = 3
+        await push.update(config: c)
+        ids = await push.recentWorkouts().map(\.id)
+        XCTAssertEqual(ids, ["A"], "the server's 3 days")
+        c.recentDays = 730
+        c.recentMax = 2
+        await push.update(config: c)
+        ids = await push.recentWorkouts().map(\.id)
+        XCTAssertEqual(ids, ["A", "B"], "at most the server's 2")
+        XCTAssertEqual(Copy.Strava.recentFooter(days: 365, max: 200), "The past year, up to 200 workouts.")
+        XCTAssertEqual(Copy.Strava.recentFooter(days: 730, max: 300), "The past 2 years, up to 300 workouts.")
+        XCTAssertEqual(Copy.Strava.recentEmpty(days: 90), "No workouts in the last 90 days.")
+        XCTAssertEqual(StravaPush.recentDays(nil), 365)
+        XCTAssertEqual(StravaPush.recentDays(0), 1, "never nothing")
+    }
+
     func testRecentRowDetailLine() {
         func w(dist: Double?, secs: Double?, app: String?) -> StravaWorkout {
             StravaWorkout(id: "X", startMs: 0, endMs: 3_900_000, actName: "Running", source: .thirdParty, indoor: false,

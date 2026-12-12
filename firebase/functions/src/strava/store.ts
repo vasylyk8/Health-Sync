@@ -73,6 +73,13 @@ export interface Delivery {
 export const FINAL_STATES: ReadonlySet<DeliveryState> = new Set(['processed', 'duplicate', 'failed', 'delivery_unknown', 'handed']);
 export const UPLOAD_ID_MAX_MS = 7 * 86_400_000;
 export const STATE_TTL_MS = 10 * 60_000;
+/**
+ * "Recent workouts" on the phone: how far back it lists workouts the person can sync by hand, and at most how many.
+ * Sent with the status (app 1.2.5+ reads them), and the server refuses a hand-picked workout older than RECENT_DAYS, so
+ * changing them here needs no app build.
+ */
+export const RECENT_DAYS = 365;
+export const RECENT_MAX = 200;
 /** A claim older than this with no answer is treated as lost (the function that made it stopped). */
 export const CLAIM_STALE_MS = 10 * 60_000;
 

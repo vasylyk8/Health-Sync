@@ -16,7 +16,7 @@ import { classifySource, type SourceClass } from './classify.js';
 import { describeWorkout, type PastWorkout } from './describe.js';
 import { checkFit, fitSport } from './fit.js';
 import { StravaError, type StravaClient, type UploadState } from './client.js';
-import { FINAL_STATES, UPLOAD_ID_MAX_MS, type ConnGuard, type Delivery, type StravaConnection, type StravaSettings, type StravaStore } from './store.js';
+import { FINAL_STATES, RECENT_DAYS, UPLOAD_ID_MAX_MS, type ConnGuard, type Delivery, type StravaConnection, type StravaSettings, type StravaStore } from './store.js';
 import { accessToken, StravaGone } from './tokens.js';
 import { log } from '../log.js';
 
@@ -45,7 +45,7 @@ export interface WorkoutLookup {
 }
 
 /** How far back the person may send a workout by hand (as Strava's own Apple Health import). */
-export const MANUAL_DAYS = 365;
+export const MANUAL_DAYS = RECENT_DAYS;
 
 export type Decision =
   | { send: true; indoor: boolean; source: SourceClass }

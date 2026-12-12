@@ -265,7 +265,7 @@ struct GreenIconLabel: LabelStyle {
     }
 }
 
-/// "Recent workouts": every workout of the past year (at most 200), newest first. A row shows the date, the distance (or
+/// "Recent workouts": every workout within the server's reach (a year, at most 200), newest first. A row shows the date, the distance (or
 /// time) and the recording app when it is not Apple's; on the right Sync (a button), Syncing…, Synced, Failed, Check
 /// Strava, or Can't sync with a short reason. Tapping (or swiping) a synced row offers "Sync again": KROK can't see Strava,
 /// so a workout deleted there still reads Synced until the person sends it again.
@@ -284,7 +284,7 @@ struct StravaRecentView: View {
                         }
                         .accessibilityIdentifier("stravaRecentLoading")
                     } else {
-                        Text(Copy.Strava.recentEmpty).font(.footnote).foregroundStyle(.secondary)
+                        Text(Copy.Strava.recentEmpty(days: model.stravaRecentDays)).font(.footnote).foregroundStyle(.secondary)
                             .accessibilityIdentifier("stravaRecentEmpty")
                     }
                 }
@@ -305,7 +305,7 @@ struct StravaRecentView: View {
                     }
                 }
             } footer: {
-                Text(Copy.Strava.recentFooter)
+                Text(Copy.Strava.recentFooter(days: model.stravaRecentDays, max: model.stravaRecentMax))
             }
         }
         .navigationTitle(Copy.Strava.recentTitle)

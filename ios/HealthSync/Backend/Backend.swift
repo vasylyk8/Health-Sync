@@ -104,6 +104,9 @@ struct StravaStatus: Decodable, Equatable, Sendable {
     var connGen: Int?
     var settings: Settings?
     var recent: [Delivery]
+    /// "Recent workouts": how many days back and at most how many workouts (nil: an older server; the app's defaults apply).
+    var recentDays: Int? = nil
+    var recentMax: Int? = nil
 
     static let notConnected = StravaStatus(offered: true, connected: false, status: nil, connectedAt: nil, connGen: nil, settings: nil, recent: [])
     var needsReconnect: Bool { connected && status == "reconnect" }

@@ -9,9 +9,9 @@ import {
   APP_RETURN_URL, disconnectStrava, handleStravaCallback, parseSettings, revokeStrava, setStravaSettings, startStravaConnect, stravaOfferedTo, stravaStatus,
 } from '../../src/strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent, webhookVerifyToken } from '../../src/strava/deauth.js';
-import { athleteKeyOf, stateKey, DEFAULT_SETTINGS } from '../../src/strava/store.js';
+import { athleteKeyOf, RECENT_DAYS, RECENT_MAX, stateKey, DEFAULT_SETTINGS } from '../../src/strava/store.js';
 import { accessToken, confirmAccess, openTokens, sealTokens, StravaGone } from '../../src/strava/tokens.js';
-import { cleanUpDeliveries, decide, parseUploadRequest, pollUpload, POLL_BACKOFF_S, relayUpload, type WorkoutFacts } from '../../src/strava/upload.js';
+import { cleanUpDeliveries, decide, MANUAL_DAYS, parseUploadRequest, pollUpload, POLL_BACKOFF_S, relayUpload, type WorkoutFacts } from '../../src/strava/upload.js';
 import { readStravaSecret, resetStravaSecretCache } from '../../src/strava/secret.js';
 import { encodeFit, type FitInput } from '../../src/strava/fit.js';
 import { FakeCrypter } from '../helpers/finalsurge.js';
@@ -253,6 +253,14 @@ describe('Strava connect', () => {
     await relayUpload(t.relayDeps(), 'u1', upload());
     const st = await stravaStatus(t.store, 'u1', true);
     expect(st.recent).toEqual([{ workoutId: WID, state: 'processed', reason: null, handedAt: NOW, updatedAt: NOW }]);
+  });
+
+  it('tells the phone how far back "Recent workouts" reaches, matching what the server accepts', async () => {
+    const t = setup();
+    expect(await stravaStatus(t.store, 'u1', true)).toMatchObject({ recentDays: RECENT_DAYS, recentMax: RECENT_MAX });
+    await t.connect();
+    expect(await stravaStatus(t.store, 'u1', true)).toMatchObject({ recentDays: 365, recentMax: 200 });
+    expect(MANUAL_DAYS).toBe(RECENT_DAYS);
   });
 });
 
