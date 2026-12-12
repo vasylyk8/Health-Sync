@@ -1,6 +1,6 @@
 import express, { type Request } from 'express';
 import { mcpAuthRouter, createOAuthMetadata } from '@modelcontextprotocol/sdk/server/auth/router.js';
-import { OAuthError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
+import { InvalidClientError, OAuthError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import { KrokOAuth, OAUTH_SCOPES, CONSENT_COOKIE } from './oauth.js';
 import type { RateLimiter } from './tokens.js';
 import { log } from '../log.js';
@@ -83,6 +83,29 @@ export function createOAuthRouter(provider: KrokOAuth, verifyLogin: (token: stri
       res.json({ redirect });
     } catch (error) {
       res.status(400).json({ error: 'invalid_request', message: error instanceof OAuthError ? error.message : 'Your login expired. Sign in again and retry.' });
+    }
+  });
+  // Confidential clients (Gemini) authenticate with HTTP Basic or a body secret. The SDK reads only the body and compares
+  // a stored plaintext secret, so check the stored hash here; getClient then shows the SDK a public client.
+  app.post(['/token', '/revoke'], express.urlencoded({ extended: false, limit: '8kb' }), async (req, res, next) => {
+    try {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      let secret = body.client_secret;
+      const basic = /^Basic ([A-Za-z0-9+/=]+)$/.exec(String(req.headers.authorization ?? ''))?.[1];
+      if (basic) {
+        const decoded = Buffer.from(basic, 'base64').toString('utf8'), i = decoded.indexOf(':');
+        if (i < 1) throw new InvalidClientError('Invalid client credentials.');
+        // RFC 6749 2.3.1: both parts are form-encoded before Base64.
+        const id = decodeURIComponent(decoded.slice(0, i).replace(/\+/g, ' ')), pass = decodeURIComponent(decoded.slice(i + 1).replace(/\+/g, ' '));
+        if (body.client_id !== undefined && body.client_id !== id) throw new InvalidClientError('Client ID does not match.');
+        req.body = { ...body, client_id: id };
+        secret = pass;
+      }
+      await provider.verifyClientSecret((req.body as Record<string, unknown>).client_id, secret);
+      next();
+    } catch (error) {
+      if (error instanceof OAuthError) { res.status(401).json(error.toResponseObject()); return; }
+      res.status(400).json({ error: 'invalid_request', error_description: 'Invalid client credentials.' });
     }
   });
   // The SDK advertises confidential-client auth methods too. KROK registers only public PKCE clients.

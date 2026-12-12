@@ -1,13 +1,14 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Response } from 'express';
 import type { OAuthServerProvider, AuthorizationParams } from '@modelcontextprotocol/sdk/server/auth/provider.js';
 import type { OAuthClientInformationFull, OAuthTokenRevocationRequest, OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
-import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, InvalidScopeError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
+import { InvalidClientError, InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, InvalidScopeError, InvalidTokenError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import { generateToken, hashToken, TOKEN_RE } from './tokens.js';
 import type { OAuthStore, OAuthTransaction } from './oauth-store.js';
 import type { UserDoc } from '../store/types.js';
 import { LIMITS, isReviewerUid, type Provider } from '../config.js';
+import { log } from '../log.js';
 
 export const OAUTH_SCOPES = ['health:workouts:read', 'health:daily:read', 'health:events:read', 'health:profile:read', 'health:routes:read', 'health:routes:full', 'offline_access'];
 export const DEFAULT_SCOPES = ['health:workouts:read', 'health:daily:read', 'health:routes:read', 'offline_access'];
@@ -70,25 +71,55 @@ export class KrokOAuth implements OAuthServerProvider {
   readonly clientsStore = {
     getClient: async (id: string): Promise<OAuthClientInformationFull | undefined> => {
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return undefined;
-      return this.store.get(`oauthClients/${id}`);
+      const stored = await this.store.get<OAuthClientInformationFull & { client_secret_hash?: string }>(`oauthClients/${id}`);
+      if (!stored) return undefined;
+      const client: OAuthClientInformationFull & { client_secret_hash?: string } = { ...stored };
+      delete client.client_secret_hash;
+      return client;
     },
     registerClient: async (client: Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>): Promise<OAuthClientInformationFull> => {
+      try { return await this.register(client); } catch (error) {
+        // Registration failures are otherwise invisible. Callback URLs are host callbacks (no query), never credentials.
+        log.warn('oauth registration rejected', { reason: error instanceof Error ? error.message : 'error',
+          mode: String(client.token_endpoint_auth_method ?? 'unset'), count: client.redirect_uris?.length ?? 0,
+          note: `callbacks=${(client.redirect_uris ?? []).map((u) => { try { const x = new URL(u); return x.origin + x.pathname; } catch { return 'invalid'; } }).join(',')} grants=${(client.grant_types ?? []).join(',')} responses=${(client.response_types ?? []).join(',')} scope=${client.scope ?? ''}` });
+        throw error;
+      }
+    },
+  };
+  /** Gemini (Google Connected Apps) registers confidential clients; Claude, ChatGPT and loopback clients stay public PKCE clients.
+   * PKCE is required for every client. Only a hash of a client secret is stored; the secret is returned once. */
+  private async register(client: Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>): Promise<OAuthClientInformationFull> {
       if (client.redirect_uris.length < 1 || client.redirect_uris.length > 5) throw new InvalidClientMetadataError('Provide 1–5 callback URLs.');
       const providers = client.redirect_uris.map((u) => callbackProvider(u, client.client_name));
       if (new Set(providers).size !== 1) throw new InvalidClientMetadataError('Do not mix assistant callbacks.');
-      if (client.token_endpoint_auth_method !== 'none') throw new InvalidClientMetadataError('Use a public PKCE client (token_endpoint_auth_method=none).');
+      // RFC 7591: an omitted method means client_secret_basic.
+      const method = client.token_endpoint_auth_method ?? 'client_secret_basic';
+      const confidential = providers[0] === 'gemini' && (method === 'client_secret_basic' || method === 'client_secret_post');
+      if (method !== 'none' && !confidential) throw new InvalidClientMetadataError('Use a public PKCE client (token_endpoint_auth_method=none).');
       if (client.client_name && client.client_name.length > 100) throw new InvalidClientMetadataError('Client name is too long.');
       if (client.grant_types?.some((g) => !['authorization_code', 'refresh_token'].includes(g)) || client.response_types?.some((r) => r !== 'code')) throw new InvalidClientMetadataError('Only authorization code and refresh grants are supported.');
       if (client.scope) this.scopes(client.scope.split(' '));
       const result: OAuthClientInformationFull = {
         client_id: randomUUID(), client_id_issued_at: Math.floor(this.now() / 1000),
         redirect_uris: client.redirect_uris, client_name: client.client_name ?? 'MCP client',
-        token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
+        token_endpoint_auth_method: confidential ? method : 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
       };
-      await this.store.set(`oauthClients/${result.client_id}`, result);
-      return result;
-    },
-  };
+      if (!confidential) { await this.store.set(`oauthClients/${result.client_id}`, result); return result; }
+      const secret = generateToken();
+      await this.store.set(`oauthClients/${result.client_id}`, { ...result, client_secret_hash: hashToken(secret) });
+      return { ...result, client_secret: secret, client_secret_expires_at: 0 };
+  }
+  /** Checks a confidential client's secret before the SDK's token and revocation handlers, which then see the client as
+   * public (getClient never returns the hash). Public clients pass unchanged; a confidential client without a valid secret fails. */
+  async verifyClientSecret(clientId: unknown, secret: unknown): Promise<void> {
+    if (typeof clientId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(clientId)) return;
+    const stored = await this.store.get<{ client_secret_hash?: string }>(`oauthClients/${clientId}`);
+    if (!stored?.client_secret_hash) return;
+    if (typeof secret !== 'string' || !TOKEN_RE.test(secret)) throw new InvalidClientError('Invalid client credentials.');
+    const a = Buffer.from(hashToken(secret)), b = Buffer.from(stored.client_secret_hash);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new InvalidClientError('Invalid client credentials.');
+  }
   private scopes(values: string[]): string[] {
     const scopes = [...new Set(values.filter(Boolean))];
     if (scopes.some((s) => !OAUTH_SCOPES.includes(s))) throw new InvalidScopeError('Unknown KROK permission.');
