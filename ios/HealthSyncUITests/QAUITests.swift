@@ -98,7 +98,7 @@ final class QAUITests: XCTestCase {
         openClaudeSteps(app)
         audit(app, "consent")
         tapContinue(app)
-        XCTAssertTrue(app.buttons["copyLink"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
         audit(app, "steps")
     }
 
@@ -118,7 +118,7 @@ final class QAUITests: XCTestCase {
         shot("qa-xxxl-03-consent")
         print("QA-FLOW xxxl consentContinue hittable without scrolling: \(app.buttons["consentContinue"].isHittable)")
         tapContinue(app)
-        XCTAssertTrue(app.buttons["copyLink"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
         shot("qa-xxxl-04-steps")
         audit(app, "steps-xxxl")
     }
@@ -136,7 +136,7 @@ final class QAUITests: XCTestCase {
         openClaudeSteps(app)
         shot("qa-dark-03-consent")
         tapContinue(app)
-        XCTAssertTrue(app.buttons["copyLink"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
         shot("qa-dark-04-steps")
         audit(app, "steps-dark")
     }
@@ -169,31 +169,40 @@ final class QAUITests: XCTestCase {
 
     // MARK: Flows
 
-    /// Closing the sheet before the assistant connects, then reopening, resumes at the steps
-    /// (the link was already created) instead of asking for consent again.
+    /// Closing the sheet before the assistant connects, then reopening, resumes at the setup steps
+    /// instead of asking for consent again.
     func testReopeningSetupResumesAtSteps() {
         let app = launchFresh()
         app.buttons["connectHealth"].tap()
         app.signInThroughAccountPage()
         openClaudeSteps(app)
         tapContinue(app)
-        XCTAssertTrue(app.buttons["copyLink"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
         app.buttons["Close"].tap()
         XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 5))
         app.buttons["provider.claude"].tap()
-        // Either still waiting (steps) or already set up (fake backend connects after ~2 s).
-        let resumed = app.buttons["copyLink"].waitForExistence(timeout: 5) || app.buttons["disconnect"].exists
+        // Onboarding in the fakes does not link an Apple Account, so setup resumes at "Sign in with Apple first".
+        let resumed = app.buttons["appleSignIn"].waitForExistence(timeout: 5)
         XCTAssertTrue(resumed)
         XCTAssertFalse(app.buttons["consentContinue"].exists, "consent should not be asked twice")
     }
 
     func testDisconnectReturnsRowToNotSetUp() {
-        let app = launchFresh()
-        app.buttons["connectHealth"].tap()
-        app.signInThroughAccountPage()
-        openClaudeSteps(app)
-        tapContinue(app)
+        // Connecting needs a linked Apple Account. Its state loads a moment after launch: reopen until the listing step shows.
+        let app = launch(["-onboarded", "-appleLinked"])
         let row = app.buttons["provider.claude"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        var listing = false
+        for _ in 0..<10 where !listing {
+            row.tap()
+            if app.buttons["consentContinue"].waitForExistence(timeout: 3) { tapContinue(app) }
+            listing = app.buttons["openPlugin"].waitForExistence(timeout: 3)
+            if !listing {
+                if app.buttons["Close"].waitForExistence(timeout: 2) { app.buttons["Close"].tap() }
+                _ = row.waitForExistence(timeout: 2)
+            }
+        }
+        XCTAssertTrue(listing, "a linked account reaches the Claude directory step")
         expectation(for: NSPredicate(format: "value == 'Set up'"), evaluatedWith: row)
         waitForExpectations(timeout: 60)
         // The setup sheet closes itself 1.5 s after the check mark: tap the row once Home is in front again.
@@ -222,7 +231,7 @@ final class QAUITests: XCTestCase {
         XCTAssertFalse(app.buttons["connectHealth"].exists)
     }
 
-    /// Rapid double tap on Continue must not create two links (the second revokes the first).
+    /// Rapid double tap on Continue must still land on the next setup step.
     func testDoubleTapContinue() {
         let app = launchFresh()
         app.buttons["connectHealth"].tap()
@@ -234,7 +243,7 @@ final class QAUITests: XCTestCase {
             cont.tap()
             print("QA-FLOW consentContinue still tappable after first tap (no busy/disabled state)")
         }
-        XCTAssertTrue(app.buttons["copyLink"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 5))
     }
 
     /// After "Delete All My Data" the user must be able to connect again without restarting.

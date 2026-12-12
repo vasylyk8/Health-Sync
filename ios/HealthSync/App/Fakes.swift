@@ -1,7 +1,7 @@
 import Foundation
 
 /// In-memory backend used by UI tests and previews (launch argument `-uiTesting`).
-/// A provider becomes "set up" a moment after its link is copied, simulating the AI connecting.
+/// A provider becomes "set up" a moment after the setup sheet starts waiting for it, simulating the AI connecting.
 final class FakeBackend: Backend, @unchecked Sendable {
     private let lock = NSLock()
     private var links: [String: String] = [:]
@@ -17,8 +17,8 @@ final class FakeBackend: Backend, @unchecked Sendable {
         self.autoSetUp = autoSetUp
     }
     func hasAppleAccount() async -> Bool { lock.withLock { appleLinked } }
-    /// Accepts the UI-test stand-in for Apple's sheet without linking: UI tests that follow onboarding keep the private-link
-    /// setup (consent) path; the linked/OAuth path is covered by launching with `-appleLinked`.
+    /// Accepts the UI-test stand-in for Apple's sheet without linking: UI tests that follow onboarding see the "Sign in with
+    /// Apple first" setup page; the linked path (the assistant's listing) is covered by launching with `-appleLinked`.
     func linkAppleAccount(_ result: AppleSignInResult, allowExistingAccount: Bool, replacingFreshAccount freshUid: String?) async throws {}
 
     /// UI tests only: the reviewer sign-in accepts one fixed pair.
@@ -32,13 +32,15 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func createLink(provider: String) async throws -> String {
         let url = "https://health-sync.example/mcp/\(provider)-\(UUID().uuidString.prefix(8))"
         lock.withLock { links[provider] = url }
-        if autoSetUp {
-            Task {
-                try? await Task.sleep(for: .seconds(6))
-                self.lock.withLock { self.setUp[provider] = true }
-            }
-        }
         return url
+    }
+
+    func awaitingSetUp(provider: String) async {
+        guard autoSetUp else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            self.lock.withLock { self.setUp[provider] = true }
+        }
     }
 
     func disconnect(provider: String) async throws {

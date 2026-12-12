@@ -748,27 +748,9 @@ final class AppModel: ObservableObject {
 
     func isSetUp(_ p: AIProvider) -> Bool { status.setUp[p.id] == true }
 
-    func existingLink(for p: AIProvider) -> String? { Keychain.get("link.\(p.id)") }
-
-    /// Returns the provider's private link, creating it on first use (after consent).
-    func link(for p: AIProvider) async -> String? {
-        if let url = existingLink(for: p) { return url }
-        busy = true
-        defer { busy = false }
-        do {
-            if try await ensureCurrentAccount() { start() }
-            let url = try await backend.createLink(provider: p.id)
-            Keychain.set(url, for: "link.\(p.id)")
-            telemetry.event("link_created", ["provider": p.id])
-            return url
-        } catch {
-            errorMessage = friendly(error)
-            return nil
-        }
-    }
-
-    /// Polls until the provider has used its link at least once.
+    /// Polls until the assistant has used KROK at least once.
     func waitUntilSetUp(_ p: AIProvider) async {
+        await backend.awaitingSetUp(provider: p.id)
         while !Task.isCancelled && !isSetUp(p) {
             try? await Task.sleep(for: .seconds(3))
             await refreshStatus()

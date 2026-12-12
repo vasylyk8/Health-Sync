@@ -1,19 +1,21 @@
 import SwiftUI
 import UIKit
 
-/// Consent (always first, naming the company and the data), then the setup steps. Closes itself once the assistant connects.
+/// Consent (always first, naming the company and the data), then Sign in with Apple if needed, then the assistant's own
+/// KROK listing. Closes itself once the assistant connects.
 struct SetupSheet: View {
     let provider: AIProvider
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var webPage: WebPage?
-    @State private var link: String?
     @State private var consented = false
-    @State private var copied = false
     @State private var confirmDisconnect = false
-    @State private var linkError: String?
+    @State private var signInError: String?
+    /// Set while the person is connecting: once the assistant connects, the sheet shows the check mark and closes itself
+    /// instead of jumping to the connected page.
+    @State private var waitingForSetUp = false
 
-    private enum Screen: Equatable { case consent, steps, connected, oauth, plugin, signInFirst }
+    private enum Screen: Equatable { case consent, connected, plugin, signInFirst }
 
     /// Pages fade in with a short rise and fade out in place.
     private static let pageTransition = AnyTransition.asymmetric(
@@ -21,23 +23,18 @@ struct SetupSheet: View {
         removal: .opacity)
 
     private var screen: Screen {
-        if model.isSetUp(provider) && link == nil { return .connected }
+        if model.isSetUp(provider) && !waitingForSetUp { return .connected }
         // App Review 5.1.2(i): nothing is shared with an AI company before the person allows it here.
         if !consented { return .consent }
-        // Assistants that list KROK themselves (the ChatGPT plugin) find the data through the Apple Account.
-        if provider.pluginURL != nil { return model.appleAccountLinked ? .plugin : .signInFirst }
-        if model.appleAccountLinked { return .oauth }
-        // Private-link setup needs a link, which the consent button creates.
-        if link == nil { return .consent }
-        return .steps
+        // The assistant's listing finds the data through the Apple Account.
+        return model.appleAccountLinked ? .plugin : .signInFirst
     }
 
     private var title: String {
         switch screen {
         case .consent: return Copy.Sheet.consentTitle(provider.name)
-        case .steps: return Copy.Sheet.connectTitle(provider.name)
         case .connected: return Copy.Sheet.connectedTitle(provider.name)
-        case .oauth, .plugin, .signInFirst: return Copy.Sheet.connectTitle(provider.name)
+        case .plugin, .signInFirst: return Copy.Sheet.connectTitle(provider.name)
         }
     }
 
@@ -46,9 +43,7 @@ struct SetupSheet: View {
             header
             switch screen {
             case .consent: consentView.transition(Self.pageTransition)
-            case .steps: stepsView.transition(Self.pageTransition)
             case .connected: connectedView.transition(Self.pageTransition)
-            case .oauth: oauthView.transition(Self.pageTransition)
             case .plugin: pluginView.transition(Self.pageTransition)
             case .signInFirst: signInFirstView.transition(Self.pageTransition)
             }
@@ -63,9 +58,8 @@ struct SetupSheet: View {
             SafariView(url: page.url).ignoresSafeArea()
         }
         .onAppear {
-            link = model.existingLink(for: provider)
-            if model.isSetUp(provider) { link = nil }
             consented = model.hasAIConsent(provider)
+            waitingForSetUp = consented && !model.isSetUp(provider)
         }
     }
 
@@ -116,13 +110,6 @@ struct SetupSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             VStack(spacing: 12) {
-                if let linkError {
-                    Label(linkError, systemImage: "exclamationmark.triangle.fill")
-                        .smallText()
-                        .foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("linkError")
-                }
                 Button(action: allow) {
                     HStack(spacing: 10) {
                         if model.busy { ProgressView().tint(Theme.buttonText) }
@@ -141,86 +128,11 @@ struct SetupSheet: View {
         }
     }
 
-    /// Records the consent, then continues: Apple-linked accounts and plugin assistants go to their sign-in steps;
-    /// others get a private link.
+    /// Records the consent, then continues to Sign in with Apple or the assistant's listing.
     private func allow() {
-        if model.appleAccountLinked || provider.pluginURL != nil {
-            model.recordAIConsent(provider)
-            consented = true
-            return
-        }
-        Task {
-            linkError = nil
-            if let url = await model.link(for: provider) {
-                model.recordAIConsent(provider)
-                link = url
-                consented = true
-            } else {
-                // The app-level alert sits underneath this sheet, so show the reason here.
-                linkError = model.errorMessage ?? Copy.Sheet.genericError
-                model.errorMessage = nil
-            }
-        }
-    }
-
-    // MARK: Steps
-
-    private var stepsView: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    if let notice = provider.notice {
-                        Label {
-                            Text(notice).smallText().foregroundStyle(Theme.ink)
-                        } icon: {
-                            Image(systemName: "info.circle").foregroundStyle(Theme.ink)
-                        }
-                        .staggeredReveal(index: 0)
-                    }
-                    ForEach(Array(provider.steps.enumerated()), id: \.offset) { index, step in
-                        StepRow(number: index + 1, step: step) {
-                            switch index {
-                            case 0:
-                                Button(action: copyLink) {
-                                    Label(copied ? Copy.Sheet.copied : Copy.Sheet.copyLink, systemImage: copied ? "checkmark" : "doc.on.doc")
-                                    .contentTransition(.symbolEffect(.replace))
-                                    .motion(Motion.snappy, value: copied)
-                                }
-                                .buttonStyle(StepActionStyle(filled: true))
-                                .accessibilityIdentifier("copyLink")
-                            case 1:
-                                Button {
-                                    webPage = WebPage(url: provider.setupURL)
-                                } label: {
-                                    Label(Copy.Sheet.openSite(provider.websiteLabel), systemImage: "arrow.up.right")
-                                }
-                                .buttonStyle(StepActionStyle(filled: false))
-                                .accessibilityIdentifier("openWebsite")
-                            default:
-                                EmptyView()
-                            }
-                        }
-                        .staggeredReveal(index: index + 1)
-                    }
-                }
-                .padding(.top, 16)
-                .padding(.bottom, 16)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            waitingRow
-                .padding(.bottom, 16)
-        }
-        .closesWhenSetUp(provider: provider) { dismiss() }
-    }
-
-    private func copyLink() {
-        if let link {
-            // The link is a credential: keep it off Universal Clipboard and let it expire.
-            UIPasteboard.general.setItems([["public.utf8-plain-text": link]],
-                                          options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(600)])
-        }
-        Haptics.success()
-        copied = true
+        model.recordAIConsent(provider)
+        waitingForSetUp = true
+        consented = true
     }
 
     private var waitingRow: some View {
@@ -243,91 +155,6 @@ struct SetupSheet: View {
         .motion(Motion.bouncy, value: model.isSetUp(provider))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("waitingRow")
-    }
-
-    // MARK: Sign in with Apple (public connector)
-
-    private var oauthView: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    OAuthStep(number: 1, title: Copy.Sheet.oauthCopyTitle, detail: nil, isLast: false) {
-                        linkCard
-                    }
-                    OAuthStep(number: 2, title: Copy.Sheet.oauthOpenTitle, detail: Copy.Sheet.oauthOpenDetail, isLast: false) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            choiceHint
-                            Button {
-                                webPage = WebPage(url: provider.oauthURL)
-                            } label: {
-                                Label(Copy.Sheet.openSite(provider.oauthLabel), systemImage: "arrow.up.right")
-                                    .labelStyle(TrailingIconLabelStyle())
-                            }
-                            .buttonStyle(StepActionStyle(filled: true))
-                            .accessibilityIdentifier("openWebsite")
-                        }
-                    }
-                    OAuthStep(number: 3, title: Copy.Sheet.oauthFormTitle, detail: Copy.Sheet.oauthFormDetail, isLast: false) {
-                        formCard
-                    }
-                    OAuthStep(number: 4, title: Copy.Sheet.oauthSignInTitle, detail: model.isReviewDemo ? Copy.Review.oauthDetail : Copy.Sheet.oauthSignInDetail, isLast: true) {
-                        EmptyView()
-                    }
-                }
-                .padding(.top, 8)
-                .padding(.bottom, 16)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            waitingRow
-                .padding(.bottom, 16)
-        }
-        .closesWhenSetUp(provider: provider) { dismiss() }
-    }
-
-    /// What to tap on the assistant's own page. Outlined, so it reads as a label and not as one of our buttons.
-    private var choiceHint: some View {
-        FlowLayout(spacing: 6) {
-            Label("Add", systemImage: "plus")
-                .smallText()
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 12)
-                .frame(height: 32)
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.track, lineWidth: 1))
-            Image(systemName: "arrow.right")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Theme.muted)
-                .frame(height: 32)
-            Text(Copy.Sheet.oauthChoice)
-                .smallText()
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 12)
-                .frame(height: 32)
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.track, lineWidth: 1))
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Copy.Sheet.oauthChoice)
-    }
-
-    /// The values to type into the assistant's form.
-    private var formCard: some View {
-        let rows = [
-            (Copy.Sheet.oauthName, Copy.Sheet.oauthAppName),
-            (Copy.Sheet.oauthLinkField, Copy.Sheet.oauthYourLink),
-        ]
-        return VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: 12) {
-                    Text(row.0).smallText().foregroundStyle(Theme.muted)
-                    Spacer(minLength: 8)
-                    Text(row.1).smallText(.semibold).foregroundStyle(Theme.ink)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9)
-                .accessibilityElement(children: .combine)
-                if index < rows.count - 1 { Divider().overlay(Theme.track) }
-            }
-        }
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     // MARK: Plugin (the assistant lists KROK itself)
@@ -365,7 +192,7 @@ struct SetupSheet: View {
     /// The assistant's own app when it is installed and claims the link; otherwise the in-app browser, so KROK
     /// never hands the person over to Safari.
     private func openPlugin() {
-        guard let url = provider.pluginURL else { return }
+        let url = provider.pluginURL
         Task { @MainActor in
             let opened = await UIApplication.shared.open(url, options: [.universalLinksOnly: true])
             if !opened { webPage = WebPage(url: url) }
@@ -391,8 +218,8 @@ struct SetupSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             VStack(spacing: 12) {
-                if let linkError {
-                    Label(linkError, systemImage: "exclamationmark.triangle.fill")
+                if let signInError {
+                    Label(signInError, systemImage: "exclamationmark.triangle.fill")
                         .smallText()
                         .foregroundStyle(Theme.ink)
                         .multilineTextAlignment(.center)
@@ -405,49 +232,9 @@ struct SetupSheet: View {
         // The app-level alert sits underneath this sheet, so show a failed sign-in here instead.
         .onChange(of: model.errorMessage) { _, message in
             guard let message else { return }
-            linkError = message
+            signInError = message
             model.errorMessage = nil
         }
-    }
-
-    /// The KROK server link and its Copy button in one card (the middle of a long link is shortened).
-    private var linkCard: some View {
-        let url = Theme.mcpURL.absoluteString.replacingOccurrences(of: "https://", with: "")
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Text(url)
-                    .smallText()
-                    .monospaced()
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Button {
-                    UIPasteboard.general.string = Theme.mcpURL.absoluteString
-                    Haptics.success()
-                    copied = true
-                } label: {
-                    Label(copied ? Copy.Sheet.copied : Copy.Sheet.copy, systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .contentTransition(.symbolEffect(.replace))
-                        .motion(Motion.snappy, value: copied)
-                }
-                .buttonStyle(StepActionStyle(filled: true))
-                .accessibilityIdentifier("copyOAuthURL")
-            }
-            .padding(.leading, 16)
-            .padding(.trailing, 8)
-            .padding(.vertical, 8)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            if copied {
-                Text(Copy.Sheet.copied)
-                    .smallText()
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("oauthCopied")
-                    .transition(.opacity.combined(with: .offset(y: -6)))
-            }
-        }
-        .motion(Motion.snappy, value: copied)
     }
 
     // MARK: Connected
@@ -559,54 +346,12 @@ private struct OAuthStep<Content: View>: View {
     }
 }
 
-/// Title first, then the icon (the arrow of "Open claude.ai").
+/// Title first, then the icon (the arrow of "Open in Claude").
 private struct TrailingIconLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 8) {
             configuration.title
             configuration.icon
-        }
-    }
-}
-
-private struct StepRow<Actions: View>: View {
-    let number: Int
-    let step: AIProvider.Step
-    @ViewBuilder let actions: () -> Actions
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            Text("\(number)")
-                .smallText(.semibold)
-                .foregroundStyle(Theme.onInk)
-                .frame(width: 28, height: 28)
-                .background(Theme.ink, in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(step.title)
-                    .bodyText(.semibold)
-                    .foregroundStyle(Theme.ink)
-                    .accessibilityAddTraits(.isHeader)
-                Text(step.detail)
-                    .smallText()
-                    .foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !step.chips.isEmpty {
-                    FlowLayout(spacing: 8) {
-                        ForEach(step.chips, id: \.self) { chip in
-                            Text(chip)
-                                .smallText()
-                                .foregroundStyle(Theme.ink)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                    }
-                    .padding(.top, 12)
-                }
-                actions()
-                    .padding(.top, 12)
-            }
         }
     }
 }

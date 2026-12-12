@@ -347,9 +347,6 @@ enum Copy {
         static let allow = "Allow"
         static let dontAllow = "Don’t Allow"
         static let continueButton = "Continue"
-        static let copyLink = "Copy link"
-        static let copied = "Copied"
-        static func openSite(_ site: String) -> String { "Open \(site)" }
         static func waiting(_ name: String) -> String { "Waiting for \(name) to connect…" }
         static func isSetUp(_ name: String) -> String { "\(name) is set up" }
         static func connectedBody(_ name: String) -> String {
@@ -362,16 +359,6 @@ enum Copy {
             "\(name) will immediately lose access. You can also remove the KROK connector in \(name)’s settings."
         }
         static func authorizeTitle(_ name: String) -> String { "Authorize KROK in \(name)" }
-        static let oauthCopyTitle = "Copy your KROK link"
-        static let oauthOpenTitle = "Open Claude’s connectors"
-        static let oauthOpenDetail = "At the top right, tap “+ Add”, then choose:"
-        static let oauthChoice = "Add custom connector"
-        static let oauthFormTitle = "Fill in the form"
-        static let oauthFormDetail = "Then tap Add."
-        static let oauthName = "Name"
-        static let oauthAppName = "KROK"
-        static let oauthLinkField = "Connection"
-        static let oauthYourLink = "Your KROK link"
         static let oauthSignInTitle = "Sign in with Apple"
         static let oauthSignInDetail = "Use the same Apple Account, then tap Allow access."
         static let pluginSignInTitle = "Sign in with Apple first"
@@ -382,7 +369,6 @@ enum Copy {
         static func pluginOpenButton(_ name: String) -> String { "Open in \(name)" }
         static let pluginConnectTitle = "Tap Connect"
         static let pluginConnectDetail = "On the KROK page, tap Connect."
-        static let copy = "Copy"
         static func connectedTitle(_ name: String) -> String { "\(name) is connected" }
         static func connectedLead(_ name: String) -> String { "\(name) can read the Apple Health data you chose to share." }
         static let askYourAI = "ASK YOUR AI"

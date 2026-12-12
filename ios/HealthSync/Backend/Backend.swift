@@ -130,6 +130,8 @@ protocol Backend: Uploader {
     func signIn() async throws -> String
     func registerDevice(timeZone: String) async throws
     func createLink(provider: String) async throws -> String
+    /// The setup sheet is waiting for an assistant to connect (a requirement, so the UI-test fake's version is called).
+    func awaitingSetUp(provider: String) async
     func disconnect(provider: String) async throws
     func deleteAllData() async throws
     /// Tells the server which data categories are switched on; data of a category switched off is deleted there.
@@ -180,6 +182,8 @@ protocol Backend: Uploader {
 }
 
 extension Backend {
+    /// The app is waiting for an assistant to connect. Only the UI-test fake acts on it (it "connects" a moment later).
+    func awaitingSetUp(provider: String) async {}
     func connectFinalSurge(email: String, password: String) async throws -> FinalSurgeStatus { throw BackendError.notConfigured }
     func disconnectFinalSurge() async throws { throw BackendError.notConfigured }
     func setFinalSurgeSharing(on: Bool) async throws -> FinalSurgeStatus { throw BackendError.notConfigured }

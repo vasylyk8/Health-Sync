@@ -106,6 +106,43 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Claude setup now goes through KROK's listing in Claude's directory, the same steps as ChatGPT.
+    func testClaudeSetupSteps() {
+        // Signed in with Apple: the listing step. The account state loads a moment after launch, so reopen if the first
+        // try lands on "Sign in with Apple first".
+        let app = launch(["-appleLinked", "-noAutoSetUp"])
+        let row = app.buttons["provider.claude"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        var listing = false
+        for _ in 0..<10 where !listing {
+            row.tap()
+            if app.buttons["consentContinue"].waitForExistence(timeout: 3) {
+                sleep(1)
+                shot("review-claude-1-consent")
+                app.buttons["consentContinue"].tap()
+            }
+            listing = app.buttons["openPlugin"].waitForExistence(timeout: 3)
+            if !listing {
+                if app.buttons["Close"].waitForExistence(timeout: 2) { app.buttons["Close"].tap() }
+                _ = row.waitForExistence(timeout: 2)
+            }
+        }
+        XCTAssertTrue(listing)
+        sleep(1)
+        shot("review-claude-2-directory")
+        app.terminate()
+
+        // Not yet signed in with Apple (accounts from before it was required): sign in first.
+        let unlinked = launch(["-noAutoSetUp"])
+        XCTAssertTrue(unlinked.buttons["provider.claude"].waitForExistence(timeout: 10))
+        unlinked.buttons["provider.claude"].tap()
+        if unlinked.buttons["consentContinue"].waitForExistence(timeout: 5) { unlinked.buttons["consentContinue"].tap() }
+        XCTAssertTrue(unlinked.buttons["appleSignIn"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-claude-3-sign-in-first")
+        unlinked.terminate()
+    }
+
     func testSettings() {
         screen("settings") { app in
             XCTAssertTrue(app.buttons["moreMenu"].waitForExistence(timeout: 10))

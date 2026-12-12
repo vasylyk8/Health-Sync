@@ -51,51 +51,54 @@ final class OnboardingUITests: XCTestCase {
         snapshot("03c-Home-Medal-Ask")
     }
 
-    func testAppleAccountCanUsePublicOAuthWithoutCreatingAPrivateLink() {
-        let app = launch(["-onboarded", "-appleLinked"])
-        // Home has no "linked" row to wait for: the account state loads a moment after launch, so open the sheet
-        // until it shows the OAuth view (an unlinked account would show the consent view instead).
-        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
-        var oauth = false
+    /// Opens a provider's setup sheet until it shows the assistant's listing step. The account state loads a moment after
+    /// launch, so the first try can land on "Sign in with Apple first": close and reopen. Returns whether consent naming
+    /// the company was shown on the way (it is skipped when an earlier test already allowed it).
+    @discardableResult
+    private func openListingStep(_ app: XCUIApplication, _ provider: String, company: String) -> Bool {
+        let row = app.buttons["provider.\(provider)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        var listing = false
         var sawConsent = false
-        for _ in 0..<10 where !oauth {
-            app.buttons["provider.claude"].tap()
+        for _ in 0..<10 where !listing {
+            row.tap()
             // The consent screen always comes first (App Review 5.1.2(i)) and names the company receiving the data.
             if app.buttons["consentContinue"].waitForExistence(timeout: 3) {
-                sawConsent = sawConsent || app.staticTexts["consentRecipient"].exists
+                XCTAssertTrue(app.staticTexts["consentRecipient"].label.contains(company), "the consent names the company")
+                sawConsent = true
                 app.buttons["consentContinue"].tap()
             }
-            oauth = app.buttons["copyOAuthURL"].waitForExistence(timeout: 3)
-            if !oauth {
+            listing = app.buttons["openPlugin"].waitForExistence(timeout: 3)
+            if !listing {
                 if app.buttons["Close"].waitForExistence(timeout: 2) { app.buttons["Close"].tap() }
-                _ = app.buttons["provider.claude"].waitForExistence(timeout: 2)
+                _ = row.waitForExistence(timeout: 2)
             }
         }
-        XCTAssertTrue(oauth, "a linked account sets up through OAuth")
-        XCTAssertTrue(sawConsent, "the in-app consent naming the company is shown before the OAuth steps")
-        app.buttons["copyOAuthURL"].tap()
-        XCTAssertTrue(app.staticTexts["oauthCopied"].waitForExistence(timeout: 5))
-        snapshot("05-Apple-OAuth-Setup")
+        XCTAssertTrue(listing, "a linked account is sent to KROK's listing in \(provider)")
+        return sawConsent
+    }
+
+    func testClaudeSendsAnAppleAccountToTheDirectory() {
+        let app = launch(["-onboarded", "-appleLinked", "-noAutoSetUp"])
+        openListingStep(app, "claude", company: "Anthropic")
+        XCTAssertFalse(app.buttons["copyOAuthURL"].exists, "no custom connector steps for Claude")
+        XCTAssertFalse(app.buttons["copyLink"].exists, "no private link for Claude")
+        snapshot("05-Claude-Directory")
+    }
+
+    func testClaudeAsksAnAccountWithoutAppleToSignInFirst() {
+        let app = launch(["-onboarded", "-noAutoSetUp"])
+        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
+        app.buttons["provider.claude"].tap()
+        if app.buttons["consentContinue"].waitForExistence(timeout: 10) { app.buttons["consentContinue"].tap() }
+        XCTAssertTrue(app.buttons["appleSignIn"].waitForExistence(timeout: 10), "Sign in with Apple comes before the directory")
+        XCTAssertFalse(app.buttons["copyLink"].exists, "no private link for Claude")
+        XCTAssertFalse(app.buttons["openPlugin"].exists, "the directory needs the Apple Account first")
     }
 
     func testChatGPTSendsAnAppleAccountToThePlugin() {
         let app = launch(["-onboarded", "-appleLinked", "-noAutoSetUp"])
-        XCTAssertTrue(app.buttons["provider.chatgpt"].waitForExistence(timeout: 10))
-        // The account state loads a moment after launch: reopen until the sheet shows the linked view.
-        var plugin = false
-        for _ in 0..<10 where !plugin {
-            app.buttons["provider.chatgpt"].tap()
-            if app.buttons["consentContinue"].waitForExistence(timeout: 3) {
-                XCTAssertTrue(app.staticTexts["consentRecipient"].label.contains("OpenAI"), "the consent names the company")
-                app.buttons["consentContinue"].tap()
-            }
-            plugin = app.buttons["openPlugin"].waitForExistence(timeout: 3)
-            if !plugin {
-                if app.buttons["Close"].waitForExistence(timeout: 2) { app.buttons["Close"].tap() }
-                _ = app.buttons["provider.chatgpt"].waitForExistence(timeout: 2)
-            }
-        }
-        XCTAssertTrue(plugin, "a linked account is sent to the ChatGPT plugin")
+        openListingStep(app, "chatgpt", company: "OpenAI")
         XCTAssertFalse(app.buttons["copyOAuthURL"].exists, "no custom connector steps for ChatGPT")
         XCTAssertFalse(app.buttons["copyLink"].exists, "no private link for ChatGPT")
         snapshot("07-ChatGPT-Plugin")
@@ -196,17 +199,13 @@ final class OnboardingUITests: XCTestCase {
     }
 
     func testConnectClaudeShowsSetUpCheckmark() {
-        let app = launch(["-onboarded"])
-        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 5))
+        let app = launch(["-onboarded", "-appleLinked"])
+        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
         snapshot("02-Home")
-        app.buttons["provider.claude"].tap()
-        XCTAssertTrue(app.buttons["consentContinue"].waitForExistence(timeout: 30))
-        app.buttons["consentContinue"].tap()
-        XCTAssertTrue(app.buttons["copyLink"].waitForExistence(timeout: 30))
-        snapshot("03-Steps")
-        app.buttons["copyLink"].tap()
-        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 30))
-        // The fake backend reports Claude as set up shortly after; the sheet closes itself.
+        openListingStep(app, "claude", company: "Anthropic")
+        snapshot("03-Claude-Directory")
+        // The fake backend reports Claude as set up a few seconds after the sheet starts waiting; the sheet shows the
+        // check mark and closes itself.
         let setUp = NSPredicate(format: "value == 'Set up'")
         expectation(for: setUp, evaluatedWith: app.buttons["provider.claude"])
         waitForExpectations(timeout: 60)
@@ -234,10 +233,10 @@ final class OnboardingUITests: XCTestCase {
         return "state=\(app.state.rawValue) safari=\(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").state.rawValue) BUTTONS: \(buttons) OTHERS: \(others) SHOT: \(jpeg)"
     }
 
-    /// "Open claude.ai" shows the page in an in-app browser. A plain openURL would leave the app
-    /// (Safari here, the Claude app on a phone that has it installed).
+    /// "Open in Claude" shows the listing in an in-app browser when the Claude app is not installed (as on the simulator).
+    /// A plain openURL would leave the app for Safari.
     private func assertOpensInAppBrowser(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        let open = app.buttons["openWebsite"]
+        let open = app.buttons["openPlugin"]
         XCTAssertTrue(open.waitForExistence(timeout: 30), "the Open button is shown", file: file, line: line)
         open.tap()
         // The browser is hosted out of process; depending on the iOS version its controls show up in KROK's tree.
@@ -256,37 +255,10 @@ final class OnboardingUITests: XCTestCase {
         XCTAssertTrue(open.waitForExistence(timeout: 10), "closing the browser returns to the setup sheet", file: file, line: line)
     }
 
-    func testOpenWebsiteOpensInAppBrowserOnTheStepsScreen() {
+    func testOpenInClaudeOpensInAppBrowser() {
         // The fake backend would report Claude as set up after 6 s and close the sheet mid-test.
-        let app = launch(["-onboarded", "-noAutoSetUp"])
-        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 5))
-        app.buttons["provider.claude"].tap()
-        XCTAssertTrue(app.buttons["consentContinue"].waitForExistence(timeout: 30))
-        app.buttons["consentContinue"].tap()
-        XCTAssertTrue(app.buttons["copyLink"].waitForExistence(timeout: 30))
-        assertOpensInAppBrowser(app)
-    }
-
-    func testOpenWebsiteOpensInAppBrowserOnTheAppleAccountScreen() {
-        let app = launch(["-onboarded", "-appleLinked"])
-        XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
-        var oauth = false
-        var sawConsent = false
-        for _ in 0..<10 where !oauth {
-            app.buttons["provider.claude"].tap()
-            // The consent screen always comes first (App Review 5.1.2(i)) and names the company receiving the data.
-            if app.buttons["consentContinue"].waitForExistence(timeout: 3) {
-                sawConsent = sawConsent || app.staticTexts["consentRecipient"].exists
-                app.buttons["consentContinue"].tap()
-            }
-            oauth = app.buttons["copyOAuthURL"].waitForExistence(timeout: 3)
-            if !oauth {
-                if app.buttons["Close"].waitForExistence(timeout: 2) { app.buttons["Close"].tap() }
-                _ = app.buttons["provider.claude"].waitForExistence(timeout: 2)
-            }
-        }
-        XCTAssertTrue(oauth, "a linked account sets up through OAuth")
-        XCTAssertTrue(sawConsent, "the in-app consent is shown first")
+        let app = launch(["-onboarded", "-appleLinked", "-noAutoSetUp"])
+        openListingStep(app, "claude", company: "Anthropic")
         assertOpensInAppBrowser(app)
     }
 
