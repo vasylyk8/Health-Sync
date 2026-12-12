@@ -40,9 +40,17 @@ A spare M1 MacBook Pro registered to this repository as a self-hosted runner (na
 `ios-ci`'s main `test` job uses it when `scripts/ci/pick-mac.py` finds all of: repository variable
 `KROK_MAC_RUNNER=on`, a change from this repository (never a fork), and the laptop online and not busy (read with the
 `RUNNER_STATUS_TOKEN` secret). Otherwise the job goes to GitHub's Macs, so a laptop that is off never blocks anything.
-It runs under the owner's own Mac account (owner's choice, 11 Dec 2026; 8 GB M1, one job at a time), uses Homebrew's
+It runs under the owner's own Mac account (owner's choice, 11 Dec 2026; 8 GB M1), uses Homebrew's
 Ruby, and keeps gems and build products in `~/krok-ci` between runs. `qa-ios`, `release-collector` and deploys stay
 on GitHub.
+
+Two jobs at once (trial from 12 Dec 2026, owner's choice): a second runner, `krok-laptop-2`, on the same laptop and
+account, label `krok-mac` too. `bash setup.sh <TOKEN> 2` installs it in `~/actions-runner-2`. Each runner has its own
+build folder and gems (`~/krok-ci/DerivedData` and `bundle` for krok-laptop, `DerivedData-2` and `bundle-2` for
+krok-laptop-2) and its own simulator (`pick-simulator.sh` makes "iPhone NN Pro (krok-laptop-2)" once). The clean-up of
+leftover builds only stops its own runner's. About 5–7 GB more disk. Risk: 8 GB of memory for two builds and two
+simulators may make both slower or stall a simulator; compare overlapping runs with single ones. Back to one:
+`bash setup.sh --remove 2`, then delete `krok-laptop-2` on GitHub's Runners page.
 
 TestFlight builds use the laptop too (owner's choice, 12 Dec 2026, after the risk below was explained), picked the same
 way. `ios-ci`'s check of `main` after a merge goes to GitHub's Macs so the laptop stays free for that merge's TestFlight
@@ -92,6 +100,7 @@ On the laptop, logged in to your own account (it must be an administrator):
 4. Terminal:
    `curl -fsSL https://raw.githubusercontent.com/vasylyk8/Health-Sync/main/scripts/mac-runner/setup.sh -o setup.sh && bash setup.sh XXXXX`
    Enter the Mac password when asked. When it says Done, the runner shows as **Idle** on the Runners page.
+   Second runner (two jobs at once): a new token from the same page, then the same line ending in `bash setup.sh XXXXX 2`.
 5. Leave it plugged in, lid open, logged in, on steady Wi-Fi. In System Settings > Lock Screen set "Turn display off on
    power adapter when inactive" and "Require password after screen saver begins or display is turned off" to Never.
    Logging out or shutting down stops it (checks then go to GitHub's Macs). Builds use most of its memory, so it will be slow to use while one runs.

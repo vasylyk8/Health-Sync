@@ -92,9 +92,9 @@ jobs:
         uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
-      # The laptop uses Homebrew's Ruby and keeps its gems in ~/krok-ci between runs (scripts/mac-runner/setup.sh).
+      # The laptop uses Homebrew's Ruby and keeps its gems in ~/krok-ci between runs, one folder per laptop runner.
       - if: env.HAS_SECRETS == 'true' && runner.environment == 'self-hosted'
-        run: echo "BUNDLE_PATH=$HOME/krok-ci/bundle" >> "$GITHUB_ENV"
+        run: echo "BUNDLE_PATH=$HOME/krok-ci/bundle${RUNNER_NAME#krok-laptop}" >> "$GITHUB_ENV"
       # On the laptop a failure here does not fail the run: the next job builds again on GitHub's Macs.
       - if: env.HAS_SECRETS == 'true'
         id: upload

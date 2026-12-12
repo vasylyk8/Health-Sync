@@ -61,10 +61,13 @@ jobs:
       # runs, outside the checkout (which is cleaned each run).
       - name: Laptop runner folders and gems
         if: runner.environment == 'self-hosted'
+        # Each laptop runner has its own folders (krok-laptop: DerivedData, krok-laptop-2: DerivedData-2), so two jobs at
+        # once never build into the same place.
         run: |
-          echo "DERIVED_DATA_PATH=$HOME/krok-ci/DerivedData" >> "$GITHUB_ENV"
-          echo "BUNDLE_PATH=$HOME/krok-ci/bundle" >> "$GITHUB_ENV"
-          BUNDLE_PATH="$HOME/krok-ci/bundle" bundle install --jobs 4 --quiet
+          SLOT="${RUNNER_NAME#krok-laptop}"
+          echo "DERIVED_DATA_PATH=$HOME/krok-ci/DerivedData$SLOT" >> "$GITHUB_ENV"
+          echo "BUNDLE_PATH=$HOME/krok-ci/bundle$SLOT" >> "$GITHUB_ENV"
+          BUNDLE_PATH="$HOME/krok-ci/bundle$SLOT" bundle install --jobs 4 --quiet
       # Reuses downloaded libraries (Firebase) and their compiled output between builds (GitHub's Macs only).
       - uses: actions/cache@v4
         if: runner.environment == 'github-hosted'
@@ -95,10 +98,12 @@ jobs:
             xcrun simctl list devices booted || true
           }
           # A cancelled or timed-out run can leave its xcodebuild running on the laptop, holding the simulator
-          # (12 Dec 2026: six were still alive). Stop only KROK's own, found by the laptop's build folder.
-          if pgrep -f 'krok-ci/DerivedData' >/dev/null; then
-            echo "Stopping leftover KROK builds:"; pgrep -lf 'krok-ci/DerivedData' | cut -c1-160
-            pkill -f 'krok-ci/DerivedData' || true; sleep 5; pkill -9 -f 'krok-ci/DerivedData' || true
+          # (12 Dec 2026: six were still alive). Stop only this runner's own, found by its build folder (not the other
+          # laptop runner's, which may be testing right now).
+          MINE="-derivedDataPath $DERIVED_DATA_PATH( |\$)"
+          if pgrep -f -- "$MINE" >/dev/null; then
+            echo "Stopping leftover KROK builds:"; pgrep -lf -- "$MINE" | cut -c1-160
+            pkill -f -- "$MINE" || true; sleep 5; pkill -9 -f -- "$MINE" || true
           fi
           ready() { limit 180 xcrun simctl bootstatus "$SIM_UDID" -b >/dev/null && limit 90 xcrun simctl launch "$SIM_UDID" com.apple.Preferences >/dev/null; }
           if ! ready; then
@@ -118,7 +123,7 @@ jobs:
         run: bundle exec fastlane test
       - name: Stop leftover builds (laptop)
         if: always() && runner.environment == 'self-hosted'
-        run: pkill -f 'krok-ci/DerivedData' || true
+        run: pkill -f -- "-derivedDataPath $DERIVED_DATA_PATH( |\$)" || true
       - name: Export screenshots
         if: always()
         run: |

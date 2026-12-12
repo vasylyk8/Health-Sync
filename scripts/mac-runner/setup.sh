@@ -2,9 +2,23 @@
 # Turns a Mac into KROK's GitHub Actions runner (label krok-mac). Run once, in Terminal, from the Mac account that will run
 # the jobs (the owner's own account on the spare laptop), with the registration token GitHub shows under Settings > Actions > Runners > New self-hosted runner:
 #   bash setup.sh <TOKEN>
-# Safe to run again (it replaces the earlier registration). See docs/MAC_RUNNER.md.
+# A second runner on the same Mac, so two jobs can run at once (its own folder ~/actions-runner-2, name krok-laptop-2):
+#   bash setup.sh <TOKEN> 2
+# Safe to run again (it replaces the earlier registration). Remove the second runner: bash setup.sh --remove 2
+# See docs/MAC_RUNNER.md.
 set -euo pipefail
-TOKEN="${1:?usage: bash setup.sh <registration token from GitHub>}"
+TOKEN="${1:?usage: bash setup.sh <registration token from GitHub> [2]}"
+SLOT="${2:-}"
+[[ -z "$SLOT" || "$SLOT" =~ ^[2-9]$ ]] || { echo "The second argument is the runner number (2-9), or nothing."; exit 1; }
+DIR="$HOME/actions-runner${SLOT:+-$SLOT}"
+NAME="krok-laptop${SLOT:+-$SLOT}"
+if [[ "$TOKEN" == "--remove" ]]; then
+  [[ -n "$SLOT" ]] || { echo "Only an extra runner can be removed this way: bash setup.sh --remove 2"; exit 1; }
+  cd "$DIR" || { echo "No runner folder $DIR."; exit 1; }
+  ./svc.sh stop || true; ./svc.sh uninstall || true
+  echo "Stopped $NAME. Delete it on GitHub > Settings > Actions > Runners, then the folders $DIR, ~/krok-ci/DerivedData-$SLOT and ~/krok-ci/bundle-$SLOT."
+  exit 0
+fi
 REPO_URL="https://github.com/vasylyk8/Health-Sync"
 say() { echo; echo "==> $*"; }
 
@@ -26,15 +40,15 @@ grep -q 'brew shellenv' ~/.zprofile 2>/dev/null || echo 'eval "$(/opt/homebrew/b
 brew install xcodegen ruby@3.3
 
 say "iPhone simulators for $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$XCODE/Contents/Info.plist")"
-DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -downloadPlatform iOS
+[[ -n "$SLOT" ]] && echo "Already installed with the first runner." || DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -downloadPlatform iOS
 
-say "GitHub Actions runner"
-mkdir -p ~/actions-runner ~/krok-ci && cd ~/actions-runner
+say "GitHub Actions runner $NAME"
+mkdir -p "$DIR" ~/krok-ci && cd "$DIR"
 if [[ -x ./svc.sh ]]; then ./svc.sh stop || true; ./svc.sh uninstall || true; fi
 VERSION=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
 curl -fsSL -o runner.tar.gz "https://github.com/actions/runner/releases/download/v$VERSION/actions-runner-osx-arm64-$VERSION.tar.gz"
 tar xzf runner.tar.gz && rm runner.tar.gz
-./config.sh --url "$REPO_URL" --token "$TOKEN" --name krok-laptop --labels krok-mac --work _work --unattended --replace
+./config.sh --url "$REPO_URL" --token "$TOKEN" --name "$NAME" --labels krok-mac --work _work --unattended --replace
 cat > .env <<ENV
 PATH=/opt/homebrew/opt/ruby@3.3/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 LANG=en_US.UTF-8
@@ -43,5 +57,6 @@ ENV
 ./svc.sh start
 
 say "Done"
-echo "The runner 'krok-laptop' should now show as Idle under GitHub > Settings > Actions > Runners."
-echo "Keep this Mac plugged in, lid open, logged in to this account (locking the screen is fine; logging out stops it), on steady Wi-Fi."
+echo "The runner '$NAME' should now show as Idle under GitHub > Settings > Actions > Runners."
+echo "Keep this Mac plugged in, lid open, logged in to this account, on steady Wi-Fi. In System Settings > Lock Screen set"
+echo "'Turn display off on power adapter when inactive' and 'Require password after screen saver begins...' to Never."
