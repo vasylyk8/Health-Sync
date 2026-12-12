@@ -17,3 +17,6 @@ for e in reversed(json.load(sys.stdin)):
     if not any(k in path for k in ("/.well-known", "/register", "/token", "/authorize", "/revoke")): continue
     print(e.get("timestamp", "")[:19], r.get("requestMethod", ""), path, r.get("status", ""), (r.get("userAgent") or "")[:80])
 ' || true
+step "oauth registration rejections with reason (last ${HOURS}h)"
+gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"authorization\" AND jsonPayload.message=\"oauth registration rejected\"" \
+  --freshness="${HOURS}h" --limit=20 --format='value(timestamp,jsonPayload.reason,jsonPayload.mode,jsonPayload.count,jsonPayload.note)' || true
