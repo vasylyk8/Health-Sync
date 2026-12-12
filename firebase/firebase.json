@@ -31,7 +31,8 @@
     "ignore": ["firebase.json", "**/node_modules/**", "**/.git/**", "**/.env*", "**/.DS_Store"],
     "cleanUrls": true,
     "redirects": [
-      { "source": "/mcp-docs", "destination": "/setup", "type": 301 }
+      { "source": "/mcp-docs", "destination": "/setup", "type": 301 },
+      { "source": "/gemini", "destination": "https://gemini.google.com/customize/connectors?pli=1&mcp_url=https://krok-1d60a.firebaseapp.com/mcp", "type": 302 }
     ],
     "headers": [
       {

@@ -8,7 +8,7 @@ _Last updated: 12 December 2026. Data controller: 2ndOp Inc, Toronto, Canada · 
 
 - **Stored in the EU.** Your health data is kept on Google Cloud servers in Belgium, encrypted in transit and at rest.
 
-- **You decide who sees it.** Nothing reaches Claude or ChatGPT until you tap **Allow**. Disconnect any time and access stops immediately.
+- **You decide who sees it.** Nothing reaches Claude, ChatGPT or Gemini until you tap **Allow**. Disconnect any time and access stops immediately.
 
 - **Never sold, never used for ads.** No advertising, no tracking across apps or websites, and no analytics cookies on our website.
 
@@ -19,7 +19,7 @@ _Last updated: 12 December 2026. Data controller: 2ndOp Inc, Toronto, Canada · 
 - **Delete everything in one tap.** **••• menu → Delete All My Data** erases your data from our servers within 24 hours.
 
 ## What KROK does
-KROK copies your **workouts** from Apple Health, with their detailed measurements and GPS routes, plus **daily and hourly summaries** (sleep, heart rate, steps and similar), to our servers. That way the AI assistants **you** connect (Anthropic's Claude and/or OpenAI's ChatGPT) can give you exact answers about your training and recovery. KROK only reads from Apple Health. It never writes to it or changes it.
+KROK copies your **workouts** from Apple Health, with their detailed measurements and GPS routes, plus **daily and hourly summaries** (sleep, heart rate, steps and similar), to our servers. That way the AI assistants **you** connect (Anthropic's Claude, OpenAI's ChatGPT and/or Google's Gemini) can give you exact answers about your training and recovery. KROK only reads from Apple Health. It never writes to it or changes it.
 
 ## What we collect
 
@@ -65,7 +65,7 @@ KROK does **not** read clinical records or documents, reproductive or sexual-hea
 
 - **To provide the service you asked for:** storing your data so your connected assistants can read it (GDPR Art. 6(1)(b)).
 
-- **Health data:** health data is a special category under the GDPR, so we process it only with your **explicit consent** (Art. 9(2)(a)). You give it when you connect Apple Health (including the types you allow on Apple's permission screen), and again for each assistant when you connect Claude or ChatGPT. You can withdraw consent at any time by switching a type off in Apple Health, disconnecting, or deleting your data.
+- **Health data:** health data is a special category under the GDPR, so we process it only with your **explicit consent** (Art. 9(2)(a)). You give it when you connect Apple Health (including the types you allow on Apple's permission screen), and again for each assistant when you connect Claude, ChatGPT or Gemini. You can withdraw consent at any time by switching a type off in Apple Health, disconnecting, or deleting your data.
 
 - **Strava:** your **explicit consent** (Art. 9(2)(a)), given when you tap Connect with Strava after the screen that says what is sent and to whom. Strava is in the United States, which may not protect personal data to the same standard as the EU, so the transfer is also made on your explicit consent (Art. 49(1)(a)). Withdraw it any time by disconnecting Strava in the app.
 
@@ -80,7 +80,7 @@ We share your data only with the recipients below, and only for the reasons give
 
 - **Google Cloud / Firebase** (our processor) stores your health data **in the EU (Belgium)**. Your account identifiers are handled by Firebase Authentication, which may process them in the United States under the EU Standard Contractual Clauses.
 
-- **The AI assistant you connect: Anthropic (Claude) or OpenAI (ChatGPT).** Nothing is shared with either company until you tap **Allow** on the KROK consent screen, which names the company and lists the data. After that, the assistant can read your workouts and their measurements, GPS routes (first and last 300 m hidden unless you ask for the exact route), daily and hourly summaries, race goals, and the additional types you allowed in Apple Health. It reads only what it needs to answer the question you ask, and only while connected. Each company handles what it receives under its own privacy policy: see [Anthropic's](https://www.anthropic.com/legal/privacy) and [OpenAI's](https://openai.com/policies/privacy-policy/). Depending on your settings with them, they may use your conversations to improve their models, and you can switch this off in their settings. Disconnect in the KROK app at any time to stop access immediately. Anything the assistant already received stays with that company and can be deleted there.
+- **The AI assistant you connect: Anthropic (Claude), OpenAI (ChatGPT) or Google (Gemini).** Nothing is shared with any of them until you tap **Allow** on the KROK consent screen, which names the company and lists the data. After that, the assistant can read your workouts and their measurements, GPS routes (first and last 300 m hidden unless you ask for the exact route), daily and hourly summaries, race goals, and the additional types you allowed in Apple Health. It reads only what it needs to answer the question you ask, and only while connected. Each company handles what it receives under its own privacy policy: see [Anthropic's](https://www.anthropic.com/legal/privacy), [OpenAI's](https://openai.com/policies/privacy-policy/) and [Google's Gemini Apps Privacy Hub](https://support.google.com/gemini/answer/13594961). Gemini is Google's own consumer service: what it receives from KROK is handled under your agreement with Google, not under our Google Cloud agreement described above, and Google keeps it separate from the data we store with Google Cloud. Depending on your settings with them, they may use your conversations to improve their models, and you can switch this off in their settings. Disconnect in the KROK app at any time to stop access immediately (for Gemini, you can also remove KROK in Gemini's Connected Apps settings). Anything the assistant already received stays with that company and can be deleted there.
 
 - **The KROK team**, only if you said yes to "Help us build a better KROK", to improve KROK and the insights it gives you. Every time a team member opens an individual profile, it is logged. To analyse profiles, our team may use business AI tools. Their providers are bound by data processing agreements to use the data only for this analysis and for nothing else. Never for advertising or marketing, and never sold.
 

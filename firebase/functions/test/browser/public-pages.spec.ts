@@ -74,3 +74,8 @@ test('/mcp-docs permanently redirects to /setup in Hosting', () => {
   const hosting = JSON.parse(readFileSync('../firebase.json', 'utf8')).hosting;
   expect(hosting.redirects).toContainEqual({ source: '/mcp-docs', destination: '/setup', type: 301 });
 });
+
+test('/gemini sends people to Gemini with KROK filled in', () => {
+  const hosting = JSON.parse(readFileSync('../firebase.json', 'utf8')).hosting;
+  expect(hosting.redirects).toContainEqual({ source: '/gemini', destination: 'https://gemini.google.com/customize/connectors?pli=1&mcp_url=https://krok-1d60a.firebaseapp.com/mcp', type: 302 });
+});
