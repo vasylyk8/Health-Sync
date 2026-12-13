@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import { resolveRestoredInstall } from './archive.js';
-import { CHANNELS, ENUM_EVENTS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, SERVER_ONLY_EVENTS, STRAVA_CATEGORIES, STRAVA_DECISIONS, STRAVA_LATENCY, STRAVA_MODES, STRAVA_PRE_SUBMIT_REASONS, STRAVA_STREAM_EVENTS, STRAVA_TYPE_BUCKETS, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome, SYNC_ERROR_KINDS, type SyncErrorKind } from './contract.js';
+import { CHANNELS, ENUM_EVENTS, ENUM_FIELDS, SYNC_TRIGGERS, MILESTONE_FIELD, PRODUCT_EVENTS, regionBucket, SERVER_ONLY_EVENTS, STRAVA_CATEGORIES, STRAVA_DECISIONS, STRAVA_LATENCY, STRAVA_MODES, STRAVA_PRE_SUBMIT_REASONS, STRAVA_STREAM_EVENTS, STRAVA_TYPE_BUCKETS, type Channel, type RegionBucket, type ProductEvent, type ProductEventName, type SyncOutcome, SYNC_ERROR_KINDS, type SyncErrorKind } from './contract.js';
 import type { UserDoc } from '../store/types.js';
 
 const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,31}$/;
@@ -32,6 +32,9 @@ export interface ParsedProductEvent {
   answer?: string;
   type?: string;
   reason?: string;
+  action?: string;
+  length?: string;
+  trigger?: string;
   stravaMode?: string;
   typesBucket?: string;
   skipAppleNative?: boolean;
@@ -95,7 +98,7 @@ function intField(raw: Record<string, unknown>, key: string, max: number): numbe
 export function parseProductEvent(value: unknown, opts: { server?: boolean } = {}): ParsedProductEvent {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new AnalyticsEventError('invalid-argument', 'event must be an object.');
   const raw = value as Record<string, unknown>;
-  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'errorKind', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs', 'region', 'osMajor', 'screen', 'answer', 'type', 'reason', ...STRAVA_FIELDS]);
+  const allowed = new Set(['name', 'appVersion', 'channel', 'outcome', 'errorKind', 'durationMs', 'uploadedBatches', 'pendingBatches', 'eventId', 'queuedMs', 'region', 'osMajor', ...ENUM_FIELDS, 'trigger', ...STRAVA_FIELDS]);
   const unknown = Object.keys(raw).filter((k) => !allowed.has(k));
   if (unknown.length) throw new AnalyticsEventError('invalid-argument', `unsupported analytics field: ${unknown[0]}`);
   if (typeof raw.name !== 'string' || !(PRODUCT_EVENTS as readonly string[]).includes(raw.name)) {
@@ -106,6 +109,7 @@ export function parseProductEvent(value: unknown, opts: { server?: boolean } = {
   if (!STRAVA_STREAM_EVENTS.has(name)) {
     for (const k of STRAVA_FIELDS) if (raw[k] !== undefined) throw new AnalyticsEventError('invalid-argument', `${name} does not accept ${k}.`);
   }
+  if (name !== 'sync_finished' && raw.trigger !== undefined) throw new AnalyticsEventError('invalid-argument', `${name} does not accept trigger.`);
   const appVersion = raw.appVersion === undefined ? undefined : raw.appVersion;
   if (appVersion !== undefined && (typeof appVersion !== 'string' || !VERSION_RE.test(appVersion))) {
     throw new AnalyticsEventError('invalid-argument', 'appVersion is invalid.');
@@ -126,13 +130,13 @@ export function parseProductEvent(value: unknown, opts: { server?: boolean } = {
   };
   if (STRAVA_STREAM_EVENTS.has(name)) {
     if (raw.outcome !== undefined || raw.durationMs !== undefined || raw.uploadedBatches !== undefined || raw.pendingBatches !== undefined || raw.region !== undefined || raw.osMajor !== undefined
-      || raw.screen !== undefined || raw.answer !== undefined || raw.type !== undefined) {
+      || raw.screen !== undefined || raw.answer !== undefined || raw.type !== undefined || raw.action !== undefined || raw.length !== undefined) {
       throw new AnalyticsEventError('invalid-argument', `${name} accepts only its Strava properties.`);
     }
     return { ...common, ...parseStravaStream(name, raw) };
   }
   const spec = ENUM_EVENTS[name];
-  for (const f of ['screen', 'answer', 'type', 'reason'] as const) {
+  for (const f of ENUM_FIELDS) {
     if (raw[f] !== undefined && spec?.field !== f) throw new AnalyticsEventError('invalid-argument', `${name} does not accept ${f}.`);
   }
   if (spec) {
@@ -157,7 +161,11 @@ export function parseProductEvent(value: unknown, opts: { server?: boolean } = {
     if (raw.errorKind !== undefined && (raw.outcome !== 'error' || typeof raw.errorKind !== 'string' || !(SYNC_ERROR_KINDS as readonly string[]).includes(raw.errorKind))) {
       throw new AnalyticsEventError('invalid-argument', `errorKind goes with outcome error only and is one of: ${SYNC_ERROR_KINDS.join(', ')}.`);
     }
+    if (raw.trigger !== undefined && (typeof raw.trigger !== 'string' || !(SYNC_TRIGGERS as readonly string[]).includes(raw.trigger))) {
+      throw new AnalyticsEventError('invalid-argument', `trigger must be one of: ${SYNC_TRIGGERS.join(', ')}.`);
+    }
     return { ...common, outcome: raw.outcome as SyncOutcome, durationMs: raw.durationMs, ...(raw.errorKind !== undefined ? { errorKind: raw.errorKind as SyncErrorKind } : {}),
+      ...(raw.trigger !== undefined ? { trigger: raw.trigger as string } : {}),
       ...(uploadedBatches !== undefined ? { uploadedBatches } : {}), ...(pendingBatches !== undefined ? { pendingBatches } : {}) };
   }
   if (name === 'device_reported') {
@@ -216,6 +224,7 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
       ...(parsed.pendingBatches !== undefined ? { pendingBatches: parsed.pendingBatches } : {}),
       ...(parsed.screen ? { screen: parsed.screen } : {}), ...(parsed.answer ? { answer: parsed.answer } : {}),
       ...(parsed.type ? { type: parsed.type } : {}), ...(parsed.reason ? { reason: parsed.reason } : {}),
+      ...(parsed.action ? { action: parsed.action } : {}), ...(parsed.length ? { length: parsed.length } : {}), ...(parsed.trigger ? { trigger: parsed.trigger } : {}),
       ...(parsed.stravaMode ? { stravaMode: parsed.stravaMode } : {}), ...(parsed.typesBucket ? { typesBucket: parsed.typesBucket } : {}),
       ...(parsed.skipAppleNative !== undefined ? { skipAppleNative: parsed.skipAppleNative } : {}),
       ...(parsed.decision ? { decision: parsed.decision } : {}), ...(parsed.latency ? { latency: parsed.latency } : {}),

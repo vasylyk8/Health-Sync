@@ -854,6 +854,31 @@ describe('feedback', () => {
     expect((await usagePatterns(db, '2026-12-01', '2026-12-02')).topUserCard).toEqual({ peopleShown: 0, peopleSentMessage: 0, peopleDismissed: 0 });
   });
 
+  it('usage_patterns reports buttons, session lengths, sync triggers, tool calls and failure reasons', async () => {
+    const { usagePatterns } = await import('../../src/insights/owner.js');
+    const now = Date.UTC(2026, 11, 12, 12);
+    const people = ['p1', 'p2', 'p3', 'p4', 'p5'];
+    for (const p of [...people, 'synthetic-monitor']) {
+      await registerDevice(db, p, 'UTC');
+      await recordProductEvent(db, p, { name: 'action_tapped', action: 'help' }, now);
+      await recordProductEvent(db, p, { name: 'app_backgrounded', length: '1m_5m' }, now);
+    }
+    await recordProductEvent(db, 'p1', { name: 'action_tapped', action: 'help' }, now + 1000);
+    await recordProductEvent(db, 'p1', { name: 'action_tapped', action: 'setup_allow_claude' }, now);
+    await recordProductEvent(db, 'p2', { name: 'sync_finished', outcome: 'success', durationMs: 900, trigger: 'pull' }, now);
+    await db.collection('accessLog').add({ uid: 'p1', ok: true, at: now, tool: 'get_workouts', provider: 'claude' });
+    await db.collection('accessLog').add({ uid: 'p1', ok: false, at: now, tool: 'get_workout', provider: 'claude', error: 'not_found' });
+    await db.collection('accessLog').add({ uid: 'p2', ok: false, at: now, tool: 'get_recovery', provider: 'claude' });
+    await db.collection('accessLog').add({ uid: 'synthetic-monitor', ok: false, at: now, tool: 'get_recovery', provider: 'claude', error: 'internal' });
+    const out = await usagePatterns(db, '2026-12-12', '2026-12-12');
+    expect(out.actions).toEqual({ help: { times: 6, people: 5 }, setup_allow_claude: { times: 1, people: 'fewer than 5' } });
+    expect(out.sessionLengths).toEqual({ '1m_5m': { times: 5, people: 5 } });
+    expect(out.syncTriggers).toEqual({ pull: { times: 1, people: 'fewer than 5' } });
+    expect(out.toolCalls).toEqual({ get_workouts: 1, get_workout: 1, get_recovery: 1 });
+    expect(out.failedCallsByReason).toEqual({ not_found: 1, not_recorded: 1 });
+    expect(JSON.stringify(out)).not.toMatch(/"p[1-5]"|synthetic-monitor/);
+  });
+
   it('stores messages under the account, shows the owner no account id, and deletes them with the account', async () => {
     const { sendFeedback, listFeedback } = await import('../../src/feedback/feedback.js');
     const now = Date.now();

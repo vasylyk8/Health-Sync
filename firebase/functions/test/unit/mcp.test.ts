@@ -10,12 +10,12 @@ import { makeEnv, upload, type Env } from '../helpers/memory.js';
 class MemAuth {
   tokens = new Map<string, TokenRecord>();
   hits = new Map<string, number>();
-  log: { tool: string; ok: boolean; provider: string }[] = [];
+  log: { tool: string; ok: boolean; provider: string; error?: string }[] = [];
   touched: string[] = [];
   limit = Infinity;
   async resolve(h: string) { return this.tokens.get(h) ?? null; }
   async hit(key: string) { const n = (this.hits.get(key) ?? 0) + 1; this.hits.set(key, n); return n <= this.limit; }
-  async record(e: { tool: string; ok: boolean; provider: string }) { this.log.push(e); }
+  async record(e: { tool: string; ok: boolean; provider: string; error?: string }) { this.log.push(e); }
   async touch(uid: string, provider: string) { this.touched.push(`${uid}:${provider}`); }
 }
 
@@ -64,6 +64,18 @@ describe('MCP endpoint', () => {
     expect(JSON.stringify((await call()).content)).toMatch(/not available in KROK for this account/);
     planTools = true;
     try { expect(JSON.stringify((await call()).content)).toMatch(/connect Final Surge/); } finally { planTools = false; }
+    await client.close();
+  });
+
+  it('records why a call failed as a fixed code, and no code when it worked', async () => {
+    const client = await connect(`${base}/mcp/${token}`);
+    await client.callTool({ name: 'get_workout', arguments: { workout_id: 'aaaaaaaa-0000-4000-8000-00000000ffff' } });
+    const failed = auth.log.at(-1)!;
+    expect(failed).toMatchObject({ tool: 'get_workout', ok: false });
+    expect(['not_found', 'bad_request', 'no_data']).toContain(failed.error);
+    await client.callTool({ name: 'get_workouts', arguments: { start_date: '2026-01-01', end_date: '2026-01-07' } });
+    expect(auth.log.at(-1)).toMatchObject({ tool: 'get_workouts', ok: true });
+    expect(auth.log.at(-1)).not.toHaveProperty('error');
     await client.close();
   });
 

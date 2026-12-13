@@ -11,6 +11,7 @@ struct ConnectView: View {
     @State private var editingGoal = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.openURL) private var openURL
 
     /// With the largest text sizes everything scrolls together (the fixed bottom part would not fit on screen).
     private var pinFooter: Bool { !typeSize.isAccessibilitySize }
@@ -105,11 +106,12 @@ struct ConnectView: View {
             .accessibilityIdentifier("messageUsButton")
             Menu {
                 if !model.isReviewDemo {
-                    Button { model.showSettings = true } label: { Label(Copy.Menu.settings, systemImage: "gearshape") }
+                    Button { model.reportAction("settings"); model.showSettings = true } label: { Label(Copy.Menu.settings, systemImage: "gearshape") }
                         .accessibilityIdentifier("settingsMenu")
                 }
-                Link(destination: Theme.supportURL) { Label(Copy.Menu.help, systemImage: "questionmark.circle") }
-                Link(destination: Theme.privacyURL) { Label(Copy.Menu.privacy, systemImage: "hand.raised") }
+                // Buttons that open the same pages as links did, so the tap can be counted.
+                Button { model.reportAction("help"); openURL(Theme.supportURL) } label: { Label(Copy.Menu.help, systemImage: "questionmark.circle") }
+                Button { model.reportAction("privacy"); openURL(Theme.privacyURL) } label: { Label(Copy.Menu.privacy, systemImage: "hand.raised") }
                 if !model.appleAccountLinked && !model.isReviewDemo {
                     Button { Task { await model.signInWithAppleFromMenu() } } label: { Label(Copy.Menu.signIn, systemImage: "person.crop.circle") }
                 }
@@ -123,9 +125,9 @@ struct ConnectView: View {
                         .accessibilityIdentifier("exitReview")
                 } else {
                     if model.appleAccountLinked {
-                        Button { confirmLogOut = true } label: { Label(Copy.Menu.logOut, systemImage: "rectangle.portrait.and.arrow.right") }
+                        Button { model.reportAction("log_out_menu"); confirmLogOut = true } label: { Label(Copy.Menu.logOut, systemImage: "rectangle.portrait.and.arrow.right") }
                     }
-                    Button { confirmDelete = true } label: { Label(Copy.Menu.deleteAll, systemImage: "trash") }
+                    Button { model.reportAction("delete_menu"); confirmDelete = true } label: { Label(Copy.Menu.deleteAll, systemImage: "trash") }
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -177,19 +179,19 @@ struct ConnectView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     ForEach(model.providers) { provider in
-                        ProviderPill(provider: provider, setUp: model.isSetUp(provider), compact: true) { selected = provider }
+                        ProviderPill(provider: provider, setUp: model.isSetUp(provider), compact: true) { model.reportAction("assistant_\(provider.id)"); selected = provider }
                     }
                 }
                 VStack(spacing: 12) {
                     ForEach(model.providers) { provider in
-                        ProviderPill(provider: provider, setUp: model.isSetUp(provider)) { selected = provider }
+                        ProviderPill(provider: provider, setUp: model.isSetUp(provider)) { model.reportAction("assistant_\(provider.id)"); selected = provider }
                     }
                 }
             }
         } else {
             HStack(spacing: 12) {
                 ForEach(model.providers) { provider in
-                    ProviderPill(provider: provider, setUp: model.isSetUp(provider)) { selected = provider }
+                    ProviderPill(provider: provider, setUp: model.isSetUp(provider)) { model.reportAction("assistant_\(provider.id)"); selected = provider }
                 }
             }
         }
@@ -221,10 +223,10 @@ struct ConnectView: View {
                             StravaPill(status: model.strava ?? .notConnected, waiting: !model.stravaPendingTypes.isEmpty) { model.showStrava = true }
                         }
                         if model.finalSurgeOffered {
-                            FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.showFinalSurge = true }
+                            FinalSurgePill(status: model.finalSurge ?? .notConnected) { model.reportAction("final_surge_chip"); model.showFinalSurge = true }
                         }
                         if model.intervalsOffered {
-                            IntervalsPill(status: model.intervals ?? .notConnected) { model.showIntervals = true }
+                            IntervalsPill(status: model.intervals ?? .notConnected) { model.reportAction("intervals_chip"); model.showIntervals = true }
                         }
                     }
                 }
