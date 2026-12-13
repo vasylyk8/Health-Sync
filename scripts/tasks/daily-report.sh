@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Read-only daily user snapshot (internal accounts excluded): ROW = one JSON line per person, sorted by sign-up;
-# META = the report days; DAY = totals for yesterday and the day before (calendar days in REPORT_TZ, default Toronto).
+# META = the report days; DAY = totals for yesterday and the day before; TREND = one line per day for the last 7 full days (calendar days in REPORT_TZ, default Toronto).
 # Non-health account and usage facts only. Health values of people who said yes are read through the analytics tools
 # (access logged), never printed here: job logs must never hold health data.
 source "$(dirname "$0")/lib.sh"
@@ -43,14 +43,17 @@ const fs = new Set(integ.filter((d) => d.id === "finalsurge").map((d) => d.ref.p
 const strava = new Map(integ.filter((d) => d.id === "strava").map((d) => [d.ref.parent.parent.id, d.get("status") === "reconnect" ? "reconnect" : "ok"]));
 // Messages from "Message us" and the top-user card: counts only, never the text (read it with the feedback analytics tool).
 const feedback = (await db.collectionGroup("feedback").where("at", ">=", now - 3 * DAY).select("at", "topUser", "kind").get()).docs.map((f) => ({ at: f.get("at"), top: f.get("topUser") === true, card: f.get("kind") === "top_user", uid: f.ref.parent.parent?.id }));
-const days = { [yesterday]: { newPeople: 0, questions: 0, askers: new Set(), calls: 0, failed: 0, complete: 0, withCompleteness: 0, shareYes: 0, shareNotNow: 0 }, [dayBefore]: { newPeople: 0, questions: 0, askers: new Set(), calls: 0, failed: 0, complete: 0, withCompleteness: 0, shareYes: 0, shareNotNow: 0 } };
+const blank = () => ({ newPeople: 0, newConnected: 0, newAsked: 0, questions: 0, askers: new Set(), calls: 0, failed: 0, complete: 0, withCompleteness: 0, shareYes: 0, shareNotNow: 0 });
+// The last 7 full days (yesterday first) feed the TREND lines; DAY lines still cover yesterday and the day before only.
+const keys = Array.from({ length: 7 }, (_, i) => dkey(now - (i + 1) * DAY));
+const days = Object.fromEntries(keys.map((k) => [k, blank()]));
 for (const d of users) {
   const a = d.get("analytics") ?? {}, s = since(a), r = (calls.get(d.id) ?? []).sort((x, y) => x.at - y.at);
   const qStarts = []; let prev = -Infinity; for (const x of r) { if (x.at - prev > 180000) qStarts.push(x.at); prev = x.at; }
   const daysSince = Math.max(1, Math.round((Date.parse(today) - Date.parse(dkey(s))) / DAY) + 1);
   const ins = d.get("insights");
   for (const [k, agg] of Object.entries(days)) {
-    if (dkey(s) === k) agg.newPeople++;
+    if (dkey(s) === k) { agg.newPeople++; if (Object.keys(d.get("connections") ?? {}).length) agg.newConnected++; if (qStarts.length) agg.newAsked++; }
     const q = qStarts.filter((t) => dkey(t) === k).length; agg.questions += q; if (q) agg.askers.add(d.id);
     for (const x of r) if (dkey(x.at) === k) { agg.calls++; if (!x.ok) agg.failed++; if (x.ok && x.complete !== undefined) { agg.withCompleteness++; if (x.complete) agg.complete++; } }
     if (ins?.on && ins.at && dkey(ins.at) === k) agg.shareYes++;
@@ -72,7 +75,9 @@ for (const d of users) {
     lastSync: d.get("lastVisibleAt") ? dkey(d.get("lastVisibleAt")) : null, finalSurge: fs.has(d.id), notifications: !!d.get("push.token"), strava: strava.get(d.id) ?? null, lastOpened: a.lastOpenedAt ? dkey(a.lastOpenedAt) : null }));
 }
 console.log("META " + JSON.stringify({ tz: TZ, today, yesterday, dayBefore, people: users.length }));
-for (const [k, a] of Object.entries(days)) console.log("DAY " + JSON.stringify({ day: k, newPeople: a.newPeople, questions: a.questions, peopleWhoAsked: a.askers.size, calls: a.calls, failed: a.failed, completePct: a.withCompleteness ? Math.round(100 * a.complete / a.withCompleteness) : null, shareYes: a.shareYes, shareNotNow: a.shareNotNow,
+// newConnected / newAsked: of the people who signed up that day, how many have connected an AI / asked at least one question (as of now).
+for (const k of [yesterday, dayBefore]) { const a = days[k]; console.log("DAY " + JSON.stringify({ day: k, newPeople: a.newPeople, newConnected: a.newConnected, newAsked: a.newAsked, questions: a.questions, peopleWhoAsked: a.askers.size, calls: a.calls, failed: a.failed, completePct: a.withCompleteness ? Math.round(100 * a.complete / a.withCompleteness) : null, shareYes: a.shareYes, shareNotNow: a.shareNotNow,
   messages: feedback.filter((f) => dkey(f.at) === k).length, messagesFromTopUsers: feedback.filter((f) => f.top && dkey(f.at) === k).length,
-  topCardShown: topShown.get(k)?.size ?? 0, topCardMessages: feedback.filter((f) => f.card && real.has(f.uid) && dkey(f.at) === k).length, topCardDismissed: topDismissed.get(k)?.size ?? 0 }));
+  topCardShown: topShown.get(k)?.size ?? 0, topCardMessages: feedback.filter((f) => f.card && real.has(f.uid) && dkey(f.at) === k).length, topCardDismissed: topDismissed.get(k)?.size ?? 0 })); }
+for (const k of keys) { const a = days[k]; console.log("TREND " + JSON.stringify({ day: k, newPeople: a.newPeople, questions: a.questions, peopleWhoAsked: a.askers.size, calls: a.calls, failed: a.failed })); }
 '
