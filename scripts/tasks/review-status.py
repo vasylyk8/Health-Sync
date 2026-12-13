@@ -51,3 +51,10 @@ for v in get(f"/v1/apps/{app_id}/appStoreVersions?limit=1")["data"]:
         print(f"  [{a.get('locale')}] keywords={a.get('keywords')!r}")
         print(f"  promo={a.get('promotionalText')!r}")
         print(f"  description={a.get('description')!r}")
+
+print("\n== App Review notes (newest version) ==")
+for v in get(f"/v1/apps/{app_id}/appStoreVersions?limit=1")["data"]:
+    detail = get(f"/v1/appStoreVersions/{v['id']}/appStoreReviewDetail").get("data") or {}
+    notes = (detail.get("attributes") or {}).get("notes")
+    print(f"version {v['attributes'].get('versionString')}: {len(notes or '')} characters")
+    print(notes or "(none)")
