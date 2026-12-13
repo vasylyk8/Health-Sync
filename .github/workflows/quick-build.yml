@@ -5,8 +5,6 @@
 name: quick-build
 run-name: quick-build ${{ github.ref_name }}
 on:
-  push:
-    branches: [claude/laughing-lamport-gvd5tu]  # TEMPORARY: test before merge (workflow_dispatch needs main)
   workflow_dispatch:
     inputs:
       tests:
