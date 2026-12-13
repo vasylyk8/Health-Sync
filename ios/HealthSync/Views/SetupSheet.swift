@@ -64,6 +64,17 @@ struct SetupSheet: View {
         .onAppear {
             consented = model.hasAIConsent(provider)
             waitingForSetUp = consented && !model.isSetUp(provider)
+            reportScreen(screen)
+        }
+        .onChange(of: screen) { _, next in reportScreen(next) }
+    }
+
+    /// Counts the setup pages (screen names on the server's list); which assistant is in the tap that opened the sheet.
+    private func reportScreen(_ s: Screen) {
+        switch s {
+        case .consent: model.reportScreen("setup_consent")
+        case .plugin: model.reportScreen("setup_steps")
+        case .connected: model.reportScreen("setup_connected")
         }
     }
 
@@ -123,7 +134,7 @@ struct SetupSheet: View {
                 .buttonStyle(PillButtonStyle())
                 .disabled(model.busy)
                 .accessibilityIdentifier("consentContinue")
-                Button(Copy.Sheet.dontAllow) { dismiss() }
+                Button(Copy.Sheet.dontAllow) { model.reportAction("setup_decline_\(provider.id)"); dismiss() }
                     .buttonStyle(PillButtonStyle(kind: .secondary))
                     .disabled(model.busy)
                     .accessibilityIdentifier("consentDecline")
@@ -229,6 +240,7 @@ struct SetupSheet: View {
                                 Label(Copy.Sheet.sendLink, systemImage: "square.and.arrow.up")
                             }
                             .buttonStyle(StepActionStyle(filled: true))
+                            .simultaneousGesture(TapGesture().onEnded { model.reportAction("setup_share_link_\(provider.id)") })
                             .accessibilityIdentifier("sendLink")
                         }
                     }
@@ -266,6 +278,7 @@ struct SetupSheet: View {
                 .textSelection(.enabled)
             Spacer(minLength: 0)
             Button {
+                model.reportAction("setup_copy_link_\(provider.id)")
                 UIPasteboard.general.url = link
                 Haptics.success()
                 linkCopied = true
@@ -293,6 +306,7 @@ struct SetupSheet: View {
     /// The assistant's own app when it is installed and claims the link; otherwise the in-app browser, so KROK
     /// never hands the person over to Safari.
     private func openPlugin() {
+        model.reportAction("setup_open_listing_\(provider.id)")
         let url = provider.pluginURL
         Task { @MainActor in
             let opened = await UIApplication.shared.open(url, options: [.universalLinksOnly: true])

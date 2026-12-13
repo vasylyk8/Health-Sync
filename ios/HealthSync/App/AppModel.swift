@@ -123,6 +123,7 @@ final class AppModel: ObservableObject {
     }
 
     func recordAIConsent(_ p: AIProvider) {
+        reportAction("setup_allow_\(p.id)")
         let ids = Set(defaults.stringArray(forKey: Self.aiConsentKey) ?? []).union([p.id])
         defaults.set(ids.sorted(), forKey: Self.aiConsentKey)
     }
@@ -211,6 +212,25 @@ final class AppModel: ObservableObject {
                                                  outcome: outcome, durationMs: durationMs, uploadedBatches: uploadedBatches, pendingBatches: pendingBatches, createdAt: Date(),
                                                  extra: extra, osMajor: osMajor))
         flushProductEvents()
+    }
+
+    /// A button or switch was used: one name from the server's fixed list (analytics/contract.ts ACTIONS). Never what was typed.
+    func reportAction(_ action: String) {
+        reportProductEvent("action_tapped", extra: ["action": action])
+    }
+
+    /// When KROK last came to the foreground, to report how long it stayed open (coarse buckets only).
+    private var foregroundSince: TimeInterval?
+
+    nonisolated static func sessionLengthBucket(seconds: TimeInterval) -> String {
+        seconds < 10 ? "under_10s" : seconds < 60 ? "10s_1m" : seconds < 300 ? "1m_5m" : "5m_plus"
+    }
+
+    /// The app went to the background: how long it was open (queued; sent on the next open if iOS stops the app first).
+    func appBackgrounded() {
+        guard let since = foregroundSince else { return }
+        foregroundSince = nil
+        reportProductEvent("app_backgrounded", extra: ["length": Self.sessionLengthBucket(seconds: ProcessInfo.processInfo.systemUptime - since)])
     }
 
     private var productEvents: ProductEventQueue { ProductEventQueue(defaults: defaults) }
@@ -353,6 +373,7 @@ final class AppModel: ObservableObject {
     /// Called on launch (when already onboarded) and whenever the app becomes active.
     func start() {
         reportProductEvent("app_opened")
+        if foregroundSince == nil { foregroundSince = ProcessInfo.processInfo.systemUptime }
         guard phase != .welcome, !benchmarkRunning else { return }
         if isReviewDemo { Task { await refreshReviewDemo() }; return }
         reportDeviceFactsIfDue()
@@ -364,7 +385,7 @@ final class AppModel: ObservableObject {
             checksRunning += 1
             defer { checksRunning -= 1 }
             await requestNewTypes()
-            await syncNow()
+            await syncNow(trigger: "open")
         }
         Task { await sendGoalIfPending() }
         // Coming back to KROK (not only a fresh start) is when people are asked: most never fully close the app.
@@ -545,7 +566,7 @@ final class AppModel: ObservableObject {
     /// spinner only blinks (that sync has its own status).
     func pullToRefresh() async {
         if !isChecking && !progress.isSyncing {
-            syncTask = Task { await syncNow() }
+            syncTask = Task { await syncNow(trigger: "pull") }
         }
         let started = Date()
         let cap: TimeInterval = progress.historyComplete ? Self.refreshWaitCap : 1
@@ -570,15 +591,16 @@ final class AppModel: ObservableObject {
         return true
     }
 
-    func syncNow() async {
+    /// trigger: what started it ("open", "pull", "background", "category" or "other"), reported with the sync's outcome.
+    func syncNow(trigger: String = "other") async {
         guard !benchmarkRunning else { return }
         if isReviewDemo { await refreshReviewDemo(); return }
-        guard captureNextSync else { await performSyncNow(); return }
+        guard captureNextSync else { await performSyncNow(trigger: trigger); return }
         captureNextSync = false
         let passive = SyncProbeRecorder(), sampling = Task { @MainActor in
             while !Task.isCancelled { try? Task.checkCancellation(); passive.sampleDevice(); do { try await Task.sleep(for: .seconds(2)) } catch { break } }
         }
-        let result = await SyncProbe.$recorder.withValue(passive) { await performSyncNow() }
+        let result = await SyncProbe.$recorder.withValue(passive) { await performSyncNow(trigger: trigger) }
         sampling.cancel(); await sampling.value
         let finished = result == "complete"
         var report = DiagnosticRunReport(); report.preset = "Actual normal sync"; report.status = finished ? "complete" : result == "paused" ? "paused" : "incomplete"
@@ -590,7 +612,7 @@ final class AppModel: ObservableObject {
 
     /// Returns how the sync ended so a recording can say so ("complete" only when the engine finished).
     @discardableResult
-    private func performSyncNow() async -> String {
+    private func performSyncNow(trigger: String) async -> String {
         guard !benchmarkRunning else { return "skipped (a diagnostic was running)" }
         checksRunning += 1
         defer { checksRunning -= 1 }
@@ -618,7 +640,8 @@ final class AppModel: ObservableObject {
             syncIssue = nil
             let duration = Int(max(0, (ProcessInfo.processInfo.systemUptime - syncStarted) * 1_000))
             let uploads = await engine.takeUploadCounts()
-            reportProductEvent("sync_finished", outcome: "success", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending)
+            reportProductEvent("sync_finished", outcome: "success", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending,
+                               extra: ["trigger": trigger])
             scheduleBackgroundSyncIfNeeded()
             Task { await self.runStravaPush() }
             switch outcome {
@@ -638,7 +661,7 @@ final class AppModel: ObservableObject {
             let duration = Int(max(0, (ProcessInfo.processInfo.systemUptime - syncStarted) * 1_000))
             let uploads = await engine.takeUploadCounts()
             reportProductEvent("sync_finished", outcome: offline ? "offline" : "error", durationMs: min(duration, 3_600_000), uploadedBatches: uploads.uploaded, pendingBatches: uploads.pending,
-                               extra: offline ? nil : ["errorKind": Self.syncErrorKind(error, healthReadable: UIApplication.shared.isProtectedDataAvailable)])
+                               extra: offline ? ["trigger": trigger] : ["trigger": trigger, "errorKind": Self.syncErrorKind(error, healthReadable: UIApplication.shared.isProtectedDataAvailable)])
             return "incomplete (\(offline ? "offline" : "error \((error as NSError).domain) \((error as NSError).code)"))"
         }
     }
@@ -737,7 +760,7 @@ final class AppModel: ObservableObject {
             if on {
                 observeOtherData()
                 syncTask?.cancel()
-                syncTask = Task { await syncNow() }
+                syncTask = Task { await syncNow(trigger: "category") }
             }
         } catch {
             errorMessage = friendly(error)
@@ -759,6 +782,7 @@ final class AppModel: ObservableObject {
     }
 
     func disconnect(_ p: AIProvider) async {
+        reportAction("setup_disconnect_\(p.id)")
         busy = true
         defer { busy = false }
         do {
@@ -860,6 +884,7 @@ final class AppModel: ObservableObject {
 
     /// Returns true when Final Surge accepted the login. The password is sent once and never stored on the phone.
     func connectFinalSurge(email: String, password: String) async -> Bool {
+        reportAction("final_surge_connect")
         busy = true
         defer { busy = false }
         do {
@@ -873,6 +898,7 @@ final class AppModel: ObservableObject {
     }
 
     func disconnectFinalSurge() async {
+        reportAction("final_surge_disconnect")
         busy = true
         defer { busy = false }
         do {
@@ -911,6 +937,7 @@ final class AppModel: ObservableObject {
     /// Opens Intervals.icu's own sign-in page (a secure browser sheet), then asks the server how it ended.
     /// The token stays on the server; only "ok", "denied" or "error" reaches the phone.
     func connectIntervals() async {
+        reportAction("intervals_connect")
         busy = true
         defer { busy = false }
         var result = "error"
@@ -935,6 +962,7 @@ final class AppModel: ObservableObject {
     }
 
     func disconnectIntervals() async {
+        reportAction("intervals_disconnect")
         busy = true
         defer { busy = false }
         do {
@@ -1247,6 +1275,7 @@ final class AppModel: ObservableObject {
     }
 
     func openMessageUs() {
+        reportAction("message_us")
         showMessageUs = true
         reportScreen("message_us")
     }
@@ -1465,6 +1494,7 @@ final class AppModel: ObservableObject {
     /// Sign in with Apple from the ••• menu (for accounts that were created before the account page existed).
     func signInWithAppleFromMenu() async {
         guard !busy else { return }
+        reportAction("sign_in_menu")
         do {
             let identity = try await appleSignIn.authorize()
             await linkAppleAccount(identity)

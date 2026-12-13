@@ -564,6 +564,32 @@ final class ConnectPermissionTests: XCTestCase {
         XCTAssertTrue(model.busy)
         connecting.cancel()
     }
+
+    func testButtonsSessionLengthAndSyncTriggerAreQueuedWithFixedNamesOnly() async throws {
+        let backend = StubBackend()
+        backend.productEventError = URLError(.notConnectedToInternet)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let defaults = UserDefaults(suiteName: "appmodel-\(UUID().uuidString)")!
+        let model = AppModel(backend: backend, source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(), defaults: defaults)
+        model.reportAction("help")
+        model.recordAIConsent(.claude)
+        model.start()
+        model.appBackgrounded()
+        await model.syncNow(trigger: "pull")
+        try await Task.sleep(for: .milliseconds(100))
+        let queued = ProductEventQueue(defaults: defaults).load()
+        let actions = queued.filter { $0.name == "action_tapped" }.compactMap { $0.extra?["action"] }
+        XCTAssertEqual(actions, ["help", "setup_allow_claude"])
+        XCTAssertEqual(queued.first { $0.name == "app_backgrounded" }?.extra, ["length": "under_10s"])
+        XCTAssertTrue(queued.contains { $0.name == "sync_finished" && $0.extra?["trigger"] == "pull" })
+    }
+
+    func testSessionLengthBuckets() {
+        XCTAssertEqual(AppModel.sessionLengthBucket(seconds: 3), "under_10s")
+        XCTAssertEqual(AppModel.sessionLengthBucket(seconds: 10), "10s_1m")
+        XCTAssertEqual(AppModel.sessionLengthBucket(seconds: 120), "1m_5m")
+        XCTAssertEqual(AppModel.sessionLengthBucket(seconds: 3_600), "5m_plus")
+    }
 }
 
 /// Source whose reads ignore cancellation for a few seconds (a sync that is slow to stop).

@@ -43,6 +43,12 @@ export const PRODUCT_EVENTS = [
   'strava_handed_over',
   /** Server only: KROK could not hand a file over yet and the phone will retry (reason: STRAVA_PRE_SUBMIT_REASONS). */
   'strava_pre_submit_failed',
+  /** A button or switch was used (action: ACTIONS). Which control only; never what was typed or any Health value. */
+  'action_tapped',
+  /** The app went to the background (length: SESSION_LENGTHS, how long it was open, in coarse buckets). */
+  'app_backgrounded',
+  /** Server only: "Not now" on the top-user card ("What should we build next?"). Name and time only. */
+  'top_user_card_dismissed',
 ] as const;
 
 export const STRAVA_CONNECT_RESULTS = ['ok', 'cancelled', 'expired', 'missing_write_scope', 'capacity_full', 'error'] as const;
@@ -57,7 +63,7 @@ export const STRAVA_CATEGORIES = ['run', 'ride', 'walk_hike', 'swim', 'strength'
 export const STRAVA_LATENCY = ['under_5m', 'under_1h', 'under_1d', 'over_1d'] as const;
 export const STRAVA_PRE_SUBMIT_REASONS = ['network', 'server', 'rate_limited', 'token'] as const;
 /** Events only the server writes; the app may not send them. */
-export const SERVER_ONLY_EVENTS: ReadonlySet<string> = new Set(['strava_handed_over', 'strava_pre_submit_failed']);
+export const SERVER_ONLY_EVENTS: ReadonlySet<string> = new Set(['strava_handed_over', 'strava_pre_submit_failed', 'top_user_card_dismissed']);
 /** Strava events with more than one property, kept as an event stream. */
 export const STRAVA_STREAM_EVENTS: ReadonlySet<string> = new Set(['strava_connect_started', 'strava_settings_changed', 'strava_push_decision', 'strava_handed_over', 'strava_pre_submit_failed']);
 
@@ -78,7 +84,31 @@ export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
 export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
 export const NOTIFICATION_TYPES = ['sync', 'workout', 'news', 'strava'] as const;
 export const EXIT_REASONS = ['not_useful', 'privacy', 'too_hard', 'sync_problems', 'switching_app', 'other', 'skipped'] as const;
-export const ENUM_EVENTS: Partial<Record<ProductEventName, { field: 'screen' | 'answer' | 'type' | 'reason'; values: readonly string[] }>> = {
+const ASSISTANTS = ['claude', 'chatgpt', 'gemini'] as const;
+const perAssistant = (prefix: string) => ASSISTANTS.map((a) => `${prefix}_${a}`);
+/**
+ * Buttons and switches the app reports with action_tapped. Fixed names only (which control), so nothing typed and no
+ * Health value can be sent. Assistant setup steps carry the assistant in the name.
+ */
+export const ACTIONS = [
+  // Home
+  'message_us', 'settings', 'help', 'privacy', 'sign_in_menu', 'log_out_menu', 'delete_menu', 'medal',
+  'final_surge_chip', 'intervals_chip',
+  // Connecting an assistant (the activation funnel)
+  ...perAssistant('assistant'), ...perAssistant('setup_allow'), ...perAssistant('setup_decline'), ...perAssistant('setup_open_listing'),
+  ...perAssistant('setup_copy_link'), ...perAssistant('setup_share_link'), ...perAssistant('setup_disconnect'),
+  // Settings
+  'insights_on', 'insights_off', 'notifications_on', 'notifications_off', 'crash_reports_on', 'crash_reports_off', 'open_ios_settings',
+  // Training-plan apps
+  'final_surge_connect', 'final_surge_disconnect', 'intervals_connect', 'intervals_disconnect',
+] as const;
+/** How long the app was open before going to the background. */
+export const SESSION_LENGTHS = ['under_10s', '10s_1m', '1m_5m', '5m_plus'] as const;
+/** What started a sync (sync_finished, optional): opening or returning to the app, pull to refresh, iOS background time, a Health type switched on. */
+export const SYNC_TRIGGERS = ['open', 'pull', 'background', 'category', 'other'] as const;
+export const ENUM_FIELDS = ['screen', 'answer', 'type', 'reason', 'action', 'length'] as const;
+export type EnumField = (typeof ENUM_FIELDS)[number];
+export const ENUM_EVENTS: Partial<Record<ProductEventName, { field: EnumField; values: readonly string[] }>> = {
   screen_viewed: { field: 'screen', values: SCREENS },
   insights_answered: { field: 'answer', values: INSIGHTS_ANSWERS },
   notifications_answered: { field: 'answer', values: NOTIFICATION_ANSWERS },
@@ -87,6 +117,8 @@ export const ENUM_EVENTS: Partial<Record<ProductEventName, { field: 'screen' | '
   strava_connect_result: { field: 'answer', values: STRAVA_CONNECT_RESULTS },
   strava_new_type_prompt: { field: 'answer', values: STRAVA_PROMPT_ANSWERS },
   strava_disconnected: { field: 'reason', values: STRAVA_DISCONNECT_REASONS },
+  action_tapped: { field: 'action', values: ACTIONS },
+  app_backgrounded: { field: 'length', values: SESSION_LENGTHS },
 };
 
 export type ProductEventName = (typeof PRODUCT_EVENTS)[number];
@@ -115,6 +147,10 @@ export interface ProductEvent {
   answer?: string;
   type?: string;
   reason?: string;
+  action?: string;
+  length?: string;
+  /** sync_finished only: what started the sync (SYNC_TRIGGERS). */
+  trigger?: string;
   /** Strava push events (docs/STRAVA.md): enums and a boolean only. */
   stravaMode?: string;
   typesBucket?: string;

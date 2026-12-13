@@ -14,7 +14,7 @@ struct SettingsView: View {
             Form {
                 if model.insightsOffered {
                     Section {
-                        Toggle(Copy.Settings.insightsToggle, isOn: Binding(get: { model.insightsOn }, set: { on in Task { await model.setInsights(on: on) } }))
+                        Toggle(Copy.Settings.insightsToggle, isOn: Binding(get: { model.insightsOn }, set: { on in model.reportAction(on ? "insights_on" : "insights_off"); Task { await model.setInsights(on: on) } }))
                             .accessibilityIdentifier("settingsInsights")
                         .tint(Self.switchOn)
                         Button(Copy.Insights.whatsIncluded) { showDetails = true }
@@ -23,7 +23,7 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Toggle(Copy.Settings.notifications, isOn: Binding(get: { model.notificationsOn }, set: { on in Task { await model.setNotifications(on: on) } }))
+                    Toggle(Copy.Settings.notifications, isOn: Binding(get: { model.notificationsOn }, set: { on in model.reportAction(on ? "notifications_on" : "notifications_off"); Task { await model.setNotifications(on: on) } }))
                         .accessibilityIdentifier("settingsNotifications")
                         .tint(Self.switchOn)
                 } footer: {
@@ -33,12 +33,13 @@ struct SettingsView: View {
                             Text(Copy.Settings.notificationsOff)
                             if let url = URL(string: UIApplication.openSettingsURLString) {
                                 Link(Copy.Settings.openSettings, destination: url)
+                                    .environment(\.openURL, OpenURLAction { url in model.reportAction("open_ios_settings"); return .systemAction(url) })
                             }
                         }
                     }
                 }
                 Section {
-                    Toggle(Copy.Settings.crash, isOn: Binding(get: { model.crashReportsOn }, set: { model.setCrashReports(on: $0) }))
+                    Toggle(Copy.Settings.crash, isOn: Binding(get: { model.crashReportsOn }, set: { on in model.reportAction(on ? "crash_reports_on" : "crash_reports_off"); model.setCrashReports(on: on) }))
                         .accessibilityIdentifier("settingsCrash")
                         .tint(Self.switchOn)
                 } footer: {

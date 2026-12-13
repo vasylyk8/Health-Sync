@@ -1,0 +1,40 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ACTIONS, ENUM_EVENTS, SCREENS, SESSION_LENGTHS, SYNC_TRIGGERS } from '../../src/analytics/contract.js';
+
+/** The app compiles only on GitHub's Macs: check here that every name it sends is on the server's list, or it is refused. */
+const ios = join(__dirname, '../../../../ios/HealthSync');
+const swift = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
+  const p = join(dir, f);
+  return statSync(p).isDirectory() ? swift(p) : f.endsWith('.swift') ? [readFileSync(p, 'utf8')] : [];
+}).flat();
+const source = swift(ios).join('\n');
+const ASSISTANT_IDS = [...source.matchAll(/AIProvider\(\s*id: "([a-z]+)"/g)].map((m) => m[1]!);
+const expand = (name: string) => name.includes('\\(') ? ASSISTANT_IDS.map((id) => name.replace(/\\\([^)]*\)/, id)) : [name];
+
+describe('names the iPhone app sends', () => {
+  it('finds the assistants', () => expect(ASSISTANT_IDS.sort()).toEqual(['chatgpt', 'claude', 'gemini']));
+
+  it('every reportAction name is an allowed action', () => {
+    const names = [...source.matchAll(/reportAction\("([^"]+)"\)/g), ...source.matchAll(/reportAction\(on \? "([^"]+)" : "([^"]+)"\)/g)]
+      .flatMap((m) => m.slice(1)).flatMap(expand);
+    expect(names.length).toBeGreaterThan(25);
+    expect(names.filter((n) => !(ACTIONS as readonly string[]).includes(n))).toEqual([]);
+  });
+
+  it('every reportScreen name is an allowed screen', () => {
+    const names = [...source.matchAll(/reportScreen\("([^"]+)"\)/g)].map((m) => m[1]!);
+    expect(names).toEqual(expect.arrayContaining(['setup_consent', 'setup_steps', 'setup_connected']));
+    expect(names.filter((n) => !(SCREENS as readonly string[]).includes(n))).toEqual([]);
+  });
+
+  it('sync triggers and session lengths match', () => {
+    const triggers = [...source.matchAll(/syncNow\(trigger: "([^"]+)"\)/g)].map((m) => m[1]!);
+    expect(new Set(triggers)).toEqual(new Set(['open', 'pull', 'category', 'background']));
+    for (const t of [...triggers, 'other']) expect(SYNC_TRIGGERS).toContain(t);
+    const lengths = [...source.matchAll(/"(under_10s|10s_1m|1m_5m|5m_plus)"/g)].map((m) => m[1]!);
+    expect(new Set(lengths)).toEqual(new Set(SESSION_LENGTHS));
+    expect(ENUM_EVENTS.action_tapped?.field).toBe('action');
+  });
+});

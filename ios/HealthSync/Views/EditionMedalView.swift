@@ -152,6 +152,7 @@ struct EditionMedalView: View {
         if editing {
             model.saveGoal(seconds: edition.goalSeconds(hours: hours, minutes: minutes))
         } else {
+            model.reportAction("medal")
             let s = savedSeconds
             hours = min(max(s / 3600, edition.hours.lowerBound), edition.hours.upperBound)
             minutes = s / 60 % 60

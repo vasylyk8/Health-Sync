@@ -24,7 +24,7 @@ export interface RateLimiter {
 }
 
 export interface AccessLog {
-  record(entry: { uid: string; provider: string; tool: string; ok: boolean; ms?: number; complete?: boolean; topic?: string }): Promise<void>;
+  record(entry: { uid: string; provider: string; tool: string; ok: boolean; ms?: number; complete?: boolean; topic?: string; error?: string }): Promise<void>;
 }
 
 export interface Connections {
@@ -52,10 +52,11 @@ export class FirestoreTokens implements TokenStore, RateLimiter, AccessLog, Conn
     });
   }
 
-  async record(entry: { uid: string; provider: string; tool: string; ok: boolean; ms?: number; complete?: boolean; topic?: string }): Promise<void> {
+  async record(entry: { uid: string; provider: string; tool: string; ok: boolean; ms?: number; complete?: boolean; topic?: string; error?: string }): Promise<void> {
     const now = Date.now();
     const row = { ...entry, at: now, expireAt: new Date(now + 90 * 86_400_000) };
     if (row.complete === undefined) delete row.complete;
+    if (row.error === undefined) delete row.error;
     await this.db.collection('accessLog').add(row);
     if (entry.ok) {
       const ref = this.db.collection('users').doc(entry.uid);
