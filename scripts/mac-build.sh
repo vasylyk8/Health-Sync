@@ -24,6 +24,9 @@ main() {
   trap "rm -rf '$lock'" EXIT
   command -v xcodegen >/dev/null || { echo "xcodegen is missing: ask the owner before installing it (brew install xcodegen)."; return 3; }
 
+  # The same app settings as ios-ci's test job (ios/project.yml reads them): without BUNDLE_ID the app has no bundle ID
+  # and the simulator refuses to install it.
+  export BUNDLE_ID=app.healthsync.dev APPLE_TEAM_ID='' PUBLIC_BASE_URL=https://krok-1d60a.web.app
   cd "$root"
   git fetch --quiet origin "$branch"
   git checkout --quiet --force --detach FETCH_HEAD
