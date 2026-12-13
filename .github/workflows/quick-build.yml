@@ -1,0 +1,95 @@
+# Quick build: an agent's fast check while it works (owner, 13 Dec 2026), started by the agent itself with
+# scripts/quick-build.sh. Builds the app from a branch and runs only the tests it names (default: the unit tests,
+# HealthSyncTests) on the KROK laptop when a laptop runner is free, otherwise on GitHub's Macs. About 5-8 minutes on a
+# free laptop. Not a pull request check: drafts still run no Mac checks; ios-ci checks the change before merge.
+name: quick-build
+run-name: quick-build ${{ github.ref_name }}
+on:
+  push:
+    branches: [claude/laughing-lamport-gvd5tu]  # TEMPORARY: test before merge (workflow_dispatch needs main)
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: 'Tests to run, space-separated (e.g. "HealthSyncTests/DailyMetricReadsTests HealthSyncUITests/OnboardingUITests/testWelcomeToHome"); "none" only builds'
+        default: HealthSyncTests
+        required: false
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: quick-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    outputs:
+      mac: ${{ steps.pick.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      # A free laptop runner, else GitHub's Macs at once: a quick build should not queue behind 20-minute checks.
+      - id: pick
+        env:
+          KROK_MAC_RUNNER: ${{ vars.KROK_MAC_RUNNER }}
+          RUNNER_STATUS_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          SAME_REPO: 'true'
+          MAC_RULE: free
+        run: python3 scripts/ci/pick-mac.py
+  build:
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.mac) }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    env:
+      BUNDLE_ID: app.healthsync.dev
+      APPLE_TEAM_ID: ''
+      PUBLIC_BASE_URL: https://krok-1d60a.web.app
+      TESTS: ${{ inputs.tests || 'HealthSyncTests' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          "$GITHUB_WORKSPACE/scripts/ci/select-xcode.sh"
+      - name: Pick a simulator
+        run: |
+          "$GITHUB_WORKSPACE/scripts/ci/pick-simulator.sh" regular --boot
+          "$GITHUB_WORKSPACE/scripts/ci/laptop.sh" prepare
+      # GitHub's Macs start from ios-ci's saved build products (restore only).
+      - uses: actions/cache/restore@v4
+        if: runner.environment == 'github-hosted'
+        with:
+          path: |
+            ios/DerivedData
+            !ios/DerivedData/Logs
+          key: ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml', 'ios/.xcode-version') }}-${{ github.sha }}
+          restore-keys: |
+            ios-deriveddata-${{ runner.os }}-${{ hashFiles('ios/project.yml', 'ios/.xcode-version') }}-
+      - name: Generate project
+        run: xcodegen generate --spec project.yml --quiet
+      - name: Simulator is ready (laptop)
+        if: runner.environment == 'self-hosted'
+        timeout-minutes: 9
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" sim-ready'
+      - name: Build and test
+        timeout-minutes: 25
+        run: |
+          only=()
+          if [[ "$TESTS" != none ]]; then for t in $TESTS; do only+=("-only-testing:$t"); done; fi
+          action=$([[ ${#only[@]} -gt 0 ]] && echo test || echo build-for-testing)
+          set +e
+          xcodebuild "$action" -project HealthSync.xcodeproj -scheme HealthSync \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -derivedDataPath "${DERIVED_DATA_PATH:-DerivedData}" "${only[@]}" \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > build.log 2>&1
+          status=$?
+          set -e
+          grep -E "error:|Test Case .*failed|Executed [0-9]+ test|\*\* (BUILD|TEST)" build.log | sort -u | tail -80
+          echo "QUICK-BUILD $([[ $status -eq 0 ]] && echo PASSED || echo FAILED) ($action, tests: $TESTS) on ${RUNNER_NAME}"
+          exit $status
+      - name: Stop leftover builds (laptop)
+        if: always() && runner.environment == 'self-hosted'
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'
