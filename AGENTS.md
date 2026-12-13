@@ -27,7 +27,8 @@ The owner sees every changed iPhone screen before it merges:
 - Screenshots don't show motion, tilt or real Health data; say so when the change depends on those.
 
 ## Environment and speed
-- The cloud has no Swift/Xcode. GitHub Actions is the only place the app compiles and its tests run (`ios-ci`, about 25–40 min, costs real money). Batch iPhone changes into fewer pushes.
+- The cloud has no Swift/Xcode. GitHub Actions (`ios-ci`, about 25–40 min) is where the app's checks run before merge. Batch iPhone changes into fewer pushes.
+- Check iPhone changes yourself before marking the PR ready: push to your draft branch, then `scripts/quick-build.sh <branch> [tests]` builds the app and runs the tests you name (default: all unit tests) on a free laptop runner, else GitHub's Macs (about 5–8 min on the laptop). Fix what it finds there, not in `ios-ci`. Build on the owner's MacBook only when they ask: it needs their approval each time (`docs/OWNER_MAC_BUILDS.md`).
 - Open every PR as a draft (drafts run no Mac checks) and keep pushing there until the work is done. Mark it ready once. After that, push again only when a check has failed: each push restarts about 40 minutes of Mac checks and cancels the running ones. Merge as soon as checks are green and any needed owner OK is in.
 - Server: `cd firebase/functions && npm ci && npm run lint && npm run typecheck && npm test`. Run the relevant tests before pushing; CI runs the rest. Ask the server a question locally: `npx tsx scripts/local-probe.ts` (see `docs/SYNTHETIC_TESTING.md`).
 - Known random UI-test failures (re-run once, don't investigate first): `testConnectClaudeShowsSetUpCheckmark`, `testLaunchPerformance`, `testChatGPTConsentCanBeCancelled`, `testHomeAccessibilityAndCapture`, `testWelcomeAccessibilityAndCapture`, and the `qa-ios` small-device light-mode run.
@@ -43,7 +44,7 @@ The owner sees every changed iPhone screen before it merges:
 Read-only tools only: the `ingest-notes` workflow, the `diag` task (via `bootstrap`), and `mcp-probe`. Past dead ends are in `docs/HANDOFF_DAILY_DATA_BUG.md`; don't retry them.
 
 ## Being honest about checks
-Say which of these applies: not tested / tested and failed / checked in CI or the simulator / checked in production. Simulator results never prove phone behavior or speed. Always say what was not verified.
+Say which of these applies: not tested / tested and failed / checked on the owner's Mac (simulator) / checked in CI or the simulator / checked in production. Simulator results never prove phone behavior or speed. Always say what was not verified.
 
 ## Data rules that have bitten before
 - If the phone reads new or fixed data, bump `dailyVersion` / `hourlyVersion` (`ios/HealthSync/Sync/SyncEngine.swift`) so installed apps re-read history once.
