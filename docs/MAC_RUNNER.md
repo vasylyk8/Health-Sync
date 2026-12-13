@@ -72,6 +72,8 @@ queues there for a runner (two at a time).
 - Stays on GitHub: the check of `main` after a merge (nobody waits on it, and the laptop stays free for the TestFlight
   build), the nightly `daily-check` matrix (six jobs), the nightly `qa-ios`, branch pushes and manual runs, the bench workflows, deploys.
 - TestFlight (below) takes a laptop runner only when one is free, with its own fallback to GitHub.
+- **Quick build** (`quick-build.yml`, started by agents with `scripts/quick-build.sh`): builds a branch and runs the tests
+  the agent names, on a free laptop runner, else GitHub's Macs at once (it never queues behind checks).
 - On the laptop each job first runs `scripts/ci/laptop.sh`: its runner's own build folder, a stop of that runner's
   leftover builds and simulators, and a check that the simulator opens an app. Each job shuts its simulator down at the
   end: three left booted at once on 8 GB left none able to open an app (12 Dec 2026). `daily-check` erases its simulator first (fresh Health
