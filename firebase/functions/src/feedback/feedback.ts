@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { AccountError } from '../account.js';
+import { recordProductEvent } from '../analytics/events.js';
 import { AnalyticsQueryError } from '../analytics/query.js';
+import { MIN_GROUP } from '../analytics/rollup.js';
 import { log } from '../log.js';
 import type { UserDoc } from '../store/types.js';
 
@@ -130,16 +132,42 @@ export async function addFeedbackEmail(db: Firestore, uid: string, value: unknow
   return { ok: true };
 }
 
-/** "Not now" on the top-user card. */
+/** "Not now" on the top-user card. Also recorded as a `top_user_card_dismissed` product event (name and time only, 90 days). */
 export async function snoozeTopUserAsk(db: Firestore, uid: string, now = Date.now()): Promise<{ ok: true }> {
   const ref = db.collection('users').doc(uid);
-  await db.runTransaction(async (tx) => {
+  const snoozed = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists) return;
+    if (!snap.exists) return false;
     const ask = (snap.data() as UserDoc).topUserAsk;
     tx.update(ref, { topUserAsk: { ...(ask ?? {}), laterAt: now, laters: (ask?.laters ?? 0) + 1 } });
+    return true;
   });
+  // Counting must never fail the person's "Not now".
+  if (snoozed) {
+    await recordProductEvent(db, uid, { name: 'top_user_card_dismissed' }, now, {}, { server: true })
+      .catch((err) => log.warn('top user card event not recorded', { uid, code: (err as { code?: string }).code ?? 'internal' }));
+  }
   return { ok: true };
+}
+
+/** A count of people for the owner: 0, "fewer than 5", or the number. */
+export function peopleCount(n: number): number | 'fewer than 5' {
+  return n > 0 && n < MIN_GROUP ? 'fewer than 5' : n;
+}
+
+/**
+ * The top-user card in a period, in distinct people, never linked to anyone:
+ * shown = the app reported the card's screen (screen_viewed top_user);
+ * sent = a top_user message was stored (users/{uid}/feedback, the source of truth since the card exists);
+ * dismissed = "Not now": a top_user_card_dismissed event, or the account's last "Not now" time (covers days before the event existed).
+ */
+export function summarizeTopUserCard(input: { shown: Iterable<string>; sent: Iterable<string>; dismissed: Iterable<string> }) {
+  const n = (x: Iterable<string>) => new Set(x).size;
+  return {
+    peopleShown: peopleCount(n(input.shown)),
+    peopleSentMessage: peopleCount(n(input.sent)),
+    peopleDismissed: peopleCount(n(input.dismissed)),
+  };
 }
 
 const ACCESS_TTL_MS = 365 * DAY_MS;

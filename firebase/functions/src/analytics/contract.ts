@@ -43,6 +43,8 @@ export const PRODUCT_EVENTS = [
   'strava_handed_over',
   /** Server only: KROK could not hand a file over yet and the phone will retry (reason: STRAVA_PRE_SUBMIT_REASONS). */
   'strava_pre_submit_failed',
+  /** Server only: "Not now" on the top-user card ("What should we build next?"). Name and time only. */
+  'top_user_card_dismissed',
 ] as const;
 
 export const STRAVA_CONNECT_RESULTS = ['ok', 'cancelled', 'expired', 'missing_write_scope', 'capacity_full', 'error'] as const;
@@ -57,7 +59,7 @@ export const STRAVA_CATEGORIES = ['run', 'ride', 'walk_hike', 'swim', 'strength'
 export const STRAVA_LATENCY = ['under_5m', 'under_1h', 'under_1d', 'over_1d'] as const;
 export const STRAVA_PRE_SUBMIT_REASONS = ['network', 'server', 'rate_limited', 'token'] as const;
 /** Events only the server writes; the app may not send them. */
-export const SERVER_ONLY_EVENTS: ReadonlySet<string> = new Set(['strava_handed_over', 'strava_pre_submit_failed']);
+export const SERVER_ONLY_EVENTS: ReadonlySet<string> = new Set(['strava_handed_over', 'strava_pre_submit_failed', 'top_user_card_dismissed']);
 /** Strava events with more than one property, kept as an event stream. */
 export const STRAVA_STREAM_EVENTS: ReadonlySet<string> = new Set(['strava_connect_started', 'strava_settings_changed', 'strava_push_decision', 'strava_handed_over', 'strava_pre_submit_failed']);
 

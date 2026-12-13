@@ -232,7 +232,7 @@ export async function recordProductEvent(db: Firestore, uid: string, input: unkn
     if (parsed.name === 'app_opened' && at > (typeof analytics.lastOpenedAt === 'number' ? analytics.lastOpenedAt : 0)) patch.lastOpenedAt = at;
     if (parsed.name === 'device_reported') patch.device = { region: parsed.region, osMajor: parsed.osMajor, updatedAt: at };
     // Repeated one-time milestones are not stored again. Sync attempts and app opens are event streams.
-    const storeEvent = parsed.name === 'sync_finished' || parsed.name === 'app_opened' || STRAVA_STREAM_EVENTS.has(parsed.name) || ENUM_EVENTS[parsed.name] !== undefined || (milestone !== undefined && !already);
+    const storeEvent = parsed.name === 'sync_finished' || parsed.name === 'app_opened' || STRAVA_STREAM_EVENTS.has(parsed.name) || SERVER_ONLY_EVENTS.has(parsed.name) || ENUM_EVENTS[parsed.name] !== undefined || (milestone !== undefined && !already);
     if (!snap.exists) tx.set(userRef, { ...user, analytics: patch });
     else if (Object.keys(patch).length) tx.update(userRef, Object.fromEntries(Object.entries(patch).map(([k, v]) => [`analytics.${k}`, v])));
     if (storeEvent) tx.set(eventRef, event);

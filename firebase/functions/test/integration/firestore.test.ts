@@ -830,6 +830,30 @@ describe('feedback', () => {
     expect(await topUserAsk(db, 'top', now + 16 * DAY)).toBe(false);
   });
 
+  it('usage_patterns counts the top-user card in distinct people, without account ids', async () => {
+    const { snoozeTopUserAsk, sendFeedback } = await import('../../src/feedback/feedback.js');
+    const { usagePatterns } = await import('../../src/insights/owner.js');
+    const now = Date.UTC(2026, 11, 12, 12);
+    const people = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
+    for (const p of [...people, 'synthetic-monitor']) {
+      await registerDevice(db, p, 'UTC');
+      await recordProductEvent(db, p, { name: 'screen_viewed', screen: 'top_user', appVersion: '1.2.4' }, now);
+    }
+    await recordProductEvent(db, 'p1', { name: 'screen_viewed', screen: 'top_user' }, now + 60_000); // same person again
+    await sendFeedback(db, 'p1', { kind: 'top_user', text: 'Weekly summary' }, now);
+    await sendFeedback(db, 'p2', { kind: 'message', text: 'Hello' }, now); // not the card
+    await snoozeTopUserAsk(db, 'p3', now);
+    await snoozeTopUserAsk(db, 'synthetic-monitor', now);
+    // A "Not now" from before the event existed: only the account's last "Not now" time.
+    await db.collection('users').doc('p4').update({ topUserAsk: { laterAt: now - 3_600_000, laters: 1 } });
+    const out = await usagePatterns(db, '2026-12-12', '2026-12-12');
+    expect(out.topUserCard).toEqual({ peopleShown: 6, peopleSentMessage: 'fewer than 5', peopleDismissed: 'fewer than 5' });
+    expect((await db.collection('productEvents').where('name', '==', 'top_user_card_dismissed').get()).size).toBe(2);
+    expect(JSON.stringify(out)).not.toMatch(/"p[1-6]"|synthetic-monitor/);
+    // Outside the period: nothing.
+    expect((await usagePatterns(db, '2026-12-01', '2026-12-02')).topUserCard).toEqual({ peopleShown: 0, peopleSentMessage: 0, peopleDismissed: 0 });
+  });
+
   it('stores messages under the account, shows the owner no account id, and deletes them with the account', async () => {
     const { sendFeedback, listFeedback } = await import('../../src/feedback/feedback.js');
     const now = Date.now();

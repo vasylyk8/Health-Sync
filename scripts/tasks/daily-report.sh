@@ -20,19 +20,29 @@ const today = dkey(now), yesterday = dkey(now - DAY), dayBefore = dkey(now - 2 *
 const label = (u) => createHash("sha256").update(u).digest("hex").slice(0, 8);
 const internal = (id, a) => /^(krok-reviewer-|synthetic-)/.test(id) || a?.internal === true || a?.channel === "debug";
 const since = (a) => !a || a.restoredAt !== undefined ? NaN : Math.min(...[a.appleLinkedAt, a.assistantConnectedAt, a.activatedAt].filter((x) => typeof x === "number"));
-const users = (await db.collection("users").select("analytics", "tz", "deleting", "insights", "lastVisibleAt", "connections", "push.token").get()).docs
+const users = (await db.collection("users").select("analytics", "tz", "deleting", "insights", "lastVisibleAt", "connections", "push.token", "topUserAsk.laterAt").get()).docs
   .filter((d) => !d.get("deleting") && !internal(d.id, d.get("analytics")) && Number.isFinite(since(d.get("analytics"))))
   .sort((a, b) => since(a.get("analytics")) - since(b.get("analytics")));
+const real = new Set(users.map((d) => d.id));
+// The top-user card ("What should we build next?"), distinct people per day: shown (the app reports the screen), "Not now"
+// (server event, or the account last "Not now" time for days before the event existed). Messages from it are counted below.
+const topShown = new Map(), topDismissed = new Map();
+const addDay = (m, k, uid) => { const s = m.get(k) ?? new Set(); s.add(uid); m.set(k, s); };
+for (const d of users) { const t = d.get("topUserAsk.laterAt"); if (typeof t === "number") addDay(topDismissed, dkey(t), d.id); }
 const calls = new Map();
 for (const r of (await db.collection("accessLog").select("uid", "ok", "at", "complete").get()).docs) { const l = calls.get(r.get("uid")) ?? []; l.push({ ok: r.get("ok"), at: r.get("at"), complete: r.get("complete") }); calls.set(r.get("uid"), l); }
 const ver = new Map();
-for (const e of (await db.collection("productEvents").select("uid", "appVersion", "at").get()).docs) { const v = e.get("appVersion"); if (!v) continue; const p = ver.get(e.get("uid")); if (!p || e.get("at") > p.at) ver.set(e.get("uid"), { v, at: e.get("at") }); }
+for (const e of (await db.collection("productEvents").select("uid", "appVersion", "at", "name", "screen").get()).docs) {
+  const uid = e.get("uid"), name = e.get("name");
+  if (real.has(uid) && name === "screen_viewed" && e.get("screen") === "top_user") addDay(topShown, dkey(e.get("at")), uid);
+  if (real.has(uid) && name === "top_user_card_dismissed") addDay(topDismissed, dkey(e.get("at")), uid);
+  const v = e.get("appVersion"); if (!v) continue; const p = ver.get(e.get("uid")); if (!p || e.get("at") > p.at) ver.set(e.get("uid"), { v, at: e.get("at") }); }
 const integ = (await db.collectionGroup("integrations").get()).docs;
 const fs = new Set(integ.filter((d) => d.id === "finalsurge").map((d) => d.ref.parent.parent.id));
 // Strava: only whether a connection exists and if it needs reconnecting. Nothing from Strava itself is read.
 const strava = new Map(integ.filter((d) => d.id === "strava").map((d) => [d.ref.parent.parent.id, d.get("status") === "reconnect" ? "reconnect" : "ok"]));
 // Messages from "Message us" and the top-user card: counts only, never the text (read it with the feedback analytics tool).
-const feedback = (await db.collectionGroup("feedback").where("at", ">=", now - 3 * DAY).select("at", "topUser").get()).docs.map((f) => ({ at: f.get("at"), top: f.get("topUser") === true }));
+const feedback = (await db.collectionGroup("feedback").where("at", ">=", now - 3 * DAY).select("at", "topUser", "kind").get()).docs.map((f) => ({ at: f.get("at"), top: f.get("topUser") === true, card: f.get("kind") === "top_user", uid: f.ref.parent.parent?.id }));
 const days = { [yesterday]: { newPeople: 0, questions: 0, askers: new Set(), calls: 0, failed: 0, complete: 0, withCompleteness: 0, shareYes: 0, shareNotNow: 0 }, [dayBefore]: { newPeople: 0, questions: 0, askers: new Set(), calls: 0, failed: 0, complete: 0, withCompleteness: 0, shareYes: 0, shareNotNow: 0 } };
 for (const d of users) {
   const a = d.get("analytics") ?? {}, s = since(a), r = (calls.get(d.id) ?? []).sort((x, y) => x.at - y.at);
@@ -63,5 +73,6 @@ for (const d of users) {
 }
 console.log("META " + JSON.stringify({ tz: TZ, today, yesterday, dayBefore, people: users.length }));
 for (const [k, a] of Object.entries(days)) console.log("DAY " + JSON.stringify({ day: k, newPeople: a.newPeople, questions: a.questions, peopleWhoAsked: a.askers.size, calls: a.calls, failed: a.failed, completePct: a.withCompleteness ? Math.round(100 * a.complete / a.withCompleteness) : null, shareYes: a.shareYes, shareNotNow: a.shareNotNow,
-  messages: feedback.filter((f) => dkey(f.at) === k).length, messagesFromTopUsers: feedback.filter((f) => f.top && dkey(f.at) === k).length }));
+  messages: feedback.filter((f) => dkey(f.at) === k).length, messagesFromTopUsers: feedback.filter((f) => f.top && dkey(f.at) === k).length,
+  topCardShown: topShown.get(k)?.size ?? 0, topCardMessages: feedback.filter((f) => f.card && real.has(f.uid) && dkey(f.at) === k).length, topCardDismissed: topDismissed.get(k)?.size ?? 0 }));
 '
