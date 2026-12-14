@@ -29,6 +29,13 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-strava") { fake.strava = .notConnected }
             if uiTesting && args.contains("-intervals") { fake.intervals = .notConnected }
             if uiTesting && args.contains("-intervalsConnected") { fake.intervals = FakeBackend.intervalsConnected }
+            if uiTesting && args.contains("-intervalsReconnect") {
+                fake.intervals = IntervalsStatus(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, planned: 0)
+            }
+            if uiTesting && args.contains("-finalSurgeSyncing") {
+                fake.finalSurge = FinalSurgeStatus(offered: true, connected: true, status: "syncing", errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: true)
+            }
+            if uiTesting && args.contains("-connections") { fake.connections = ConnectionsStatus(offered: true) }
             if uiTesting && args.contains("-stravaConnected") {
                 fake.strava = StravaStatus(offered: true, connected: true, status: "ok", connectedAt: Date().timeIntervalSince1970 * 1000, connGen: 1,
                                            settings: .defaults, recent: [])

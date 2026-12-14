@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { insightsAskAgain, insightsOfferedTo, parseInsightsConsent } from '../../src/account.js';
+import { featureOfferedTo, insightsAskAgain, insightsOfferedTo, parseInsightsConsent } from '../../src/account.js';
 import { INSIGHTS_CURRENT_NOTICE, INSIGHTS_NOTICE_VERSIONS } from '../../src/analytics/contract.js';
 
 const notice = INSIGHTS_NOTICE_VERSIONS[0];
@@ -78,5 +78,14 @@ describe('insightsOfferedTo', () => {
   });
   it('never treats the App Review account as a tester', () => {
     expect(insightsOfferedTo('krok-reviewer-directory', false, label('krok-reviewer-directory'))).toBe(false);
+  });
+});
+
+describe('featureOfferedTo (the Connections switch uses it too)', () => {
+  const label = (uid: string) => createHash('sha256').update(uid).digest('hex').slice(0, 8);
+  it('offers to everyone once on, otherwise only to listed testers', () => {
+    expect(featureOfferedTo('anyone', true, '')).toBe(true);
+    expect(featureOfferedTo('someone', false, '')).toBe(false);
+    expect(featureOfferedTo('someone', false, `x, ${label('someone')}`)).toBe(true);
   });
 });

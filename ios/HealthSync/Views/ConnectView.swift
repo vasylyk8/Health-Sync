@@ -39,7 +39,16 @@ struct ConnectView: View {
                 footer.padding(.horizontal, Theme.margin)
             }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(homeBackground.ignoresSafeArea())
+        .sheet(isPresented: $model.showConnections, onDismiss: { model.considerNotificationsAsk() }) {
+            ConnectionsView().environmentObject(model)
+        }
+        .sheet(isPresented: $model.showYourAI, onDismiss: { model.considerNotificationsAsk() }) {
+            ConnectionsView(aiOnly: true).environmentObject(model)
+        }
+        .sheet(isPresented: $model.showTryAsking) {
+            TryAskingView().environmentObject(model)
+        }
         .sheet(isPresented: $model.showDiagnostics, onDismiss: { if !model.suiteRunning { model.start() } }) { DiagnosticsView().environmentObject(model) }
         .sheet(item: $selected, onDismiss: { model.considerNotificationsAsk() }) { provider in
             SetupSheet(provider: provider)
@@ -92,6 +101,9 @@ struct ConnectView: View {
     private var topBar: some View {
         HStack {
             Wordmark()
+            if model.connectionsOffered && syncPhaseDone {
+                SyncStateBadge().padding(.leading, 10)
+            }
             Spacer()
             // "Message us": questions, problems and ideas, to the left of the ••• menu.
             Button { model.openMessageUs() } label: {
@@ -197,9 +209,58 @@ struct ConnectView: View {
         }
     }
 
-    private var footer: some View {
+    /// The new Home (flag on): a faint tint so the glass buttons read as glass; otherwise plain white as before.
+    @ViewBuilder private var homeBackground: some View {
+        if model.connectionsOffered {
+            ZStack {
+                Theme.background
+                RadialGradient(colors: [Color(red: 0.933, green: 0.945, blue: 0.973), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 520)
+            }
+        } else {
+            Theme.background
+        }
+    }
+
+    /// The first sync is over and there is data: the sync state can move beside the logo (new Home only).
+    private var syncPhaseDone: Bool {
+        let p = model.progress
+        if p.stepsTotal > 0 && !p.historyComplete { return false }
+        if p.historyComplete && model.status.typesWithData == 0 && model.status.registered { return false }
+        return model.uploadFinished || p.historyComplete
+    }
+
+    @ViewBuilder private var footer: some View {
+        if model.connectionsOffered { hubFooter } else { classicFooter }
+    }
+
+    /// The new Home (docs/integrations/connections-hub.md): Try asking, Your AI (the main button), Connections (secondary).
+    /// Warnings that need the person (sync issue, limited history, no data, the first sync) stay here as before.
+    private var hubFooter: some View {
         VStack(alignment: .leading, spacing: 0) {
-            progress
+            progressView(compact: true)
+                .opacity(editingGoal ? 0 : 1)
+                .frame(maxHeight: editingGoal ? 0 : nil)
+                .clipped()
+                .accessibilityHidden(editingGoal)
+            if showRecentReady {
+                Text(Copy.Home.recentReady)
+                    .smallText()
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 24)
+            }
+            if let ai = model.assistantsSetUp.first, !model.tryAskingGroups.isEmpty {
+                TryAskingCard(assistant: ai).padding(.top, 16)
+            }
+            YourAIButton().padding(.top, 12)
+            ConnectionsButton().padding(.top, 10).padding(.bottom, 16)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var classicFooter: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            progressView(compact: false)
                 .opacity(editingGoal ? 0 : 1)
                 .frame(maxHeight: editingGoal ? 0 : nil)
                 .clipped()
@@ -254,7 +315,8 @@ struct ConnectView: View {
     }
 
     /// Sync state under the number: the four lines, what is being read and the time left while syncing, otherwise how things stand.
-    @ViewBuilder private var progress: some View {
+    /// `compact` (new Home): once synced, "Up to date" sits beside the logo instead, so only the warnings stay here.
+    @ViewBuilder private func progressView(compact: Bool) -> some View {
         let p = model.progress
         VStack(alignment: .leading, spacing: 0) {
             if p.stepsTotal > 0 && !p.historyComplete {
@@ -275,6 +337,8 @@ struct ConnectView: View {
                     .smallText()
                     .foregroundStyle(Theme.muted)
                     .padding(.top, 2)
+            } else if (model.uploadFinished || p.historyComplete) && compact {
+                EmptyView()
             } else if model.uploadFinished || p.historyComplete {
                 // "Up to date" means the last check found everything on the phone already visible to the AI; the time re-renders as it ages.
                 TimelineView(.periodic(from: .now, by: 15)) { context in

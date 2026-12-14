@@ -330,6 +330,68 @@ enum Copy {
         static let notificationBody = "A new workout type. Tap to choose."
     }
 
+    /// The Connections screen and new home (docs/integrations/connections-hub.md). Each line fits on one line.
+    enum Connections {
+        static let title = "Connections"
+        static let done = "Done"
+        static let connected = "Connected"
+        static let assistants = "AI assistants"
+        static let dataIn = "Data in"
+        static let dataOut = "Data out"
+        static let appleHealth = "Apple Health"
+        static let alwaysOn = "Always on"
+        static let on = "On"
+        static let connect = "Connect"
+        static let request = "Request"
+        static let requested = "Requested"
+        static let syncing = "Importing your plan"
+        static let bringsPlan = "Brings in your planned workouts"
+        static let sendsWorkouts = "Sends your finished workouts"
+        static let signInAgain = "Sign in again"
+        static let questionWaiting = "A question is waiting"
+        static let assistantRole = "Can read your data when you ask"
+        static func onCount(_ n: Int) -> String { "\(n) on" }
+        static func needYou(_ n: Int) -> String { "\(n) needs you" }
+        static let requestFoot = "Tap Request on a service you want. We build the most requested first."
+        // Spoken by VoiceOver.
+        static func spokenRow(_ name: String, _ state: String) -> String { "\(name), \(state)" }
+        static let spokenNotYet = "not in KROK yet"
+        static let spokenRequested = "requested"
+        static let spokenNotConnected = "not connected"
+
+        // Home
+        static let yourAI = "YOUR AI"
+        static let yourAITitle = "Your AI"
+        static let connectYourAI = "Connect your AI"
+        static let addAnother = "+ Add another"
+    }
+
+    /// Ready questions to copy into an assistant. Each one is answered by a KROK tool that exists today.
+    enum TryAsking {
+        static let title = "Try asking"
+        static let intro = "Copy a question, paste it into your AI."
+        static func header(_ ai: String) -> String { "TRY ASKING \(ai.uppercased())" }
+        static func position(_ i: Int, _ n: Int) -> String { "\(i) of \(n)" }
+        static let copy = "Copy"
+        static let copied = "Copied"
+        static func open(_ ai: String) -> String { "Open \(ai)" }
+
+        struct Group: Equatable { let title: String; let questions: [String] }
+        static let plan = Group(title: "Your plan", questions: ["Compare this week’s plan with what I actually did."])
+        static let race = Group(title: "Races", questions: ["Am I on track for my race goal time?"])
+        static let always: [Group] = [
+            Group(title: "Recovery", questions: ["How did I recover this week, compared with my normal?"]),
+            Group(title: "Workouts", questions: ["Break down my last run: splits, heart rate zones and drift.", "What were my best efforts this month?"]),
+            Group(title: "Training load", questions: ["Is my training load building too fast?"]),
+        ]
+
+        /// The plan question only with a plan service connected, the race question only with a race goal set:
+        /// never a question KROK can't answer.
+        static func groups(hasPlan: Bool, hasRaceGoal: Bool) -> [Group] {
+            (hasPlan ? [plan] : []) + (hasRaceGoal ? [race] : []) + always
+        }
+    }
+
     enum Settings {
         static let title = "Settings"
         static let insightsToggle = "Help us build a better KROK"

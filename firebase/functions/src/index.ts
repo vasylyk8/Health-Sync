@@ -68,6 +68,13 @@ const INSIGHTS_TESTERS = defineString('INSIGHTS_TESTERS', { default: '' });
 const insightsOffered = (uid: string) => account.insightsOfferedTo(uid, INSIGHTS_ENABLED.value(), INSIGHTS_TESTERS.value());
 const PUSH_ENABLED = defineBoolean('PUSH_ENABLED', { default: false });
 /**
+ * The Connections screen and new home (docs/integrations/connections-hub.md). Switches screens only: no connection or sync
+ * depends on it. Off for everyone until CONNECTIONS_ENABLED; the listed test accounts (labels) see it before.
+ */
+const CONNECTIONS_ENABLED = defineBoolean('CONNECTIONS_ENABLED', { default: false });
+const CONNECTIONS_TESTERS = defineString('CONNECTIONS_TESTERS', { default: '' });
+const connectionsOffered = (uid: string) => account.featureOfferedTo(uid, CONNECTIONS_ENABLED.value(), CONNECTIONS_TESTERS.value());
+/**
  * Final Surge planned workouts (docs/FINAL_SURGE.md). Off for everyone until FINAL_SURGE_ENABLED; the listed test accounts
  * (labels, as for INSIGHTS_TESTERS) see it before. FINAL_SURGE_KMS_KEY encrypts the login; FINAL_SURGE_SA is the only
  * identity allowed to decrypt it, and only the sync task runs as it.
@@ -316,7 +323,7 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     intervalsStatus(icuStore(), uid, intervalsOffered(uid)),
     topUserAsk(deps().db, uid),
   ]);
-  return { ...status, finalSurge, strava, intervals, topUserAsk: topUser };
+  return { ...status, finalSurge, strava, intervals, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */

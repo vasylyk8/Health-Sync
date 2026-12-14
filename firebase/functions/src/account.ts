@@ -179,6 +179,14 @@ export interface Status {
  * analytics-internal task prints them). Review and monitor accounts never count as testers.
  */
 export function insightsOfferedTo(uid: string, enabled: boolean, testers: string): boolean {
+  return featureOfferedTo(uid, enabled, testers);
+}
+
+/**
+ * Whether a switched feature is offered to this account: to everyone once it is on, otherwise only to the listed test
+ * accounts (labels as for insightsOfferedTo). Review and monitor accounts never count as testers.
+ */
+export function featureOfferedTo(uid: string, enabled: boolean, testers: string): boolean {
   if (enabled) return true;
   if (isReviewerUid(uid)) return false;
   const label = createHash('sha256').update(uid).digest('hex').slice(0, 8);
