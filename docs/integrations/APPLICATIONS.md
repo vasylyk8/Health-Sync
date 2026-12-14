@@ -10,23 +10,23 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 
 | # | Provider | Where | What to do | Cost or account needed |
 |---|---|---|---|---|
-| 1 | Garmin | [Starter request form](https://www.garmin.com/en-US/forms/StarterGarminConnectDeveloperAccess/) | Fill the form with §1 | None |
-| 2 | WHOOP | [developer.whoop.com](https://developer.whoop.com) → Support, then Dashboard | Ask the §2 question first; create the app only after a yes | A WHOOP device and membership (WHOOP requires one for every developer) |
+| 1 | Garmin (sent 14 Dec 2026) | [Starter request form](https://www.garmin.com/en-US/forms/StarterGarminConnectDeveloperAccess/) | Fill the form with §1 | None |
+| 2 | WHOOP | [developer-dashboard.whoop.com/support](https://developer-dashboard.whoop.com/support) (sign in with a WHOOP account) | Ask the §2 question first; create the app only after a yes | A WHOOP device and membership (WHOOP requires one for every developer) |
 | 3 | Oura | email api-support@ouraring.com | Send §3 | None |
-| 4 | Suunto | [Suunto partner page](https://www.suunto.com/welcomepartners) → "Apply for API access" form | Fill the form with §4 | None |
+| 4 | Suunto | [Become a Suunto Partner form](https://survey.alchemer.eu/s3/90553908/PARTNER-Become-a-Suunto-Partner) | Fill the form with §4 | None |
 | 5 | Intervals.icu | email support@intervals.icu | Send §5 | None |
-| 6 | Hevy | email pavel@hevyapp.com, then [developers.hevy.com](https://developers.hevy.com) → OAuth apps | Send §6 first; create the OAuth app after a yes | Hevy Pro on KROK's Hevy account (needed to create an app) |
+| 6 | Hevy | email pavel@hevyapp.com, then [developers.hevy.com/apps](https://developers.hevy.com/apps) | Send §6 first; create the OAuth app after a yes | Hevy Pro on KROK's Hevy account (needed to create an app) |
 | 7 | Final Surge | email info@finalsurge.com | Send §7 | None |
 | 8 | TrainingPeaks | [API request form](https://api.trainingpeaks.com/request-access) | Fill the form with §8 (they say they are not taking new partners right now but still accept the form) | None |
 | 9 | Strava | Strava developer account | Send the question in `docs/STRAVA.md` if not sent yet; the capacity review only once about 8 athletes are connected | None |
 | 10 | Amazfit (Zepp) | email developer@zepp.com | Send §10 | None |
-| 11 | Wahoo | [Wahoo developer portal](https://developers.wahooligan.com) → Log in → request a Cloud API app | Fill the request with §11 | A Wahoo account |
+| 11 | Wahoo | [developers.wahooligan.com/sso_login](https://developers.wahooligan.com/sso_login) → request a Cloud API app | Fill the request with §11 | A Wahoo account |
 | 12 | Ultrahuman | [ultrahuman.com/partners](https://www.ultrahuman.com/partners) | Send §12 through the form | None |
 | 13 | Runalyze | email api@runalyze.com | Send §13; attach the KROK icon | None |
 | 14 | Concept2 | nothing to send | Reading needs no approval (see §14) | — |
-| 15 | ROUVY | [rouvy.com/contact-us](https://rouvy.com/contact-us) | Send §15 through the form | None |
-| 16 | COROS | [application form](https://support.coros.com/hc/en-us/articles/17085887816340-Submit-an-API-Application) and email api@coros.com | Fill the form and send §16 | None |
-| 17 | Komoot | [komoot.business](https://komoot.business/en) → contact | Send §17 | None |
+| 15 | ROUVY | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
+| 16 | COROS | [COROS API application form](https://coros-teams.feishu.cn/share/base/form/shrcnLqSduZsaNhbvDJTO2x0Vlf) and email api@coros.com | Fill the form and send §16 | None |
+| 17 | Komoot | [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829) | Send §17 | None |
 | 18 | Workout destinations | see §18 | One message each | Some need a free account |
 
 ChatGPT and Claude directory submissions are not in this list: they go out only when the owner names them (AGENTS.md red line).
@@ -103,7 +103,7 @@ ChatGPT and Claude directory submissions are not in this list: they go out only 
 
 ## 4. Suunto
 
-**Where:** Suunto's API Zone says to apply on the [partner page](https://www.suunto.com/welcomepartners) ("Apply for API access"); the form includes the API agreement. Reviews are weekly, at most two weeks. Companies only (apply as 2ndOp Inc). The form's fields could not be read from here (the page blocks automated browsers): use the text below where it fits.
+**Where:** the [Become a Suunto Partner form](https://survey.alchemer.eu/s3/90553908/PARTNER-Become-a-Suunto-Partner) (linked as "Apply now" from Suunto's partner page); the form includes the API agreement. Reviews are weekly, at most two weeks. Companies only (apply as 2ndOp Inc). The form's fields could not be read from here (the page blocks automated browsers): use the text below where it fits.
 
 **Application text:**
 > [About KROK]

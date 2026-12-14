@@ -19,7 +19,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 
 | # | Integration | Action | Status |
 |---|---|---|---|
-| 1 | [Garmin Connect](garmin.md) | apply for Starter (form on the program overview); ask the Enterprise price; state the AI use | Owner to apply |
+| 1 | [Garmin Connect](garmin.md) | apply for Starter (form on the program overview); ask the Enterprise price; state the AI use | Applied |
 | 2 | [WHOOP](whoop.md) | ask in writing (Dashboard Support page only) whether sending a user's data to their own AI assistant is allowed (terms §4.2), then apply; developers need a WHOOP membership | Owner to apply (AI permission needed) |
 | 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Blocked: Oura's terms |
 | 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Owner to apply |
@@ -60,7 +60,7 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 | # | Integration | Direction | Status | Note |
 |---|---|---|---|---|
 | 1 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request drafted, not sent | move to the partner sign-in, then push |
-| 2 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Owner to apply |  |
+| 2 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Applied |  |
 | 3 | [WHOOP](whoop.md) | In | Owner to apply (AI permission needed) | only with WHOOP's written OK on AI use |
 | 4 | [Hevy](hevy.md) | In | Owner to apply |  |
 | 5 | [Oura](oura.md) | In | Blocked: Oura's terms | only with Oura's written OK |
