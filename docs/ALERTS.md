@@ -13,7 +13,7 @@ the owner through "A KROK check failed" instead (`.github/workflows/check-alerts
 | People can't sign in to connect an assistant | The sign-in service failed 2 or more times in 10 minutes (HTTP 5xx) | `oauth-diag` task via `bootstrap` |
 | Assistants can't read KROK data | The AI connector failed 3 or more times in 10 minutes (HTTP 5xx) | `mcp-probe` workflow, server logs |
 | Uploads being rejected | More than 20 phone upload batches rejected in 10 minutes: data may be lost | `rejected-batches` task |
-| A server ran out of memory | Any server was killed for running out of memory | `oauth-diag` (crashes by service); raise that function's memory |
+| A server ran out of memory | Any server was killed for running out of memory | `memory-diag` (crashes by service); raise that function's memory |
 | Analytics numbers need attention | The analytics job found lost records, missing uploads, accounts past their deletion date, impossible numbers, or could not run | `data-health` task |
 | KROK spending needs attention | 50/80/100% of the 100 USD monthly budget, a month-end forecast over budget, a day costing twice the usual, or cost data stopped | `cost-check` task, `docs/COSTS.md` |
 | Final Surge sync needs attention | More than 2 Final Surge problems in 10 minutes (its unofficial API changed, or the login key broke) | `docs/FINAL_SURGE.md` |
