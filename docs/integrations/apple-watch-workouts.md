@@ -4,7 +4,7 @@
 
 - **Direction:** Out (to the Watch)
 - **Status:** Not started (14 Dec 2026)
-- **Build phase:** 1 (see README §2)
+- **Build order (README §2):** Step 2 (build while waiting) #3
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §4.5
 
 ## Goal
@@ -32,7 +32,7 @@ An AI-triggered send would be KROK's first write action through MCP: tool annota
 Workouts recorded from a scheduled plan already come back through Apple Health with intervals (`compare_workout_intervals`).
 
 ## AI tools
-Phase 1: none. Phase 2: a send/manage tool (owner decision).
+First version: none. Later: a send/manage tool (owner decision).
 
 ## iPhone screens (mockup first)
 Planned-workout detail with "Send to Apple Watch", permission prompt, sent state. Mockup first.

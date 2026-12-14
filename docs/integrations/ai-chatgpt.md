@@ -4,7 +4,7 @@
 
 - **Direction:** AI/MCP
 - **Status:** Works as a custom connector. Directory package prepared, not submitted (14 Dec 2026)
-- **Build phase:** 1 (see README §2)
+- **Build order (README §2):** Step 1 (apply now) #9: submit the directory package (only when the owner names it); Step 3 (build once approved) #8: update the setup sheet once the listing is live
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §5
 
 ## Goal

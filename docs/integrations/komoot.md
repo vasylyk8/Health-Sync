@@ -3,8 +3,8 @@
 # Komoot
 
 - **Direction:** Out
-- **Status:** Not started (14 Dec 2026)
-- **Build phase:** 3 (see README §2)
+- **Status:** Owner to apply (14 Dec 2026)
+- **Build order (README §2):** Step 1 (apply now) #15: ask Komoot for partner access (workout upload); Step 3 (build once approved) #14
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §4.7
 
 ## Goal

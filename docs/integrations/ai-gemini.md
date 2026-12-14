@@ -4,7 +4,7 @@
 
 - **Direction:** AI/MCP
 - **Status:** Works via link; owner on Google's Connected Apps waitlist (14 Dec 2026)
-- **Build phase:** 1 (see README §2)
+- **Build order (README §2):** Step 4 (later) #30: nothing to build; wait for Google's listing
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §5
 
 ## Goal

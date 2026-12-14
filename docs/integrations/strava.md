@@ -4,7 +4,7 @@
 
 - **Direction:** Out
 - **Status:** Live (pilot, 10-athlete cap) (14 Dec 2026)
-- **Build phase:** 1 (see README §2)
+- **Build order (README §2):** Step 1 (apply now) #8: chase the review that lifts the 10-athlete cap; Step 2 (build while waiting) #6: possible additions only (off choice, body weight)
 - **Existing doc (source of truth for what is built):** `docs/STRAVA.md`
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §4.1
 

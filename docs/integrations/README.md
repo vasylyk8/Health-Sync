@@ -2,78 +2,107 @@
 
 Every service KROK plans to connect to: data coming **in** (other wearables and apps), data going **out** (training platforms, the Apple Watch) and **AI/MCP** clients. One file per integration says what to build, what the provider allows, what the owner must do, and when it is done.
 
-**Sessions building an integration:** read this README, then the integration's file, then any existing doc it links. Before writing code, check the provider's official developer docs: the API facts here were observed in December 2026 and are second-hand. Keep the file's Status line and Log current, and update the tracker below in the same PR.
+**Sessions building an integration:** follow the order in §2 unless the owner says otherwise. Read this README, then the integration's file, then any existing doc it links. Before writing code, check the provider's official developer docs: the API facts here were observed in December 2026 and are second-hand. Keep the file's Status line and Log current, and update the tracker below in the same PR.
 
 **This repo is public.** Write only KROK's own plans here. Competitor material (their copy, screenshots, user numbers, client IDs, forum posts) stays in the private research repo named in each file's Evidence line. Never put tokens, keys, client secrets or health values in these files.
 
 ## 1. Status key
 Not started · Owner to apply · Applied · Approved · Building · Live (pilot) · Live · Blocked (reason in the file).
 
-## 2. Tracker and build order
-Phase 1: build now (no partner approval needed, or nearly done). Phase 2: the owner applies for access now; build once approved. Phase 3: later or on demand.
+## 2. Build order and tracker
+Four steps. Each integration file repeats its place in this order. When a status changes, update both the file and its row here.
 
-| Integration | Direction | Phase | Status |
+### Step 1: apply for everything that needs approval (now, all at once)
+Approvals take weeks to months, so every application goes out first, in parallel, most-wanted first. A Claude session drafts each application; the owner sends it.
+
+| # | Integration | Action | Status |
 |---|---|---|---|
-| [Polar](polar.md) | In | 1 | Not started |
-| [Intervals.icu](intervals-icu.md) | In + out | 1 | Read: built, waiting on Intervals.icu approval. Push: not started |
-| [Hevy](hevy.md) | In | 1 | Not started |
-| [Lyfta](lyfta.md) | In | 1 | Not started |
-| [Strava](strava.md) | Out | 1 | Live (pilot, 10-athlete cap) |
-| [Final Surge](final-surge.md) | In + out | 1 | Read: live (web login). Partner request drafted, not sent |
-| [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | 1 | Not started |
-| [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | 1 | Works as a custom connector. Directory package prepared, not submitted |
-| [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | 1 | Works as a custom connector. Submission draft prepared |
-| [Gemini](ai-gemini.md) | AI/MCP | 1 | Works via link; owner on Google's Connected Apps waitlist |
-| [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | 2 | Not started |
-| [Oura](oura.md) | In | 2 | Blocked: read the API terms first |
-| [WHOOP](whoop.md) | In | 2 | Not started (apply) |
-| [Suunto](suunto.md) | In + out | 2 | Not started (apply) |
-| [Amazfit (Zepp)](amazfit.md) | In | 2 | Not started (apply) |
-| [Wahoo](wahoo.md) | In | 2 | Not started (apply) |
-| [Ultrahuman](ultrahuman.md) | In | 2 | Not started (apply) |
-| [TrainingPeaks](trainingpeaks.md) | In + out | 2 | Partner application not sent |
-| [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | 2 | Not started |
-| [MCP registries (Official MCP Registry, Glama, PulseMCP, Smithery)](ai-mcp-registries.md) | AI/MCP | 2 | Not listed (not checked) |
-| [Perplexity](ai-perplexity.md) | AI/MCP | 2 | Blocked (redirect not allowed) |
-| [Grok (incl. Grok Bot)](ai-grok.md) | AI/MCP | 2 | Blocked |
-| [Google Health (incl. Fitbit, Pixel Watch)](google-health.md) | In | 3 | Not started |
-| [Withings](withings.md) | In | 3 | Not started |
-| [Concept2 Logbook](concept2.md) | In | 3 | Not started |
-| [ROUVY](rouvy.md) | In | 3 | Not started |
-| [Runalyze](runalyze.md) | In + out | 3 | Not started |
-| [Airthings](airthings.md) | In | 3 | Not started |
-| [Nightscout](nightscout.md) | In | 3 | Not started |
-| [File export, cloud drives and iOS Calendar](export-files-cloud-calendar.md) | Out | 3 | Not started |
-| [Komoot](komoot.md) | Out | 3 | Not started |
-| [COROS](coros.md) | Out | 3 | Not started |
-| [Smashrun](smashrun.md) | Out | 3 | Not started |
-| [TrainAsONE](trainasone.md) | Out | 3 | Not started |
-| [AI Endurance](ai-endurance.md) | Out | 3 | Not started |
-| [Xert](xert.md) | Out | 3 | Not started |
-| [Ride with GPS](ride-with-gps.md) | Out | 3 | Not started |
-| [Cycling Analytics](cycling-analytics.md) | Out | 3 | Not started |
-| [Selfloops](selfloops.md) | Out | 3 | Not started |
-| [2PEAK](2peak.md) | Out | 3 | Not started |
-| [Nolio](nolio.md) | Out | 3 | Not started |
-| [Tredict](tredict.md) | Out | 3 | Not started |
-| [Map My Tracks](map-my-tracks.md) | Out | 3 | Not started |
-| [MapMyFitness](mapmyfitness.md) | Out | 3 | Not started |
-| [SportTracks](sporttracks.md) | Out | 3 | Not started |
-| [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | 3 | Not started |
-| [Xhale](xhale.md) | Out | 3 | Not started |
-| [Manus](ai-manus.md) | AI/MCP | 3 | Blocked |
-| [Muse](ai-muse.md) | AI/MCP | 3 | Blocked |
-| [Notion Custom Agents](ai-notion-agents.md) | AI/MCP | 3 | Blocked |
-| [Developer agents (Codex, Claude Code, Cursor, Gemini CLI, OpenClaw, Hermes Agent)](ai-developer-agents.md) | AI/MCP | 3 | Blocked |
-| [Instinct and Hark](ai-instinct-hark.md) | AI/MCP | 3 | Blocked |
+| 1 | [Garmin Connect](garmin.md) | apply to the Garmin Connect Developer Program (reported paused: apply anyway and ask to be queued) | Owner to apply |
+| 2 | [WHOOP](whoop.md) | apply to the WHOOP developer platform; ask about the connection cap | Owner to apply |
+| 3 | [Oura](oura.md) | read the API terms on AI use first; apply only if they allow it | Blocked: read the API terms first |
+| 4 | [Suunto](suunto.md) | apply to the Suunto partner program | Owner to apply |
+| 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval; ask to add `ACTIVITY:WRITE` and `WELLNESS:READ` now | Read: built, waiting on Intervals.icu approval. Push: not started |
+| 6 | [Final Surge](final-surge.md) | send the partner request in `docs/FINAL_SURGE.md` | Read: live (web login). Partner request drafted, not sent |
+| 7 | [TrainingPeaks](trainingpeaks.md) | send the partner application (text in `docs/plans/PLAN_SERVICES_BUILD_PLAN.md`), including workout upload and wellness | Partner application not sent |
+| 8 | [Strava](strava.md) | chase the review that lifts the 10-athlete cap | Live (pilot, 10-athlete cap) |
+| 9 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | submit the directory package (only when the owner names it) | Works as a custom connector. Directory package prepared, not submitted |
+| 10 | [Claude (incl. Claude Duet)](ai-claude.md) | submit the directory listing (only when the owner names it) | Works as a custom connector. Submission draft prepared |
+| 11 | [Amazfit (Zepp)](amazfit.md) | apply to Zepp/Amazfit | Owner to apply |
+| 12 | [Wahoo](wahoo.md) | apply to Wahoo | Owner to apply |
+| 13 | [Ultrahuman](ultrahuman.md) | apply to the Ultrahuman partner programme | Owner to apply |
+| 14 | [COROS](coros.md) | ask COROS for Open Platform access (workout upload) | Owner to apply |
+| 15 | [Komoot](komoot.md) | ask Komoot for partner access (workout upload) | Owner to apply |
 
-### Owner to-dos that unblock phase 1 and 2
-1. Final Surge: send the partner request in `docs/FINAL_SURGE.md`.
-2. Intervals.icu: chase the app approval; ask whether more scopes can be added before approval (see `intervals-icu.md`).
-3. Strava: chase the review that lifts the 10-athlete cap.
-4. Apply as 2ndOp Inc to: Garmin, WHOOP, Suunto, Wahoo, Amazfit (Zepp), Ultrahuman, TrainingPeaks (application text in `docs/plans/PLAN_SERVICES_BUILD_PLAN.md`).
-5. Oura: read the current API terms on AI use before anything else.
-6. ChatGPT and Claude directory submissions: only when the owner names them.
+Also in step 1 (a Claude session, no owner time): check the developer pages of Concept2, ROUVY and every step-4 destination for whether they need approval, and add any that do to this list.
+
+### Step 2: build what needs no approval (while step 1 is pending)
+Most useful first.
+
+| # | Integration | Direction | Note |
+|---|---|---|---|
+| 1 | [Intervals.icu](intervals-icu.md) | In + out | add the extra scopes and the push code behind the flag now, so it goes live the day approval lands |
+| 2 | [Hevy](hevy.md) | In |  |
+| 3 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) |  |
+| 4 | [Polar](polar.md) | In |  |
+| 5 | [Lyfta](lyfta.md) | In |  |
+| 6 | [Strava](strava.md) | Out | possible additions only (off choice, body weight) |
+| 7 | [Perplexity](ai-perplexity.md) | AI/MCP | redirect allowlist, provider entry, legal text |
+| 8 | [Grok (incl. Grok Bot)](ai-grok.md) | AI/MCP | same work as Perplexity; do them together |
+
+### Step 3: build each approved integration as its approval arrives
+If several arrive together, follow this order (most-wanted first). Anything refused moves to Blocked with the reason.
+
+| # | Integration | Direction | Note |
+|---|---|---|---|
+| 1 | [Final Surge](final-surge.md) | In + out | move to the partner sign-in, then push |
+| 2 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) |  |
+| 3 | [WHOOP](whoop.md) | In |  |
+| 4 | [Oura](oura.md) | In |  |
+| 5 | [Suunto](suunto.md) | In + out |  |
+| 6 | [TrainingPeaks](trainingpeaks.md) | In + out |  |
+| 7 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | build with the first coach-platform approval |
+| 8 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | update the setup sheet once the listing is live |
+| 9 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | update the setup sheet once the listing is live |
+| 10 | [Amazfit (Zepp)](amazfit.md) | In |  |
+| 11 | [Wahoo](wahoo.md) | In |  |
+| 12 | [Ultrahuman](ultrahuman.md) | In |  |
+| 13 | [COROS](coros.md) | Out |  |
+| 14 | [Komoot](komoot.md) | Out |  |
+
+### Step 4: later (low demand, high cost or blocked)
+
+| # | Integration | Direction | Status |
+|---|---|---|---|
+| 1 | [Google Health (incl. Fitbit, Pixel Watch)](google-health.md) | In | Not started |
+| 2 | [Withings](withings.md) | In | Not started |
+| 3 | [Runalyze](runalyze.md) | In + out | Not started |
+| 4 | [Concept2 Logbook](concept2.md) | In | Not started |
+| 5 | [ROUVY](rouvy.md) | In | Not started |
+| 6 | [Airthings](airthings.md) | In | Not started |
+| 7 | [Nightscout](nightscout.md) | In | Not started |
+| 8 | [MCP registries (Official MCP Registry, Glama, PulseMCP, Smithery)](ai-mcp-registries.md) | AI/MCP | Not listed (not checked) |
+| 9 | [File export, cloud drives and iOS Calendar](export-files-cloud-calendar.md) | Out | Not started |
+| 10 | [Smashrun](smashrun.md) | Out | Not started |
+| 11 | [TrainAsONE](trainasone.md) | Out | Not started |
+| 12 | [AI Endurance](ai-endurance.md) | Out | Not started |
+| 13 | [Xert](xert.md) | Out | Not started |
+| 14 | [Ride with GPS](ride-with-gps.md) | Out | Not started |
+| 15 | [Cycling Analytics](cycling-analytics.md) | Out | Not started |
+| 16 | [Selfloops](selfloops.md) | Out | Not started |
+| 17 | [2PEAK](2peak.md) | Out | Not started |
+| 18 | [Nolio](nolio.md) | Out | Not started |
+| 19 | [Tredict](tredict.md) | Out | Not started |
+| 20 | [Map My Tracks](map-my-tracks.md) | Out | Not started |
+| 21 | [MapMyFitness](mapmyfitness.md) | Out | Not started |
+| 22 | [SportTracks](sporttracks.md) | Out | Not started |
+| 23 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Not started |
+| 24 | [Xhale](xhale.md) | Out | Not started |
+| 25 | [Manus](ai-manus.md) | AI/MCP | Blocked |
+| 26 | [Muse](ai-muse.md) | AI/MCP | Blocked |
+| 27 | [Notion Custom Agents](ai-notion-agents.md) | AI/MCP | Blocked |
+| 28 | [Developer agents (Codex, Claude Code, Cursor, Gemini CLI, OpenClaw, Hermes Agent)](ai-developer-agents.md) | AI/MCP | Blocked |
+| 29 | [Instinct and Hark](ai-instinct-hark.md) | AI/MCP | Blocked |
+| 30 | [Gemini](ai-gemini.md) | AI/MCP | Works via link; owner on Google's Connected Apps waitlist |
 
 ## 3. Shared checklist (every integration)
 Copy the items that apply into the PR description and tick them.

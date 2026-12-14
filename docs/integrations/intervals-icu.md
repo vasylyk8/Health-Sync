@@ -4,7 +4,7 @@
 
 - **Direction:** In + out
 - **Status:** Read: built, waiting on Intervals.icu approval. Push: not started (14 Dec 2026)
-- **Build phase:** 1 (see README §2)
+- **Build order (README §2):** Step 1 (apply now) #5: chase the pending app approval; ask to add `ACTIVITY:WRITE` and `WELLNESS:READ` now; Step 2 (build while waiting) #1: add the extra scopes and the push code behind the flag now, so it goes live the day approval lands
 - **Existing doc (source of truth for what is built):** `docs/INTERVALS.md`
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.6, §4.3
 

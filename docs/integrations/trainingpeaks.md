@@ -4,7 +4,7 @@
 
 - **Direction:** In + out
 - **Status:** Partner application not sent (14 Dec 2026)
-- **Build phase:** 2 (see README §2)
+- **Build order (README §2):** Step 1 (apply now) #7: send the partner application (text in `docs/plans/PLAN_SERVICES_BUILD_PLAN.md`), including workout upload and wellness; Step 3 (build once approved) #6
 - **Existing doc (source of truth for what is built):** `docs/plans/PLAN_SERVICES_BUILD_PLAN.md`
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §4.4
 

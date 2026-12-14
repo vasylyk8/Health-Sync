@@ -4,7 +4,7 @@
 
 - **Direction:** In / Out / In + out / AI/MCP
 - **Status:** <status key> (<date>)
-- **Build phase:** 1 / 2 / 3 (see README §2)
+- **Build order (README §2):** Step 1 (apply) #n: <action>; Step 2/3/4 #n: <note>
 - **Existing doc (source of truth for what is built):** <path, if any>
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §<n>
 

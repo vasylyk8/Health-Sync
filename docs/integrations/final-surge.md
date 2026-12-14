@@ -4,7 +4,7 @@
 
 - **Direction:** In + out
 - **Status:** Read: live (web login). Partner request drafted, not sent (14 Dec 2026)
-- **Build phase:** 1 (see README §2)
+- **Build order (README §2):** Step 1 (apply now) #6: send the partner request in `docs/FINAL_SURGE.md`; Step 3 (build once approved) #1: move to the partner sign-in, then push
 - **Existing doc (source of truth for what is built):** `docs/FINAL_SURGE.md`
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §4.2
 

@@ -3,8 +3,8 @@
 # Ultrahuman
 
 - **Direction:** In
-- **Status:** Not started (apply) (14 Dec 2026)
-- **Build phase:** 2 (see README §2)
+- **Status:** Owner to apply (14 Dec 2026)
+- **Build order (README §2):** Step 1 (apply now) #13: apply to the Ultrahuman partner programme; Step 3 (build once approved) #12
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.13
 
 ## Goal

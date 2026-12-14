@@ -3,8 +3,8 @@
 # Garmin Connect
 
 - **Direction:** In (+ out: workouts to the watch)
-- **Status:** Not started (14 Dec 2026)
-- **Build phase:** 2 (see README §2)
+- **Status:** Owner to apply (14 Dec 2026)
+- **Build order (README §2):** Step 1 (apply now) #1: apply to the Garmin Connect Developer Program (reported paused: apply anyway and ask to be queued); Step 3 (build once approved) #2
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.1
 
 ## Goal

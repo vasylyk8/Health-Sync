@@ -4,7 +4,7 @@
 
 - **Direction:** AI/MCP
 - **Status:** Blocked (redirect not allowed) (14 Dec 2026)
-- **Build phase:** 2 (see README §2)
+- **Build order (README §2):** Step 2 (build while waiting) #7: redirect allowlist, provider entry, legal text
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §5
 
 ## Goal

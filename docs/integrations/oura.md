@@ -4,7 +4,7 @@
 
 - **Direction:** In
 - **Status:** Blocked: read the API terms first (14 Dec 2026)
-- **Build phase:** 2 (see README §2)
+- **Build order (README §2):** Step 1 (apply now) #3: read the API terms on AI use first; apply only if they allow it; Step 3 (build once approved) #4
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.2
 
 ## Goal

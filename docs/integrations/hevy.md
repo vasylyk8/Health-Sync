@@ -4,7 +4,7 @@
 
 - **Direction:** In
 - **Status:** Not started (14 Dec 2026)
-- **Build phase:** 1 (see README §2)
+- **Build order (README §2):** Step 2 (build while waiting) #2
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.8
 
 ## Goal

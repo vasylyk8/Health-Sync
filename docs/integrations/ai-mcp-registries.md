@@ -4,7 +4,7 @@
 
 - **Direction:** AI/MCP
 - **Status:** Not listed (not checked) (14 Dec 2026)
-- **Build phase:** 2 (see README §2)
+- **Build order (README §2):** Step 4 (later) #8
 - **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §5
 
 ## Goal
