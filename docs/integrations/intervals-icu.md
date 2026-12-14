@@ -51,3 +51,4 @@ Every item of the shared checklist (README §3), plus: Read live for everyone; p
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §5; route checked on the provider's site.
 - 14 Dec 2026: Intervals.icu approved KROK's OAuth app (owner, 13 Dec 2026).
+- 13 Dec 2026: Intervals.icu made the approved OAuth app "KROK" public at the owner's request.

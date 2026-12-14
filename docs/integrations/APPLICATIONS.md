@@ -11,7 +11,7 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 | # | Provider | Where | What to do | Cost or account needed |
 |---|---|---|---|---|
 | 1 | Garmin (sent 14 Dec 2026) | [Starter request form](https://www.garmin.com/en-US/forms/StarterGarminConnectDeveloperAccess/) | Fill the form with §1 | None |
-| 2 | WHOOP (sent 14 Dec 2026, member support ticket) | [developer-dashboard.whoop.com/support](https://developer-dashboard.whoop.com/support); if it won't let you in without a device, [WHOOP partnerships](https://www.whoop.com/us/en/whoop-partnerships/) | Send §2 | None to ask; a WHOOP device and membership before building |
+| 2 | WHOOP (sent 14 Dec 2026, member support ticket; support pointed to App Approval and the Developer Dashboard) | [developer-dashboard.whoop.com/support](https://developer-dashboard.whoop.com/support); if it won't let you in without a device, [WHOOP partnerships](https://www.whoop.com/us/en/whoop-partnerships/) | Send §2 | None to ask; a WHOOP device and membership before building |
 | 3 | Oura (sent 14 Dec 2026) | email api-support@ouraring.com | Send §3 | None |
 | 4 | Suunto (sent 14 Dec 2026) | [Become a Suunto Partner form](https://survey.alchemer.eu/s3/90553908/PARTNER-Become-a-Suunto-Partner) | Fill the form with §4 | None |
 | 5 | Intervals.icu (approved 13 Dec 2026: nothing to send) | email support@intervals.icu | Send §5 | None |
@@ -26,7 +26,7 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 | 14 | Concept2 | nothing to send | Reading needs no approval (see §14) | — |
 | 15 | ROUVY (sent 14 Dec 2026) | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
 | 16 | COROS (sent 14 Dec 2026) | [COROS API application form](https://coros-teams.feishu.cn/share/base/form/shrcnLqSduZsaNhbvDJTO2x0Vlf) and email api@coros.com | Fill the form and send §16 | None |
-| 17 | Komoot (sent 14 Dec 2026) | [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829) | Send §17 | None |
+| 17 | Komoot (sent 14 Dec 2026; declined 14 Dec 2026) | [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829) | Send §17 | None |
 | 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message) | see §18 | One message each | Some need a free account |
 
 ChatGPT and Claude directory submissions are not in this list: they go out only when the owner names them (AGENTS.md red line).

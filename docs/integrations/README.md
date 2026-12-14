@@ -20,7 +20,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | # | Integration | Action | Status |
 |---|---|---|---|
 | 1 | [Garmin Connect](garmin.md) | apply for Starter (form on the program overview); ask the Enterprise price; state the AI use | Applied |
-| 2 | [WHOOP](whoop.md) | ask in writing (Dashboard Support page only) whether sending a user's data to their own AI assistant is allowed (terms §4.2), then apply; developers need a WHOOP membership | Applied: AI question sent (AI permission needed) |
+| 2 | [WHOOP](whoop.md) | ask in writing (Dashboard Support page only) whether sending a user's data to their own AI assistant is allowed (terms §4.2), then apply; developers need a WHOOP membership | Applied: support pointed to App Approval (needs a WHOOP device) |
 | 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Applied: written agreement requested (blocked until Oura agrees) |
 | 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Applied |
 | 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started |
@@ -37,7 +37,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 16 | [Concept2 Logbook](concept2.md) | none: read-only apps need no approval; register a client at build time | Not started (no approval needed) |
 | 17 | [ROUVY](rouvy.md) | wait for ROUVY's answer | Applied |
 | 18 | [COROS](coros.md) | ask for Open Platform access (workout upload) | Applied |
-| 19 | [Komoot](komoot.md) | ask for partner access (workout upload; reportedly rare for software-only apps) | Applied |
+| 19 | [Komoot](komoot.md) | none (Komoot declined) | Declined by Komoot |
 | 20 | Step-4 workout destinations | ask each for upload API access (a Claude session finds the contact and drafts one email per service) | Not started |
 
 Every application states KROK's AI use plainly: several providers' terms restrict it, and a yes in writing is worth more than a fast approval.
@@ -61,7 +61,7 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 |---|---|---|---|---|
 | 1 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request sent | move to the partner sign-in, then push |
 | 2 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Applied |  |
-| 3 | [WHOOP](whoop.md) | In | Applied: AI question sent (AI permission needed) | only with WHOOP's written OK on AI use |
+| 3 | [WHOOP](whoop.md) | In | Applied: support pointed to App Approval (needs a WHOOP device) | only with WHOOP's written OK on AI use |
 | 4 | [Hevy](hevy.md) | In | Applied |  |
 | 5 | [Oura](oura.md) | In | Applied: written agreement requested (blocked until Oura agrees) | only with Oura's written OK |
 | 6 | [Suunto](suunto.md) | In + out | Applied |  |
@@ -76,7 +76,7 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 | 15 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | can move to step 2 if the owner wants it sooner |
 | 16 | [ROUVY](rouvy.md) | In | Applied |  |
 | 17 | [COROS](coros.md) | Out | Applied |  |
-| 18 | [Komoot](komoot.md) | Out | Applied |  |
+| 18 | [Komoot](komoot.md) | Out | Declined by Komoot |  |
 
 ### Step 4: later (low demand, high cost or blocked)
 
