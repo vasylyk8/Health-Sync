@@ -17,7 +17,8 @@ final class AppModel: ObservableObject {
     private var suiteTask: Task<Void, Never>?
     private var captureNextSync = false
     @Published var phase: Phase
-    @Published var status: ServerStatus = .empty
+    /// Every change (a refresh, or a sheet's connect or disconnect) updates the connecting funnel (noteConnections).
+    @Published var status: ServerStatus = .empty { didSet { noteConnections(seed: false) } }
     @Published var progress = SyncProgress(detailsDone: 0, detailsTotal: 0, isSyncing: false) {
         didSet {
             keepScreenAwakeDuringFirstSync()
@@ -728,7 +729,7 @@ final class AppModel: ObservableObject {
         guard let s = try? await backend.status() else { return }
         status = s
         await applyStravaStatus()
-        noteConnections()
+        noteConnections(seed: true)
         // The workout reminder runs in background wake-ups without the model: it reads which assistant to name from here.
         let names = providers.filter { s.setUp[$0.id] == true }.map(\.name)
         defaults.set(names.count == 1 ? names[0] : (names.isEmpty ? nil : "your AI"), forKey: WorkoutReminder.assistantKey)
@@ -936,8 +937,9 @@ final class AppModel: ObservableObject {
     /// The end of the funnel: reports "connected_<id>" the first time this phone sees a service or an AI connected, from
     /// what the server says (so a connection finished in a browser counts too). The first check after installing only
     /// remembers what is already on, so updating the app doesn't count old connections. Something the server says is
-    /// off is forgotten, so connecting it again counts again.
-    func noteConnections() {
+    /// off is forgotten, so connecting it again counts again. Runs on every status change, so a disconnect and a new
+    /// connection inside one sheet both register; only a server refresh may do the first remembering (`seed`).
+    func noteConnections(seed: Bool) {
         var on = Set<String>(), off = Set<String>()
         for service in ServiceCatalog.all {
             guard let snap = service.sheet.flatMap(snapshot) else { continue }
@@ -947,7 +949,7 @@ final class AppModel: ObservableObject {
             if isSetUp(p) { on.insert(p.id) } else if status.registered { off.insert(p.id) }
         }
         guard let stored = defaults.stringArray(forKey: Self.seenConnectedKey) else {
-            defaults.set(on.sorted(), forKey: Self.seenConnectedKey)
+            if seed { defaults.set(on.sorted(), forKey: Self.seenConnectedKey) }
             return
         }
         let seen = Set(stored)

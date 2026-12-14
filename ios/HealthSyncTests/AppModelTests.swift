@@ -616,6 +616,28 @@ final class ConnectPermissionTests: XCTestCase {
         backend.serverStatus = status
         await model.refreshStatus()
         XCTAssertEqual(connected(), ["connected_claude", "connected_intervals", "connected_claude"], "connected again after a disconnect")
+
+        // A disconnect and a new connection inside one sheet, with no refresh between them, count too.
+        model.status.intervals = .notConnected
+        model.status.intervals = IntervalsStatus(offered: true, connected: true, status: "ok", errorCode: nil, lastSyncAt: nil, planned: 0)
+        XCTAssertEqual(connected().last, "connected_intervals")
+        XCTAssertEqual(connected().count, 4)
+    }
+
+    func testConnectionsBeforeTheFirstRefreshAreNotCounted() async throws {
+        let backend = StubBackend()
+        backend.productEventError = URLError(.notConnectedToInternet)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let defaults = UserDefaults(suiteName: "appmodel-\(UUID().uuidString)")!
+        let model = AppModel(backend: backend, source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(), defaults: defaults)
+        model.status.setUp = ["claude": true]
+        var status = ServerStatus.empty
+        status.registered = true
+        status.setUp = ["claude": true]
+        backend.serverStatus = status
+        await model.refreshStatus()
+        let actions = ProductEventQueue(defaults: defaults).load().compactMap { $0.extra?["action"] }
+        XCTAssertFalse(actions.contains("connected_claude"), "only a server refresh does the first remembering")
     }
 
     func testSessionLengthBuckets() {
