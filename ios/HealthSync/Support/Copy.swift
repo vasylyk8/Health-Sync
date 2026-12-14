@@ -330,6 +330,61 @@ enum Copy {
         static let notificationBody = "A new workout type. Tap to choose."
     }
 
+    /// The Connections screen and new home (docs/integrations/connections-hub.md). Each line fits on one line.
+    enum Connections {
+        static let title = "Connections"
+        static let done = "Done"
+        static let connected = "Connected"
+        static let assistants = "AI assistants"
+        static let dataIn = "Data in"
+        static let dataOut = "Data out"
+        static let appleHealth = "Apple Health"
+        static let alwaysOn = "Always on"
+        static let on = "On"
+        static let connect = "Connect"
+        static let request = "Request"
+        static let requested = "Requested"
+        static let syncing = "Importing your plan"
+        static let sending = "Sending your workouts"
+        static let bringsPlan = "Brings in your planned workouts"
+        static let sendsWorkouts = "Sends your finished workouts"
+        static let signInAgain = "Sign in again"
+        static let questionWaiting = "A question is waiting"
+        static let assistantRole = "Can read your data when you ask"
+        static func onCount(_ n: Int) -> String { "\(n) on" }
+        static func needYou(_ n: Int) -> String { "\(n) needs you" }
+        static let requestFoot = "Tap Request on a service you want. We build the most requested first."
+        // Spoken by VoiceOver.
+        static func spokenRow(_ name: String, _ state: String) -> String { "\(name), \(state)" }
+        static let spokenNotYet = "not in KROK yet"
+        static let spokenRequested = "requested"
+        static let spokenNotConnected = "not connected"
+
+        // Home
+        static let yourAITitle = "Your AI"
+        static let connectYourAI = "Connect your AI"
+        static let add = "Add"
+    }
+
+    /// Home's question (the questions themselves are in shared/try-asking.json).
+    enum TryAsking {
+        static func header(_ ai: String) -> String { "TRY ASKING \(ai.uppercased())" }
+        static let headerMany = "TRY ASKING"
+        static let headerNone = "SOON YOU CAN ASK YOUR AI"
+        static let copy = "Copy question"
+        static let copied = "Copied"
+        static let swipeHint = "Swipe left or right for another question"
+        static func open(_ ai: String) -> String { "Open \(ai)" }
+    }
+
+    /// The status line under the KROK logo on the new Home.
+    enum StatusLine {
+        static func tapForDetails(_ s: String) -> String { "\(s) · tap for details" }
+        static func limited(_ date: String) -> String { "KROK sees your data from \(date) · tap to fix" }
+        static func needsYou(_ name: String) -> String { "\(name) needs you · tap to fix" }
+        static let recentReady = "Recent workouts are ready to ask about"
+    }
+
     enum Settings {
         static let title = "Settings"
         static let insightsToggle = "Help us build a better KROK"

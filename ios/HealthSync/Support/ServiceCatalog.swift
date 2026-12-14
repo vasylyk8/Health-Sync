@@ -1,0 +1,128 @@
+import Foundation
+
+/// Every service on the Connections screen (docs/integrations/connections-hub.md). A later integration changes its entry's
+/// `sheet` from nil to its own sheet and adds that sheet; nothing else. The ids must match the server's SERVICES list
+/// (firebase/functions/src/analytics/contract.ts), which a server test checks.
+struct Service: Identifiable, Equatable, Sendable {
+    enum Section: Equatable, Sendable { case dataIn, dataOut }
+    /// The sheet a built service opens. nil: not in KROK yet (the row offers "Request").
+    enum Sheet: Equatable, Sendable { case strava, finalSurge, intervals }
+
+    let id: String
+    let name: String
+    let section: Section
+    var sheet: Sheet? = nil
+    /// What it does for the person, under its name once connected. Only built services have one.
+    var role: String? = nil
+    /// A one-line limitation under its name before connecting, true for KROK. Written when the service is built, never before.
+    var limitation: String? = nil
+
+    /// Analytics: tapping a built service's row, or "Request" on one that isn't in KROK yet (names on the server's list).
+    var openAction: String { "connection_\(id)" }
+    var requestAction: String { "request_\(id)" }
+}
+
+/// What one service's row shows, worked out from what the server last said about it.
+enum ConnectionState: Equatable, Sendable {
+    case connected
+    /// Connected and busy: importing a plan (Final Surge, Intervals.icu) or sending workouts (Strava).
+    case syncing
+    /// Connected but the person has to do something: sign in again, or answer Strava's question.
+    case needsYou(String)
+    case notConnected
+    /// Not in KROK yet (or switched off for this account): "Request".
+    case notYet
+    /// "Request" was tapped on this phone.
+    case requested
+    /// Reserved for a service KROK has decided not to offer; the reason goes under its name. No service uses it today.
+    case notAvailable(String)
+
+    var isOn: Bool {
+        switch self {
+        case .connected, .syncing, .needsYou: return true
+        default: return false
+        }
+    }
+
+    var needsYou: Bool { if case .needsYou = self { return true } else { return false } }
+}
+
+/// The server's view of one built service, in the shape every service shares.
+struct ServiceSnapshot: Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var needsReconnect: Bool
+    /// Strava only: a "Send <type> workouts to Strava?" question is waiting.
+    var waiting = false
+    /// Strava only: workouts on their way (waiting for a route, a retry or Strava's processing, or a Sync tap in flight).
+    var sending = false
+}
+
+enum ServiceCatalog {
+    static let all: [Service] = [
+        // Data in
+        Service(id: "garmin", name: "Garmin Connect", section: .dataIn),
+        Service(id: "oura", name: "Oura", section: .dataIn),
+        Service(id: "whoop", name: "WHOOP", section: .dataIn),
+        Service(id: "polar", name: "Polar", section: .dataIn),
+        Service(id: "suunto", name: "Suunto", section: .dataIn),
+        Service(id: "hevy", name: "Hevy", section: .dataIn),
+        Service(id: "ultrahuman", name: "Ultrahuman", section: .dataIn),
+        Service(id: "concept2", name: "Concept2", section: .dataIn),
+        Service(id: "final_surge", name: "Final Surge", section: .dataIn, sheet: .finalSurge, role: Copy.Connections.bringsPlan, limitation: Copy.Connections.bringsPlan),
+        Service(id: "intervals", name: "Intervals.icu", section: .dataIn, sheet: .intervals, role: Copy.Connections.bringsPlan, limitation: Copy.Connections.bringsPlan),
+        Service(id: "trainingpeaks", name: "TrainingPeaks", section: .dataIn),
+        Service(id: "wahoo", name: "Wahoo", section: .dataIn),
+        Service(id: "amazfit", name: "Amazfit", section: .dataIn),
+        Service(id: "runalyze", name: "Runalyze", section: .dataIn),
+        Service(id: "rouvy", name: "ROUVY", section: .dataIn),
+        Service(id: "lyfta", name: "Lyfta", section: .dataIn),
+        Service(id: "withings", name: "Withings", section: .dataIn),
+        Service(id: "google_health", name: "Google Health", section: .dataIn),
+        Service(id: "airthings", name: "Airthings", section: .dataIn),
+        // Data out
+        Service(id: "strava", name: "Strava", section: .dataOut, sheet: .strava, role: Copy.Connections.sendsWorkouts, limitation: Copy.Connections.sendsWorkouts),
+        Service(id: "final_surge_out", name: "Final Surge", section: .dataOut),
+        Service(id: "trainingpeaks_out", name: "TrainingPeaks", section: .dataOut),
+        Service(id: "intervals_out", name: "Intervals.icu", section: .dataOut),
+        Service(id: "suunto_out", name: "Suunto", section: .dataOut),
+        Service(id: "coros", name: "COROS", section: .dataOut),
+        Service(id: "runalyze_out", name: "Runalyze", section: .dataOut),
+        Service(id: "smashrun", name: "Smashrun", section: .dataOut),
+        Service(id: "trainasone", name: "TrainAsONE", section: .dataOut),
+        Service(id: "ai_endurance", name: "AI Endurance", section: .dataOut),
+        Service(id: "xert", name: "Xert", section: .dataOut),
+        Service(id: "ride_with_gps", name: "Ride with GPS", section: .dataOut),
+        Service(id: "cycling_analytics", name: "Cycling Analytics", section: .dataOut),
+        Service(id: "selfloops", name: "Selfloops", section: .dataOut),
+        Service(id: "two_peak", name: "2PEAK", section: .dataOut),
+        Service(id: "nolio", name: "Nolio", section: .dataOut),
+        Service(id: "tredict", name: "Tredict", section: .dataOut),
+        Service(id: "map_my_tracks", name: "Map My Tracks", section: .dataOut),
+        Service(id: "mapmyfitness", name: "MapMyFitness", section: .dataOut),
+        Service(id: "sporttracks", name: "SportTracks", section: .dataOut),
+        Service(id: "dcr_analyzer", name: "DC Rainmaker Analyzer", section: .dataOut),
+        Service(id: "train_xhale", name: "Train xHale", section: .dataOut),
+    ]
+
+    static func service(_ id: String) -> Service? { all.first { $0.id == id } }
+
+    /// One row's state. A built service the server doesn't offer to this account (its switch is off) and hasn't connected
+    /// shows as not yet, never as connectable (scope: "a service with a feature flag off isn't shown as connectable").
+    static func state(of service: Service, snapshot: ServiceSnapshot?, requested: Bool) -> ConnectionState {
+        guard service.sheet != nil, let s = snapshot, s.offered || s.connected else { return requested ? .requested : .notYet }
+        guard s.connected else { return .notConnected }
+        if s.needsReconnect { return .needsYou(Copy.Connections.signInAgain) }
+        if s.waiting { return .needsYou(Copy.Connections.questionWaiting) }
+        if s.status == "syncing" || s.sending { return .syncing }
+        return .connected
+    }
+
+    /// The Connections button on Home: "1 needs you" when anything does, otherwise how many are on (Apple Health counts as one).
+    static func summary(_ states: [ConnectionState]) -> String {
+        let needs = states.filter(\.needsYou).count
+        if needs > 0 { return Copy.Connections.needYou(needs) }
+        return Copy.Connections.onCount(1 + states.filter(\.isOn).count)
+    }
+}

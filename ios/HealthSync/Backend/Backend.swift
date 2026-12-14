@@ -21,11 +21,18 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var intervals: IntervalsStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
+    /// The Connections screen and new home (older servers do not report this; then Home stays as before).
+    var connections: ConnectionsStatus? = nil
 
     static let empty = ServerStatus(registered: false, deleting: false, setUp: [:], lastVisibleAt: nil, historySyncedBackTo: nil, typesWithData: 0)
 
     var lastVisibleDate: Date? { lastVisibleAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
     var historyStart: Date? { historySyncedBackTo.map { Date(timeIntervalSince1970: $0 / 1000) } }
+}
+
+/// Whether the Connections screen and new home are switched on for this account (docs/integrations/connections-hub.md).
+struct ConnectionsStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
 }
 
 /// Whether the insights screen is available (`offered`), already on, and whether the app should ask now.

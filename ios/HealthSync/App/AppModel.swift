@@ -158,6 +158,8 @@ final class AppModel: ObservableObject {
         self.edition = edition
         goalSeconds = edition.flatMap { RaceGoalStore(defaults: defaults).goal(for: $0.id) }
         uploadFinished = defaults.bool(forKey: Self.uploadFinishedKey)
+        requestedServices = Set(defaults.stringArray(forKey: Self.requestedServicesKey) ?? [])
+        copiedQuestions = Set(defaults.stringArray(forKey: Self.copiedQuestionsKey) ?? [])
         let defaultCategories = Set(scope.categories.filter { $0.default == true }.map(\.id))
         let consent = ConsentStore(defaults: defaults, fallback: defaultCategories)
         // A choice saved by an older version may name groups that no longer exist (glucose, medications, symptoms...).
@@ -875,6 +877,95 @@ final class AppModel: ObservableObject {
         withMotion(Motion.smooth) { phase = .welcome }
     }
 
+    // MARK: Connections screen and new home (docs/integrations/connections-hub.md)
+
+    static let requestedServicesKey = "requestedServices"
+    @Published var showConnections = false
+    @Published var showYourAI = false
+    /// Services this phone tapped "Request" on: the button stays "Requested", and one person's taps are counted once.
+    @Published private(set) var requestedServices: Set<String> = []
+
+    /// The server's switch for the new Home and the Connections screen; off (or an older server): Home stays as before.
+    var connectionsOffered: Bool { status.connections?.offered == true }
+
+    func requestService(_ service: Service) {
+        guard !requestedServices.contains(service.id) else { return }
+        requestedServices.insert(service.id)
+        defaults.set(requestedServices.sorted(), forKey: Self.requestedServicesKey)
+        reportAction(service.requestAction)
+    }
+
+    /// What the server last said about a built service, in the shape all services share.
+    func snapshot(_ sheet: Service.Sheet) -> ServiceSnapshot? {
+        switch sheet {
+        case .strava:
+            return strava.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect,
+                                                waiting: !stravaPendingTypes.isEmpty,
+                                                sending: !stravaSending.isEmpty || stravaItems.contains { $0.state == .waiting }) }
+        case .finalSurge:
+            return finalSurge.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .intervals:
+            return intervals.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        }
+    }
+
+    func connectionState(_ service: Service) -> ConnectionState {
+        ServiceCatalog.state(of: service, snapshot: service.sheet.flatMap(snapshot), requested: requestedServices.contains(service.id))
+    }
+
+    /// Built services that are on, in catalog order (the small logos on Home's Connections button).
+    var servicesOn: [Service] { ServiceCatalog.all.filter { connectionState($0).isOn } }
+    var connectionsSummary: String { ServiceCatalog.summary(ServiceCatalog.all.map(connectionState)) }
+    var connectionsNeedYou: Bool { ServiceCatalog.all.contains { connectionState($0).needsYou } }
+
+    /// Assistants set up for this account, in the app's usual order.
+    var assistantsSetUp: [AIProvider] { providers.filter(isSetUp) }
+
+    // MARK: Try asking (shared/try-asking.json)
+
+    static let copiedQuestionsKey = "tryAsking.copied"
+    /// Questions this phone copied: they move to the back so Home offers something new.
+    @Published private(set) var copiedQuestions: Set<String> = []
+    /// Workout types of the last 90 days and the newest workout, read from Apple Health on the phone (never sent).
+    @Published private(set) var recentWorkoutKinds: Set<TryAskingSignals.Kind> = []
+    @Published private(set) var lastWorkout: TryAskingSignals.LastWorkout?
+
+    var askSignals: TryAskingSignals {
+        let raceDay = goalSeconds == nil ? nil : edition.flatMap { Calendar.current.date(from: $0.raceDay) }
+        return .make(stats: progress.stats, recentKinds: recentWorkoutKinds, lastWorkout: lastWorkout,
+                     plan: finalSurge?.connected == true || intervals?.connected == true, raceDay: raceDay)
+    }
+
+    func askQuestions(now: Date = Date()) -> [AskQuestion] {
+        TryAsking.pick(.bundled, signals: askSignals, copied: copiedQuestions, now: now)
+    }
+
+    /// Reads Apple Health on the phone; UI tests swap in a fixed answer.
+    var askWorkoutsReader: () async -> (kinds: Set<TryAskingSignals.Kind>, last: TryAskingSignals.LastWorkout?) = {
+        await TryAsking.readWorkouts(store: HKHealthStore())
+    }
+
+    func refreshAskWorkouts() async {
+        let r = await askWorkoutsReader()
+        recentWorkoutKinds = r.kinds
+        lastWorkout = r.last
+    }
+
+    /// Copy puts the question on the clipboard; the tap is counted by question id only (never its text or any data).
+    func copyQuestion(_ q: AskQuestion) {
+        UIPasteboard.general.string = q.text
+        reportAction("try_asking_copy")
+        reportAction("ask_" + q.id)
+        copiedQuestions.insert(q.id)
+        defaults.set(copiedQuestions.sorted(), forKey: Self.copiedQuestionsKey)
+    }
+
+    /// Opens a new chat in the assistant (its web address, which iOS hands to the installed app).
+    func openAssistant(_ provider: AIProvider) {
+        reportAction("open_ai_\(provider.id)")
+        UIApplication.shared.open(provider.chatURL)
+    }
+
     // MARK: Final Surge training plan
 
     @Published var showFinalSurge = false
@@ -1438,6 +1529,10 @@ final class AppModel: ObservableObject {
         notificationPrefs = NotificationPrefs()
         defaults.removeObject(forKey: Self.pushTokenKey)
         defaults.removeObject(forKey: WorkoutReminder.assistantKey)
+        defaults.removeObject(forKey: Self.requestedServicesKey)
+        requestedServices = []
+        defaults.removeObject(forKey: Self.copiedQuestionsKey)
+        copiedQuestions = []
         insightsAskedThisLaunch = false
         showInsightsAsk = false
         showNotificationsAsk = false

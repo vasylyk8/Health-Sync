@@ -179,4 +179,60 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-home-chips-swiped")
         app.terminate()
     }
+
+    /// The new Home and the Connections screen (docs/integrations/plans/connections-hub.md), switched on with `-connections`:
+    /// before any AI, with Claude and services connected (and a run two hours ago), two AIs, then the Connections list.
+    func testConnectionsHub() {
+        var app = launch(["-connections", "-strava", "-finalSurge", "-intervals"])
+        XCTAssertTrue(app.buttons["connectYourAI"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["askCopy"].exists, "nothing to paste into before an AI is connected")
+        sleep(2)
+        shot("review-hub-home-no-ai")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp", "-chatgptSetUp", "-stravaConnected"])
+        XCTAssertTrue(app.buttons["openAI.claude"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["openAI.chatgpt"].exists, "two AIs: one button each")
+        sleep(2)
+        shot("review-hub-home-two-ais")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp", "-stravaConnected", "-intervalsConnected", "-finalSurge", "-recentRun"])
+        XCTAssertTrue(app.buttons["openAI.claude"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["askCopy"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["provider.claude"].exists, "the assistant pills give way to the AI button")
+        XCTAssertTrue(app.descendants(matching: .any)["askQuestion"].firstMatch.label.contains("today’s run"), "a run two hours ago comes first")
+        sleep(2)
+        shot("review-hub-home")
+        app.descendants(matching: .any)["askQuestion"].firstMatch.swipeLeft()
+        sleep(1)
+        shot("review-hub-home-next-question")
+
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-hub-connections")
+        app.buttons["Request"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Requested"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        sleep(1)
+        shot("review-hub-connections-data-in")
+        app.swipeUp(); app.swipeUp()
+        sleep(1)
+        shot("review-hub-connections-data-out")
+        app.terminate()
+    }
+
+    /// Services that need the person: Home's Connections button turns orange ("1 needs you"), and the rows say why.
+    func testConnectionsHubNeedsYou() {
+        let app = launch(["-connections", "-claudeSetUp", "-intervalsReconnect", "-finalSurgeSyncing", "-strava"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        sleep(2)
+        shot("review-hub-home-needs-you")
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-hub-connections-states")
+        app.terminate()
+    }
 }

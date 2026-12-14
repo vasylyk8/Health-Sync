@@ -3,7 +3,7 @@
 # Connections screen and new home
 
 - **Direction:** App (no provider)
-- **Status:** Design approved (14 Dec 2026). Not started
+- **Status:** Built (14 Dec 2026, `plans/connections-hub.md`), behind `CONNECTIONS_ENABLED` (off), not launched. Real logos for services not built yet come with each service
 - **Build order (README §2):** Step 2 (build while waiting) #1: before any new connection screen
 - **Existing doc (source of truth for what is built):** `docs/STRAVA.md`, `docs/FINAL_SURGE.md`, `docs/INTERVALS.md` (today's per-service sheets)
 - **Official docs (start here):** Apple Human Interface Guidelines (lists, sheets, materials)
@@ -16,7 +16,7 @@ One place for every service KROK connects to (50+ over time), and a home screen 
 None (screens only). The rows show each connection's existing state from the server.
 
 ## What KROK sends
-None. "Notify me" taps are counted per service in analytics (service name and a count only, no health data), so the owner sees which service to build next.
+None. "Request" taps are counted per service in analytics (service name and a count only, no health data), so the owner sees which service to build next.
 
 ## Sign-in and consent
 Unchanged per service. The hub opens each service's own sheet. The approved patterns (mockups below): a KROK explainer before the provider's page where the user must switch something on (Garmin's Historical Data); pasted key with numbered steps (Lyfta); partner sign-in (Final Surge); push destination with automatic on/off and workout types (Strava's sheet is the model).
@@ -49,7 +49,10 @@ Approved mockups on the KROK mockups canvas, "connections" page (owner OK 14 Dec
 Every item of the shared checklist (README §3) that applies (screens, screenshots, flag), plus: today's Strava, Final Surge and Intervals.icu sheets open from the hub unchanged; the home screen's existing AI setup flows still work; a service with a feature flag off isn't shown as connectable.
 
 ## Open decisions
-- "Notify me" promises a notice when the service ships. Either send one (a push, which needs notification permission) or relabel the button (e.g. "I want this"). The build plan recommends one; owner decides.
+- Decided 14 Dec 2026 (owner): "Request" instead of "Notify me" (counted, no promise); real logos only for built services; no grey line under services not built yet.
 
 ## Log
 - 14 Dec 2026: design session on the KROK mockups canvas; owner approved the mockups and the build order (step 2 #1).
+- 14 Dec 2026: build plan written (`docs/integrations/plans/connections-hub.md`), draft PR opened; waiting for the outside audit and the owner's OK.
+- 14 Dec 2026: owner approved the plan; built behind `CONNECTIONS_ENABLED` (off) in the same PR.
+- 14 Dec 2026: owner asked for a calmer Home; approved option A (question hero, rotating status line, one button per AI in a fixed order) and the question picker (`shared/try-asking.json`). Codex audit: 5 findings, all fixed. Owner OK on the screenshots; shipped with the flag off.

@@ -79,7 +79,7 @@ export function stravaCategory(actName: string): (typeof STRAVA_CATEGORIES)[numb
 }
 
 /** The single enum property each of these events carries, and its allowed values. */
-export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'training_plan', 'strava', 'message_us', 'top_user', 'history_limited'] as const;
+export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'training_plan', 'strava', 'message_us', 'top_user', 'history_limited', 'connections', 'your_ai'] as const;
 export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
 export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
 export const NOTIFICATION_TYPES = ['sync', 'workout', 'news', 'strava'] as const;
@@ -90,6 +90,28 @@ const perAssistant = (prefix: string) => ASSISTANTS.map((a) => `${prefix}_${a}`)
  * Buttons and switches the app reports with action_tapped. Fixed names only (which control), so nothing typed and no
  * Health value can be sent. Assistant setup steps carry the assistant in the name.
  */
+/**
+ * Every service row on the Connections screen except the assistants (docs/integrations/connections-hub.md). Must match the
+ * app's ServiceCatalog ids. A row is either a built service (tap: connection_<id>) or not in KROK yet (tap: request_<id>,
+ * the owner's "which service next" signal; a built service whose switch is off for the account shows as not yet).
+ * Data-out rows of a service that also has a data-in row end in _out.
+ */
+export const SERVICES = [
+  // Data in
+  'garmin', 'oura', 'whoop', 'polar', 'suunto', 'hevy', 'ultrahuman', 'concept2', 'final_surge', 'intervals', 'trainingpeaks',
+  'wahoo', 'amazfit', 'runalyze', 'rouvy', 'lyfta', 'withings', 'google_health', 'airthings',
+  // Data out
+  'strava', 'final_surge_out', 'trainingpeaks_out', 'intervals_out', 'suunto_out', 'coros', 'runalyze_out', 'smashrun', 'trainasone',
+  'ai_endurance', 'xert', 'ride_with_gps', 'cycling_analytics', 'selfloops', 'two_peak', 'nolio', 'tredict', 'map_my_tracks',
+  'mapmyfitness', 'sporttracks', 'dcr_analyzer', 'train_xhale',
+] as const;
+/** The Try asking question ids (shared/try-asking.json): which question was copied (ask_<id>), never its text or any data. */
+export const TRY_ASKING = [
+  'recent_workout', 'race_track', 'plan_week', 'plan_next', 'load_trend', 'recovery_week', 'last_run', 'best_efforts', 'easy_hr',
+  'run_volume', 'ride_trend', 'swim_trend', 'sleep_trend', 'hrv_trend', 'sleep_workouts', 'week_vs_usual', 'activity_month',
+] as const;
+/** Services KROK can connect today (each opens its own sheet from the Connections screen). */
+export const BUILT_SERVICES = ['strava', 'final_surge', 'intervals'] as const;
 export const ACTIONS = [
   // Home
   'message_us', 'settings', 'help', 'privacy', 'sign_in_menu', 'log_out_menu', 'delete_menu', 'medal',
@@ -101,6 +123,9 @@ export const ACTIONS = [
   'insights_on', 'insights_off', 'notifications_on', 'notifications_off', 'crash_reports_on', 'crash_reports_off', 'open_ios_settings',
   // Training-plan apps
   'final_surge_connect', 'final_surge_disconnect', 'intervals_connect', 'intervals_disconnect',
+  // Home and the Connections screen (docs/integrations/connections-hub.md)
+  'connections_open', 'your_ai_open', 'try_asking_copy', 'sync_state', ...perAssistant('open_ai'), ...TRY_ASKING.map((q) => `ask_${q}`),
+  ...BUILT_SERVICES.map((s) => `connection_${s}`), ...SERVICES.map((s) => `request_${s}`),
 ] as const;
 /** How long the app was open before going to the background. */
 export const SESSION_LENGTHS = ['under_10s', '10s_1m', '1m_5m', '5m_plus'] as const;

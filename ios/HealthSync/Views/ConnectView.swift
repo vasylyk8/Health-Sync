@@ -19,6 +19,9 @@ struct ConnectView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
+            if model.connectionsOffered {
+                HomeStatusLine(facts: HomeStatus.facts(heroMetrics)).padding(.horizontal, Theme.margin)
+            }
             // Pull to refresh moves only the art at the top; the sync status and the buttons stay put underneath.
             GeometryReader { geo in
                 ScrollView {
@@ -39,7 +42,13 @@ struct ConnectView: View {
                 footer.padding(.horizontal, Theme.margin)
             }
         }
-        .background(Theme.background.ignoresSafeArea())
+        .background(homeBackground.ignoresSafeArea())
+        .sheet(isPresented: $model.showConnections, onDismiss: { model.considerNotificationsAsk() }) {
+            ConnectionsView().environmentObject(model)
+        }
+        .sheet(isPresented: $model.showYourAI, onDismiss: { model.considerNotificationsAsk() }) {
+            ConnectionsView(aiOnly: true).environmentObject(model)
+        }
         .sheet(isPresented: $model.showDiagnostics, onDismiss: { if !model.suiteRunning { model.start() } }) { DiagnosticsView().environmentObject(model) }
         .sheet(item: $selected, onDismiss: { model.considerNotificationsAsk() }) { provider in
             SetupSheet(provider: provider)
@@ -84,6 +93,11 @@ struct ConnectView: View {
             model.reportScreen("home")
             await model.refreshStatus()
             model.considerPrompts()
+            if model.connectionsOffered { await model.refreshAskWorkouts() }
+        }
+        // Every finished check (opening the app, pull to refresh, returning to it): a new workout can be the first question.
+        .onChange(of: model.progress.lastCheckedAt) { _, _ in
+            if model.connectionsOffered { Task { await model.refreshAskWorkouts() } }
         }
     }
 
@@ -160,13 +174,21 @@ struct ConnectView: View {
             } else {
                 Spacer(minLength: 24)
             }
-            // Kept in place (just hidden) while the picker is open, so it does not count up from 0 again afterwards.
-            HeroMetricView(metrics: heroMetrics, compact: activeEdition != nil)
-                .opacity(editingGoal ? 0 : 1)
-                .frame(maxHeight: editingGoal ? 0 : nil)
-                .clipped()
-                .accessibilityHidden(editingGoal)
-            Spacer(minLength: activeEdition == nil ? 40 : 32)
+            if model.connectionsOffered {
+                // New Home: the question is the hero; the facts the number cycled through are on the status line.
+                if activeEdition == nil {
+                    AskHero(assistants: model.assistantsSetUp)
+                    Spacer(minLength: 40)
+                }
+            } else {
+                // Kept in place (just hidden) while the picker is open, so it does not count up from 0 again afterwards.
+                HeroMetricView(metrics: heroMetrics, compact: activeEdition != nil)
+                    .opacity(editingGoal ? 0 : 1)
+                    .frame(maxHeight: editingGoal ? 0 : nil)
+                    .clipped()
+                    .accessibilityHidden(editingGoal)
+                Spacer(minLength: activeEdition == nil ? 40 : 32)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .motion(Motion.smooth, value: activeEdition != nil)
@@ -197,7 +219,35 @@ struct ConnectView: View {
         }
     }
 
-    private var footer: some View {
+    /// The new Home (flag on): a faint tint so the glass buttons read as glass; otherwise plain white as before.
+    @ViewBuilder private var homeBackground: some View {
+        if model.connectionsOffered {
+            ZStack {
+                Theme.background
+                RadialGradient(colors: [Color(red: 0.933, green: 0.945, blue: 0.973), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 520)
+            }
+        } else {
+            Theme.background
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        if model.connectionsOffered { hubFooter } else { classicFooter }
+    }
+
+    /// The new Home (docs/integrations/plans/connections-hub.md, "Home"): the AI button(s), then Connections. The sync state and
+    /// every warning that needs the person are on the status line under the logo (HomeStatusLine).
+    private var hubFooter: some View {
+        VStack(spacing: 10) {
+            AIButtons(assistants: model.assistantsSetUp)
+            ConnectionsButton()
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var classicFooter: some View {
         VStack(alignment: .leading, spacing: 0) {
             progress
                 .opacity(editingGoal ? 0 : 1)
