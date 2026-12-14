@@ -42,7 +42,7 @@ Write `docs/integrations/plans/<slug>.md` and open it as a draft PR. Cover:
 - **Ship readiness:** terms and legal (privacy policy, DPIA and Health-sharing text the owner must approve), tests, the rollout flag, and the definition of done (scope file plus the §3 checklist).
 
 Then:
-1. **Outside audit of the plan.** Codex reviews PRs automatically under the "Code Review Rules" in `AGENTS.md`; if it hasn't reviewed the draft, comment `@codex review`. If there's no review within about 30 minutes (or the owner's plan limit is hit), run a separate Claude agent as auditor with only the PR, the docs and the AGENTS.md review rules, not your reasoning. Say which auditor was used. Fix what holds up; list what you rejected and why in the PR.
+1. **Outside audit of the plan.** Codex reviews PRs automatically under the "Code Review Rules" in `AGENTS.md`. Drafts aren't reviewed by themselves, so comment `@codex review`. Codex puts 👀 on the PR when it starts and posts its review (or a 👍) when done, usually within a few minutes. If there's no 👀 within 5 minutes, or no review 15 minutes after the 👀 (or the owner's plan limit is hit), run a separate Claude agent as auditor with only the PR, the docs and the AGENTS.md review rules, not your reasoning. Say which auditor was used. Fix what holds up; list what you rejected and why in the PR.
 2. **Owner summary.** Send the owner a short plain summary: what users get, what they'll see, anything only the owner can do or decide (with your recommendation). **Build only after their OK.**
 
 ## 3. Build (same PR)
