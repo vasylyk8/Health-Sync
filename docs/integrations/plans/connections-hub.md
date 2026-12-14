@@ -1,6 +1,6 @@
 # Plan: Connections screen and new home
 
-Scope file: [`../connections-hub.md`](../connections-hub.md). Build order: step 2 #1 (README §2). Status: plan, waiting for the owner's OK. 14 Dec 2026.
+Scope file: [`../connections-hub.md`](../connections-hub.md). Build order: step 2 #1 (README §2). Status: approved by the owner 14 Dec 2026 (all three decisions as recommended); building.
 
 ## What users get
 - A home screen that leads with their AI: "Your AI" is the main button, a "Try asking" card gives a ready question to copy into it, and the sync state shrinks to a green dot and "Up to date" beside the KROK logo once the first sync is done.
@@ -92,4 +92,8 @@ All other §3 items (credentials, sync, data contract, AI tools, reviewer data, 
 Codex (outside auditor), 14 Dec 2026, one finding, accepted: the first draft collapsed the sync state into a green "Up to date" without saying what happens when a later sync fails or history access is limited. Fixed: the dot follows today's status rules (green, checking, orange on failure) and the warnings and the history-access button stay on Home. Nothing rejected.
 
 ## Log
-- 14 Dec 2026: plan written; Codex audit (one finding, fixed).
+- 14 Dec 2026: plan written; Codex audit (one finding, fixed). Owner OK on the plan and all three decisions.
+- 14 Dec 2026: built behind `CONNECTIONS_ENABLED`. Differences from the plan, decided at build time:
+  - Logos: the built services also show a letter tile for now (Apple Health a heart). Each brand's rules for showing its logo in another app still have to be read; the tile is one line to swap (`ServiceTile`).
+  - "Connecting…": shown only in the service's own sheet, which covers the row while it connects; the row then shows "Importing your plan" or "On".
+  - The sync badge uses today's words: "Up to date", "Checking…", "Waiting to sync" (not "Not up to date").

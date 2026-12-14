@@ -3,7 +3,7 @@
 # Connections screen and new home
 
 - **Direction:** App (no provider)
-- **Status:** Design approved (14 Dec 2026). Plan in review (`plans/connections-hub.md`)
+- **Status:** Design approved (14 Dec 2026). Building (plan approved 14 Dec 2026, `plans/connections-hub.md`), behind `CONNECTIONS_ENABLED` (off)
 - **Build order (README §2):** Step 2 (build while waiting) #1: before any new connection screen
 - **Existing doc (source of truth for what is built):** `docs/STRAVA.md`, `docs/FINAL_SURGE.md`, `docs/INTERVALS.md` (today's per-service sheets)
 - **Official docs (start here):** Apple Human Interface Guidelines (lists, sheets, materials)
@@ -49,8 +49,9 @@ Approved mockups on the KROK mockups canvas, "connections" page (owner OK 14 Dec
 Every item of the shared checklist (README §3) that applies (screens, screenshots, flag), plus: today's Strava, Final Surge and Intervals.icu sheets open from the hub unchanged; the home screen's existing AI setup flows still work; a service with a feature flag off isn't shown as connectable.
 
 ## Open decisions
-- "Notify me" promises a notice when the service ships. Either send one (a push, which needs notification permission) or relabel the button (e.g. "I want this"). The build plan recommends one; owner decides.
+- Decided 14 Dec 2026 (owner): "Request" instead of "Notify me" (counted, no promise); real logos only for built services; no grey line under services not built yet.
 
 ## Log
 - 14 Dec 2026: design session on the KROK mockups canvas; owner approved the mockups and the build order (step 2 #1).
 - 14 Dec 2026: build plan written (`docs/integrations/plans/connections-hub.md`), draft PR opened; waiting for the outside audit and the owner's OK.
+- 14 Dec 2026: owner approved the plan; built behind `CONNECTIONS_ENABLED` (off) in the same PR.
