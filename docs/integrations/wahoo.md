@@ -24,6 +24,7 @@ Notifications. Cloud records only (not KICKR or sensors directly).
 
 ## Access and owner tasks
 Wahoo approval workflow.
+Application text and route: `APPLICATIONS.md` §11. Request a Cloud API app in Wahoo's developer portal (Sandbox and Production are separate apps).
 
 ## Risks and terms
 Approval.
@@ -46,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Approval; real-user verif
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §11; route checked on the provider's site.

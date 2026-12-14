@@ -25,6 +25,7 @@ Polling.
 
 ## Access and owner tasks
 Owner: ask Runalyze for partner access, read and write.
+Application text and route: `APPLICATIONS.md` §13. Partner credentials: email api@runalyze.com with the callback URL and logo.
 
 ## Risks and terms
 Token expiry; paid tier.
@@ -47,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Real-user verification.
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §13; route checked on the provider's site.

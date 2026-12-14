@@ -26,6 +26,7 @@ Partner API docs after approval. Reported limits: stored data 7 days; planned wo
 
 ## Access and owner tasks
 Partner approval. Owner: send the application in `docs/plans/PLAN_SERVICES_BUILD_PLAN.md` (updated to ask for plan reading, workout upload and daily wellness).
+Application text and route: `APPLICATIONS.md` §8. Checked 14 Dec 2026: the request page says TrainingPeaks is not taking new API partners for now but still accepts the form.
 
 ## Risks and terms
 Garmin owns TrainingPeaks (Jul 2026). No unofficial login (owner decision). 7-day storage limit shapes the plan design.
@@ -48,3 +49,4 @@ Every item of the shared checklist (README §3), plus: Approval with the AI use 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §8; route checked on the provider's site.

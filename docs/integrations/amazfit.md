@@ -24,6 +24,7 @@ Push after device sync. Coverage depends on device and category.
 
 ## Access and owner tasks
 Zepp/Amazfit must review and approve the app.
+Application text and route: `APPLICATIONS.md` §10. No public partner programme found (14 Dec 2026); the request goes to developer@zepp.com.
 
 ## Risks and terms
 Approval out of KROK's hands.
@@ -46,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Approval; real-user verif
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §10; route checked on the provider's site.

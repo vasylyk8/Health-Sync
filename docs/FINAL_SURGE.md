@@ -30,6 +30,8 @@ Lets a KROK user connect Final Surge so their AI assistant can see the workouts 
 - Turn off for everyone: set `FINAL_SURGE_ENABLED=false` in the deploy environment and redeploy. Existing connections keep syncing until users disconnect.
 
 ## Partner request (owner sends from support@2ndopinions.ai)
+**Superseded 14 Dec 2026:** send the version in `docs/integrations/APPLICATIONS.md` §7 (to info@finalsurge.com, KROK's own wording). The text below is kept for history.
+
 Why this ask: Final Surge already runs an official partner sign-in on `log.finalsurge.com` for at least one other iPhone app, which also sends Final Surge completed workouts and optional daily wellness values. KROK asks for the same kind of access, so it can drop the stored password.
 
 Subject: Partner access for KROK, the same authorization HealthFit uses

@@ -18,7 +18,7 @@ You are starting KROK's integrations buildout. KROK is an iPhone app that mirror
 ## Phase 1: applications (finish before anything else)
 Step 1 of the build order in `docs/integrations/README.md` lists every provider that needs approval, plus the small workout destinations to ask.
 1. Find each provider's official application route (form, portal or email) on their developer site, and what it requires.
-2. Draft every application in one document. The owner sends them from support@2ndopinions.ai; you never send or submit anything.
+2. Draft every application in one document (`docs/integrations/APPLICATIONS.md`; update it rather than starting a new one). The owner sends them from support@2ndopinions.ai; you never send or submit anything.
    - Each application states KROK's AI use plainly, because several providers' terms restrict it.
    - It asks only for what the scope file needs.
    - It asks the open questions the scope file lists.

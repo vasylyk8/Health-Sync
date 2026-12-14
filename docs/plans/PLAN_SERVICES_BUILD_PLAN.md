@@ -99,6 +99,8 @@ The frozen descriptions say "the training-plan service the user connected (curre
 - **TrainingPeaks API terms limit stored data to 7 days** (unless their cache header allows longer) and require removing a workout once it is gone from TrainingPeaks. A year of plan history and pinned pre-workout versions would need their written permission. The application asks for it.
 
 ### Partner application (owner sends now, from support@2ndopinions.ai)
+**Superseded 14 Dec 2026:** TrainingPeaks takes applications through its request-access form; the field-by-field answers are in `docs/integrations/APPLICATIONS.md` §8.
+
 > KROK is an iPhone app (EU-hosted) that lets athletes ask their own AI assistant (Claude or ChatGPT) about the workouts Apple Health recorded. We'd like athletes to authorize KROK to (1) read the workouts their coach planned in TrainingPeaks (athlete:profile and planned workouts with Structure and Description), so their assistant can compare plan and actual; (2) upload their completed Apple Watch workouts as FIT files, so the coach sees them; and (3) optionally send daily resting heart rate, HRV and SpO2 when the athlete turns it on. The athlete's data is shown only to the assistant the athlete connects; it is never used to train AI models. Data is encrypted under the user's account and deleted on disconnect or account deletion. KROK compares plans over several weeks, so we'd need written exceptions to the 7-day storage limit and to the 7-day planned-workout window. We expect a few hundred athletes in year one. Please let us know whether this qualifies and what you need from us.
 
 ## Not in this project (found by the audit, applies to Final Surge today)

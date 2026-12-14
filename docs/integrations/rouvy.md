@@ -24,6 +24,7 @@ Notifications. Only the last year of rides is served; reconcile deleted rides da
 
 ## Access and owner tasks
 Reported: commercial partner API. Owner: ask ROUVY.
+Application text and route: `APPLICATIONS.md` §15. No developer page found (14 Dec 2026); ask through rouvy.com/contact-us.
 
 ## Risks and terms
 Small audience.
@@ -46,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Real-user verification.
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §15; route checked on the provider's site.
