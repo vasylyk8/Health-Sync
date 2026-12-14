@@ -55,7 +55,7 @@ Through the existing button-tap event (`action_tapped`), already shown in KROK A
 The server ships these names before the app sends them (the server deploys first on merge, and the app queues events it can't send).
 
 ## User experience
-- Home, flag on: logo with "● Up to date" (during the first sync, today's progress lines stay where they are until it finishes, then collapse into the dot); the big number; Try asking card (only once an AI is connected; before that the space goes to the number and "Your AI" reads "Connect your AI"); "Your AI" black button with the connected AI's logo and name, "+ Add another"; "Connections" glass button with up to three small logos and "N on".
+- Home, flag on: the sync state beside the logo follows the same rules as today's status lines (`SyncStatus.lines`): a green dot and "Up to date" only when the last check found everything visible to the AI; a grey dot and "Checking…" while a check runs; an orange dot and "Not up to date" when the last check failed or there is a sync issue. Tapping it shows today's full status text. Anything that needs the person stays as a line under the number, unchanged from today: the sync issue warning, the "Past 30 days" history-access line with its button, and the "no data" message. During the first sync, today's progress lines stay where they are until it finishes. the big number; Try asking card (only once an AI is connected; before that the space goes to the number and "Your AI" reads "Connect your AI"); "Your AI" black button with the connected AI's logo and name, "+ Add another"; "Connections" glass button with up to three small logos and "N on".
 - Connections: one scrolling list, no search (owner, canvas comment), all services listed (no "All services" button). Rows are glass cards. Each line fits on one line (owner, canvas comment): long names truncate, the control never wraps.
 - Tapping a built service opens its existing sheet on top; closing it returns to Connections with the row updated.
 - VoiceOver reads each row as "Strava, on" / "Garmin Connect, not in KROK yet, Request". Large text sizes: rows grow, the control moves under the name.
@@ -71,7 +71,7 @@ Today the home screen gives equal weight to three assistant pills and three serv
 ## Ship readiness
 - **Terms and legal:** no new data, so no privacy policy, DPIA or Health-sharing change. Request taps are product analytics under the existing analytics notice (service name and count only).
 - **App Review risk (stated plainly):** Apple's completeness rule (guideline 2.1) has been used to reject apps that show features "coming soon", and naming other companies' services can be read as implying a partnership. Mitigation built in: the rows are framed as a request vote ("Request"), not as features that exist; no logos for those services; no promise of a date. Not verified with Apple; if a reviewer objects, the fallback is to hide the "not yet" rows for the review account with one flag.
-- **Tests:** unit tests for the row-state mapping (each status → state, count and "needs you"), the catalog (every slug unique, matches the analytics list), and which Try asking questions show. Server: contract test for the new action and screen names, status test for `connections.offered`. UI screenshots added to `ScreenshotUITests.swift`: new Home (no AI yet; AI connected and up to date; first sync running), Connections (mixed states), Your AI, Try asking. Existing UI tests for the AI setup flows and the Strava/Final Surge/Intervals sheets run with the flag both off and on.
+- **Tests:** unit tests for the row-state mapping (each status → state, count and "needs you"), the top-bar sync state (up to date, checking, failed, sync issue), the catalog (every slug unique, matches the analytics list), and which Try asking questions show. Server: contract test for the new action and screen names, status test for `connections.offered`. UI screenshots added to `ScreenshotUITests.swift`: new Home (no AI yet; AI connected and up to date; first sync running), Connections (mixed states), Your AI, Try asking. Existing UI tests for the AI setup flows and the Strava/Final Surge/Intervals sheets run with the flag both off and on.
 - **Definition of done:** scope file's (the three sheets open from Connections unchanged; Home's AI setup flows still work; a service with its flag off isn't connectable) plus the §3 items that apply: screenshots added and OK'd by the owner, flag off by default, Status and Log updated.
 - **Not covered here:** Liquid Glass on a real iPhone (screenshots are simulator), the Open <AI> hand-off to installed apps (needs a real phone), turning the flag on (owner says when).
 
@@ -89,7 +89,7 @@ All other §3 items (credentials, sync, data contract, AI tools, reviewer data, 
 3. **No grey line under "not yet" rows** until each service is built (the scope file's rule; differs from the mockup).
 
 ## Audit
-(Filled in after the outside review.)
+Codex (outside auditor), 14 Dec 2026, one finding, accepted: the first draft collapsed the sync state into a green "Up to date" without saying what happens when a later sync fails or history access is limited. Fixed: the dot follows today's status rules (green, checking, orange on failure) and the warnings and the history-access button stay on Home. Nothing rejected.
 
 ## Log
-- 14 Dec 2026: plan written.
+- 14 Dec 2026: plan written; Codex audit (one finding, fixed).
