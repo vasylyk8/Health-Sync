@@ -51,5 +51,12 @@ Say which of these applies: not tested / tested and failed / checked on the owne
 - HealthKit statistics come back empty for older years. Fill from raw samples, never replace what statistics return.
 - The Watch wins over the iPhone for steps, distance and energy. Never add readings from different sources together.
 
+## Code Review Rules
+Used by Codex's automatic pull-request review (the owner's outside auditor). Report only real problems, most severe first, and say which of these each one breaks:
+1. Data correctness: numbers from Apple Health or a provider arrive unchanged; nothing lost, double-counted or merged across sources; every value keeps its source (`docs/DATA_CONTRACT.md`, `docs/integrations/README.md` §2a).
+2. Safety and red lines above; provider terms (especially on AI use); privacy-policy promises (`docs/legal/`); no secrets or health values in code, logs or docs.
+3. Integration PRs (plans in `docs/integrations/plans/`, and builds): matches the integration's scope file and the approved plan; follows the shared checklist (`docs/integrations/README.md` §3); simplest approach that works (no over-engineering); easy, clear, high-conversion user flow; KROK's look and iOS conventions; real user value.
+4. Bugs, missing tests, and docs that now disagree with the code.
+
 ## This file
 Don't edit `AGENTS.md`, `CLAUDE.md` or agent settings unless the owner asks. If docs and code disagree, the code and the latest merged PR win; fix the doc.
