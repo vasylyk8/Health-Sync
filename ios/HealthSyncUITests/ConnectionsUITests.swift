@@ -114,18 +114,4 @@ final class ConnectionsUITests: XCTestCase {
         XCTAssertLessThan(icu.frame.minY, fs.frame.minY, "on before connectable")
         XCTAssertLessThan(fs.frame.minY, garmin.frame.minY, "connectable before Request")
     }
-
-    func testPullDebug() {
-        continueAfterFailure = true
-        let app = launch(["-connections", "-claudeSetUp", "-slowPull", "-pullDebug"])
-        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
-        let dbg = app.staticTexts["pullDebug"]
-        XCTFail("PULLDEBUG start exists=\(dbg.exists) label=\(dbg.exists ? dbg.label : "-")")
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 300)), withVelocity: .slow, thenHoldForDuration: 0.5)
-        XCTFail("PULLDEBUG after slow label=\(dbg.exists ? dbg.label : "-") status=\(app.buttons["homeStatus"].label)")
-        app.swipeDown()
-        XCTFail("PULLDEBUG after swipe label=\(dbg.exists ? dbg.label : "-") status=\(app.buttons["homeStatus"].label)")
-        XCTFail("PULLDEBUG tree \(app.debugDescription.prefix(1500).replacingOccurrences(of: "\n", with: " | "))")
-    }
 }

@@ -31,7 +31,6 @@ struct ConnectView: View {
                     }
                     .padding(.horizontal, Theme.margin)
                     .frame(minHeight: geo.size.height)
-                    .background(PullProbe())
                 }
                 .scrollBounceBehavior(.always, axes: .vertical)
                 .scrollIndicators(.never)

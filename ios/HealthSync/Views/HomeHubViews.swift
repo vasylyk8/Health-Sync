@@ -295,53 +295,36 @@ private struct PressStyle: ButtonStyle {
 
 /// Pull to refresh on Home. The classic Home keeps the system spinner. The new Home shows no spinner under the status line
 /// (owner, 14 Dec 2026): pulling past a short distance starts the check, and the status line's dot turns into the spinner
-/// ("Checking for new data…") until it finishes.
+/// ("Checking for new data…") until it finishes. The pull is read from the scroll view itself (iOS 18 and later); on
+/// iOS 17 the new Home keeps the system spinner too.
 struct HomePullToRefresh: ViewModifier {
     @EnvironmentObject var model: AppModel
     let statusLineSpinner: Bool
     @State private var armed = true
-    @State private var maxPulled: CGFloat = -999
-    @State private var lastPulled: CGFloat = -999
 
     /// How far the page has to be pulled down to start a check.
     static let threshold: CGFloat = 70
 
     func body(content: Content) -> some View {
-        if statusLineSpinner {
+        if #available(iOS 18, *), statusLineSpinner {
             content
-                .coordinateSpace(name: "homePull")
-                .overlay(alignment: .bottomLeading) {
-                    if ProcessInfo.processInfo.arguments.contains("-pullDebug") {
-                        Text("pull \(Int(maxPulled)) \(Int(lastPulled))").font(.caption).accessibilityIdentifier("pullDebug")
-                    }
-                }
-                .onPreferenceChange(PullOffsetKey.self) { pulled in
-                    lastPulled = pulled
-                    maxPulled = max(maxPulled, pulled)
-                    if armed, pulled > Self.threshold, !model.pulling {
-                        armed = false
-                        Haptics.soft()
-                        Task { await model.pullToRefresh() }
-                    } else if pulled < 4 {
-                        armed = true
-                    }
+                .onScrollGeometryChange(for: CGFloat.self) { geo in
+                    -(geo.contentOffset.y + geo.contentInsets.top)
+                } action: { _, pulled in
+                    pulledTo(pulled)
                 }
         } else {
             content.refreshable { await model.pullToRefresh() }
         }
     }
-}
 
-/// Put behind the scrolling content: reports how far it has been pulled down (HomePullToRefresh).
-struct PullProbe: View {
-    var body: some View {
-        GeometryReader { geo in
-            Color.clear.preference(key: PullOffsetKey.self, value: geo.frame(in: .named("homePull")).minY)
+    private func pulledTo(_ pulled: CGFloat) {
+        if armed, pulled > Self.threshold, !model.pulling {
+            armed = false
+            Haptics.soft()
+            Task { await model.pullToRefresh() }
+        } else if pulled < 4 {
+            armed = true
         }
     }
-}
-
-private struct PullOffsetKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
