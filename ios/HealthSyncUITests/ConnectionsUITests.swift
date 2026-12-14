@@ -31,7 +31,7 @@ final class ConnectionsUITests: XCTestCase {
         let app = launch(["-strava", "-finalSurge", "-intervals"])
         XCTAssertTrue(app.buttons["provider.claude"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["intervals"].exists)
-        XCTAssertFalse(app.buttons["yourAI"].exists)
+        XCTAssertFalse(app.buttons["connectYourAI"].exists)
         XCTAssertFalse(app.buttons["connectionsButton"].exists)
     }
 
@@ -72,8 +72,8 @@ final class ConnectionsUITests: XCTestCase {
 
     func testYourAIStartsTheUsualSetup() {
         let app = launch(["-connections", "-noAutoSetUp"])
-        XCTAssertTrue(app.buttons["yourAI"].waitForExistence(timeout: 10))
-        app.buttons["yourAI"].tap()
+        XCTAssertTrue(app.buttons["connectYourAI"].waitForExistence(timeout: 10))
+        app.buttons["connectYourAI"].tap()
         XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
         app.descendants(matching: .any)["connection.claude"].firstMatch.tap()
         XCTAssertTrue(app.buttons["consentContinue"].waitForExistence(timeout: 10))

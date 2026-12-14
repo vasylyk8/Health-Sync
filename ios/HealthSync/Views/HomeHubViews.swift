@@ -1,202 +1,274 @@
 import SwiftUI
 import UIKit
 
-/// The new Home's pieces (docs/integrations/connections-hub.md), shown only when the server switches them on.
+/// The new Home's pieces (docs/integrations/plans/connections-hub.md, "Home"), shown only when the server switches them on.
 
-/// Beside the KROK logo once the first sync is done: green "Up to date", grey "Checking…", orange "Waiting to sync".
-/// The same rules as the status lines it replaces (SyncStatus.lines); a tap shows the full lines.
-struct SyncStateBadge: View {
+/// One line under the KROK logo. Rotates through the sync state and a few facts every few seconds; anything that needs the
+/// person stops the rotation and stays, in orange, until it is fixed (HomeStatus). A tap shows the full status, opens the
+/// history-access steps, or opens Connections.
+struct HomeStatusLine: View {
     @EnvironmentObject var model: AppModel
+    let facts: [String]
+    @State private var detail: (title: String, text: String)?
     @State private var showDetail = false
 
-    enum Tone: Equatable { case ok, checking, problem }
-
-    /// What the badge shows for the lines Home would otherwise print.
-    static func badge(_ lines: SyncStatus.Lines, issue: Bool) -> (tone: Tone, text: String) {
-        if issue || lines.title == Copy.Home.waitingToSync { return (.problem, Copy.Home.waitingToSync) }
-        if lines.title == Copy.Home.upToDate { return (.ok, Copy.Home.upToDate) }
-        return (.checking, Copy.Home.checking)
-    }
+    static let interval: TimeInterval = 4
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 15)) { context in
-            let lines = SyncStatus.lines(lastChecked: model.progress.lastCheckedAt, checking: model.isChecking, failed: model.syncIssue != nil, now: context.date)
-            let badge = Self.badge(lines, issue: model.syncIssue != nil)
-            Button {
-                model.reportAction("sync_state")
-                showDetail = true
-            } label: {
-                HStack(spacing: 5) {
-                    Circle().fill(color(badge.tone)).frame(width: 8, height: 8)
-                    Text(badge.text).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.muted).lineLimit(1)
+        TimelineView(.periodic(from: .now, by: Self.interval)) { context in
+            let status = HomeStatus.make(inputs(now: context.date))
+            let index = Int(context.date.timeIntervalSinceReferenceDate / Self.interval) % max(1, status.texts.count)
+            let text = status.texts.isEmpty ? "" : status.texts[index]
+            Button { tap(status.tap) } label: {
+                HStack(spacing: 7) {
+                    Circle().fill(color(status.tone)).frame(width: 8, height: 8)
+                    ZStack(alignment: .leading) {
+                        Text(text)
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(status.tone == .problem ? Color(red: 0.76, green: 0.25, blue: 0.05) : Theme.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .id(text)
+                            .transition(.opacity)
+                    }
+                    .animation(.easeInOut(duration: 0.35), value: text)
+                    Spacer(minLength: 0)
                 }
-                .frame(minHeight: 44)
+                .frame(minHeight: 32)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(badge.text)
-            .accessibilityHint(lines.detail)
-            .accessibilityIdentifier("syncStateBadge")
-            .popover(isPresented: $showDetail) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(lines.title).bodyText(.semibold)
-                    Text(lines.detail).smallText().foregroundStyle(Theme.muted).accessibilityIdentifier("syncStatus")
-                }
-                .padding(16)
-                .presentationCompactAdaptation(.popover)
+            .disabled(status.tap == nil)
+            // VoiceOver reads everything at once instead of a line that changes under it.
+            .accessibilityLabel(status.texts.joined(separator: ". "))
+            .accessibilityIdentifier("homeStatus")
+        }
+        .popover(isPresented: $showDetail) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(detail?.title ?? "").bodyText(.semibold)
+                Text(detail?.text ?? "").smallText().foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("syncStatus")
             }
+            .padding(16)
+            .frame(maxWidth: 320, alignment: .leading)
+            .presentationCompactAdaptation(.popover)
         }
     }
 
-    private func color(_ tone: Tone) -> Color {
+    private func inputs(now: Date) -> HomeStatus.Inputs {
+        let p = model.progress
+        let firstSync = p.stepsTotal > 0 && !p.historyComplete
+        return HomeStatus.Inputs(
+            firstSync: firstSync ? .init(headline: p.headline, estimate: model.estimate.text) : nil,
+            recentReady: p.recentReady,
+            notStarted: !firstSync && !model.uploadFinished && !p.historyComplete,
+            noData: p.historyComplete && model.status.typesWithData == 0 && model.status.registered,
+            syncIssue: model.syncIssue,
+            limitedFrom: p.limitedFrom.map { Copy.History.date($0) },
+            needsYou: ServiceCatalog.all.first { model.connectionState($0).needsYou }?.name,
+            lines: SyncStatus.lines(lastChecked: p.lastCheckedAt, checking: model.isChecking, failed: model.syncIssue != nil, now: now),
+            facts: facts)
+    }
+
+    private func tap(_ tap: HomeStatus.Tap?) {
+        guard let tap else { return }
+        model.reportAction("sync_state")
+        switch tap {
+        case .detail(let title, let text):
+            detail = (title, text)
+            showDetail = true
+        case .history:
+            model.openHistoryAccess()
+        case .connections:
+            model.showConnections = true
+        }
+    }
+
+    private func color(_ tone: HomeStatus.Tone) -> Color {
         switch tone {
         case .ok: return .green
-        case .checking: return Theme.track
+        case .neutral: return Theme.track
         case .problem: return .orange
         }
     }
 }
 
-/// One ready question for the connected assistant, with Copy and Open. "1 of 6 ›" opens the full list.
-struct TryAskingCard: View {
+/// The hero: a question picked for this person (TryAsking.pick), big and bold, with a copy icon. Swipe sideways for the
+/// next one; the dots show which. Before an AI is connected it is a preview: no copy icon.
+struct AskHero: View {
     @EnvironmentObject var model: AppModel
-    @Environment(\.openURL) private var openURL
-    let assistant: AIProvider
+    let assistants: [AIProvider]
+    @State private var current: String?
     @State private var copied = false
 
-    private var questions: [String] { model.tryAskingGroups.flatMap(\.questions) }
-    /// A different question each day, so Home doesn't look the same every time.
-    private var index: Int {
-        let day = Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0
-        return questions.isEmpty ? 0 : day % questions.count
-    }
-
     var body: some View {
-        let question = questions.isEmpty ? "" : questions[index]
+        let questions = model.askQuestions()
+        let shown = questions.first { $0.id == current } ?? questions[0]
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(Copy.TryAsking.header(assistant.name)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted)
-                Spacer()
-                Button {
-                    model.reportAction("try_asking_open")
-                    model.showTryAsking = true
-                } label: {
-                    Text("\(Copy.TryAsking.position(index + 1, questions.count)) ›").font(.system(size: 13)).foregroundStyle(Theme.muted)
-                        .frame(minHeight: 32).contentShape(Rectangle())
+            Text(label)
+                .font(.footnote.weight(.semibold))
+                .tracking(0.3)
+                .foregroundStyle(Theme.muted)
+                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top, spacing: 8) {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 0) {
+                        ForEach(questions) { q in
+                            Text("“\(q.text)”")
+                                .font(.title.weight(.semibold))
+                                .tracking(-0.4)
+                                .foregroundStyle(assistants.isEmpty ? Theme.ink : Color.black)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                                .containerRelativeFrame(.horizontal)
+                                .id(q.id)
+                        }
+                    }
+                    .scrollTargetLayout()
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Copy.TryAsking.title)
-                .accessibilityIdentifier("tryAskingMore")
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $current)
+                .scrollIndicators(.never)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(shown.text)
+                .accessibilityHint(questions.count > 1 ? Copy.TryAsking.swipeHint : "")
+                .accessibilityAdjustableAction { direction in step(direction == .increment ? 1 : -1, in: questions) }
+                .accessibilityIdentifier("askQuestion")
+                if !assistants.isEmpty {
+                    Button {
+                        model.copyQuestion(shown)
+                        Haptics.success()
+                        copied = true
+                        Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+                    } label: {
+                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 18, weight: .regular))
+                            .foregroundStyle(Theme.ink)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(copied ? Copy.TryAsking.copied : Copy.TryAsking.copy)
+                    .accessibilityIdentifier("askCopy")
+                }
             }
-            Text("“\(question)”")
-                .bodyText()
-                .foregroundStyle(Color.black)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
-                .padding(.bottom, 12)
-            HStack(spacing: 8) {
-                Button {
-                    UIPasteboard.general.string = question
-                    model.reportAction("try_asking_copy")
-                    Haptics.success()
-                    copied = true
-                    Task { try? await Task.sleep(for: .seconds(2)); copied = false }
-                } label: {
-                    Text(copied ? Copy.TryAsking.copied : Copy.TryAsking.copy)
-                        .smallText(.semibold).foregroundStyle(Theme.buttonText)
-                        .padding(.horizontal, 16).frame(minHeight: 34)
-                        .background(Theme.buttonFill, in: Capsule())
+            .padding(.top, 8)
+            if questions.count > 1 {
+                HStack(spacing: 5) {
+                    ForEach(questions) { q in
+                        Circle().fill(q.id == shown.id ? Theme.ink : Theme.track).frame(width: 5, height: 5)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("tryAskingCopy")
-                Button {
-                    model.reportAction("try_asking_open_ai")
-                    openURL(assistant.chatURL)
-                } label: {
-                    Text(Copy.TryAsking.open(assistant.name)).glassCapsule()
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("tryAskingOpen")
+                .padding(.top, 14)
+                .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, 14)
-        .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassSurface(cornerRadius: 22)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("tryAskingCard")
+        .onChange(of: current) { _, _ in copied = false }
+    }
+
+    private var label: String {
+        switch assistants.count {
+        case 0: return Copy.TryAsking.headerNone
+        case 1: return Copy.TryAsking.header(assistants[0].name)
+        default: return Copy.TryAsking.headerMany
+        }
+    }
+
+    private func step(_ by: Int, in questions: [AskQuestion]) {
+        guard let i = questions.firstIndex(where: { $0.id == (current ?? questions[0].id) }) else { return }
+        let next = min(max(i + by, 0), questions.count - 1)
+        withAnimation { current = questions[next].id }
     }
 }
 
-/// The main button: the connected assistant(s), or "Connect your AI". Opens the assistants on their own.
-struct YourAIButton: View {
+/// The main button. No AI: "Connect your AI". One: "Open Claude ↗". Two or three: one button each, side by side, in the
+/// AI list's fixed order; each opens that AI in one tap. Adding or removing an AI lives in Connections.
+struct AIButtons: View {
     @EnvironmentObject var model: AppModel
+    let assistants: [AIProvider]
 
     var body: some View {
-        let setUp = model.assistantsSetUp
-        Button {
-            model.reportAction("your_ai_open")
-            model.showYourAI = true
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(Copy.Connections.yourAI).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.buttonText.opacity(0.6))
-                    .padding(.bottom, 14)
-                HStack(spacing: 10) {
-                    if setUp.isEmpty {
-                        Text(Copy.Connections.connectYourAI).font(.system(size: 20, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    } else {
-                        ForEach(setUp.prefix(3)) { ServiceTile(tile: .letter($0.name), size: 22) }
-                        Text(setUp.map(\.name).joined(separator: ", "))
-                            .font(.system(size: 20, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    Spacer(minLength: 8)
-                    Text(setUp.isEmpty || setUp.count == model.providers.count ? "›" : "\(Copy.Connections.addAnother) ›")
-                        .smallText().foregroundStyle(Theme.buttonText.opacity(0.7)).lineLimit(1).fixedSize()
-                }
-                .foregroundStyle(Theme.buttonText)
+        if assistants.isEmpty {
+            Button {
+                model.reportAction("your_ai_open")
+                model.showYourAI = true
+            } label: {
+                Text(Copy.Connections.connectYourAI).blackButtonLabel()
             }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 18)
-            .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .background(Theme.buttonFill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .buttonStyle(PressStyle())
+            .accessibilityIdentifier("connectYourAI")
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { buttons }
+                VStack(spacing: 10) { buttons }
+            }
         }
-        .buttonStyle(PressStyle())
-        .accessibilityLabel(setUp.isEmpty ? Copy.Connections.connectYourAI : "\(Copy.Connections.yourAITitle): \(setUp.map(\.name).joined(separator: ", "))")
-        .accessibilityIdentifier("yourAI")
+    }
+
+    @ViewBuilder private var buttons: some View {
+        ForEach(assistants) { ai in
+            Button { model.openAssistant(ai) } label: {
+                HStack(spacing: 6) {
+                    Text(assistants.count == 1 ? Copy.TryAsking.open(ai.name) : ai.name).lineLimit(1)
+                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
+                }
+                .blackButtonLabel()
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(Copy.TryAsking.open(ai.name))
+            .accessibilityIdentifier("openAI.\(ai.id)")
+        }
     }
 }
 
-/// The secondary button: "Connections", small tiles of what is on, and "N on" (or "1 needs you" with an orange mark).
+private extension View {
+    func blackButtonLabel() -> some View {
+        font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(Theme.buttonText)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: Theme.pillHeight)
+            .background(Theme.buttonFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+/// The secondary button under the AI: "Connections" with small logos. What is on and "N on"; nothing connected yet: faded
+/// logos of what can be added and "Add"; something needs the person: an orange dot and "1 needs you".
 struct ConnectionsButton: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         let needs = model.connectionsNeedYou
+        let on = model.servicesOn
+        let addable = ServiceCatalog.all.filter { $0.sheet != nil && model.connectionState($0) == .notConnected }
+        let right = needs || !on.isEmpty || addable.isEmpty ? model.connectionsSummary : Copy.Connections.add
         Button {
             model.reportAction("connections_open")
             model.showConnections = true
         } label: {
             HStack(spacing: 8) {
-                Text(Copy.Connections.title).bodyText(.medium).foregroundStyle(Theme.ink)
+                Text(Copy.Connections.title).bodyText(.medium).foregroundStyle(Color.black)
                 Spacer(minLength: 8)
-                HStack(spacing: 4) {
-                    ServiceTile(tile: .health, size: 20)
-                    ForEach(model.servicesOn.prefix(2)) { ServiceTile(tile: .letter($0.name), size: 20) }
-                }
                 if needs {
-                    Image(systemName: "exclamationmark.circle.fill").font(.system(size: 15)).foregroundStyle(.orange)
+                    Circle().fill(Color.orange).frame(width: 8, height: 8)
+                } else if on.isEmpty {
+                    HStack(spacing: 4) { ForEach(addable.prefix(3)) { ServiceTile(tile: .letter($0.name), size: 22) } }.opacity(0.45)
+                } else {
+                    HStack(spacing: 4) {
+                        ServiceTile(tile: .health, size: 22)
+                        ForEach(on.prefix(3)) { ServiceTile(tile: .letter($0.name), size: 22) }
+                    }
                 }
-                Text("\(model.connectionsSummary) ›").smallText().foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
+                Text("\(right) ›").smallText().foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: Theme.pillHeight)
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .glassSurface(cornerRadius: 22)
+            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .glassSurface(cornerRadius: 18)
         }
         .buttonStyle(PressStyle())
-        .accessibilityLabel("\(Copy.Connections.title), \(model.connectionsSummary)")
+        .accessibilityLabel("\(Copy.Connections.title), \(right)")
         .accessibilityIdentifier("connectionsButton")
     }
 }

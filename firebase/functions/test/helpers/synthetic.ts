@@ -12,7 +12,7 @@ import { makeEnv, type Env } from './memory.js';
 // @ts-expect-error plain JS module shared with the monitoring scripts
 import { batches, FULL_CATEGORIES, TZ } from '../../../../scripts/synthetic/data.mjs';
 
-export async function startSynthetic() {
+export async function startSynthetic(extra: Partial<McpDeps> = {}) {
   const env = makeEnv(Date.now());
   const user = env.meta.users.get(env.uid)!;
   user.categories = FULL_CATEGORIES;
@@ -23,17 +23,17 @@ export async function startSynthetic() {
     const r = await ingestObject(path, { incoming: env.incoming, data: env.data, meta: env.meta, now: () => env.now });
     if (r !== 'published') throw new Error(`batch ${lines[0]!.type} was ${r}`);
   }
-  return serve(env);
+  return serve(env, extra);
 }
 
 /** Serves an environment's data over the real MCP endpoint and returns a client that asks questions the way an AI does. */
-export async function serve(env: Env) {
+export async function serve(env: Env, extra: Partial<McpDeps> = {}) {
   const token = generateToken();
   const auth = {
     tokens: new Map([[hashToken(token), { uid: env.uid, provider: 'claude' as const, createdAt: 0 }]]),
     async resolve(h: string) { return this.tokens.get(h) ?? null; }, async hit() { return true; }, async record() {}, async touch() {},
   };
-  const deps = { tokens: auth, limiter: auth, accessLog: auth, connections: auth, meta: env.meta, data: env.data } as unknown as McpDeps;
+  const deps = { tokens: auth, limiter: auth, accessLog: auth, connections: auth, meta: env.meta, data: env.data, ...extra } as unknown as McpDeps;
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);

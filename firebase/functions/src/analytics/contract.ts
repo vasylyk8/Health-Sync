@@ -79,7 +79,7 @@ export function stravaCategory(actName: string): (typeof STRAVA_CATEGORIES)[numb
 }
 
 /** The single enum property each of these events carries, and its allowed values. */
-export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'training_plan', 'strava', 'message_us', 'top_user', 'history_limited', 'connections', 'your_ai', 'try_asking'] as const;
+export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'training_plan', 'strava', 'message_us', 'top_user', 'history_limited', 'connections', 'your_ai'] as const;
 export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
 export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
 export const NOTIFICATION_TYPES = ['sync', 'workout', 'news', 'strava'] as const;
@@ -105,6 +105,11 @@ export const SERVICES = [
   'ai_endurance', 'xert', 'ride_with_gps', 'cycling_analytics', 'selfloops', 'two_peak', 'nolio', 'tredict', 'map_my_tracks',
   'mapmyfitness', 'sporttracks', 'dcr_analyzer', 'train_xhale',
 ] as const;
+/** The Try asking question ids (shared/try-asking.json): which question was copied (ask_<id>), never its text or any data. */
+export const TRY_ASKING = [
+  'recent_workout', 'race_track', 'plan_week', 'plan_next', 'load_trend', 'recovery_week', 'last_run', 'best_efforts', 'easy_hr',
+  'run_volume', 'ride_trend', 'swim_trend', 'sleep_trend', 'hrv_trend', 'sleep_workouts', 'week_vs_usual', 'activity_month',
+] as const;
 /** Services KROK can connect today (each opens its own sheet from the Connections screen). */
 export const BUILT_SERVICES = ['strava', 'final_surge', 'intervals'] as const;
 export const ACTIONS = [
@@ -119,7 +124,7 @@ export const ACTIONS = [
   // Training-plan apps
   'final_surge_connect', 'final_surge_disconnect', 'intervals_connect', 'intervals_disconnect',
   // Home and the Connections screen (docs/integrations/connections-hub.md)
-  'connections_open', 'your_ai_open', 'try_asking_open', 'try_asking_copy', 'try_asking_open_ai', 'sync_state',
+  'connections_open', 'your_ai_open', 'try_asking_copy', 'sync_state', ...perAssistant('open_ai'), ...TRY_ASKING.map((q) => `ask_${q}`),
   ...BUILT_SERVICES.map((s) => `connection_${s}`), ...SERVICES.map((s) => `request_${s}`),
 ] as const;
 /** How long the app was open before going to the background. */

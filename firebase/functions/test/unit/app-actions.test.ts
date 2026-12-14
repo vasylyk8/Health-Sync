@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, BUILT_SERVICES, ENUM_EVENTS, SCREENS, SERVICES, SESSION_LENGTHS, SYNC_TRIGGERS } from '../../src/analytics/contract.js';
+import { ACTIONS, BUILT_SERVICES, ENUM_EVENTS, SCREENS, SERVICES, SESSION_LENGTHS, SYNC_TRIGGERS, TRY_ASKING } from '../../src/analytics/contract.js';
 
 /** The app compiles only on GitHub's Macs: check here that every name it sends is on the server's list, or it is refused. */
 const ios = join(__dirname, '../../../../ios/HealthSync');
@@ -46,5 +46,12 @@ describe('names the iPhone app sends', () => {
     expect(new Set(built)).toEqual(new Set(BUILT_SERVICES));
     for (const s of SERVICES) expect(ACTIONS).toContain(`request_${s}`);
     for (const s of BUILT_SERVICES) expect(ACTIONS).toContain(`connection_${s}`);
+  });
+
+  it('Try asking question ids match shared/try-asking.json', () => {
+    const lib = JSON.parse(readFileSync(join(__dirname, '../../../../shared/try-asking.json'), 'utf8')) as { moments: { recentWorkout: { id: string } }; questions: { id: string }[] };
+    expect(new Set([lib.moments.recentWorkout.id, ...lib.questions.map((q) => q.id)])).toEqual(new Set(TRY_ASKING));
+    for (const q of TRY_ASKING) expect(ACTIONS).toContain(`ask_${q}`);
+    expect(source).toContain('reportAction("ask_" + ');
   });
 });

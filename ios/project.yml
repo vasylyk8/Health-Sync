@@ -29,6 +29,8 @@ targets:
         buildPhase: resources
       - path: ../shared/strava-sports.json
         buildPhase: resources
+      - path: ../shared/try-asking.json
+        buildPhase: resources
     dependencies:
       - package: Firebase
         product: FirebaseCore

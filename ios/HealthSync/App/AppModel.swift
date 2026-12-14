@@ -159,6 +159,7 @@ final class AppModel: ObservableObject {
         goalSeconds = edition.flatMap { RaceGoalStore(defaults: defaults).goal(for: $0.id) }
         uploadFinished = defaults.bool(forKey: Self.uploadFinishedKey)
         requestedServices = Set(defaults.stringArray(forKey: Self.requestedServicesKey) ?? [])
+        copiedQuestions = Set(defaults.stringArray(forKey: Self.copiedQuestionsKey) ?? [])
         let defaultCategories = Set(scope.categories.filter { $0.default == true }.map(\.id))
         let consent = ConsentStore(defaults: defaults, fallback: defaultCategories)
         // A choice saved by an older version may name groups that no longer exist (glucose, medications, symptoms...).
@@ -881,7 +882,6 @@ final class AppModel: ObservableObject {
     static let requestedServicesKey = "requestedServices"
     @Published var showConnections = false
     @Published var showYourAI = false
-    @Published var showTryAsking = false
     /// Services this phone tapped "Request" on: the button stays "Requested", and one person's taps are counted once.
     @Published private(set) var requestedServices: Set<String> = []
 
@@ -920,9 +920,50 @@ final class AppModel: ObservableObject {
 
     /// Assistants set up for this account, in the app's usual order.
     var assistantsSetUp: [AIProvider] { providers.filter(isSetUp) }
-    /// Try asking: the plan question needs a connected plan service, the race question a saved race goal.
-    var tryAskingGroups: [Copy.TryAsking.Group] {
-        Copy.TryAsking.groups(hasPlan: finalSurge?.connected == true || intervals?.connected == true, hasRaceGoal: edition != nil && goalSeconds != nil)
+
+    // MARK: Try asking (shared/try-asking.json)
+
+    static let copiedQuestionsKey = "tryAsking.copied"
+    /// Questions this phone copied: they move to the back so Home offers something new.
+    @Published private(set) var copiedQuestions: Set<String> = []
+    /// Workout types of the last 90 days and the newest workout, read from Apple Health on the phone (never sent).
+    @Published private(set) var recentWorkoutKinds: Set<TryAskingSignals.Kind> = []
+    @Published private(set) var lastWorkout: TryAskingSignals.LastWorkout?
+
+    var askSignals: TryAskingSignals {
+        let raceDay = goalSeconds == nil ? nil : edition.flatMap { Calendar.current.date(from: $0.raceDay) }
+        return .make(stats: progress.stats, recentKinds: recentWorkoutKinds, lastWorkout: lastWorkout,
+                     plan: finalSurge?.connected == true || intervals?.connected == true, raceDay: raceDay)
+    }
+
+    func askQuestions(now: Date = Date()) -> [AskQuestion] {
+        TryAsking.pick(.bundled, signals: askSignals, copied: copiedQuestions, now: now)
+    }
+
+    /// Reads Apple Health on the phone; UI tests swap in a fixed answer.
+    var askWorkoutsReader: () async -> (kinds: Set<TryAskingSignals.Kind>, last: TryAskingSignals.LastWorkout?) = {
+        await TryAsking.readWorkouts(store: HKHealthStore())
+    }
+
+    func refreshAskWorkouts() async {
+        let r = await askWorkoutsReader()
+        recentWorkoutKinds = r.kinds
+        lastWorkout = r.last
+    }
+
+    /// Copy puts the question on the clipboard; the tap is counted by question id only (never its text or any data).
+    func copyQuestion(_ q: AskQuestion) {
+        UIPasteboard.general.string = q.text
+        reportAction("try_asking_copy")
+        reportAction("ask_" + q.id)
+        copiedQuestions.insert(q.id)
+        defaults.set(copiedQuestions.sorted(), forKey: Self.copiedQuestionsKey)
+    }
+
+    /// Opens a new chat in the assistant (its web address, which iOS hands to the installed app).
+    func openAssistant(_ provider: AIProvider) {
+        reportAction("open_ai_\(provider.id)")
+        UIApplication.shared.open(provider.chatURL)
     }
 
     // MARK: Final Surge training plan
@@ -1490,6 +1531,8 @@ final class AppModel: ObservableObject {
         defaults.removeObject(forKey: WorkoutReminder.assistantKey)
         defaults.removeObject(forKey: Self.requestedServicesKey)
         requestedServices = []
+        defaults.removeObject(forKey: Self.copiedQuestionsKey)
+        copiedQuestions = []
         insightsAskedThisLaunch = false
         showInsightsAsk = false
         showNotificationsAsk = false

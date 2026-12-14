@@ -1,9 +1,10 @@
 # Plan: Connections screen and new home
 
-Scope file: [`../connections-hub.md`](../connections-hub.md). Build order: step 2 #1 (README §2). Status: approved by the owner 14 Dec 2026 (all three decisions as recommended); building.
+Scope file: [`../connections-hub.md`](../connections-hub.md). Build order: step 2 #1 (README §2). Status: approved by the owner 14 Dec 2026 (all three decisions as recommended); building. Home redesigned after the first screenshots (owner picked Option A refined and its states on the canvas, 14 Dec 2026), and the question picker added to this build at the owner's request.
 
 ## What users get
-- A home screen that leads with their AI: "Your AI" is the main button, a "Try asking" card gives a ready question to copy into it, and the sync state shrinks to a green dot and "Up to date" beside the KROK logo once the first sync is done.
+- A calmer home screen (owner's pick, canvas page "Home A: refined + states"): one small status line under the KROK logo that rotates through the sync state and a few facts; a big, bold question picked for this person to ask their AI, with a copy icon; one black button that opens their AI; and a quieter Connections button under it.
+- Questions that fit the person: each one only shows when their own data and connections can answer it, and the ones about something that just happened (this morning's run, a plan week that ended, a race coming up) come first.
 - One "Connections" screen listing every service KROK connects to or plans to: what is on, what they can connect today, and a one-tap "Request" on the rest so the owner sees which service people want next.
 - Nothing about the data changes. Today's Strava, Final Surge, Intervals.icu and AI setup sheets open from the new screens exactly as they do now.
 
@@ -16,7 +17,7 @@ App screens plus one small server change (a flag and a few analytics names). No 
 - `ServiceCatalog.swift`: one static list of services. Each entry: id (slug), name, section (AI, Data in, Data out), logo asset or none, and how it is reached (`builtIn(sheet)` or `notYet`). Every later integration changes its entry from `notYet` to `builtIn` and adds its sheet; nothing else. A static list is enough: a service can only become connectable with a new app version (its sheet is native code), so a server-driven list would add moving parts for no gain.
 - `ConnectionsView.swift`: the Connections sheet (sections Connected, AI assistants, Data in, Data out), one `ConnectionRow` per service: logo, name, optional grey line under the name, one control on the right.
 - `HomeView` changes inside `ConnectView.swift`: the new top bar dot, the Try asking card, the Your AI button and the Connections button replace the assistant pills and the service chips **only when the flag is on**; with the flag off Home is exactly today's.
-- `YourAISheet` (the AI section of Connections on its own, opened by "Your AI") and `TryAskingView` (grouped questions with Copy).
+- `YourAISheet` (the AI section of Connections on its own, opened by "Connect your AI").
 
 **Row states** (scope: "Every state"), all derived from data the app already has:
 
@@ -36,7 +37,7 @@ App screens plus one small server change (a flag and a few analytics names). No 
 
 **Counts on Home:** "N on" = connected data services plus Apple Health (not AIs; those are on the Your AI button). If anything needs the person (reconnect, Strava question), the Connections button shows an orange mark and "1 needs you" instead, so today's orange chip warning is not lost.
 
-**Try asking:** a fixed list of questions, each tied to tools that exist today (recovery, workout splits/zones/drift, best efforts, training load, race readiness, plan vs actual). The plan question is shown only when a plan service is connected and the race question only when a race goal exists, so we never suggest a question KROK can't answer. Home shows one question at a time ("1 of 6 ›" opens the full list). "Copy" puts the text on the clipboard; "Open <AI>" opens the connected assistant's web address (claude.ai, chatgpt.com, gemini.google.com), which iOS hands to the installed app. The "Put tomorrow's workout on my Apple Watch" question from the mockup is left out until that feature exists.
+**Try asking:** see "Try asking: the question picker" below (replaces the first build's fixed list of six).
 
 **Logos:** official logos only for services KROK actually connects to today (Apple Health per Apple's HealthKit guidelines, Strava per its brand guidelines, Final Surge and Intervals.icu per theirs, Claude/ChatGPT/Gemini per theirs). "Not yet" rows get a neutral tile with the service's first letter. Showing another company's logo next to a feature that doesn't exist reads as a partnership KROK doesn't have, and several providers' brand rules require approval first. Each later build swaps in the real logo when it ships (its scope file already says so).
 
@@ -44,18 +45,38 @@ App screens plus one small server change (a flag and a few analytics names). No 
 
 **Push or poll, history, rate limits, edits, deletions, revoked access:** none (no provider). Revoked access is shown through the existing statuses (Needs you).
 
+## Home (approved: canvas "Home A: refined + states", 14 Dec 2026)
+Flag on only; with the flag off Home is exactly today's.
+- **Status line** under the logo, one line, small grey text, no dots. While nothing needs the person it rotates every few seconds: today's sync wording (`SyncStatus.lines`: "Up to date · checked 2 min ago", "Checking…"), then the facts the big number used to cycle through (`HeroMetrics`: days of history, workouts, …). During the first sync it shows the progress line instead and "keep KROK open". Anything that needs the person stops the rotation and stays in orange until fixed: a sync issue or failed check ("Waiting to sync"), limited history access (tap opens the steps, as today), no data, or a service that needs the person (tap opens Connections). Tapping a plain status shows the full status text, as today. Nothing that today's Home warns about is lost.
+- **Question (the hero):** label "TRY ASKING CLAUDE" (one AI), "TRY ASKING" (two or more), "SOON YOU CAN ASK YOUR AI" (none yet, no copy icon). The question in large bold text, a copy icon beside it, small dots under it; swipe sideways for the next question. The race medal, when a race edition is live, takes this spot as it does today.
+- **Main button (black):** no AI → "Connect your AI" (opens the AI list). One AI → "Open Claude ↗". Two or three AIs → the button splits into equal buttons, one per AI, each opening that AI in one tap, in the fixed order of the AI list (no "last used" ordering: owner, keep it simple). Adding or removing an AI lives in Connections. Opening an AI opens its new-chat web address (claude.ai/new, chatgpt.com, gemini.google.com/app), which iOS hands to the installed app.
+- **Connections button (secondary, under it):** small logos of what is on and "N on"; with nothing connected yet, faded logos of what can be added and "Add"; "1 needs you" with an orange dot when something needs the person.
+- Removed from the first build: the sync dot beside the logo, the Try asking card with Copy/Open buttons and the "1 of 6" list, and the "Your AI" card.
+
+## Try asking: the question picker
+The owner's priority: the questions must be relevant and useful for this person's data and connections. Runs entirely on the phone; nothing new is sent anywhere.
+1. **Library** (`shared/try-asking.json`, bundled in the app and read by the server's tests). Each question has an id, its text, what it needs (`needs`: all of; `needsAny`: one of) and the KROK tool calls that answer it (`checks`). Needs: `workouts`, `runs`, `rides`, `swims`, `gps`, `sleep`, `hrv`, `plan` (Final Surge or Intervals.icu connected), `race` (race goal set). About 15 questions to start; more are added over time by editing the file.
+2. **Filter:** a question only shows when its needs are met. What the phone already knows: the sync totals (`SyncStatsSnapshot`: sleep minutes, HRV days, GPS points, cycling and swim distance), the workout types in Apple Health over the last 90 days (one local HealthKit read), the connections, and the race goal.
+3. **Order:** "right now" questions first, then the rest rotated by day so Home doesn't repeat:
+   - a workout that ended in the last 24 hours → "Break down today's run: splits, heart rate zones and drift." (run, ride, swim or other, today or yesterday);
+   - a race within 8 weeks with a goal set → the race question;
+   - plan connected and it's Sunday or Monday → the plan-vs-actual question.
+   A question the person already copied moves to the back.
+4. **Quality checks:** a server test runs every library question's tool calls on the synthetic dataset through the real MCP endpoint and fails if any errors or returns nothing, so a question KROK can't answer can't ship. Copy taps are counted per question (`try_asking_copy` plus the question id, never the text or any data) so weak questions can be rewritten or retired.
+5. **Later (not this build):** more "right now" rules (a poor night against the person's usual, a big jump in load, a new best effort) once v1's copy counts show what people use.
+
 ## Data correctness
 Nothing is read, stored or sent. The screens only display statuses the app already fetches. No `dailyVersion` / `hourlyVersion` bump. No AI tool or description changes.
 
 ## Analytics (owner's "which service next" signal)
 Through the existing button-tap event (`action_tapped`), already shown in KROK Analytics → `usage_patterns` → buttons used. New names, added to the server's fixed list in `firebase/functions/src/analytics/contract.ts`:
 - `request_<slug>` for each "Request" tap (service name and a count only; no health data, nothing typed). The app remembers the tap on the phone so the button stays "Requested ✓" and one person's taps don't inflate the count.
-- `connections_open`, `your_ai_open`, `try_asking_open`, `try_asking_copy`, `try_asking_open_ai`, and per-service row taps for built services (`connection_<slug>`).
-- Screens: `connections`, `your_ai`, `try_asking`.
+- `connections_open`, `your_ai_open`, `try_asking_copy`, `ask_<question id>` (which question was copied), `open_ai_<claude|chatgpt|gemini>`, `sync_state`, and per-service row taps for built services (`connection_<slug>`).
+- Screens: `connections`, `your_ai`.
 The server ships these names before the app sends them (the server deploys first on merge, and the app queues events it can't send).
 
 ## User experience
-- Home, flag on: the sync state beside the logo follows the same rules as today's status lines (`SyncStatus.lines`): a green dot and "Up to date" only when the last check found everything visible to the AI; a grey dot and "Checking…" while a check runs; an orange dot and "Not up to date" when the last check failed or there is a sync issue. Tapping it shows today's full status text. Anything that needs the person stays as a line under the number, unchanged from today: the sync issue warning, the "Past 30 days" history-access line with its button, and the "no data" message. During the first sync, today's progress lines stay where they are until it finishes. the big number; Try asking card (only once an AI is connected; before that the space goes to the number and "Your AI" reads "Connect your AI"); "Your AI" black button with the connected AI's logo and name, "+ Add another"; "Connections" glass button with up to three small logos and "N on".
+- Home, flag on: see "Home" above (the first build's sync dot beside the logo and the card layout were replaced after the owner's review).
 - Connections: one scrolling list, no search (owner, canvas comment), all services listed (no "All services" button). Rows are glass cards. Each line fits on one line (owner, canvas comment): long names truncate, the control never wraps.
 - Tapping a built service opens its existing sheet on top; closing it returns to Connections with the row updated.
 - VoiceOver reads each row as "Strava, on" / "Garmin Connect, not in KROK yet, Request". Large text sizes: rows grow, the control moves under the name.
@@ -97,3 +118,4 @@ Codex (outside auditor), 14 Dec 2026, one finding, accepted: the first draft col
   - Logos: the built services also show a letter tile for now (Apple Health a heart). Each brand's rules for showing its logo in another app still have to be read; the tile is one line to swap (`ServiceTile`).
   - "Connecting…": shown only in the service's own sheet, which covers the row while it connects; the row then shows "Importing your plan" or "On".
   - The sync badge uses today's words: "Up to date", "Checking…", "Waiting to sync" (not "Not up to date").
+- 14 Dec 2026: owner found the built Home too busy; five options on the canvas; owner chose Option A, refined it in comments (no dots on the status line; no icon on the AI button; logos on Connections; two or three AIs as one-tap buttons, fixed order) and approved it with its states. Owner asked for the question picker to be part of this build: section "Try asking: the question picker".

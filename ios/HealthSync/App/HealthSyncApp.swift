@@ -42,6 +42,7 @@ struct HealthSyncApp: App {
             }
             if uiTesting && args.contains("-claudeSetUp") { fake.presetSetUp("claude") }
             if uiTesting && args.contains("-geminiSetUp") { fake.presetSetUp("gemini") }
+            if uiTesting && args.contains("-chatgptSetUp") { fake.presetSetUp("chatgpt") }
             if uiTesting && args.contains("-stravaFull") { fake.strava = .notConnected; fake.stravaFull = true }
             backend = fake
             source = FakeHealthSource()
@@ -68,6 +69,11 @@ struct HealthSyncApp: App {
         let model = AppModel(backend: backend, source: source, outbox: Outbox(root: outboxRoot), scope: scope, telemetry: telemetry, defaults: defaults,
                              stravaHealth: stravaHealth, stravaStore: stravaStore)
         model.workoutRemindersEnabled = backend is FirebaseBackend
+        // UI tests: a runner, with a run that ended two hours ago when asked (Home's "right now" question).
+        if uiTesting {
+            let recentRun = args.contains("-recentRun")
+            model.askWorkoutsReader = { ([.run], recentRun ? TryAskingSignals.LastWorkout(kind: .run, end: Date().addingTimeInterval(-7200)) : nil) }
+        }
         AppDelegate.onPushToken = { [weak model] token in model?.pushTokenReceived(token) }
         AppDelegate.onNotificationOpened = { [weak model] type in model?.notificationOpened(type) }
         // HealthKit background delivery can relaunch the app without ever showing a scene.

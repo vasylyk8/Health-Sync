@@ -361,36 +361,28 @@ enum Copy {
         static let spokenNotConnected = "not connected"
 
         // Home
-        static let yourAI = "YOUR AI"
         static let yourAITitle = "Your AI"
         static let connectYourAI = "Connect your AI"
-        static let addAnother = "+ Add another"
+        static let add = "Add"
     }
 
-    /// Ready questions to copy into an assistant. Each one is answered by a KROK tool that exists today.
+    /// Home's question (the questions themselves are in shared/try-asking.json).
     enum TryAsking {
-        static let title = "Try asking"
-        static let intro = "Copy a question, paste it into your AI."
         static func header(_ ai: String) -> String { "TRY ASKING \(ai.uppercased())" }
-        static func position(_ i: Int, _ n: Int) -> String { "\(i) of \(n)" }
-        static let copy = "Copy"
+        static let headerMany = "TRY ASKING"
+        static let headerNone = "SOON YOU CAN ASK YOUR AI"
+        static let copy = "Copy question"
         static let copied = "Copied"
+        static let swipeHint = "Swipe left or right for another question"
         static func open(_ ai: String) -> String { "Open \(ai)" }
+    }
 
-        struct Group: Equatable { let title: String; let questions: [String] }
-        static let plan = Group(title: "Your plan", questions: ["Compare this week’s plan with what I actually did."])
-        static let race = Group(title: "Races", questions: ["Am I on track for my race goal time?"])
-        static let always: [Group] = [
-            Group(title: "Recovery", questions: ["How did I recover this week, compared with my normal?"]),
-            Group(title: "Workouts", questions: ["Break down my last run: splits, heart rate zones and drift.", "What were my best efforts this month?"]),
-            Group(title: "Training load", questions: ["Is my training load building too fast?"]),
-        ]
-
-        /// The plan question only with a plan service connected, the race question only with a race goal set:
-        /// never a question KROK can't answer.
-        static func groups(hasPlan: Bool, hasRaceGoal: Bool) -> [Group] {
-            (hasPlan ? [plan] : []) + (hasRaceGoal ? [race] : []) + always
-        }
+    /// The status line under the KROK logo on the new Home.
+    enum StatusLine {
+        static func tapForDetails(_ s: String) -> String { "\(s) · tap for details" }
+        static func limited(_ date: String) -> String { "KROK sees your data from \(date) · tap to fix" }
+        static func needsYou(_ name: String) -> String { "\(name) needs you · tap to fix" }
+        static let recentReady = "Recent workouts are ready to ask about"
     }
 
     enum Settings {
