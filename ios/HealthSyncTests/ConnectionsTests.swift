@@ -63,8 +63,9 @@ final class ConnectionsTests: XCTestCase {
     /// A Wednesday at noon (no plan-week moment).
     private var wednesday: Date { cal.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 12))! }
 
-    private func ids(_ has: Set<String>, last: TryAskingSignals.LastWorkout? = nil, race: Date? = nil, copied: Set<String> = [], now: Date? = nil) -> [String] {
-        TryAsking.pick(lib, signals: TryAskingSignals(has: has, lastWorkout: last, raceDay: race), copied: copied, now: now ?? wednesday, calendar: cal).map(\.id)
+    private func ids(_ has: Set<String>, last: TryAskingSignals.LastWorkout? = nil, race: Date? = nil, copied: Set<String> = [], now: Date? = nil,
+                     limit: Int = TryAsking.limit) -> [String] {
+        TryAsking.pick(lib, signals: TryAskingSignals(has: has, lastWorkout: last, raceDay: race), copied: copied, now: now ?? wednesday, calendar: cal, limit: limit).map(\.id)
     }
 
     func testLibraryIsBundled() {
@@ -76,7 +77,8 @@ final class ConnectionsTests: XCTestCase {
         // Nothing known yet: only the question everyone can ask.
         XCTAssertEqual(ids([]), ["activity_month"])
         // A cyclist with sleep data never sees running, HRV, plan or race questions.
-        let cyclist = ids(["workouts", "rides", "sleep"])
+        // (All the questions it qualifies for; Home shows six a day.)
+        let cyclist = ids(["workouts", "rides", "sleep"], limit: 100)
         XCTAssertTrue(cyclist.contains("ride_trend"))
         for q in ["last_run", "best_efforts", "easy_hr", "run_volume", "hrv_trend", "plan_week", "plan_next", "race_track", "swim_trend"] {
             XCTAssertFalse(cyclist.contains(q), q)

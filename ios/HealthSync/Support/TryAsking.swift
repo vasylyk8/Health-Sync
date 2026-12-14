@@ -89,7 +89,7 @@ enum TryAsking {
 
     /// The questions for Home, best first: a workout in the last day, a race coming up, a plan week that just ended, then
     /// the rest rotated by day so Home doesn't repeat. A question already copied moves to the back. Never empty.
-    static func pick(_ lib: TryAskingLibrary, signals: TryAskingSignals, copied: Set<String>, now: Date, calendar: Calendar = .current) -> [AskQuestion] {
+    static func pick(_ lib: TryAskingLibrary, signals: TryAskingSignals, copied: Set<String>, now: Date, calendar: Calendar = .current, limit: Int = TryAsking.limit) -> [AskQuestion] {
         let eligible = lib.questions.filter { q in
             Set(q.needs ?? []).isSubset(of: signals.has) && (q.needsAny.map { !Set($0).isDisjoint(with: signals.has) } ?? true)
         }
