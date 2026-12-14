@@ -19,7 +19,7 @@ You are starting KROK's integrations buildout. KROK is an iPhone app that mirror
 Step 1 of the build order in `docs/integrations/README.md` lists every provider that needs approval, plus the small workout destinations to ask.
 1. Find each provider's official application route (form, portal or email) on their developer site, and what it requires.
 2. Draft every application in one document (`docs/integrations/APPLICATIONS.md`; update it rather than starting a new one). The owner sends them from support@2ndopinions.ai; you never send or submit anything.
-   - Each application states KROK's AI use plainly, because several providers' terms restrict it.
+   - Write each application to get a yes (owner's instruction, 14 Dec 2026): lead with what the provider's members gain and how carefully KROK handles data, keep it short. It still says that members use KROK with their own AI assistant (several providers' terms restrict exactly that, so an approval given without knowing it wouldn't hold), and it never promises what KROK can't keep.
    - It asks only for what the scope file needs.
    - It asks the open questions the scope file lists.
 3. Give the owner one short checklist, most-wanted first: for each provider, where to go, what to paste, what to attach.
