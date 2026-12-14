@@ -32,10 +32,10 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 11 | [Claude (incl. Claude Duet)](ai-claude.md) | submit the directory listing (only when the owner names it) | Works as a custom connector. Submission draft prepared |
 | 12 | [Amazfit (Zepp)](amazfit.md) | apply to Zepp/Amazfit; ask about AI use | Applied |
 | 13 | [Wahoo](wahoo.md) | apply to Wahoo; ask about AI use | Applied |
-| 14 | [Ultrahuman](ultrahuman.md) | OAuth app created; get Ultrahuman's written OK for AI use (`APPLICATIONS.md` §12) | OAuth app created; AI approval to request |
+| 14 | [Ultrahuman](ultrahuman.md) | OAuth app created; wait for Ultrahuman's written OK for AI use | OAuth app created; AI approval requested |
 | 15 | [Runalyze](runalyze.md) | ask for partner (multi-user) access, read and write | Applied |
 | 16 | [Concept2 Logbook](concept2.md) | none: read-only apps need no approval; register a client at build time | Not started (no approval needed) |
-| 17 | [ROUVY](rouvy.md) | ask for partner API access | Applied |
+| 17 | [ROUVY](rouvy.md) | wait for ROUVY's answer | Applied |
 | 18 | [COROS](coros.md) | ask for Open Platform access (workout upload) | Applied |
 | 19 | [Komoot](komoot.md) | ask for partner access (workout upload; reportedly rare for software-only apps) | Applied |
 | 20 | Step-4 workout destinations | ask each for upload API access (a Claude session finds the contact and drafts one email per service) | Not started |
@@ -71,7 +71,7 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 | 10 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | Works as a custom connector. Submission draft prepared | update the setup sheet once the listing is live |
 | 11 | [Amazfit (Zepp)](amazfit.md) | In | Applied |  |
 | 12 | [Wahoo](wahoo.md) | In | Applied |  |
-| 13 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval to request |  |
+| 13 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval requested |  |
 | 14 | [Runalyze](runalyze.md) | In + out | Applied |  |
 | 15 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | can move to step 2 if the owner wants it sooner |
 | 16 | [ROUVY](rouvy.md) | In | Applied |  |
@@ -90,21 +90,21 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 | 6 | [Grok (incl. Grok Bot)](ai-grok.md) | AI/MCP | Blocked | only if users ask |
 | 7 | [MCP registries (Official MCP Registry, Glama, PulseMCP, Smithery)](ai-mcp-registries.md) | AI/MCP | Not listed (not checked) |  |
 | 8 | [File export, cloud drives and iOS Calendar](export-files-cloud-calendar.md) | Out | Not started |  |
-| 9 | [Smashrun](smashrun.md) | Out | Not started |  |
-| 10 | [TrainAsONE](trainasone.md) | Out | Not started |  |
-| 11 | [AI Endurance](ai-endurance.md) | Out | Not started |  |
+| 9 | [Smashrun](smashrun.md) | Out | Applied |  |
+| 10 | [TrainAsONE](trainasone.md) | Out | Applied |  |
+| 11 | [AI Endurance](ai-endurance.md) | Out | Applied |  |
 | 12 | [Xert](xert.md) | Out | Not started |  |
 | 13 | [Ride with GPS](ride-with-gps.md) | Out | Not started |  |
-| 14 | [Cycling Analytics](cycling-analytics.md) | Out | Not started |  |
-| 15 | [Selfloops](selfloops.md) | Out | Not started |  |
-| 16 | [2PEAK](2peak.md) | Out | Not started |  |
-| 17 | [Nolio](nolio.md) | Out | Not started |  |
-| 18 | [Tredict](tredict.md) | Out | Not started |  |
+| 14 | [Cycling Analytics](cycling-analytics.md) | Out | Applied |  |
+| 15 | [Selfloops](selfloops.md) | Out | Applied |  |
+| 16 | [2PEAK](2peak.md) | Out | Applied |  |
+| 17 | [Nolio](nolio.md) | Out | Applied |  |
+| 18 | [Tredict](tredict.md) | Out | Applied |  |
 | 19 | [Map My Tracks](map-my-tracks.md) | Out | Not started |  |
 | 20 | [MapMyFitness](mapmyfitness.md) | Out | Not started |  |
-| 21 | [SportTracks](sporttracks.md) | Out | Not started |  |
-| 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Not started |  |
-| 23 | [Train xHale](xhale.md) | Out | Not started |  |
+| 21 | [SportTracks](sporttracks.md) | Out | Applied |  |
+| 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Applied |  |
+| 23 | [Train xHale](xhale.md) | Out | Applied |  |
 | 24 | [Manus](ai-manus.md) | AI/MCP | Blocked |  |
 | 25 | [Muse](ai-muse.md) | AI/MCP | Blocked |  |
 | 26 | [Notion Custom Agents](ai-notion-agents.md) | AI/MCP | Blocked |  |

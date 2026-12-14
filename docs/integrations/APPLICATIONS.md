@@ -21,13 +21,13 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 | 9 | Strava (AI question sent before 14 Dec 2026) | Strava developer account | Send §9 if not sent yet; the capacity review only once about 8 athletes are connected | None |
 | 10 | Amazfit (Zepp) (sent 14 Dec 2026) | email developer@zepp.com | Send §10 | None |
 | 11 | Wahoo (sent 14 Dec 2026) | [developers.wahooligan.com/sso_login](https://developers.wahooligan.com/sso_login) → request a Cloud API app | Fill the request with §11 | A Wahoo account |
-| 12 | Ultrahuman (OAuth app created 13 Dec 2026) | email support@ultrahuman.com, or the support button on the developer dashboard | Send §12 to get the written OK for AI use | None |
-| 13 | Runalyze | email api@runalyze.com | Send §13; attach the KROK icon | None |
+| 12 | Ultrahuman (OAuth app created 13 Dec 2026; approval request sent 14 Dec 2026) | email support@ultrahuman.com, or the support button on the developer dashboard | Send §12 to get the written OK for AI use | None |
+| 13 | Runalyze (sent 14 Dec 2026) | email api@runalyze.com | Send §13; attach the KROK icon | None |
 | 14 | Concept2 | nothing to send | Reading needs no approval (see §14) | — |
-| 15 | ROUVY | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
-| 16 | COROS | [COROS API application form](https://coros-teams.feishu.cn/share/base/form/shrcnLqSduZsaNhbvDJTO2x0Vlf) and email api@coros.com | Fill the form and send §16 | None |
-| 17 | Komoot | [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829) | Send §17 | None |
-| 18 | Workout destinations | see §18 | One message each | Some need a free account |
+| 15 | ROUVY (sent 14 Dec 2026) | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
+| 16 | COROS (sent 14 Dec 2026) | [COROS API application form](https://coros-teams.feishu.cn/share/base/form/shrcnLqSduZsaNhbvDJTO2x0Vlf) and email api@coros.com | Fill the form and send §16 | None |
+| 17 | Komoot (sent 14 Dec 2026) | [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829) | Send §17 | None |
+| 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message) | see §18 | One message each | Some need a free account |
 
 ChatGPT and Claude directory submissions are not in this list: they go out only when the owner names them (AGENTS.md red line).
 

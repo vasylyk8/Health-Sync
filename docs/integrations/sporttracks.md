@@ -3,7 +3,7 @@
 # SportTracks
 
 - **Direction:** Out
-- **Status:** Not started (14 Dec 2026)
+- **Status:** Applied (14 Dec 2026)
 - **Build order (README §2):** Step 4 (later) #21
 - **Official docs (start here):** https://sporttracks.mobi/api/doc
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.7
@@ -47,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Real-account upload verif
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applied): the owner sent the message in `APPLICATIONS.md` §18.13.

@@ -3,7 +3,7 @@
 # Ultrahuman
 
 - **Direction:** In
-- **Status:** OAuth app created (13 Dec 2026); written approval for AI use to request (14 Dec 2026)
+- **Status:** OAuth app created (13 Dec 2026); written approval for AI use requested (14 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #14: apply to the partner programme; ask about AI use; Step 3 (build once approved) #13
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.13
 
@@ -48,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Approval; real-user verif
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §12; route checked on the provider's site.
 - 13–14 Dec 2026: OAuth app created by the owner; API Agreement read; written AI approval requested via `APPLICATIONS.md` §12.
+- 14 Dec 2026 (applied): the owner sent the written-approval request (`APPLICATIONS.md` §12).
