@@ -152,12 +152,14 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 - Scopes: tick only **read-workout**, **read-exercise** and **read-body-measurement**. Leave every "modify" scope, both routine scopes and **read-profile** unticked.
 - Public logo URL: **https://krok-1d60a.web.app/icon.png**
 - Webhook URL: leave empty (added when the Hevy connection is built)
-- "I agree to the Hevy API Developer Terms": tick. This binds 2ndOp Inc to Hevy's developer terms; KROK's plan fits them (no AI training, no cross-user analytics, delete on revoke).
+- "I agree to the Hevy API Developer Terms": tick (needed to create the app). This binds 2ndOp Inc to Hevy's developer terms. KROK's plan meets most of them (no AI training, no cross-user analytics, delete on revoke), but not yet the AI-reuse clause in the note below: the app stays in testing until Hevy answers it in writing.
 - After **Create app**, keep the Client ID and Client Secret in your password manager. Never paste them into chat or email; the session that builds Hevy will ask you to store them as GitHub secrets.
 
 **Where:** email pavel@hevyapp.com, then create the app at [developers.hevy.com/apps](https://developers.hevy.com/apps) (needs Hevy Pro on KROK's account; works for 10 accounts before Hevy's review).
 
-**Note for the owner:** Hevy's terms ask AI features to stop the AI company reusing the data. KROK can't control that for an assistant the member uses under their own account. The email doesn't raise it, but the build plan must resolve it (or get Hevy's written OK) before Hevy goes live.
+**Open term (blocks launch):** Hevy's terms ask AI features to stop the AI company reusing the data. KROK can't control that for an assistant the member uses under their own account. The first email doesn't raise it. When Hevy replies to it, send this follow-up in the same thread, and don't launch Hevy until Hevy confirms in writing:
+
+> Thanks, Pavel. One point we want to get right before launch: your terms ask AI features to stop AI providers reusing the data. In KROK, the AI assistant is the member's own Claude, ChatGPT or Gemini account, under that member's settings with the AI company, so KROK can't control its retention. We'd show members a clear line on the consent screen ("Your AI company's own settings decide whether it keeps your chats; you can turn that off in its settings") and send only what each question needs. Is that acceptable to Hevy, or is there something else you'd like us to do?
 
 **Subject:** OAuth app for KROK: Hevy sets and reps in members' own AI assistant
 

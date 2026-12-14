@@ -50,3 +50,4 @@ Every item of the shared checklist (README §3), plus: Hevy's written approval; 
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §6; route checked on the provider's site.
 - 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §6).
+- 14 Dec 2026: the AI-reuse clause in Hevy's terms is unresolved; launch waits for Hevy's written answer to the follow-up in `APPLICATIONS.md` §6 (Codex review of the applications PR).
