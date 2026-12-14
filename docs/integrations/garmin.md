@@ -51,3 +51,4 @@ Every item of the shared checklist (README §3), plus: Garmin's written approval
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §1; route checked on the provider's site.
 - 14 Dec 2026: Starter application sent by the owner (`APPLICATIONS.md` §1). Waiting on Garmin.
+- 14 Dec 2026: Garmin confirmed the Starter request was received and is being processed (a second automatic email says an account already exists for the sending address).

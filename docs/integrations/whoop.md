@@ -3,7 +3,7 @@
 # WHOOP
 
 - **Direction:** In
-- **Status:** Owner to apply (AI permission needed) (14 Dec 2026)
+- **Status:** Applied: WHOOP support could not approve the AI use and pointed to the App Approval process and Developer Dashboard (needs a WHOOP device and membership) (14 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #2: apply; ask in writing whether sending a user's data to their own AI assistant is allowed (terms §4.2); Step 3 (build once approved) #3: only with WHOOP's written OK on AI use
 - **Official docs (start here):** https://developer.whoop.com/docs/developing/oauth/ · terms https://developer.whoop.com/api-terms-of-use
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.3
@@ -49,3 +49,5 @@ Every item of the shared checklist (README §3), plus: WHOOP's written OK for th
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §2; route checked on the provider's site.
+- 14 Dec 2026: AI question sent by the owner through WHOOP member support (no developer account: the owner has no WHOOP device). Waiting on WHOOP.
+- 14 Dec 2026: WHOOP member support replied that it can't confirm approval of this use and pointed to WHOOP's App Approval process and the Developer Dashboard sign-up. Next step needs a WHOOP device and membership.

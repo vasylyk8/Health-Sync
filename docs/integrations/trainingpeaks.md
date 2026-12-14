@@ -3,7 +3,7 @@
 # TrainingPeaks
 
 - **Direction:** In + out
-- **Status:** Partner application not sent (14 Dec 2026)
+- **Status:** Applied (14 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #8: send the updated application in `docs/plans/PLAN_SERVICES_BUILD_PLAN.md` (read, upload, wellness, AI use, 7-day limits); Step 3 (build once approved) #7
 - **Existing doc (source of truth for what is built):** `docs/plans/PLAN_SERVICES_BUILD_PLAN.md`
 - **Official docs (start here):** https://api.trainingpeaks.com/request-access · https://github.com/TrainingPeaks/PartnersAPI/wiki
@@ -50,3 +50,4 @@ Every item of the shared checklist (README §3), plus: Approval with the AI use 
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §8; route checked on the provider's site.
+- 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §8).

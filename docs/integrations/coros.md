@@ -3,7 +3,7 @@
 # COROS
 
 - **Direction:** Out
-- **Status:** Owner to apply (14 Dec 2026)
+- **Status:** Applied (14 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #18: ask for Open Platform access (workout upload); Step 3 (build once approved) #17
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.7
 
@@ -48,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Real-account upload verif
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §16; route checked on the provider's site.
+- 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §16).

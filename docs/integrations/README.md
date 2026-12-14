@@ -20,24 +20,24 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | # | Integration | Action | Status |
 |---|---|---|---|
 | 1 | [Garmin Connect](garmin.md) | apply for Starter (form on the program overview); ask the Enterprise price; state the AI use | Applied |
-| 2 | [WHOOP](whoop.md) | ask in writing (Dashboard Support page only) whether sending a user's data to their own AI assistant is allowed (terms §4.2), then apply; developers need a WHOOP membership | Owner to apply (AI permission needed) |
-| 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Blocked: Oura's terms |
-| 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Owner to apply |
-| 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Read: built, waiting on Intervals.icu approval. Push: not started |
-| 6 | [Hevy](hevy.md) | ask for written approval of continuous sync and AI use, then create the OAuth app (needs Hevy Pro) | Owner to apply |
-| 7 | [Final Surge](final-surge.md) | send the partner request (`APPLICATIONS.md` §7) | Read: live (web login). Partner request drafted, not sent |
-| 8 | [TrainingPeaks](trainingpeaks.md) | fill the request-access form (read, upload, wellness, AI use, 7-day limits; TrainingPeaks says it isn't taking new partners right now) | Partner application not sent |
+| 2 | [WHOOP](whoop.md) | ask in writing (Dashboard Support page only) whether sending a user's data to their own AI assistant is allowed (terms §4.2), then apply; developers need a WHOOP membership | Applied: support pointed to App Approval (needs a WHOOP device) |
+| 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Applied: written agreement requested (blocked until Oura agrees) |
+| 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Applied |
+| 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started |
+| 6 | [Hevy](hevy.md) | ask for written approval of continuous sync and AI use, then create the OAuth app (needs Hevy Pro) | Applied |
+| 7 | [Final Surge](final-surge.md) | wait for Final Surge's answer to the partner request | Read: live (web login). Partner request sent |
+| 8 | [TrainingPeaks](trainingpeaks.md) | wait for TrainingPeaks' answer (it says it isn't taking new partners right now) | Applied |
 | 9 | [Strava](strava.md) | chase the review that lifts the 10-athlete cap and the AI question in `docs/STRAVA.md` | Live (pilot, 10-athlete cap) |
 | 10 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | submit the directory package (only when the owner names it) | Works as a custom connector. Directory package prepared, not submitted |
 | 11 | [Claude (incl. Claude Duet)](ai-claude.md) | submit the directory listing (only when the owner names it) | Works as a custom connector. Submission draft prepared |
-| 12 | [Amazfit (Zepp)](amazfit.md) | apply to Zepp/Amazfit; ask about AI use | Owner to apply |
-| 13 | [Wahoo](wahoo.md) | apply to Wahoo; ask about AI use | Owner to apply |
-| 14 | [Ultrahuman](ultrahuman.md) | apply to the partner programme; ask about AI use | Owner to apply |
-| 15 | [Runalyze](runalyze.md) | ask for partner (multi-user) access, read and write | Owner to apply |
+| 12 | [Amazfit (Zepp)](amazfit.md) | apply to Zepp/Amazfit; ask about AI use | Applied |
+| 13 | [Wahoo](wahoo.md) | apply to Wahoo; ask about AI use | Applied |
+| 14 | [Ultrahuman](ultrahuman.md) | OAuth app created; wait for Ultrahuman's written OK for AI use | OAuth app created; AI approval requested |
+| 15 | [Runalyze](runalyze.md) | ask for partner (multi-user) access, read and write | Applied |
 | 16 | [Concept2 Logbook](concept2.md) | none: read-only apps need no approval; register a client at build time | Not started (no approval needed) |
-| 17 | [ROUVY](rouvy.md) | ask for partner API access | Owner to apply |
-| 18 | [COROS](coros.md) | ask for Open Platform access (workout upload) | Owner to apply |
-| 19 | [Komoot](komoot.md) | ask for partner access (workout upload; reportedly rare for software-only apps) | Owner to apply |
+| 17 | [ROUVY](rouvy.md) | wait for ROUVY's answer | Applied |
+| 18 | [COROS](coros.md) | ask for Open Platform access (workout upload) | Applied |
+| 19 | [Komoot](komoot.md) | none (Komoot declined) | Declined by Komoot |
 | 20 | Step-4 workout destinations | ask each for upload API access (a Claude session finds the contact and drafts one email per service) | Not started |
 
 Every application states KROK's AI use plainly: several providers' terms restrict it, and a yes in writing is worth more than a fast approval.
@@ -48,7 +48,7 @@ Most useful first. Item 0 comes before any data-in integration.
 | # | Integration | Direction | Status | Note |
 |---|---|---|---|---|
 | 0 | Foundation: storage and duplicates for other sources | In | Not started | See §2a. Required before Polar, Lyfta and every step-3 data-in build |
-| 1 | [Intervals.icu](intervals-icu.md) | In + out | Read: built, waiting on Intervals.icu approval. Push: not started | build push now behind the flag; launch read and push together once approved |
+| 1 | [Intervals.icu](intervals-icu.md) | In + out | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started | build push now behind the flag; launch read and push together once approved |
 | 2 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | needs a phone-side plan list first (see file) |
 | 3 | [Polar](polar.md) | In | Not started | after the step 2 foundation (own storage, duplicate rules) |
 | 4 | [Lyfta](lyfta.md) | In | Not started | check Lyfta's terms first; after the foundation |
@@ -59,24 +59,24 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 
 | # | Integration | Direction | Status | Note |
 |---|---|---|---|---|
-| 1 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request drafted, not sent | move to the partner sign-in, then push |
+| 1 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request sent | move to the partner sign-in, then push |
 | 2 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Applied |  |
-| 3 | [WHOOP](whoop.md) | In | Owner to apply (AI permission needed) | only with WHOOP's written OK on AI use |
-| 4 | [Hevy](hevy.md) | In | Owner to apply |  |
-| 5 | [Oura](oura.md) | In | Blocked: Oura's terms | only with Oura's written OK |
-| 6 | [Suunto](suunto.md) | In + out | Owner to apply |  |
-| 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Partner application not sent |  |
+| 3 | [WHOOP](whoop.md) | In | Applied: support pointed to App Approval (needs a WHOOP device) | only with WHOOP's written OK on AI use |
+| 4 | [Hevy](hevy.md) | In | Applied |  |
+| 5 | [Oura](oura.md) | In | Applied: written agreement requested (blocked until Oura agrees) | only with Oura's written OK |
+| 6 | [Suunto](suunto.md) | In + out | Applied |  |
+| 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Applied |  |
 | 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Not started | with the first coach-platform approval |
 | 9 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | Works as a custom connector. Directory package prepared, not submitted | update the setup sheet once the listing is live |
 | 10 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | Works as a custom connector. Submission draft prepared | update the setup sheet once the listing is live |
-| 11 | [Amazfit (Zepp)](amazfit.md) | In | Owner to apply |  |
-| 12 | [Wahoo](wahoo.md) | In | Owner to apply |  |
-| 13 | [Ultrahuman](ultrahuman.md) | In | Owner to apply |  |
-| 14 | [Runalyze](runalyze.md) | In + out | Owner to apply |  |
+| 11 | [Amazfit (Zepp)](amazfit.md) | In | Applied |  |
+| 12 | [Wahoo](wahoo.md) | In | Applied |  |
+| 13 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval requested |  |
+| 14 | [Runalyze](runalyze.md) | In + out | Applied |  |
 | 15 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | can move to step 2 if the owner wants it sooner |
-| 16 | [ROUVY](rouvy.md) | In | Owner to apply |  |
-| 17 | [COROS](coros.md) | Out | Owner to apply |  |
-| 18 | [Komoot](komoot.md) | Out | Owner to apply |  |
+| 16 | [ROUVY](rouvy.md) | In | Applied |  |
+| 17 | [COROS](coros.md) | Out | Applied |  |
+| 18 | [Komoot](komoot.md) | Out | Declined by Komoot |  |
 
 ### Step 4: later (low demand, high cost or blocked)
 
@@ -90,21 +90,21 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 | 6 | [Grok (incl. Grok Bot)](ai-grok.md) | AI/MCP | Blocked | only if users ask |
 | 7 | [MCP registries (Official MCP Registry, Glama, PulseMCP, Smithery)](ai-mcp-registries.md) | AI/MCP | Not listed (not checked) |  |
 | 8 | [File export, cloud drives and iOS Calendar](export-files-cloud-calendar.md) | Out | Not started |  |
-| 9 | [Smashrun](smashrun.md) | Out | Not started |  |
-| 10 | [TrainAsONE](trainasone.md) | Out | Not started |  |
-| 11 | [AI Endurance](ai-endurance.md) | Out | Not started |  |
+| 9 | [Smashrun](smashrun.md) | Out | Applied |  |
+| 10 | [TrainAsONE](trainasone.md) | Out | Applied |  |
+| 11 | [AI Endurance](ai-endurance.md) | Out | Applied |  |
 | 12 | [Xert](xert.md) | Out | Not started |  |
 | 13 | [Ride with GPS](ride-with-gps.md) | Out | Not started |  |
-| 14 | [Cycling Analytics](cycling-analytics.md) | Out | Not started |  |
-| 15 | [Selfloops](selfloops.md) | Out | Not started |  |
-| 16 | [2PEAK](2peak.md) | Out | Not started |  |
-| 17 | [Nolio](nolio.md) | Out | Not started |  |
-| 18 | [Tredict](tredict.md) | Out | Not started |  |
+| 14 | [Cycling Analytics](cycling-analytics.md) | Out | Applied |  |
+| 15 | [Selfloops](selfloops.md) | Out | Applied |  |
+| 16 | [2PEAK](2peak.md) | Out | Applied |  |
+| 17 | [Nolio](nolio.md) | Out | Applied |  |
+| 18 | [Tredict](tredict.md) | Out | Applied |  |
 | 19 | [Map My Tracks](map-my-tracks.md) | Out | Not started |  |
 | 20 | [MapMyFitness](mapmyfitness.md) | Out | Not started |  |
-| 21 | [SportTracks](sporttracks.md) | Out | Not started |  |
-| 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Not started |  |
-| 23 | [Train xHale](xhale.md) | Out | Not started |  |
+| 21 | [SportTracks](sporttracks.md) | Out | Applied |  |
+| 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Applied |  |
+| 23 | [Train xHale](xhale.md) | Out | Applied |  |
 | 24 | [Manus](ai-manus.md) | AI/MCP | Blocked |  |
 | 25 | [Muse](ai-muse.md) | AI/MCP | Blocked |  |
 | 26 | [Notion Custom Agents](ai-notion-agents.md) | AI/MCP | Blocked |  |

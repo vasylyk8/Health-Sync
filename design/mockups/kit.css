@@ -60,3 +60,9 @@ body{margin:0}
 .k-indent{margin-left:38px;font-size:15px}
 .k-chip{border:0;background:#E5E5EA;border-radius:16px;padding:5px 12px;font:400 17px -apple-system,system-ui,sans-serif;color:#000}
 .k-field{color:#A1A1A6}
+/* Home service chips and status dots (review-home-chips) */
+.k-chip-o{display:flex;align-items:center;gap:7px;height:40px;padding:0 14px;border:1.5px solid #D8D8DC;border-radius:20px;background:#fff;font:400 16px -apple-system,system-ui,sans-serif;color:#3A3A3C;white-space:nowrap}
+.k-dot{flex:none;width:8px;height:8px;border-radius:50%;background:#34C759}
+.k-dot.warn{background:#E8590C}.k-dot.grey{background:#C7C7CC}
+.k-logo-sq{flex:none;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font:700 13px -apple-system,system-ui,sans-serif}
+.k-search{margin:0 16px 28px;height:40px;border-radius:12px;background:#E3E3E8;display:flex;align-items:center;gap:8px;padding:0 12px;color:#8E8E93;font-size:17px}

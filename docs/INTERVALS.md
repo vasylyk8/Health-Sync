@@ -6,7 +6,7 @@ Intervals.icu plans reach the AI through the same plan tools as Final Surge (`ge
 ## Status (10 Dec 2026)
 - Server built and tested (unit tests, Firestore emulator, and the reader checked against the owner's test account). Not deployed.
 - Off for everyone (`INTERVALS_ENABLED=false`); `INTERVALS_TESTERS` (labels, as for Final Surge) would see it once switched on.
-- Waiting on: Intervals.icu approving KROK's OAuth app (status "Pending"), then the client id and secret as GitHub secrets
+- Intervals.icu approved KROK's OAuth app (owner, 13 Dec 2026). Still to do: the client id and secret as GitHub secrets
   `INTERVALS_CLIENT_ID` and `INTERVALS_CLIENT_SECRET`; the iPhone sheet; privacy text approved by the owner.
 - Not offered to the App Review account until it has a sample plan (it would be an empty feature otherwise).
 
