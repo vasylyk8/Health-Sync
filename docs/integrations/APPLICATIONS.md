@@ -119,7 +119,7 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 
 **Follow-up (14 Dec 2026), after member support's first answer.** Reply in the same ticket:
 
-> Thanks, Nela. The API docs cover the technical side; our question is about the API and MCP Agreement itself. Section 2(d) asks for a separate written agreement before an app passes Oura data to a third party, and section 3(d) covers AI use. Could you route this ticket to the Oura partnerships or developer-relations team who handle those agreements? We'd like to set one up before we build.
+> Thanks for your reply. The API docs cover the technical side; our question is about the API and MCP Agreement itself. Section 2(d) asks for a separate written agreement before an app passes Oura data to a third party, and section 3(d) covers AI use. Could you route this ticket to the Oura partnerships or developer-relations team who handle those agreements? We'd like to set one up before we build.
 
 ## 4. Suunto
 
