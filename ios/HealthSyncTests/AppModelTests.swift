@@ -626,8 +626,10 @@ final class ConnectPermissionTests: XCTestCase {
 
     /// Copying keeps the question on screen; it moves back only when Home picks again (app opened, check finished).
     func testCopiedQuestionStaysUntilHomePicksAgain() async throws {
-        let model = makeModel(StubBackend())
-        model.askWorkoutsReader = { ([], nil) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let model = AppModel(backend: StubBackend(), source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(),
+                             defaults: UserDefaults(suiteName: "appmodel-\(UUID().uuidString)")!)
+        model.askWorkoutsReader = { (kinds: Set<TryAskingSignals.Kind>(), last: nil) }
         await model.refreshAskWorkouts()
         let first = model.askQuestions()[0]
         model.copyQuestion(first)
