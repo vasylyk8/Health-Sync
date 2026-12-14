@@ -1,6 +1,8 @@
 # End-to-end check of the app's daily-metrics pass against the iOS simulator's real HealthKit: writes a few days of readings,
 # reads them back through the app's own code and fails if a metric that has data does not come out. The upload batches the
 # app builds from them are then ingested by the real server code and queried through the MCP endpoint (job `server`).
+# On a pull request whose check gets a laptop runner, the same job also runs ios-ci's shipping-build tests afterwards, so a
+# change needs two laptop runners instead of three (scripts/ci/collector-gate.py, docs/MAC_RUNNER.md).
 name: daily-check
 on:
   # Not on merges to main: its six Macs made the TestFlight upload wait (10 Dec 2026). Pull requests that touch the sync
@@ -76,7 +78,12 @@ jobs:
         config: ${{ fromJSON(github.event_name == 'pull_request' && '["Release"]' || '["Debug", "Release"]') }}
         width: ${{ fromJSON(github.event_name == 'pull_request' && '[2]' || '[1, 2, 4]') }}
     runs-on: ${{ fromJSON(needs.runner.outputs.mac) }}
-    timeout-minutes: 40
+    # About 20 min on the laptop with the shipping-build tests; a re-run on GitHub's Macs that has to run them too
+    # (below) builds both from nothing, about 50.
+    timeout-minutes: 75
+    permissions:
+      actions: read
+      contents: read
     defaults:
       run:
         working-directory: ios
@@ -111,6 +118,7 @@ jobs:
         timeout-minutes: 9
         run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" sim-ready'
       - name: Generate project
+        id: project
         run: xcodegen generate --spec project.yml
       - name: Daily check
         run: |
@@ -132,15 +140,6 @@ jobs:
           else
             exit 1
           fi
-      - name: Stop leftover builds (laptop)
-        if: always() && runner.environment == 'self-hosted'
-        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'
-      - name: Keep the log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: daily-check-log-${{ matrix.config }}-${{ matrix.width }}
-          path: ios/daily.log
       - name: Collect the upload batches the app built
         run: |
           mkdir -p batches
@@ -161,6 +160,48 @@ jobs:
           name: phone-batches-${{ matrix.config }}-${{ matrix.width }}
           path: ios/batches
           if-no-files-found: error
+      # The shipping-build tests (ios-ci `release-collector`), one after the other in this job instead of a second Mac,
+      # when this pull request check got a laptop runner: ios-ci then skips its own (scripts/ci/collector-gate.py). Also
+      # in a re-run on GitHub's Macs after an attempt on the laptop, which ios-ci counted on. They run even if the daily
+      # check failed, so one run shows both results.
+      - name: Does this job run the shipping-build tests
+        id: collector
+        if: github.event_name == 'pull_request' && !cancelled() && steps.project.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" == "self-hosted" ]]; then
+            echo "On a laptop runner: yes (ios-ci skips its own)"; echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          PYTHONPATH="$GITHUB_WORKSPACE/scripts/ci" python3 - <<'PY'
+          import os
+          from macs import ran_on_laptop_before
+          try:
+              earlier = ran_on_laptop_before(os.environ["RUN_ID"], int(os.environ["RUN_ATTEMPT"]))
+          except Exception as error:  # unsure: run them (twice is safe, never is not)
+              earlier = True
+              print(f"Could not read the earlier attempts ({type(error).__name__})")
+          print("An earlier attempt ran on the laptop: yes" if earlier else "On GitHub's Macs: no, ios-ci runs them side by side")
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"run={'true' if earlier else 'false'}\n")
+          PY
+      - name: Verify the shipping collector without diagnostic compilation flags
+        if: steps.collector.outputs.run == 'true' && !cancelled()
+        run: '"$GITHUB_WORKSPACE/scripts/ci/shipping-collector.sh"'
+      - name: Stop leftover builds (laptop)
+        if: always() && runner.environment == 'self-hosted'
+        run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-check-log-${{ matrix.config }}-${{ matrix.width }}
+          path: |
+            ios/daily.log
+            ios/release-collector.log
+          if-no-files-found: ignore
   server:
     needs: check
     strategy:

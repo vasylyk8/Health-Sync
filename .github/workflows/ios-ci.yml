@@ -179,8 +179,35 @@ jobs:
             ios/fastlane/test_output_retry
           retention-days: 14
 
-  release-collector:
+  # Where the shipping-build tests below run for a pull request: inside daily-check's `check` when that check runs for
+  # this change on a laptop runner (one laptop runner instead of two), otherwise here (scripts/ci/collector-gate.py).
+  collector-where:
     needs: runner
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      where: ${{ steps.gate.outputs.where }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+      - id: gate
+        name: Wait for the daily-data check to get a Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 scripts/ci/collector-gate.py
+
+  # Skipped only when collector-where says daily-check runs these tests; runs if collector-where was skipped or failed.
+  release-collector:
+    needs: [runner, collector-where]
+    if: ${{ !cancelled() && needs.runner.result == 'success' && needs.collector-where.outputs.where != 'daily-check' }}
     runs-on: ${{ fromJSON(needs.runner.outputs.mac) }}
     timeout-minutes: 30
     defaults:
@@ -204,15 +231,7 @@ jobs:
         timeout-minutes: 9
         run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" sim-ready'
       - name: Verify the shipping collector without diagnostic compilation flags
-        run: |
-          set -o pipefail
-          # The laptop builds into its runner's own folder (warm from earlier runs); GitHub's Macs use Xcode's default.
-          xcodebuild test -project HealthSync.xcodeproj -scheme HealthSync ${DERIVED_DATA_PATH:+-derivedDataPath "$DERIVED_DATA_PATH"} \
-            -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            -configuration Release ENABLE_TESTABILITY=YES \
-            -only-testing:HealthSyncTests/DailyMetricReadsTests -only-testing:HealthSyncTests/PhoneSyncComparisonTests -only-testing:HealthSyncTests/InitialSyncExperimentsTests -only-testing:HealthSyncTests/DiagnosticSuiteTests \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-            2>&1 | tee release-collector.log | grep -E 'error:|Test Case|Executed|TEST'
+        run: '"$GITHUB_WORKSPACE/scripts/ci/shipping-collector.sh"'
       - name: Stop leftover builds (laptop)
         if: always() && runner.environment == 'self-hosted'
         run: '"$GITHUB_WORKSPACE/scripts/ci/laptop.sh" cleanup'

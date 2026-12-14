@@ -62,6 +62,15 @@ queues there for a runner (two at a time).
   laptop only if a runner is free at that moment). It also moves a run GitHub gave up on ("The job was not acquired by
   Runner"). A run moves only while none of its Mac jobs has started (`test` and `release-collector` move together),
   at most until attempt 8. A run stopped by hand before any Mac job started is moved the same way.
+- **Two Macs per change, not three** (owner, 14 Dec 2026): the laptop has two runners, and a change that touches the
+  sync code used to need three Mac jobs (`ios-ci` `test` and `release-collector`, `daily-check` `check`), so one always
+  waited 5 minutes and moved to a slow GitHub Mac (about 25 min there against 7-10 on the laptop). Now, when the
+  daily-data check gets a laptop runner, it also runs the shipping-build tests (`scripts/ci/shipping-collector.sh`)
+  after its own check, about 17 min in all, and `ios-ci` skips `release-collector`. When the daily-data check runs on
+  GitHub's Macs, or the change has none, `release-collector` runs in `ios-ci` side by side as before (both one after
+  the other on a GitHub Mac would take about 50 min). `ios-ci`'s `collector-where` job (`scripts/ci/collector-gate.py`)
+  waits until the daily-data check has a Mac and decides; when unsure it lets `ios-ci` run them (twice is safe, never
+  is not). A re-run of the daily-data check on GitHub's Macs after an attempt on the laptop runs them too.
 - **Fallback after a failure** (`laptop-fallback.yml`, `scripts/ci/laptop-fallback.py`): a check that fails, times out
   or is stopped on the laptop after it started is re-run once, on GitHub's Macs, and stays there (the watchdog does not
   move it back). The change's other checks stay where they are. Only a pull request's newest commit is re-run. The next
