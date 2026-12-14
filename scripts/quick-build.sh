@@ -6,7 +6,8 @@
 # Prints the errors and test results and exits non-zero when the build or a test failed. Also saves, and prints where:
 #   quick-build-out/<run id>/test-output.log   the full test output: xcodebuild's output from the first test on
 #                                               (print() lines, each failure's message; the build errors with context
-#                                               when nothing was tested), then the test run's console log
+#                                               when nothing was tested). Not the app's own print() lines during
+#                                               screen (UI) tests: Xcode does not record them
 #   quick-build-out/<run id>/screenshots/      the review-* screenshots the tests took, e.g. with
 #                                               HealthSyncUITests/ScreenshotUITests/testConnectionsHub
 # (quick-build-out/ is at the top of the checkout and ignored by git.) Check a changed screen with these screenshots

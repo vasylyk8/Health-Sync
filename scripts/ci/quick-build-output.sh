@@ -5,7 +5,8 @@
 #   REVIEW-END, the same blocks ios-ci prints (scripts/ci/review-shots.py saves them as images);
 # - the full test output between QUICK-LOG-BEGIN and QUICK-LOG-END: xcodebuild's output from the first test on (print()
 #   lines of unit tests, each failure's message), or the build errors with context when nothing was tested, then the
-#   test run's console log from the result bundle.
+#   test run's console log from the result bundle when there is one. The app's own print() lines during screen (UI)
+#   tests are not in either: the app runs as a separate process whose output Xcode does not record.
 # scripts/quick-build.sh saves both. Run from ios/ after the "Build and test" step (build.log, quick.xcresult).
 set -uo pipefail
 
@@ -53,9 +54,10 @@ if len(section) > MAX:
     section = section[-MAX:]
 print("\n".join(section))
 PY
-if [[ -d quick.xcresult ]]; then
+# The result bundle's console log, when Xcode recorded one (none for screen tests on Xcode 27, 14 Dec 2026).
+if [[ -d quick.xcresult ]] && console=$(xcrun xcresulttool get log --path quick.xcresult --type console 2>/dev/null) && [[ -n "$console" ]]; then
   echo "=== Console log of the test run (result bundle):"
-  xcrun xcresulttool get log --path quick.xcresult --type console 2>&1 | tail -n 20000 || true
+  tail -n 20000 <<<"$console"
 fi
 echo "QUICK-LOG-END"
 echo "::$token::"
