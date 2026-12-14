@@ -3,7 +3,7 @@
 # Nolio
 
 - **Direction:** Out
-- **Status:** Applied (14 Dec 2026)
+- **Status:** Redirected: apply through Nolio's app partner program (needs a Nolio account) (14 Dec 2026)
 - **Build order (README §2):** Step 4 (later) #17
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.7
 
@@ -47,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Real-account upload verif
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applied): the owner sent the message in `APPLICATIONS.md` §18.9.
+- 14 Dec 2026 (reply): Nolio asked KROK to create a Nolio account and apply through its app partner program (https://www.nolio.io/customize/?show=27). Owner task.

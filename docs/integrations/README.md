@@ -21,7 +21,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 |---|---|---|---|
 | 1 | [Garmin Connect](garmin.md) | apply for Starter (form on the program overview); ask the Enterprise price; state the AI use | Applied |
 | 2 | [WHOOP](whoop.md) | ask in writing (Dashboard Support page only) whether sending a user's data to their own AI assistant is allowed (terms §4.2), then apply; developers need a WHOOP membership | Applied: support pointed to App Approval (needs a WHOOP device) |
-| 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Applied: written agreement requested (blocked until Oura agrees) |
+| 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Applied: written agreement requested; member support couldn't confirm (blocked until Oura agrees) |
 | 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Applied |
 | 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started |
 | 6 | [Hevy](hevy.md) | ask for written approval of continuous sync and AI use, then create the OAuth app (needs Hevy Pro) | Applied |
@@ -31,7 +31,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 10 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | submit the directory package (only when the owner names it) | Works as a custom connector. Directory package prepared, not submitted |
 | 11 | [Claude (incl. Claude Duet)](ai-claude.md) | submit the directory listing (only when the owner names it) | Works as a custom connector. Submission draft prepared |
 | 12 | [Amazfit (Zepp)](amazfit.md) | apply to Zepp/Amazfit; ask about AI use | Applied |
-| 13 | [Wahoo](wahoo.md) | apply to Wahoo; ask about AI use | Applied |
+| 13 | [Wahoo](wahoo.md) | apply to Wahoo; ask about AI use | Approved: Production app (14 Dec 2026) |
 | 14 | [Ultrahuman](ultrahuman.md) | OAuth app created; wait for Ultrahuman's written OK for AI use | OAuth app created; AI approval requested |
 | 15 | [Runalyze](runalyze.md) | ask for partner (multi-user) access, read and write | Applied |
 | 16 | [Concept2 Logbook](concept2.md) | none: read-only apps need no approval; register a client at build time | Not started (no approval needed) |
@@ -71,7 +71,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Not started | with the first coach-platform approval |
 | 9 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval requested |  |
 | 10 | [Amazfit (Zepp)](amazfit.md) | In | Applied |  |
-| 11 | [Wahoo](wahoo.md) | In | Applied |  |
+| 11 | [Wahoo](wahoo.md) | In | Approved: Production app (14 Dec 2026) | ready in its turn, after the foundation |
 | 12 | [Runalyze](runalyze.md) | In + out | Applied |  |
 | 13 | [ROUVY](rouvy.md) | In | Applied |  |
 | 14 | [COROS](coros.md) | Out | Applied |  |
@@ -92,13 +92,13 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 8 | [File export, cloud drives and iOS Calendar](export-files-cloud-calendar.md) | Out | Not started |  |
 | 9 | [Smashrun](smashrun.md) | Out | Applied |  |
 | 10 | [TrainAsONE](trainasone.md) | Out | Applied |  |
-| 11 | [AI Endurance](ai-endurance.md) | Out | Applied |  |
+| 11 | [AI Endurance](ai-endurance.md) | Out | Declined for now | building its own Apple Health integration |
 | 12 | [Xert](xert.md) | Out | Not started |  |
 | 13 | [Ride with GPS](ride-with-gps.md) | Out | Not started |  |
 | 14 | [Cycling Analytics](cycling-analytics.md) | Out | Applied |  |
 | 15 | [Selfloops](selfloops.md) | Out | Applied |  |
 | 16 | [2PEAK](2peak.md) | Out | Applied |  |
-| 17 | [Nolio](nolio.md) | Out | Applied |  |
+| 17 | [Nolio](nolio.md) | Out | Redirected: apply through Nolio's app partner program | needs a Nolio account (owner) |
 | 18 | [Tredict](tredict.md) | Out | Applied |  |
 | 19 | [Map My Tracks](map-my-tracks.md) | Out | Not started |  |
 | 20 | [MapMyFitness](mapmyfitness.md) | Out | Not started |  |
