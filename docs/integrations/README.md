@@ -1,0 +1,189 @@
+# Integrations: scope and tracker
+
+Every service KROK plans to connect to: data coming **in** (other wearables and apps), data going **out** (training platforms, the Apple Watch) and **AI/MCP** clients. One file per integration says what to build, what the provider allows, what the owner must do, and when it is done.
+
+**Sessions building an integration:** follow the order in §2 unless the owner says otherwise. Read this README, then the integration's file, then any existing doc it links. Before writing code, read the provider's official developer docs and terms (linked in each file where known): the facts here were gathered in December 2026, partly second-hand, and two external audits already corrected several. Keep the file's Status line and Log current, and update its row in §2 in the same PR.
+
+**This repo is public.** Write only KROK's own plans here. Competitor material (their wording, screenshots, user numbers, client IDs, forum posts) stays in the owner's private research, which each file cites by section. Never put tokens, keys, client secrets or health values in these files.
+
+## 1. Status key
+Not started · Owner to apply · Applied · Approved · Building · Live (pilot) · Live · Blocked (reason in the file). An integration with separate read and push parts may give a status for each.
+
+## 2. Build order and tracker
+Four steps. Applications go first because approvals take weeks to months. Each integration file repeats its place in this order. When a status changes, update both the file and its row here.
+
+### Step 1: apply for everything that needs approval (now, all at once)
+Approvals take weeks to months, so every application goes out first, in parallel, most-wanted first. A Claude session drafts each application; the owner sends it.
+
+| # | Integration | Action | Status |
+|---|---|---|---|
+| 1 | [Garmin Connect](garmin.md) | apply for Starter (form on the program overview); ask the Enterprise price; state the AI use | Owner to apply |
+| 2 | [WHOOP](whoop.md) | apply; ask in writing whether sending a user's data to their own AI assistant is allowed (terms §4.2) | Owner to apply (AI permission needed) |
+| 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Blocked: Oura's terms |
+| 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Owner to apply |
+| 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval; confirm `ACTIVITY:WRITE` and `WELLNESS:READ` can be added | Read: built, waiting on Intervals.icu approval. Push: not started |
+| 6 | [Hevy](hevy.md) | apply for an OAuth app; ask for written approval of continuous sync and AI use | Owner to apply |
+| 7 | [Final Surge](final-surge.md) | send the partner request in `docs/FINAL_SURGE.md` | Read: live (web login). Partner request drafted, not sent |
+| 8 | [TrainingPeaks](trainingpeaks.md) | send the updated application in `docs/plans/PLAN_SERVICES_BUILD_PLAN.md` (read, upload, wellness, AI use, 7-day limits) | Partner application not sent |
+| 9 | [Strava](strava.md) | chase the review that lifts the 10-athlete cap and the AI question in `docs/STRAVA.md` | Live (pilot, 10-athlete cap) |
+| 10 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | submit the directory package (only when the owner names it) | Works as a custom connector. Directory package prepared, not submitted |
+| 11 | [Claude (incl. Claude Duet)](ai-claude.md) | submit the directory listing (only when the owner names it) | Works as a custom connector. Submission draft prepared |
+| 12 | [Amazfit (Zepp)](amazfit.md) | apply to Zepp/Amazfit; ask about AI use | Owner to apply |
+| 13 | [Wahoo](wahoo.md) | apply to Wahoo; ask about AI use | Owner to apply |
+| 14 | [Ultrahuman](ultrahuman.md) | apply to the partner programme; ask about AI use | Owner to apply |
+| 15 | [Runalyze](runalyze.md) | ask for partner (multi-user) access, read and write | Owner to apply |
+| 16 | [Concept2 Logbook](concept2.md) | apply for live Logbook API access | Owner to apply |
+| 17 | [ROUVY](rouvy.md) | ask for partner API access | Owner to apply |
+| 18 | [COROS](coros.md) | ask for Open Platform access (workout upload) | Owner to apply |
+| 19 | [Komoot](komoot.md) | ask for partner access (workout upload; reportedly rare for software-only apps) | Owner to apply |
+| 20 | Step-4 workout destinations | ask each for upload API access (a Claude session finds the contact and drafts one email per service) | Not started |
+
+Every application states KROK's AI use plainly: several providers' terms restrict it, and a yes in writing is worth more than a fast approval.
+
+### Step 2: build what needs no approval (while step 1 is pending)
+Most useful first. Item 0 comes before any data-in integration.
+
+| # | Integration | Direction | Status | Note |
+|---|---|---|---|---|
+| 0 | Foundation: storage and duplicates for other sources | In | Not started | See §2a. Required before Polar, Lyfta and every step-3 data-in build |
+| 1 | [Intervals.icu](intervals-icu.md) | In + out | Read: built, waiting on Intervals.icu approval. Push: not started | build push now behind the flag; launch read and push together once approved |
+| 2 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | needs a phone-side plan list first (see file) |
+| 3 | [Polar](polar.md) | In | Not started | after the step 2 foundation (own storage, duplicate rules) |
+| 4 | [Lyfta](lyfta.md) | In | Not started | check Lyfta's terms first; after the foundation |
+| 5 | [Strava](strava.md) | Out | Live (pilot, 10-athlete cap) | small additions only |
+
+### Step 3: build each approved integration as its approval arrives
+If several arrive together, follow this order (most-wanted first). Anything refused moves to Blocked with the reason.
+
+| # | Integration | Direction | Status | Note |
+|---|---|---|---|---|
+| 1 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request drafted, not sent | move to the partner sign-in, then push |
+| 2 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Owner to apply |  |
+| 3 | [WHOOP](whoop.md) | In | Owner to apply (AI permission needed) | only with WHOOP's written OK on AI use |
+| 4 | [Hevy](hevy.md) | In | Owner to apply |  |
+| 5 | [Oura](oura.md) | In | Blocked: Oura's terms | only with Oura's written OK |
+| 6 | [Suunto](suunto.md) | In + out | Owner to apply |  |
+| 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Partner application not sent |  |
+| 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Not started | with the first coach-platform approval |
+| 9 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | Works as a custom connector. Directory package prepared, not submitted | update the setup sheet once the listing is live |
+| 10 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | Works as a custom connector. Submission draft prepared | update the setup sheet once the listing is live |
+| 11 | [Amazfit (Zepp)](amazfit.md) | In | Owner to apply |  |
+| 12 | [Wahoo](wahoo.md) | In | Owner to apply |  |
+| 13 | [Ultrahuman](ultrahuman.md) | In | Owner to apply |  |
+| 14 | [Runalyze](runalyze.md) | In + out | Owner to apply |  |
+| 15 | [Concept2 Logbook](concept2.md) | In | Owner to apply |  |
+| 16 | [ROUVY](rouvy.md) | In | Owner to apply |  |
+| 17 | [COROS](coros.md) | Out | Owner to apply |  |
+| 18 | [Komoot](komoot.md) | Out | Owner to apply |  |
+
+### Step 4: later (low demand, high cost or blocked)
+
+| # | Integration | Direction | Status | Note |
+|---|---|---|---|---|
+| 1 | [Google Health (incl. Fitbit, Pixel Watch)](google-health.md) | In | Not started | needs Google verification before real use |
+| 2 | [Withings](withings.md) | In | Not started |  |
+| 3 | [Airthings](airthings.md) | In | Not started |  |
+| 4 | [Nightscout](nightscout.md) | In | Blocked: KROK doesn't read glucose | blocked: KROK doesn't read glucose |
+| 5 | [Perplexity](ai-perplexity.md) | AI/MCP | Blocked (redirect not allowed) | only if users ask |
+| 6 | [Grok (incl. Grok Bot)](ai-grok.md) | AI/MCP | Blocked | only if users ask |
+| 7 | [MCP registries (Official MCP Registry, Glama, PulseMCP, Smithery)](ai-mcp-registries.md) | AI/MCP | Not listed (not checked) |  |
+| 8 | [File export, cloud drives and iOS Calendar](export-files-cloud-calendar.md) | Out | Not started |  |
+| 9 | [Smashrun](smashrun.md) | Out | Not started |  |
+| 10 | [TrainAsONE](trainasone.md) | Out | Not started |  |
+| 11 | [AI Endurance](ai-endurance.md) | Out | Not started |  |
+| 12 | [Xert](xert.md) | Out | Not started |  |
+| 13 | [Ride with GPS](ride-with-gps.md) | Out | Not started |  |
+| 14 | [Cycling Analytics](cycling-analytics.md) | Out | Not started |  |
+| 15 | [Selfloops](selfloops.md) | Out | Not started |  |
+| 16 | [2PEAK](2peak.md) | Out | Not started |  |
+| 17 | [Nolio](nolio.md) | Out | Not started |  |
+| 18 | [Tredict](tredict.md) | Out | Not started |  |
+| 19 | [Map My Tracks](map-my-tracks.md) | Out | Not started |  |
+| 20 | [MapMyFitness](mapmyfitness.md) | Out | Not started |  |
+| 21 | [SportTracks](sporttracks.md) | Out | Not started |  |
+| 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Not started |  |
+| 23 | [Train xHale](xhale.md) | Out | Not started |  |
+| 24 | [Manus](ai-manus.md) | AI/MCP | Blocked |  |
+| 25 | [Muse](ai-muse.md) | AI/MCP | Blocked |  |
+| 26 | [Notion Custom Agents](ai-notion-agents.md) | AI/MCP | Blocked |  |
+| 27 | [Developer agents (Codex, Claude Code, Cursor, Gemini CLI, OpenClaw, Hermes Agent)](ai-developer-agents.md) | AI/MCP | Blocked |  |
+| 28 | [Instinct and Hark](ai-instinct-hark.md) | AI/MCP | Blocked |  |
+| 29 | [Gemini](ai-gemini.md) | AI/MCP | Works via link; owner on Google's Connected Apps waitlist | nothing to build; wait for Google's listing |
+
+## 2a. Foundation before any data-in integration (step 2, item 0)
+KROK's storage was built for one writer: the iPhone's Apple Health. Data from another source must not go into those tables:
+- The phone's history check (`finishReconcile` in `firebase/functions/src/jobs/maintenance.ts`) deletes workouts the phone didn't re-send, so a cloud source's workouts there would be deleted.
+- Daily rows are keyed by date with no source, and compaction keeps one row per date, so a cloud source's day would overwrite or erase the Apple Health day.
+- Hourly values are summed per period, so a second source's steps would be added on top.
+
+Before the first data-in build, one PR must:
+1. Define in `docs/DATA_CONTRACT.md` a separate storage area per provider (its own types or collections, never touched by the phone's reconcile, compaction or daily merge), deleted on disconnect and account deletion.
+2. Keep every AI tool's answer source-labelled: Apple Health stays the default, provider values come back as that provider's own metrics, never merged into Apple Health totals.
+3. Fix the duplicate-workout rules (`firebase/functions/src/query/dedupe.ts` and the separate grouping in `src/readiness/features.ts`): today any source name containing "watch" counts as an Apple Watch (Pixel Watch, ScanWatch...), activities must match by exact name ("Strength" vs "Traditional Strength Training" fails), and the detail score ignores sets and splits. Define per field which copy wins (Apple Watch first, then the direct provider, then a provider's Apple Health copy), attach strength sets to the Apple Health workout instead of choosing between them, and decide what happens when one recording overlaps two.
+4. Tests for all of the above with two and three overlapping sources.
+
+## 3. Shared checklist (every integration)
+Copy the items that apply into the PR description and tick them.
+
+**Permission and terms**
+- [ ] The provider's terms read in full. Sending the user's data to the user's own AI assistant is allowed, or the provider said yes in writing (file it). Several providers restrict exactly this (WHOOP, Oura, Hevy, Strava, Garmin, Google).
+- [ ] Upstream rules respected: records a provider got from another service (Strava stubs on Intervals.icu, Garmin data on a coach platform) follow that service's rules, and are dropped if their use with AI isn't allowed.
+
+**Server**
+- [ ] Credentials (OAuth tokens, pasted keys, user URLs) encrypted with a dedicated Cloud KMS key and a unique `KmsCrypter` purpose string (the default in `firebase/functions/src/finalsurge/crypto.ts` is Final Surge's), bound to the uid, never logged. Key, decrypt-only service account, client secret and Firestore TTLs created in `scripts/tasks/provision.sh`.
+- [ ] OAuth: single-use `state` stored hashed; PKCE S256 where the provider supports it; in-app sign-in sheet with the `krok-connect` callback and a Hosting rewrite in `firebase/firebase.json` (pattern: `docs/INTERVALS.md`). Ask only for scopes used by features that ship at the same time as the connection; never `email`, `profile` or `personal` scopes (KROK's App Store privacy answers say no contact info is collected).
+- [ ] Sync: provider push where offered, otherwise a scheduled poll with backoff; history import paced under the provider's limits; handle edits, deletions and revoked access (show "Reconnect").
+- [ ] Feature flag in `scripts/tasks/deploy.sh`, off by default. Today a flag only hides the connect option and existing connections keep syncing; say in the PR whether this flag also stops syncing.
+- [ ] Problems logged as `<provider> problem` lines with an alert in `scripts/tasks/monitoring.sh` and `docs/ALERTS.md`.
+- [ ] Disconnect revokes the token at the provider, deletes the credentials and deletes every record imported from that provider. Account deletion does the same (`purgeDeps.beforeDelete` in `firebase/functions/src/index.ts`), never for the reviewer account.
+
+**Data correctness (KROK's first priority)**
+- [ ] Data-in: the §2a foundation exists. New data described in `docs/DATA_CONTRACT.md` with a field-by-field mapping (units, HRV type: KROK's `hrv` is SDNN, many providers give RMSSD; which date a night's sleep belongs to) and, where it is a metric, `shared/coverage.json`.
+- [ ] Every row keeps its source. Never add readings from different sources together; the Apple Watch keeps winning for steps, distance and energy.
+- [ ] Provider values passed through with their own names and units; no invented scores.
+- [ ] Never read or store what the privacy policy rules out: ECG, reproductive health, glucose, insulin, blood pressure, medications.
+- [ ] In + out services: tag KROK uploads (for example external id `krok-<workoutId>`) and ignore them when reading back, so nothing loops.
+- [ ] Data-out: never send a workout the destination already has (from the user's watch syncing directly, or from Strava); check by start time before sending. Reuse the Strava delivery states, not its overlap rule (that only knows Strava).
+- [ ] If the iPhone reads new data, bump `dailyVersion` / `hourlyVersion` in `ios/HealthSync/Sync/SyncEngine.swift`.
+
+**AI tools**
+- [ ] MCP tool descriptions stay service-neutral and say where each value came from.
+- [ ] New or changed tools: ChatGPT's app review fixes the tool list, so changing it needs a re-review (see `docs/submission/`).
+- [ ] A tool that changes anything outside KROK (sending a workout) is a write tool: annotations, consent text, the terms of service ("read-only") and directory reviews must be updated first (owner decision).
+
+**Review account, synthetic monitor and evals**
+- [ ] The reviewer account (`krok-reviewer-directory`) gets sample data for the new source (`firebase/functions/scripts/prepare-reviewer.mjs`, checked by `verify-reviewer-dataset.mjs`). Its reseed must only replace that provider's sample (today it wipes all planned workouts). Never delete or purge the account.
+- [ ] The synthetic monitor is never offered a live connection. If a weekly eval question needs the new data, seed fixed sample records for it on the synthetic user (`scripts/synthetic/`), since evals run against that user.
+- [ ] Unit tests with recorded (fake) provider responses; no real credentials in tests.
+
+**iPhone**
+- [ ] Mockup on the KROK mockups canvas first (`design/mockups/README.md`), then the build.
+- [ ] Screenshot added to `ios/HealthSyncUITests/ScreenshotUITests.swift`; owner OKs the screenshots before merge.
+- [ ] Sign-in opens the provider's own page; KROK never asks for another service's password.
+- [ ] Data-out from the phone: one upload queue shared by all destinations (iOS gives background work only seconds).
+
+**Legal and listings**
+- [ ] Privacy policy, DPIA and HealthKit-sharing text in `docs/legal/` name the service, the data and, for providers outside the EU, the transfer; owner approves the wording. Push integrations also update the Health permission text in `ios/project.yml`.
+- [ ] App Review notes and AI-directory listing text updated if the data category is new.
+
+**Done**
+- [ ] Checked in production with a real account of the service (say which checks were not done).
+- [ ] Integration file: Status and Log updated; row in §2 updated.
+
+## 4. Out of scope for now
+Seen in the research, deliberately without a file. Add one if the owner asks.
+
+| Item | Why not now |
+|---|---|
+| Dexcom and other glucose sources | KROK doesn't read glucose (privacy policy) |
+| Lab results | Not in KROK's data contract; sensitive |
+| Importing FIT/ZIP activity files | Possible later; most users' workouts already reach Apple Health |
+| Hammerhead bike computers | Small audience; check after Wahoo |
+| Guides for apps that only write to Apple Health | Their data already reaches KROK; a help page, not an integration |
+| Developer API, webhooks or CLI for users | Not a user request yet |
+
+## 5. New integration file
+Copy `TEMPLATE.md`, fill every section (write "None" rather than leaving one out), add a row in §2. AI-client files use a short form: Goal, Scope and steps, Open decisions, Definition of done, Log.
+
+## 6. Evidence
+The owner keeps private research behind these files: how other apps connect to each service, the sign-in and consent screens seen, the limits they state, and the wording they show users. Each file cites the section. Facts that matter for the build are already copied here; ask the owner for access if a session needs the source.

@@ -30,16 +30,25 @@ Lets a KROK user connect Final Surge so their AI assistant can see the workouts 
 - Turn off for everyone: set `FINAL_SURGE_ENABLED=false` in the deploy environment and redeploy. Existing connections keep syncing until users disconnect.
 
 ## Partner request (owner sends from support@2ndopinions.ai)
-Subject: Read-only Final Surge integration for KROK
+Why this ask: Final Surge already runs an official partner sign-in on `log.finalsurge.com` for at least one other iPhone app, which also sends Final Surge completed workouts and optional daily wellness values. KROK asks for the same kind of access, so it can drop the stored password.
+
+Subject: Partner access for KROK, the same authorization HealthFit uses
 
 > Hi Final Surge team,
 >
-> I'm building KROK, an iPhone app that helps athletes review the workouts Apple Health recorded. We'd like athletes to authorize KROK to read their Final Surge plans so they can see upcoming sessions and compare them with what they actually did.
+> I'm building KROK, an iPhone app that keeps an athlete's Apple Watch workouts in sync and lets them ask Claude or ChatGPT about their training. Many of our athletes follow a coach's plan on Final Surge.
 >
-> Do you offer a supported partner API or export feed with revocable, read-only access to scheduled workout dates, structured steps and targets, athlete-visible coach notes, and plan revisions? We'd like to start with one consenting athlete. Could you share the available fields, rate limits, sandbox options, and terms for showing that data to the athlete through Claude or ChatGPT when they explicitly opt in?
+> I noticed HealthFit connects through your "Login to authorize Final Surge access" page. Could KROK get the same partner access? We'd like athletes to authorize KROK on your page (no password ever reaching us), with:
+>
+> 1. Read: their scheduled workouts (date, structured steps and targets, coach notes the athlete can see) and changes to them, so the athlete can compare the plan with what they actually ran.
+> 2. Write: their completed Apple Watch workouts as FIT files, so the coach sees them next to the plan.
+> 3. Optional, if useful to coaches: daily wellness values from Apple Health (resting heart rate, HRV), only when the athlete turns it on.
+>
+> Access would be revocable by the athlete at any time on either side. Could you share the documentation, rate limits, any test account, and your terms, including for showing plan data to the athlete through an AI assistant when they explicitly opt in? We're happy to start with a handful of consenting athletes.
 >
 > Thanks,
 > KROK
+> support@2ndopinions.ai
 
 ## Tool wording is service-neutral
 The plan tools (`get_planned_workouts`, `compare_plan_to_actual`, `compare_workout_intervals`) describe "the training-plan services the user connected" without naming any service, and every returned plan says which service it came from. Another plan service can be added behind the same tools with no change to their names, descriptions or inputs, so once ChatGPT has approved this wording, a new service needs no new review. The same applies to `assess_race_readiness`: its wording is distance-neutral and the server decides which distances it supports (currently marathons; others return `unsupported_distance`).

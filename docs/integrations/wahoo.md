@@ -1,0 +1,48 @@
+<!-- Scope file. Keep the Status line and Log current; see docs/integrations/README.md. -->
+
+# Wahoo
+
+- **Direction:** In
+- **Status:** Owner to apply (14 Dec 2026)
+- **Build order (README §2):** Step 1 (apply now) #13: apply to Wahoo; ask about AI use; Step 3 (build once approved) #12
+- **Evidence:** the owner's private integrations research (ask the owner for access), §3.12
+
+## Goal
+Rides with power and FIT, zones and training plans from Wahoo.
+
+## What KROK reads
+Workouts with FIT, power/heart-rate zones, plans (`plans_read`).
+
+## What KROK sends
+Check whether Wahoo accepts planned workouts (not researched).
+
+## Sign-in and consent
+OAuth at `api.wahooligan.com/oauth/authorize` behind a SAML login; scopes `user_read workouts_read power_zones_read plans_read offline_data`.
+
+## Provider API (verify on the official developer docs before building)
+Notifications. Cloud records only (not KICKR or sensors directly).
+
+## Access and owner tasks
+Wahoo approval workflow.
+
+## Risks and terms
+Approval.
+
+## Duplicates and precedence
+Never add Wahoo and Apple Health copies.
+
+## AI tools
+Workout rows; plans through the service-neutral plan tools.
+
+## iPhone screens (mockup first)
+Connect sheet.
+
+## Definition of done
+Every item of the shared checklist (README §3), plus: Approval; real-user verification.
+
+## Open decisions
+- None recorded yet. Add any product choice the owner must make before building.
+
+## Log
+- 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).

@@ -23,6 +23,7 @@ iPhone (workouts + raw streams + daily rows → durable outbox) → Storage inco
 | Path | Contents |
 |---|---|
 | `docs/DATA_CONTRACT.md` | Upload format, storage layout, correctness rules (the source of truth) |
+| `docs/integrations/` | Scope, tracker and build order for every planned integration (wearables in, training platforms out, AI clients). Start at its README |
 | `docs/COVERAGE_MATRIX.md`, `shared/coverage.json` | What is read from HealthKit (workout streams, daily metrics), shared by app and server |
 | `ios/` | SwiftUI app (XcodeGen `project.yml`, fastlane). `bundle exec fastlane test` runs everything on a simulator |
 | `firebase/functions/` | TypeScript server. `npm test` (unit), `npm run test:emulator` (Firebase emulators), `npx tsx bench/bench.ts` |
