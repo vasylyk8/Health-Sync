@@ -4,7 +4,7 @@ Every application and access request KROK needs, ready to send. The owner sends 
 
 Routes were checked on each provider's own site on 14 Dec 2026. Where a route was not found, the section says so. When a provider answers, record the answer in its scope file's Log and move its status (README §1).
 
-**Fill in yourself (kept out of this public repo):** contact name, job title, postal address, and KROK's App Store link where a form asks for it. Never paste health data, tokens or passwords into any form.
+**Fill in yourself (kept out of this public repo):** contact name, job title and postal address where a form asks for them. KROK's App Store link: https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913. Never paste health data, tokens or passwords into any form.
 
 ## Checklist for the owner (most-wanted first)
 
@@ -18,7 +18,7 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 | 6 | Hevy | email pavel@hevyapp.com, then [developers.hevy.com/apps](https://developers.hevy.com/apps) | Send §6 first; create the OAuth app after a yes | Hevy Pro on KROK's Hevy account (needed to create an app) |
 | 7 | Final Surge | email info@finalsurge.com | Send §7 | None |
 | 8 | TrainingPeaks | [API request form](https://api.trainingpeaks.com/request-access) | Fill the form with §8 (they say they are not taking new partners right now but still accept the form) | None |
-| 9 | Strava | Strava developer account | Send the question in `docs/STRAVA.md` if not sent yet; the capacity review only once about 8 athletes are connected | None |
+| 9 | Strava | Strava developer account | Send §9 if not sent yet; the capacity review only once about 8 athletes are connected | None |
 | 10 | Amazfit (Zepp) | email developer@zepp.com | Send §10 | None |
 | 11 | Wahoo | [developers.wahooligan.com/sso_login](https://developers.wahooligan.com/sso_login) → request a Cloud API app | Fill the request with §11 | A Wahoo account |
 | 12 | Ultrahuman | [ultrahuman.com/partners](https://www.ultrahuman.com/partners) | Send §12 through the form | None |
@@ -80,7 +80,9 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 **Message:**
 > Hi WHOOP team,
 >
-> [About KROK, first two paragraphs]
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
 >
 > We'd love to add WHOOP. Members would connect through WHOOP's own OAuth page (recovery, cycles, workouts, sleep and body measurements; no profile), and could then ask their assistant how their recovery, strain and sleep relate to their training, with every number credited to WHOOP. It's read-only and member-initiated: the assistant sees WHOOP data only when the member asks a question, after an explicit opt-in that names the AI company, and KROK never uses WHOOP data to build or train any model.
 >
@@ -101,7 +103,9 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 
 > Hello Oura API team,
 >
-> [About KROK, first two paragraphs]
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
 >
 > Oura members would love to see their readiness, sleep and activity next to their workouts. We'd like to offer an Oura connection through Oura's own OAuth page (daily, heartrate, workout, session, spo2, tag, heart_health; never email or personal), with every value credited to Oura.
 >
@@ -117,7 +121,9 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 **Where:** [Become a Suunto Partner form](https://survey.alchemer.eu/s3/90553908/PARTNER-Become-a-Suunto-Partner). It includes the API agreement. Suunto reviews weekly, at most two weeks. Apply as 2ndOp Inc; list only your own address as developer.
 
 **Application text:**
-> [About KROK, first two paragraphs]
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
 >
 > Suunto athletes are exactly the people who want deep answers about their training. With Suunto connected, they could ask their assistant about their Suunto workouts (FIT files with laps, heart rate and routes), sleep, recovery and daily activity, with every number credited to Suunto. Later, athletes could also choose to send workouts recorded on an Apple Watch to their Suunto account, so their training history in Suunto stays complete. Read access is member-initiated, and uploads are tagged so nothing is ever duplicated.
 >
@@ -148,7 +154,9 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 
 > Hi Pavel,
 >
-> [About KROK, first two paragraphs]
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
 >
 > Strength athletes log their training in Hevy, but Apple Health only receives a generic strength workout, so their assistant can't see what they actually lifted. A Hevy connection would let them ask "how has my squat progressed?" or "am I recovering between push days?", with every set credited to Hevy. KROK isn't a workout tracker and doesn't compete with Hevy: we'd read workouts, exercise templates and body measurements only (no profile scope, nothing written back, nothing posted anywhere), link each Hevy session to the matching Apple Health workout, and keep Hevy data out of any cross-user analytics.
 >
@@ -182,7 +190,7 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 **Where:** [api.trainingpeaks.com/request-access](https://api.trainingpeaks.com/request-access). The page says new partners are paused but forms are kept for when they reopen.
 
 **Fields:**
-- Company: 2ndOp Inc · Company website: https://krok-1d60a.web.app/support · Project: KROK · Project website/App Store URL: KROK's App Store link
+- Company: 2ndOp Inc · Company website: https://krok-1d60a.web.app/support · Project: KROK · Project website/App Store URL: https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
 - Industry: **General Endurance Sports** · Category: **Software**
 - Primary objective: **Push completed workouts to TrainingPeaks**
 - Role of TrainingPeaks: **TrainingPeaks will be the main training hub**
@@ -194,14 +202,33 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 Why these answers: they put what TrainingPeaks gains first (complete Apple Watch data in the athlete's calendar, with TrainingPeaks as the hub and coaches at the centre), which is also true of how KROK would use it.
 
 **Tell us about your project:**
-> [About KROK, first two paragraphs]
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
 
 **How you would use the API:**
 > KROK gets an athlete's complete Apple Watch training into TrainingPeaks, so their coach sees every session and daily recovery in one place. An athlete connects TrainingPeaks in KROK through your OAuth page; KROK then (1) uploads completed Apple Watch workouts as FIT files, (2) when the athlete turns it on, uploads daily resting heart rate, HRV and SpO2, and (3) reads the coach's planned workouts so the athlete's own assistant can help them understand and stick to the plan. TrainingPeaks stays the training hub: we never change the plan. Plan data is shown only to the athlete's assistant when they ask, and never used to train AI models. We'd like to discuss how long planned workouts may be kept, since athletes compare a few weeks of plan with what they did.
 
 ## 9. Strava
 
-Nothing new to write: `docs/STRAVA.md` holds the question to Strava and the capacity-review answers. Send the question now if it hasn't gone out; send the capacity review only when about 8 athletes are connected.
+**Where:** Strava's developer contact (from the Strava account that owns KROK's API app). Send only if it hasn't gone out yet. The capacity review (form and answers in `docs/STRAVA.md`) goes later, when about 8 athletes are connected.
+
+**Subject:** Write-only upload integration for KROK: policy questions
+
+> Hello Strava developer team,
+>
+> We build KROK, an iPhone app (EU-hosted) that mirrors a person's own Apple Health workouts so they can ask an AI assistant of their choice about their training. We would like to add a write-only Strava feature: the athlete connects Strava with scope `activity:write` only, and KROK uploads FIT files built on the phone from workouts other apps wrote to Apple Health (Strava's Apple Health import skips them). We never call read endpoints, and nothing Strava returns reaches any AI. Our questions:
+>
+> 1. Is this write-only use allowed under API Policy §§5.2, 5.3 and 5.16, given that the rest of our app gives AI assistants access to the athlete's Apple Health data (not Strava data)?
+> 2. May we keep our own delivery record (our workout id and the time we handed it to Strava) beyond 7 days? Upload ids and statuses Strava returns are deleted within 7 days.
+> 3. May we report aggregate counts of upload outcomes (processed, duplicate, error) in our internal product analytics?
+> 4. When the Strava app writes activities into Apple Health and the athlete shares Apple Health with KROK, is that data "Strava Data" under §5.3? We never upload it back to Strava.
+> 5. Does the athlete deauthorization webhook fire for applications that hold only `activity:write`?
+> 6. What is the review path to go beyond 10 athletes for an upload-only integration?
+> 7. We set each uploaded activity's title (e.g. "Long Run · 22.0 km") and add one line to its description such as "🐊 Synced with KROK: Longest run since 12 Aug.", computed from the athlete's own Apple Health data (no Strava data, no links). Is this acceptable under §5.12 and your brand guidelines?
+>
+> Thank you,
+> KROK (support@2ndopinions.ai)
 
 ## 10. Amazfit (Zepp)
 
@@ -211,7 +238,9 @@ Nothing new to write: `docs/STRAVA.md` holds the question to Strava and the capa
 
 > Hello Zepp team,
 >
-> [About KROK, first two paragraphs]
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
 >
 > We'd like to offer Amazfit owners a direct connection. With it, they could ask their assistant how their sleep, HRV, heart rate, steps and workouts relate to their training, with every value credited to Amazfit, which makes their device even more useful to them. We'd connect through Zepp's own sign-in, read-only.
 >
@@ -227,7 +256,9 @@ Nothing new to write: `docs/STRAVA.md` holds the question to Strava and the capa
 **Scopes:** `user_read`, `workouts_read`, `power_zones_read`, `plans_read`, `offline_data`.
 
 **Description:**
-> [About KROK, first two paragraphs]
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
 >
 > With Wahoo connected, riders could ask their assistant about their rides, power and heart-rate zones and how their training matched their Wahoo plan, with every number credited to Wahoo. Read-only and rider-initiated; nothing is written to Wahoo. We'd be glad to promote the connection to our members.
 
@@ -235,9 +266,14 @@ Nothing new to write: `docs/STRAVA.md` holds the question to Strava and the capa
 
 **Where:** [ultrahuman.com/partners](https://www.ultrahuman.com/partners) (could not be opened from here; use the contact it offers, or support@ultrahuman.com).
 
-> [About KROK, first two paragraphs]
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
 >
 > Ring wearers love asking how sleep and recovery affect their training. We'd like an OAuth client for the UltraSignal API so Ultrahuman members can let their assistant read their sleep, HRV, resting heart rate, recovery, skin temperature and movement, with every value credited to Ultrahuman. (We don't read glucose or blood test data.) How do we register as a partner?
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai
 
 ## 13. Runalyze
 
@@ -262,9 +298,14 @@ No application. Concept2's documentation says read-only apps can use the live Lo
 
 **Where:** [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) (no partner or developer page was found).
 
-> [About KROK, first two paragraphs]
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
 >
 > We'd like partner API access so ROUVY riders can connect their account in KROK (ROUVY's own consent page; read profile and activities only) and ask their assistant about their indoor rides and FTP, credited to ROUVY. Who should we talk to about partner access?
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai
 
 ## 16. COROS
 
@@ -286,34 +327,213 @@ No application. Concept2's documentation says read-only apps can use the live Lo
 **Where:** [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829).
 
 > KROK is an iPhone app by 2ndOp Inc that keeps an athlete's Apple Health workouts in sync and lets them ask their own AI assistant about their training. Members who hike and ride with an Apple Watch would love to see those adventures in Komoot too. We'd like partner access to upload their completed hikes and rides to their Komoot account (tour-upload scope only, with their consent), with Komoot credited as the home of their adventures. Is this possible?
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai
 
 ## 18. Workout destinations (step 4)
 
-One short message each. Most of these only receive workouts, so the AI question matters less, but the message still says what KROK is. Template (replace `<Service>`):
+Step 4 ("later"): send these after rows 1–17, or wait for user demand. Each message is complete; copy it as it is.
 
-> Hello `<Service>` team,
+### 18.1 Smashrun
+
+**Where:** Self-serve: log in at [api.smashrun.com](https://api.smashrun.com) with a Smashrun account to get API access. Send the message only if you'd like to introduce KROK; questions to hi@smashrun.com.
+
+**Subject:** API access for KROK: send Apple Watch workouts to Smashrun
+
+> Hello Smashrun team,
 >
-> KROK is a free iPhone app by 2ndOp Inc (Toronto, Canada). It keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with `<Service>`, and we'd love to help them keep their `<Service>` history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated. Could we get API access for this? We'd be happy to promote the connection to our members.
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with Smashrun, and we'd love to help them keep their Smashrun history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
 >
 > Thanks,
-> KROK · support@2ndopinions.ai
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
 
-| Service | Where | Note |
-|---|---|---|
-| Smashrun | [api.smashrun.com](https://api.smashrun.com) → log in to get API access | Self-serve with a Smashrun account; questions to hi@smashrun.com |
-| TrainAsONE | trainasone.com contact page | No public API page found; the site blocked automated reading |
-| AI Endurance | [aiendurance.com/en/contact](https://aiendurance.com/en/contact) | Their Partner API page says to contact them to register an app |
-| Xert | Xert account → Integrations → Partner Apps | Self-serve with a free Xert account (per their API docs) |
-| Ride with GPS | [ridewithgps.com/api/api_clients](https://ridewithgps.com/api/api_clients) | Self-serve API client with a Ride with GPS account |
-| Cycling Analytics | [cyclinganalytics.com/contact](https://www.cyclinganalytics.com/contact) | No developer page found |
-| Selfloops | [selfloops.com/contact.html](https://www.selfloops.com/contact.html) | No developer page found |
-| 2PEAK | [2peak.com contact](https://2peak.com/2peak/contact.php) | No developer page found |
-| Nolio | [nolio.io/contact](https://www.nolio.io/contact/) | Has a developer page (French); ask for API access |
-| Tredict | info@tredict.com | API page needs a login |
-| Map My Tracks | [mapmytracks.com/contact](https://www.mapmytracks.com/contact) | API page needs a login |
-| MapMyFitness | [developer.mapmyfitness.com/requestkey](https://developer.mapmyfitness.com/requestkey) | Key request form; licensing questions to partner-support@mapmyfitness.com |
-| SportTracks | api@sporttracks.mobi | Their developer page says to email for client credentials |
-| DC Rainmaker Analyzer | [dcrainmaker.com/contact](https://www.dcrainmaker.com/contact) | No developer page found |
-| Train xHale | support@trainxhale.com | No developer page found |
+### 18.2 TrainAsONE
 
-These are step 4 ("later"): send them after rows 1–17, or not at all if the owner prefers to wait for user demand.
+**Where:** trainasone.com contact page (no public API page found; the site blocks automated reading).
+
+**Subject:** API access for KROK: send Apple Watch workouts to TrainAsONE
+
+> Hello TrainAsONE team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with TrainAsONE, and we'd love to help them keep their TrainAsONE history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.3 AI Endurance
+
+**Where:** [aiendurance.com/en/contact](https://aiendurance.com/en/contact) (their Partner API page says to contact them to register an app).
+
+**Subject:** API access for KROK: send Apple Watch workouts to AI Endurance
+
+> Hello AI Endurance team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with AI Endurance, and we'd love to help them keep their AI Endurance history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.4 Xert
+
+**Where:** Self-serve: in a free Xert account, Integrations → Partner Apps. No message needed.
+
+### 18.5 Ride with GPS
+
+**Where:** Self-serve: [ridewithgps.com/api/api_clients](https://ridewithgps.com/api/api_clients) with a Ride with GPS account. No message needed.
+
+### 18.6 Cycling Analytics
+
+**Where:** [cyclinganalytics.com/contact](https://www.cyclinganalytics.com/contact).
+
+**Subject:** API access for KROK: send Apple Watch workouts to Cycling Analytics
+
+> Hello Cycling Analytics team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with Cycling Analytics, and we'd love to help them keep their Cycling Analytics history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.7 Selfloops
+
+**Where:** [selfloops.com/contact.html](https://www.selfloops.com/contact.html).
+
+**Subject:** API access for KROK: send Apple Watch workouts to Selfloops
+
+> Hello Selfloops team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with Selfloops, and we'd love to help them keep their Selfloops history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.8 2PEAK
+
+**Where:** [2peak.com contact](https://2peak.com/2peak/contact.php).
+
+**Subject:** API access for KROK: send Apple Watch workouts to 2PEAK
+
+> Hello 2PEAK team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with 2PEAK, and we'd love to help them keep their 2PEAK history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.9 Nolio
+
+**Where:** [nolio.io/contact](https://www.nolio.io/contact/).
+
+**Subject:** API access for KROK: send Apple Watch workouts to Nolio
+
+> Hello Nolio team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with Nolio, and we'd love to help them keep their Nolio history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.10 Tredict
+
+**Where:** email info@tredict.com.
+
+**Subject:** API access for KROK: send Apple Watch workouts to Tredict
+
+> Hello Tredict team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with Tredict, and we'd love to help them keep their Tredict history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.11 Map My Tracks
+
+**Where:** [mapmytracks.com/contact](https://www.mapmytracks.com/contact).
+
+**Subject:** API access for KROK: send Apple Watch workouts to Map My Tracks
+
+> Hello Map My Tracks team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with Map My Tracks, and we'd love to help them keep their Map My Tracks history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.12 MapMyFitness
+
+**Where:** [developer.mapmyfitness.com/requestkey](https://developer.mapmyfitness.com/requestkey) (paste the message as the app description; licensing questions to partner-support@mapmyfitness.com).
+
+**Subject:** API access for KROK: send Apple Watch workouts to MapMyFitness
+
+> Hello MapMyFitness team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with MapMyFitness, and we'd love to help them keep their MapMyFitness history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.13 SportTracks
+
+**Where:** email api@sporttracks.mobi (their developer page says to email for client credentials).
+
+**Subject:** API access for KROK: send Apple Watch workouts to SportTracks
+
+> Hello SportTracks team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with SportTracks, and we'd love to help them keep their SportTracks history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.14 DC Rainmaker Analyzer
+
+**Where:** [dcrainmaker.com/contact](https://www.dcrainmaker.com/contact).
+
+**Subject:** API access for KROK: send Apple Watch workouts to DC Rainmaker Analyzer
+
+> Hello DC Rainmaker Analyzer team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with DC Rainmaker Analyzer, and we'd love to help them keep their DC Rainmaker Analyzer history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+### 18.15 Train xHale
+
+**Where:** email support@trainxhale.com.
+
+**Subject:** API access for KROK: send Apple Watch workouts to Train xHale
+
+> Hello Train xHale team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that keeps a person's Apple Health workouts in sync on a private EU server and lets them ask their own AI assistant (Claude, ChatGPT or Gemini) about their training. Some of our members train with Train xHale, and we'd love to help them keep their Train xHale history complete by sending their Apple Watch workouts there automatically as FIT files, through your own sign-in page and with their consent. Uploads are tagged so nothing is ever duplicated.
+>
+> Could we get API access for this? We'd be happy to promote the connection to our members.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
