@@ -300,6 +300,8 @@ struct HomePullToRefresh: ViewModifier {
     @EnvironmentObject var model: AppModel
     let statusLineSpinner: Bool
     @State private var armed = true
+    @State private var maxPulled: CGFloat = -999
+    @State private var lastPulled: CGFloat = -999
 
     /// How far the page has to be pulled down to start a check.
     static let threshold: CGFloat = 70
@@ -308,7 +310,14 @@ struct HomePullToRefresh: ViewModifier {
         if statusLineSpinner {
             content
                 .coordinateSpace(name: "homePull")
+                .overlay(alignment: .bottomLeading) {
+                    if ProcessInfo.processInfo.arguments.contains("-pullDebug") {
+                        Text("pull \(Int(maxPulled)) \(Int(lastPulled))").font(.caption).accessibilityIdentifier("pullDebug")
+                    }
+                }
                 .onPreferenceChange(PullOffsetKey.self) { pulled in
+                    lastPulled = pulled
+                    maxPulled = max(maxPulled, pulled)
                     if armed, pulled > Self.threshold, !model.pulling {
                         armed = false
                         Haptics.soft()
