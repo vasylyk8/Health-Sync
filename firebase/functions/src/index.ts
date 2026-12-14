@@ -292,8 +292,8 @@ function wrap<T>(fn: (req: CallableRequest) => Promise<T>) {
   };
 }
 
-// 256MiB ran out of memory on getStatus and recordProductEvent (2026-12-12/13); 512MiB for every app call, billed only while one runs.
-const callableOpts = { enforceAppCheck: ENFORCE_APP_CHECK, memory: '512MiB' as const };
+// 256MiB ran out of memory on getStatus and recordProductEvent (2026-12-12/13); 1GiB for every app call, billed only while one runs.
+const callableOpts = { enforceAppCheck: ENFORCE_APP_CHECK, memory: '1GiB' as const };
 
 export const registerDevice = onCall(callableOpts, wrap((req) => account.registerDevice(deps().db, uidOf(req), (req.data as { tz?: unknown })?.tz)));
 
