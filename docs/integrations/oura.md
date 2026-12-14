@@ -4,7 +4,7 @@
 
 - **Direction:** In
 - **Status:** Applied: written agreement requested (blocked until Oura agrees) (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #3: ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server); Step 3 (build once approved) #5: only with Oura's written OK
+- **Build order (README §2):** Step 1 (apply now) #3: ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server); Step 3 (build once approved) #6: only with Oura's written OK
 - **Official docs (start here):** https://cloud.ouraring.com/v2/docs · terms https://cloud.ouraring.com/legal/api-agreement
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.2
 
@@ -50,3 +50,4 @@ Every item of the shared checklist (README §3), plus: Oura's written OK for KRO
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §3; route checked on the provider's site.
 - 14 Dec 2026: Request for a written agreement sent to api-support@ouraring.com. Waiting on Oura.
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #6.

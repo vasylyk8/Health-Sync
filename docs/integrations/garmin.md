@@ -4,7 +4,7 @@
 
 - **Direction:** In (+ out: workouts to the watch)
 - **Status:** Applied (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #1: apply for Starter (form on the program overview); ask the Enterprise price; state the AI use; Step 3 (build once approved) #2
+- **Build order (README §2):** Step 1 (apply now) #1: apply for Starter (form on the program overview); ask the Enterprise price; state the AI use; Step 3 (build once approved) #1
 - **Official docs (start here):** https://developer.garmin.com/gc-developer-program/overview/
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.1
 
@@ -52,3 +52,4 @@ Every item of the shared checklist (README §3), plus: Garmin's written approval
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §1; route checked on the provider's site.
 - 14 Dec 2026: Starter application sent by the owner (`APPLICATIONS.md` §1). Waiting on Garmin.
 - 14 Dec 2026: Garmin confirmed the Starter request was received and is being processed (a second automatic email says an account already exists for the sending address).
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #1.

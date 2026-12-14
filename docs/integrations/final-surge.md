@@ -4,7 +4,7 @@
 
 - **Direction:** In + out
 - **Status:** Read: live (web login). Partner request sent (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #7: send the partner request in `docs/FINAL_SURGE.md`; Step 3 (build once approved) #1: move to the partner sign-in, then push
+- **Build order (README §2):** Step 1 (apply now) #7: send the partner request in `docs/FINAL_SURGE.md`; Step 3 (build once approved) #2: move to the partner sign-in, then push
 - **Existing doc (source of truth for what is built):** `docs/FINAL_SURGE.md`
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.2
 
@@ -50,3 +50,4 @@ Every item of the shared checklist (README §3), plus: Partner access granted; a
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §7; route checked on the provider's site.
 - 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §7).
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #2.

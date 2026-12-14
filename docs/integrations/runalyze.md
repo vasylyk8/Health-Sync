@@ -4,7 +4,7 @@
 
 - **Direction:** In + out
 - **Status:** Applied (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #15: ask for partner (multi-user) access, read and write; Step 3 (build once approved) #14
+- **Build order (README §2):** Step 1 (apply now) #15: ask for partner (multi-user) access, read and write; Step 3 (build once approved) #12
 - **Official docs (start here):** https://runalyze.com/help/article/personal-api
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.16, §4.6
 
@@ -50,3 +50,4 @@ Every item of the shared checklist (README §3), plus: Real-user verification.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §13; route checked on the provider's site.
 - 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §13).
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #12.

@@ -4,7 +4,7 @@
 
 - **Direction:** Out
 - **Status:** Live (pilot, 10-athlete cap) (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #9: chase the review that lifts the 10-athlete cap and the AI question in `docs/STRAVA.md`; Step 2 (build while waiting) #5: small additions only
+- **Build order (README §2):** Step 1 (apply now) #9: chase the review that lifts the 10-athlete cap and the AI question in `docs/STRAVA.md`; Step 2 (build while waiting) #7: small additions only, when needed
 - **Existing doc (source of truth for what is built):** `docs/STRAVA.md`
 - **Official docs (start here):** https://developers.strava.com/docs/reference/ · policy https://www.strava.com/legal/api_policy
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.1
@@ -50,3 +50,4 @@ Every item of the shared checklist (README §3), plus: Cap lifted; any additions
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applied): the owner had already sent the AI question (`APPLICATIONS.md` §9) a few days earlier, with 2 athletes connected.
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 2 (build while waiting) #7.

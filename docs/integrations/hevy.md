@@ -4,7 +4,7 @@
 
 - **Direction:** In
 - **Status:** Applied: email sent and OAuth app created; waiting for Hevy's written answer on continuous sync and AI use (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #6: apply for an OAuth app; ask for written approval of continuous sync and AI use; Step 3 (build once approved) #4
+- **Build order (README §2):** Step 1 (apply now) #6: apply for an OAuth app; ask for written approval of continuous sync and AI use; Step 3 (build once approved) #3: only once Hevy accepts KROK's AI use in writing
 - **Official docs (start here):** https://developers.hevy.com (JavaScript site; read it in a browser)
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.8
 
@@ -51,3 +51,4 @@ Every item of the shared checklist (README §3), plus: Hevy's written approval; 
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §6; route checked on the provider's site.
 - 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §6).
 - 14 Dec 2026: the AI-reuse clause in Hevy's terms is unresolved; launch waits for Hevy's written answer to the follow-up in `APPLICATIONS.md` §6 (Codex review of the applications PR).
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #3.

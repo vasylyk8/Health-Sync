@@ -4,7 +4,7 @@
 
 - **Direction:** In + out
 - **Status:** Applied (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #4: apply to the partner program; ask about AI use; Step 3 (build once approved) #6
+- **Build order (README §2):** Step 1 (apply now) #4: apply to the partner program; ask about AI use; Step 3 (build once approved) #4
 - **Official docs (start here):** https://apizone.suunto.com
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.5, §4.7
 
@@ -50,3 +50,4 @@ Every item of the shared checklist (README §3), plus: Approval; real-user read 
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §4; route checked on the provider's site.
 - 14 Dec 2026: Partner form sent by the owner. Suunto reviews weekly, at most two weeks.
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #4.

@@ -1,0 +1,61 @@
+# Build one integration
+
+The owner starts a fresh chat with: "Read `docs/integrations/BUILD_PROMPT.md` and build <integration>." Build that one item, nothing else. Everything you need is here or linked from here; nothing depends on an earlier conversation.
+
+KROK is an iPhone app that mirrors Apple Health to a private EU server so the user's own AI assistant (Claude, ChatGPT, Gemini) can answer questions about their training. The owner is non-technical. Follow `AGENTS.md` exactly: plain-language updates, red lines, draft PRs, screen-review rules, "ship it" rules, and being honest about what was and wasn't checked.
+
+## 0. Before anything: is it this item's turn?
+- Find the item in the build order (`docs/integrations/README.md` §2, approved by the owner on 14 Dec 2026) and open its scope file (`docs/integrations/<slug>.md`). If the name is ambiguous, pick the closest row and say which.
+- Check its prerequisites and stop with a short plain note to the owner if one is missing:
+  - Every data-in integration needs the §2a foundation merged first (step 2 #0).
+  - Every new connect screen needs the Connections screen (`connections-hub.md`, step 2 #1) merged first.
+  - Step 3 items need the provider's approval, plus any written OK on AI use the row names. Check the scope file's Status and Log; if the approval isn't recorded there, ask the owner whether it arrived (don't search their mailbox unless they ask).
+- If an earlier item in the order isn't done, say so in one line and carry on: the owner chose this one.
+
+## 1. Required reading
+- This repo (main): `AGENTS.md`, `README.md`, `docs/integrations/README.md` (build order, §2a foundation, §3 shared checklist, §4 out of scope), the item's scope file, `docs/integrations/APPLICATIONS.md` (what was promised to the provider), `docs/DATA_CONTRACT.md`, `shared/coverage.json`, `docs/plans/PLAN_SERVICES_BUILD_PLAN.md`, `design/mockups/README.md`, and the existing integration docs it resembles: `docs/STRAVA.md`, `docs/FINAL_SURGE.md`, `docs/INTERVALS.md`.
+- The related KROK code: the existing provider of the same kind (OAuth: Intervals.icu; web login: Final Surge; push destination: Strava), the AI tools it touches, and the iPhone screens it changes.
+- The provider's official developer docs and terms, read in full (the scope file links them). The scope file's facts were copied from research and may be out of date: the official docs win. Fix the scope file when they disagree.
+- The owner's private research repo (attach it read-only; ask the owner for its name if it isn't in your session): `analysis/INTEGRATIONS_BUILD_REFERENCE.md` (the corrections box in §0 overrides the rest) and `healthfit-walkthrough/REPORT.md`. "F" is Freddy (pulls data in from many providers); "HF" is HealthFit (pushes Apple Health workouts out). They are the baseline for how each integration works and is presented.
+- The approved design: the KROK mockups canvas, "connections" page (`design/mockups/README.md` has the slug and recipe).
+- This repo is public: never copy competitor wording, screenshots, user numbers or client IDs into it. Put what you need in your own words.
+
+## 2. Plan first (draft PR)
+Write `docs/integrations/plans/<slug>.md` and open it as a draft PR. Cover:
+- **Technical approach:** F/HF as the baseline, the provider's best practice, KROK's existing patterns reused, no over-engineering. Push or poll, history import, rate limits, edits, deletions, revoked access.
+- **Data correctness:** storage (the §2a per-provider area), a field-by-field mapping with units, duplicates and which copy wins, source labels in every AI answer. Nothing lost, double-counted or merged across sources.
+- **User experience:** fewest taps, clear wording, honest about what is shared, highest connect rate. Use the approved patterns; the limitation line under the service's name must be true for KROK (write it from the provider's docs).
+- **Design:** KROK's look and iOS conventions. If the item needs a screen the approved mockups don't cover (a real design change), mock it up on the existing canvas first (never a new canvas) and wait for the owner's OK.
+- **User value and growth impact,** in two or three lines.
+- **Ship readiness:** terms and legal (privacy policy, DPIA and Health-sharing text the owner must approve), tests, the rollout flag, and the definition of done (scope file plus the §3 checklist).
+
+Then:
+1. **Outside audit of the plan.** Codex reviews PRs automatically under the "Code Review Rules" in `AGENTS.md`; if it hasn't reviewed the draft, comment `@codex review`. If there's no review within about 30 minutes (or the owner's plan limit is hit), run a separate Claude agent as auditor with only the PR, the docs and the AGENTS.md review rules, not your reasoning. Say which auditor was used. Fix what holds up; list what you rejected and why in the PR.
+2. **Owner summary.** Send the owner a short plain summary: what users get, what they'll see, anything only the owner can do or decide (with your recommendation). **Build only after their OK.**
+
+## 3. Build (same PR)
+- Follow the §3 shared checklist; copy the items that apply into the PR description and tick them as you go.
+- Everything new sits behind its feature flag, off by default.
+- Server: `cd firebase/functions && npm ci && npm run lint && npm run typecheck && npm test`.
+- iPhone: push to the draft branch and run `scripts/quick-build.sh <branch> [tests]`; fix what it finds there, not in `ios-ci`. Batch iPhone changes into few pushes.
+- If the phone reads new or fixed data, bump `dailyVersion` / `hourlyVersion`.
+- Add or update each changed screen in `ios/HealthSyncUITests/ScreenshotUITests.swift`.
+- Never use real provider credentials in tests or commits; never log tokens or health values.
+
+## 4. Audit the finished PR
+Same auditor route as the plan, through the same lenses, plus "does it match the approved plan". Fix what holds up; note what you rejected. Then mark the PR ready once (each push after that restarts about 40 minutes of Mac checks).
+
+## 5. Owner review and shipping
+- Once `ios-ci` has run, save the screenshots with `python3 scripts/ci/review-shots.py <branch>` and send the owner the changed screens only (before and after when useful). Say what screenshots can't show (motion, real Health data, the real provider page).
+- Wait for their OK on the screenshots **and** their "ship it". Then follow "Ship it" in `AGENTS.md`: green checks, merge commit, confirm the server deploy and smoke test, confirm the TestFlight upload.
+- Turning the flag on in production, and anything only the owner can check (a real account of the service, their iPhone), go to the owner as a short list of exact taps. Report each check as: not tested / tested and failed / checked in CI or the simulator / checked in production.
+
+## 6. Close out
+- Update the scope file's Status and Log, and its row in `docs/integrations/README.md` §2.
+- If this file, the scope file or the README turned out to be wrong, fix it in the same PR so the next chat inherits the fix.
+
+## Rules
+- One integration per chat, in the owner's order. Stay within the item; mention unrelated problems instead of fixing them.
+- Don't ask the owner what you can decide. Ask only about product choices, real costs, irreversible actions, legal wording and provider terms.
+- Never send anything to a provider, submit to an app store or AI directory, or turn on a production flag unless the owner names it.
+- A tool that changes anything outside KROK (sending a workout) is a write tool: annotations, consent text, the terms of service and the directory listings change first, with the owner's approval.

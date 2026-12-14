@@ -4,7 +4,7 @@
 
 - **Direction:** Out (to the Watch)
 - **Status:** Not started (14 Dec 2026)
-- **Build order (README §2):** Step 2 (build while waiting) #2: needs a phone-side plan list first (see file)
+- **Build order (README §2):** Step 2 (build while waiting) #3: started by asking the AI (approved design); needs a phone-side plan list first (see file)
 - **Official docs (start here):** https://developer.apple.com/documentation/workoutkit
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.5
 
@@ -27,23 +27,25 @@ Prerequisites in KROK: the phone cannot read planned workouts today (Firestore r
 None.
 
 ## Risks and terms
-An AI-triggered send would be KROK's first write action through MCP: tool annotations change (not read-only), directory reviews and consent need updating. Start with sending from the app ("Send to Watch" on a planned workout), AI later.
+Approved design (owner, 14 Dec 2026): the user asks their AI ("Put tomorrow's workout on my Apple Watch") and the workout appears in the Watch's Workout app; KROK has no send button. This is KROK's first write action through MCP: tool annotations change (not read-only), and the consent text, the terms of service ("read-only") and the AI-directory listings must be updated before it ships. Directory resubmission only when the owner names it.
 
 ## Duplicates and precedence
 Workouts recorded from a scheduled plan already come back through Apple Health with intervals (`compare_workout_intervals`).
 
 ## AI tools
-First version: none. Later: a send/manage tool (owner decision).
+A write tool that queues a stored planned workout for the user's Watch (and removes it when asked). The server cannot reach the Watch directly: the phone picks up the queue and schedules it with `WorkoutScheduler`; the plan must say how the phone is woken (for example a silent push) and what the AI is told while the workout is still waiting for the phone.
 
 ## iPhone screens (mockup first)
-Planned-workout detail with "Send to Apple Watch", permission prompt, sent state. Mockup first.
+Approved mockups on the KROK mockups canvas, "connections" page: the connected-service sheet with "Try asking your AI" questions to copy, and the "Try asking" screen. Still to mock up if the build needs them: the Watch scheduling permission prompt and a planned-workouts list.
 
 ## Definition of done
 Every item of the shared checklist (README §3), plus: A Final Surge structured workout appears on a real Apple Watch and the recorded run aligns step by step.
 
 ## Open decisions
-- Later: let the AI send workouts to the Watch (KROK's first write tool)?
+- Decided (owner, 14 Dec 2026): sending is started by asking the AI. Still open: the wording of the consent and terms changes (owner approves), and when to resubmit to the AI directories (owner names it).
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 2 (build while waiting) #3.
+- 14 Dec 2026 (design): owner approved the mockups; sending a planned workout to the Watch is started by asking the AI.

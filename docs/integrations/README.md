@@ -12,7 +12,7 @@ Every service KROK plans to connect to: data coming **in** (other wearables and 
 Not started · Owner to apply · Applied · Approved · Building · Live (pilot) · Live · Blocked (reason in the file). An integration with separate read and push parts may give a status for each.
 
 ## 2. Build order and tracker
-Four steps. Applications go first because approvals take weeks to months. Each integration file repeats its place in this order. When a status changes, update both the file and its row here.
+Four steps; the owner approved the order on 14 Dec 2026. Each build follows [`BUILD_PROMPT.md`](BUILD_PROMPT.md). Applications go first because approvals take weeks to months. Each integration file repeats its place in this order. When a status changes, update both the file and its row here.
 
 ### Step 1: apply for everything that needs approval (now, all at once)
 Approvals take weeks to months, so every application goes out first, in parallel, most-wanted first. A Claude session drafts each application; the owner sends it. The drafts and the owner's checklist are in [`APPLICATIONS.md`](APPLICATIONS.md).
@@ -43,40 +43,40 @@ Approvals take weeks to months, so every application goes out first, in parallel
 Every application states KROK's AI use plainly: several providers' terms restrict it, and a yes in writing is worth more than a fast approval.
 
 ### Step 2: build what needs no approval (while step 1 is pending)
-Most useful first. Item 0 comes before any data-in integration.
+Order approved by the owner on 14 Dec 2026. Items 0 and 1 come before any other build: item 0 before any data-in integration, item 1 before any new connection screen.
 
 | # | Integration | Direction | Status | Note |
 |---|---|---|---|---|
-| 0 | Foundation: storage and duplicates for other sources | In | Not started | See §2a. Required before Polar, Lyfta and every step-3 data-in build |
-| 1 | [Intervals.icu](intervals-icu.md) | In + out | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started | build push now behind the flag; launch read and push together once approved |
-| 2 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | needs a phone-side plan list first (see file) |
-| 3 | [Polar](polar.md) | In | Not started | after the step 2 foundation (own storage, duplicate rules) |
-| 4 | [Lyfta](lyfta.md) | In | Not started | check Lyfta's terms first; after the foundation |
-| 5 | [Strava](strava.md) | Out | Live (pilot, 10-athlete cap) | small additions only |
+| 0 | Foundation: storage and duplicates for other sources | In | Not started | See §2a. Required before Polar, Concept2, Lyfta and every step-3 data-in build |
+| 1 | [Connections screen and new home](connections-hub.md) | App | Design approved (14 Dec 2026). Not started | one place for every service; every later integration plugs into it |
+| 2 | [Intervals.icu](intervals-icu.md) | In + out | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started | build push behind the flag; launch read and push together |
+| 3 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | started by asking the AI (approved design); KROK's first write tool |
+| 4 | [Polar](polar.md) | In | Not started | after the foundation |
+| 5 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | moved up from step 3 (owner, 14 Dec 2026); after the foundation |
+| 6 | [Lyfta](lyfta.md) | In | Not started | check Lyfta's terms first; after the foundation |
+| 7 | [Strava](strava.md) | Out | Live (pilot, 10-athlete cap) | small additions only, when needed |
 
 ### Step 3: build each approved integration as its approval arrives
-If several arrive together, follow this order (most-wanted first). Anything refused moves to Blocked with the reason.
+Order approved by the owner on 14 Dec 2026. If several approvals arrive together, follow this order (most-wanted first). Anything refused moves to Blocked with the reason. Don't start one before its approval (and any written OK on AI use the row names) is in.
 
 | # | Integration | Direction | Status | Note |
 |---|---|---|---|---|
-| 1 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request sent | move to the partner sign-in, then push |
-| 2 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Applied |  |
-| 3 | [WHOOP](whoop.md) | In | Applied: support pointed to App Approval (needs a WHOOP device) | only with WHOOP's written OK on AI use |
-| 4 | [Hevy](hevy.md) | In | Applied |  |
-| 5 | [Oura](oura.md) | In | Applied: written agreement requested (blocked until Oura agrees) | only with Oura's written OK |
-| 6 | [Suunto](suunto.md) | In + out | Applied |  |
+| 1 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Applied | biggest user value |
+| 2 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request sent | move to the partner sign-in, then push |
+| 3 | [Hevy](hevy.md) | In | Applied | only once Hevy accepts KROK's AI use in writing (`APPLICATIONS.md` §6) |
+| 4 | [Suunto](suunto.md) | In + out | Applied |  |
+| 5 | [WHOOP](whoop.md) | In | Applied: support pointed to App Approval (needs a WHOOP device) | only with WHOOP's written OK on AI use |
+| 6 | [Oura](oura.md) | In | Applied: written agreement requested (blocked until Oura agrees) | only with Oura's written OK |
 | 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Applied |  |
 | 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Not started | with the first coach-platform approval |
-| 9 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | Works as a custom connector. Directory package prepared, not submitted | update the setup sheet once the listing is live |
-| 10 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | Works as a custom connector. Submission draft prepared | update the setup sheet once the listing is live |
-| 11 | [Amazfit (Zepp)](amazfit.md) | In | Applied |  |
-| 12 | [Wahoo](wahoo.md) | In | Applied |  |
-| 13 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval requested |  |
-| 14 | [Runalyze](runalyze.md) | In + out | Applied |  |
-| 15 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | can move to step 2 if the owner wants it sooner |
-| 16 | [ROUVY](rouvy.md) | In | Applied |  |
-| 17 | [COROS](coros.md) | Out | Applied |  |
-| 18 | [Komoot](komoot.md) | Out | Declined by Komoot |  |
+| 9 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval requested |  |
+| 10 | [Amazfit (Zepp)](amazfit.md) | In | Applied |  |
+| 11 | [Wahoo](wahoo.md) | In | Applied |  |
+| 12 | [Runalyze](runalyze.md) | In + out | Applied |  |
+| 13 | [ROUVY](rouvy.md) | In | Applied |  |
+| 14 | [COROS](coros.md) | Out | Applied |  |
+| 15 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | Works as a custom connector. Directory package prepared, not submitted | not a build: update the setup sheet once the listing is live |
+| 16 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | Works as a custom connector. Submission draft prepared | not a build: update the setup sheet once the listing is live |
 
 ### Step 4: later (low demand, high cost or blocked)
 
@@ -111,6 +111,7 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 | 27 | [Developer agents (Codex, Claude Code, Cursor, Gemini CLI, OpenClaw, Hermes Agent)](ai-developer-agents.md) | AI/MCP | Blocked |  |
 | 28 | [Instinct and Hark](ai-instinct-hark.md) | AI/MCP | Blocked |  |
 | 29 | [Gemini](ai-gemini.md) | AI/MCP | Works via link; owner on Google's Connected Apps waitlist | nothing to build; wait for Google's listing |
+| 30 | [Komoot](komoot.md) | Out | Declined by Komoot | dropped (owner, 14 Dec 2026); revisit only if Komoot opens access |
 
 ## 2a. Foundation before any data-in integration (step 2, item 0)
 KROK's storage was built for one writer: the iPhone's Apple Health. Data from another source must not go into those tables:
