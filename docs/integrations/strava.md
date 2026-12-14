@@ -49,3 +49,4 @@ Every item of the shared checklist (README §3), plus: Cap lifted; any additions
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applied): the owner had already sent the AI question (`APPLICATIONS.md` §9) a few days earlier, with 2 athletes connected.

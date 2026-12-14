@@ -3,7 +3,7 @@
 # Ultrahuman
 
 - **Direction:** In
-- **Status:** Owner to apply (14 Dec 2026)
+- **Status:** OAuth app created (13 Dec 2026); written approval for AI use to request (14 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #14: apply to the partner programme; ask about AI use; Step 3 (build once approved) #13
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.13
 
@@ -23,11 +23,10 @@ Ultrahuman login (`auth.ultrahuman.com`: passcode, Google, Apple; Apple Private 
 Polling. Day records can change after processing.
 
 ## Access and owner tasks
-Partner application.
-Application text and route: `APPLICATIONS.md` §12. Registration route not published; ask through ultrahuman.com/partners.
+Self-serve: the owner created the OAuth app "KROK" in Ultrahuman's developer dashboard (vision.ultrahuman.com, Developer → OAuth Applications) on 13 Dec 2026, with scopes Ring Data, Ring Extended Data, Workout and Sleep Info (no glucose). The client id and secret are in the owner's password manager. Still needed: Ultrahuman's written approval for the AI use (`APPLICATIONS.md` §12).
 
 ## Risks and terms
-Partner approval. Glucose data from M1 must be ignored.
+Ultrahuman's API Agreement (Notion page linked as "API Terms" from the developer dashboard, read 14 Dec 2026): "Partner shall not provide access to the API or associated data to any third party without Company's prior written approval"; data used "only for approved purposes"; no reselling or redistributing derived data; attribute Ultrahuman as the source; marketing that mentions Ultrahuman needs its approval in advance; Sandbox and Production access are unpaid; Indian law. The member's AI assistant counts as a third party, so launch waits for written approval. Glucose data from M1 must be ignored.
 
 ## Duplicates and precedence
 Never add with Apple Health copies.
@@ -48,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Approval; real-user verif
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §12; route checked on the provider's site.
+- 13–14 Dec 2026: OAuth app created by the owner; API Agreement read; written AI approval requested via `APPLICATIONS.md` §12.

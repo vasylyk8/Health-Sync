@@ -25,14 +25,14 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Applied |
 | 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started |
 | 6 | [Hevy](hevy.md) | ask for written approval of continuous sync and AI use, then create the OAuth app (needs Hevy Pro) | Applied |
-| 7 | [Final Surge](final-surge.md) | send the partner request (`APPLICATIONS.md` §7) | Read: live (web login). Partner request drafted, not sent |
-| 8 | [TrainingPeaks](trainingpeaks.md) | fill the request-access form (read, upload, wellness, AI use, 7-day limits; TrainingPeaks says it isn't taking new partners right now) | Partner application not sent |
+| 7 | [Final Surge](final-surge.md) | wait for Final Surge's answer to the partner request | Read: live (web login). Partner request sent |
+| 8 | [TrainingPeaks](trainingpeaks.md) | fill the request-access form (read, upload, wellness, AI use, 7-day limits; TrainingPeaks says it isn't taking new partners right now) | Applied |
 | 9 | [Strava](strava.md) | chase the review that lifts the 10-athlete cap and the AI question in `docs/STRAVA.md` | Live (pilot, 10-athlete cap) |
 | 10 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | submit the directory package (only when the owner names it) | Works as a custom connector. Directory package prepared, not submitted |
 | 11 | [Claude (incl. Claude Duet)](ai-claude.md) | submit the directory listing (only when the owner names it) | Works as a custom connector. Submission draft prepared |
 | 12 | [Amazfit (Zepp)](amazfit.md) | apply to Zepp/Amazfit; ask about AI use | Applied |
 | 13 | [Wahoo](wahoo.md) | apply to Wahoo; ask about AI use | Applied |
-| 14 | [Ultrahuman](ultrahuman.md) | apply to the partner programme; ask about AI use | Applied |
+| 14 | [Ultrahuman](ultrahuman.md) | OAuth app created; get Ultrahuman's written OK for AI use (`APPLICATIONS.md` §12) | OAuth app created; AI approval to request |
 | 15 | [Runalyze](runalyze.md) | ask for partner (multi-user) access, read and write | Applied |
 | 16 | [Concept2 Logbook](concept2.md) | none: read-only apps need no approval; register a client at build time | Not started (no approval needed) |
 | 17 | [ROUVY](rouvy.md) | ask for partner API access | Applied |
@@ -59,19 +59,19 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 
 | # | Integration | Direction | Status | Note |
 |---|---|---|---|---|
-| 1 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request drafted, not sent | move to the partner sign-in, then push |
+| 1 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request sent | move to the partner sign-in, then push |
 | 2 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Applied |  |
 | 3 | [WHOOP](whoop.md) | In | Applied: AI question sent (AI permission needed) | only with WHOOP's written OK on AI use |
 | 4 | [Hevy](hevy.md) | In | Applied |  |
 | 5 | [Oura](oura.md) | In | Applied: written agreement requested (blocked until Oura agrees) | only with Oura's written OK |
 | 6 | [Suunto](suunto.md) | In + out | Applied |  |
-| 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Partner application not sent |  |
+| 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Applied |  |
 | 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Not started | with the first coach-platform approval |
 | 9 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | Works as a custom connector. Directory package prepared, not submitted | update the setup sheet once the listing is live |
 | 10 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | Works as a custom connector. Submission draft prepared | update the setup sheet once the listing is live |
 | 11 | [Amazfit (Zepp)](amazfit.md) | In | Applied |  |
 | 12 | [Wahoo](wahoo.md) | In | Applied |  |
-| 13 | [Ultrahuman](ultrahuman.md) | In | Applied |  |
+| 13 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval to request |  |
 | 14 | [Runalyze](runalyze.md) | In + out | Applied |  |
 | 15 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | can move to step 2 if the owner wants it sooner |
 | 16 | [ROUVY](rouvy.md) | In | Applied |  |

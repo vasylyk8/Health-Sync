@@ -3,7 +3,7 @@
 # Amazfit (Zepp)
 
 - **Direction:** In
-- **Status:** Owner to apply (14 Dec 2026)
+- **Status:** Applied (14 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #12: apply to Zepp/Amazfit; ask about AI use; Step 3 (build once approved) #11
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.9
 
@@ -48,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Approval; real-user verif
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §10; route checked on the provider's site.
+- 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §10).

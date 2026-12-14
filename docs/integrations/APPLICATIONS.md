@@ -15,13 +15,13 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 | 3 | Oura (sent 14 Dec 2026) | email api-support@ouraring.com | Send §3 | None |
 | 4 | Suunto (sent 14 Dec 2026) | [Become a Suunto Partner form](https://survey.alchemer.eu/s3/90553908/PARTNER-Become-a-Suunto-Partner) | Fill the form with §4 | None |
 | 5 | Intervals.icu (approved 13 Dec 2026: nothing to send) | email support@intervals.icu | Send §5 | None |
-| 6 | Hevy | email pavel@hevyapp.com, then [developers.hevy.com/apps](https://developers.hevy.com/apps) | Send §6 first; create the OAuth app after a yes | Hevy Pro on KROK's Hevy account (needed to create an app) |
-| 7 | Final Surge | email info@finalsurge.com | Send §7 | None |
-| 8 | TrainingPeaks | [API request form](https://api.trainingpeaks.com/request-access) | Fill the form with §8 (they say they are not taking new partners right now but still accept the form) | None |
-| 9 | Strava | Strava developer account | Send §9 if not sent yet; the capacity review only once about 8 athletes are connected | None |
-| 10 | Amazfit (Zepp) | email developer@zepp.com | Send §10 | None |
-| 11 | Wahoo | [developers.wahooligan.com/sso_login](https://developers.wahooligan.com/sso_login) → request a Cloud API app | Fill the request with §11 | A Wahoo account |
-| 12 | Ultrahuman | [ultrahuman.com/partners](https://www.ultrahuman.com/partners) | Send §12 through the form | None |
+| 6 | Hevy (sent 14 Dec 2026) | email pavel@hevyapp.com, then [developers.hevy.com/apps](https://developers.hevy.com/apps) | Send §6 first; create the OAuth app after a yes | Hevy Pro on KROK's Hevy account (needed to create an app) |
+| 7 | Final Surge (sent 14 Dec 2026) | email info@finalsurge.com | Send §7 | None |
+| 8 | TrainingPeaks (sent 14 Dec 2026) | [API request form](https://api.trainingpeaks.com/request-access) | Fill the form with §8 (they say they are not taking new partners right now but still accept the form) | None |
+| 9 | Strava (AI question sent before 14 Dec 2026) | Strava developer account | Send §9 if not sent yet; the capacity review only once about 8 athletes are connected | None |
+| 10 | Amazfit (Zepp) (sent 14 Dec 2026) | email developer@zepp.com | Send §10 | None |
+| 11 | Wahoo (sent 14 Dec 2026) | [developers.wahooligan.com/sso_login](https://developers.wahooligan.com/sso_login) → request a Cloud API app | Fill the request with §11 | A Wahoo account |
+| 12 | Ultrahuman (OAuth app created 13 Dec 2026) | email support@ultrahuman.com, or the support button on the developer dashboard | Send §12 to get the written OK for AI use | None |
 | 13 | Runalyze | email api@runalyze.com | Send §13; attach the KROK icon | None |
 | 14 | Concept2 | nothing to send | Reading needs no approval (see §14) | — |
 | 15 | ROUVY | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
@@ -283,13 +283,23 @@ Why these answers: they put what TrainingPeaks gains first (complete Apple Watch
 
 ## 12. Ultrahuman
 
-**Where:** Ultrahuman's Developer Access page (owner's screenshot, 14 Dec 2026) offers **OAuth Applications** (for apps where each user signs in and approves) and Personal API Tokens (one person's own data). Choose **OAuth Applications**. Fields, as far as they can be guessed from here (the form itself hasn't been seen): App name **KROK** · Company **2ndOp Inc** · Website **https://krok-1d60a.web.app/support** · Privacy policy **https://krok-1d60a.web.app/privacy** · Redirect URI **https://krok-1d60a.web.app/connect/ultrahuman/callback** · Logo **https://krok-1d60a.web.app/icon.png** · Contact **support@2ndopinions.ai** · Scopes: Ring and profile only, not M1/glucose · Description: the third paragraph of the message below. Keep the Client ID and Secret in a password manager. If the page asks for an approval message or offers no self-serve form, use the message below (or email support@ultrahuman.com, subject **Partner API access for KROK**).
+The OAuth app is created (the owner, 13 Dec 2026, in the developer dashboard at vision.ultrahuman.com: Developer → OAuth Applications; scopes Ring Data, Ring Extended Data, Workout, Sleep Info; no glucose). Ultrahuman's API Agreement says "Partner shall not provide access to the API or associated data to any third party without Company's prior written approval", and a member's AI assistant is a third party, so KROK needs a written yes before launch.
 
-> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my long runs change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+**Where:** email support@ultrahuman.com (or the support button at the bottom right of the developer dashboard).
+
+**Subject:** Written approval for KROK's OAuth app (API Agreement)
+
+> Hello Ultrahuman team,
 >
-> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from that service.
+> We've just registered our OAuth app, "KROK", in the Ultrahuman developer dashboard, and we'd like to confirm one point of the API Agreement before we launch.
 >
-> Ring wearers love asking how sleep and recovery affect their training. We'd like an OAuth client for the UltraSignal API so Ultrahuman members can let their assistant read their sleep, HRV, resting heart rate, recovery, skin temperature and movement, with every value credited to Ultrahuman. (We don't read glucose or blood test data.) How do we register as a partner?
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my training change this month?" or "did I sleep worse after hard sessions?". KROK gives the assistant exact numbers, each labelled with where it came from, so the answer is grounded in the member's real data rather than guesswork.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Members can disconnect at any time, which deletes everything KROK holds from Ultrahuman.
+>
+> Ring wearers love asking how sleep and recovery affect their training. With Ultrahuman, a member could let their own assistant read their sleep, HRV, resting heart rate, recovery, skin temperature and movement, always credited to Ultrahuman. We don't request glucose data.
+>
+> The API Agreement asks for your written approval before API data reaches a third party. In KROK, the only recipient is the AI assistant the member chose and connected themselves, answering that member's own questions. Could you confirm in writing that this use is approved? We're happy to share screenshots of the consent and connection screens, and to follow any attribution guidelines you have.
 >
 > Thanks,
 > KROK (2ndOp Inc) · support@2ndopinions.ai
