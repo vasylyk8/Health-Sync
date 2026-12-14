@@ -1,6 +1,6 @@
 """Shared helpers for choosing and moving Mac checks between the KROK laptop and GitHub's Macs (docs/MAC_RUNNER.md).
 
-Used by pick-mac.py, mac-watchdog.py and laptop-fallback.py.
+Used by pick-mac.py, mac-watchdog.py, laptop-fallback.py and collector-gate.py.
 """
 import json, os, urllib.request
 
@@ -31,9 +31,11 @@ def laptops():
 
 
 def mac_jobs(run_id, attempt):
-    """The Mac jobs of one attempt of a run (not the Linux runner, watchdog or server jobs)."""
+    """The Mac jobs of one attempt of a run (not the Linux runner, watchdog or server jobs). A job skipped on purpose
+    (ios-ci `release-collector` when the daily-data check runs its tests, collector-gate.py) is not one: it never needs
+    a Mac, and it must not count as started or waiting."""
     jobs = api(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100").get("jobs", [])
-    return [j for j in jobs if {LAPTOP_LABEL, GITHUB_LABEL} & set(j.get("labels", []))]
+    return [j for j in jobs if {LAPTOP_LABEL, GITHUB_LABEL} & set(j.get("labels", [])) and j.get("conclusion") != "skipped"]
 
 
 def never_started(jobs):
