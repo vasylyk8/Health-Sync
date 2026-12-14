@@ -26,7 +26,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started |
 | 6 | [Hevy](hevy.md) | ask for written approval of continuous sync and AI use, then create the OAuth app (needs Hevy Pro) | Applied |
 | 7 | [Final Surge](final-surge.md) | wait for Final Surge's answer to the partner request | Read: live (web login). Partner request sent |
-| 8 | [TrainingPeaks](trainingpeaks.md) | fill the request-access form (read, upload, wellness, AI use, 7-day limits; TrainingPeaks says it isn't taking new partners right now) | Applied |
+| 8 | [TrainingPeaks](trainingpeaks.md) | wait for TrainingPeaks' answer (it says it isn't taking new partners right now) | Applied |
 | 9 | [Strava](strava.md) | chase the review that lifts the 10-athlete cap and the AI question in `docs/STRAVA.md` | Live (pilot, 10-athlete cap) |
 | 10 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | submit the directory package (only when the owner names it) | Works as a custom connector. Directory package prepared, not submitted |
 | 11 | [Claude (incl. Claude Duet)](ai-claude.md) | submit the directory listing (only when the owner names it) | Works as a custom connector. Submission draft prepared |
