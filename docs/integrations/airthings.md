@@ -4,8 +4,8 @@
 
 - **Direction:** In
 - **Status:** Not started (14 Dec 2026)
-- **Build order (README §2):** Step 4 (later) #6
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.17
+- **Build order (README §2):** Step 4 (later) #3
+- **Evidence:** the owner's private integrations research (ask the owner for access), §3.17
 
 ## Goal
 Indoor air quality (radon, CO2, VOC, PM, temperature, humidity) next to sleep.
@@ -41,7 +41,8 @@ Connect sheet with two fields.
 Every item of the shared checklist (README §3), plus: Real-user verification.
 
 ## Open decisions
-- (add product decisions the owner must make before building)
+- None recorded yet. Add any product choice the owner must make before building.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).

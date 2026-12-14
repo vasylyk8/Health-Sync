@@ -3,30 +3,31 @@
 # Oura
 
 - **Direction:** In
-- **Status:** Blocked: read the API terms first (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #3: read the API terms on AI use first; apply only if they allow it; Step 3 (build once approved) #4
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.2
+- **Status:** Blocked: Oura's terms (14 Dec 2026)
+- **Build order (README §2):** Step 1 (apply now) #3: ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server); Step 3 (build once approved) #5: only with Oura's written OK
+- **Official docs (start here):** https://cloud.ouraring.com/v2/docs · terms https://cloud.ouraring.com/legal/api-agreement
+- **Evidence:** the owner's private integrations research (ask the owner for access), §3.2
 
 ## Goal
 Oura's own sleep, readiness and activity scores, temperature deviation, stress/resilience and HRV for AI answers.
 
 ## What KROK reads
-Sleep periods and stages, daily sleep/readiness/activity, heart rate, HRV, SpO2, stress, resilience, workouts/sessions, temperature deviation, tags. Request only the scopes KROK uses.
+Sleep, readiness and activity scores, heart rate, HRV, SpO2, stress, resilience, workouts/sessions, temperature deviation, tags. Never `email` or `personal` scopes.
 
 ## What KROK sends
 None.
 
 ## Sign-in and consent
-OAuth 2 at `moi.ouraring.com/oauth/v2/ext/oauth-authorize`, `prompt=consent`, PKCE S256. Scopes are `extapi:*` (email, personal, daily, heartrate, tag, workout, session, spo2, ring_configuration, stress, heart_health).
+OAuth 2 (official authorize URL per the v2 docs, reported as `cloud.ouraring.com/oauth/authorize`; scopes `daily`, `heartrate`, `workout`, `session`, `spo2`, `stress`, `heart_health`, `tag`). Verify on the docs page.
 
 ## Provider API (verify on the official developer docs before building)
 Webhooks tell the server new data is ready. History: what Oura serves. Scores can appear after Oura finishes processing. New categories may need the user to re-authorize, so ask for all needed scopes up front.
 
 ## Access and owner tasks
-Oura API application: up to 10 users before Oura approves the app.
+Owner: ask Oura in writing whether KROK may relay API data to the user's own assistant. Build nothing until they say yes.
 
 ## Risks and terms
-**Oura's API terms (effective 8 Jun 2026) reportedly forbid feeding API data to AI models.** That is KROK's whole purpose. Owner: read the current terms (or ask Oura in writing) before any build. Oura membership status can limit what the API returns.
+Oura's API and MCP Agreement (effective 8 Jun 2026) allows AI use only through Oura's own MCP server: it says you shall not use the Oura API to provide data to any AI model or platform, and bans training. KROK's route (API → KROK → the user's assistant) is barred unless Oura agrees in writing. Users can already connect Oura's own MCP server to their assistant.
 
 ## Duplicates and precedence
 Oura also writes sleep, heart rate and HRV to Apple Health. Keep Oura's scores as Oura metrics; never add Oura's sleep to Apple Health sleep totals.
@@ -38,10 +39,11 @@ Daily-context tools gain Oura metrics with their source; `get_recovery` must sta
 Connect sheet, connected state, scope explainer.
 
 ## Definition of done
-Every item of the shared checklist (README §3), plus: Oura's written OK for AI use (or terms that clearly allow it); approval past 10 users; real-user verification.
+Every item of the shared checklist (README §3), plus: Oura's written OK for KROK's route; approval past 10 users; real-user verification.
 
 ## Open decisions
-- (add product decisions the owner must make before building)
+- None recorded yet. Add any product choice the owner must make before building.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).

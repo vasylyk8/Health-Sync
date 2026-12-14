@@ -3,9 +3,10 @@
 # Hevy
 
 - **Direction:** In
-- **Status:** Not started (14 Dec 2026)
-- **Build order (README §2):** Step 2 (build while waiting) #2
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.8
+- **Status:** Owner to apply (14 Dec 2026)
+- **Build order (README §2):** Step 1 (apply now) #6: apply for an OAuth app; ask for written approval of continuous sync and AI use; Step 3 (build once approved) #4
+- **Official docs (start here):** https://developers.hevy.com (JavaScript site; read it in a browser)
+- **Evidence:** the owner's private integrations research (ask the owner for access), §3.8
 
 ## Goal
 Every set, rep, weight and exercise name from Hevy, so the AI can answer strength questions Apple Health can't (Apple Health only gets a generic strength workout).
@@ -17,16 +18,16 @@ Workouts with exercises and sets (reps, weight, RPE where present), volume, rout
 None.
 
 ## Sign-in and consent
-User pastes their own API key, taken from Hevy → Settings → Developer (`hevy.com/settings?developer`). **Requires Hevy Pro** (say so before they start). Key entered in the KROK app, never in an AI chat.
+Multi-user apps use **Hevy OAuth** (reported: 10 accounts before Hevy approves). Personal API keys (Hevy Pro) are meant for the user's own scripts, not for an app like KROK. Both audits report this; Hevy's developer site is JavaScript-only and was not read directly. Confirm in a browser.
 
 ## Provider API (verify on the official developer docs before building)
-No webhooks known: poll on a schedule. Handle later edits and deletions (re-read the workout list). Check Hevy's public API docs for limits.
+Webhooks for new workouts (reported). Handle edits and deletions. Check limits in the docs.
 
 ## Access and owner tasks
-Self-serve (each user's own key).
+Owner: apply for a Hevy OAuth app and ask for written approval of continuous sync and of using Hevy data with the user's AI assistant (both reported to need prior written approval).
 
 ## Risks and terms
-Key leakage: store encrypted with Cloud KMS bound to the uid, like the Final Surge login (`firebase/functions/src/finalsurge/crypto.ts`).
+Terms reportedly require written approval for syncing to another service and for AI features, and ban AI training.
 
 ## Duplicates and precedence
 Hevy also writes a strength workout to Apple Health. Link the Hevy workout to that Apple Health row (time overlap) so the AI sees one session with sets, never two.
@@ -38,10 +39,11 @@ Either extend `get_workout` with a `sets` block for linked strength workouts or 
 Connect sheet with key field and "Requires Hevy Pro", connected state, disconnect.
 
 ## Definition of done
-Every item of the shared checklist (README §3), plus: Real Hevy Pro user connected; sets visible to Claude and ChatGPT for a linked workout; edits and deletions reconciled.
+Every item of the shared checklist (README §3), plus: Hevy's written approval; real user connected by OAuth; sets visible to Claude and ChatGPT for a linked workout; edits and deletions reconciled.
 
 ## Open decisions
-- (add product decisions the owner must make before building)
+- Extend `get_workout` with sets, or add a separate strength tool?
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).

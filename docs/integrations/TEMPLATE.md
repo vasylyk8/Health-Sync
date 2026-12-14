@@ -6,7 +6,8 @@
 - **Status:** <status key> (<date>)
 - **Build order (README §2):** Step 1 (apply) #n: <action>; Step 2/3/4 #n: <note>
 - **Existing doc (source of truth for what is built):** <path, if any>
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §<n>
+- **Official docs (start here):** <links>
+- **Evidence:** the owner's private integrations research (ask the owner for access), §<n>
 
 ## Goal
 What the user gets, in one or two sentences.
@@ -42,7 +43,7 @@ Screens to mock up.
 Every item of the shared checklist (README §3), plus: <service-specific checks>.
 
 ## Open decisions
-- Product choices the owner must make.
+- Product choices the owner must make, or "None recorded yet."
 
 ## Log
 - <date>: <what changed>

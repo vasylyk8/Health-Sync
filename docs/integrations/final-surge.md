@@ -4,9 +4,9 @@
 
 - **Direction:** In + out
 - **Status:** Read: live (web login). Partner request drafted, not sent (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #6: send the partner request in `docs/FINAL_SURGE.md`; Step 3 (build once approved) #1: move to the partner sign-in, then push
+- **Build order (README §2):** Step 1 (apply now) #7: send the partner request in `docs/FINAL_SURGE.md`; Step 3 (build once approved) #1: move to the partner sign-in, then push
 - **Existing doc (source of truth for what is built):** `docs/FINAL_SURGE.md`
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §4.2
+- **Evidence:** the owner's private integrations research (ask the owner for access), §4.2
 
 ## Goal
 Move plan reading to Final Surge's official partner authorization, then push completed workouts (and optionally daily wellness) so coaches see them next to the plan.
@@ -18,7 +18,7 @@ Plans (built).
 Completed workouts as FIT; optional daily wellness (resting HR, HRV; glucose and SpO2 summaries are accepted by Final Surge from other apps).
 
 ## Sign-in and consent
-Final Surge runs an official partner authorize page on `log.finalsurge.com` ("Login to authorize Final Surge access with <App>"), so the app never holds the password. Replace the stored-login flow with it once granted; migrate existing connections.
+Final Surge runs an official partner authorize page on `log.finalsurge.com`, so the app never holds the password. Replace the stored-login flow with it once granted; migrate existing connections.
 
 ## Provider API (verify on the official developer docs before building)
 Ask Final Surge for documentation in the partner request.
@@ -42,7 +42,8 @@ Connect sheet changes to the authorize page; push section with per-type choice.
 Every item of the shared checklist (README §3), plus: Partner access granted; all users migrated off stored logins; push live with delivery states.
 
 ## Open decisions
-- (add product decisions the owner must make before building)
+- Send daily wellness (resting HR, HRV) to Final Surge?
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).

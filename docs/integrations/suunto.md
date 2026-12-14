@@ -4,8 +4,9 @@
 
 - **Direction:** In + out
 - **Status:** Owner to apply (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #4: apply to the Suunto partner program; Step 3 (build once approved) #5
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.5, §4.7
+- **Build order (README §2):** Step 1 (apply now) #4: apply to the partner program; ask about AI use; Step 3 (build once approved) #6
+- **Official docs (start here):** https://apizone.suunto.com
+- **Evidence:** the owner's private integrations research (ask the owner for access), §3.5, §4.7
 
 ## Goal
 Suunto workouts with the FIT file and routes, sleep and recovery; optionally send Apple Watch workouts to Suunto.
@@ -29,7 +30,7 @@ Suunto partner program: approval, companies only. Owner: apply as 2ndOp Inc.
 Approval.
 
 ## Duplicates and precedence
-Suunto writes to Apple Health; never add the copies.
+Suunto writes to Apple Health; never add the copies. Tag KROK uploads and ignore them on read-back; never push a workout that came from the Suunto watch.
 
 ## AI tools
 Workout tools with Suunto source.
@@ -41,7 +42,8 @@ Connect sheet, connected state; push uses the Strava-style per-type choice.
 Every item of the shared checklist (README §3), plus: Approval; real-user read verified; push (if built) verified with delivery states.
 
 ## Open decisions
-- (add product decisions the owner must make before building)
+- None recorded yet. Add any product choice the owner must make before building.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).

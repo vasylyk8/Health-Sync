@@ -4,17 +4,21 @@
 
 - **Direction:** AI/MCP
 - **Status:** Blocked (14 Dec 2026)
-- **Build order (README §2):** Step 4 (later) #28
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §5
+- **Build order (README §2):** Step 4 (later) #27
+- **Evidence:** the owner's private integrations research (ask the owner for access), §5
 
 ## Goal
 Let terminal and IDE agents connect to KROK.
 
 ## Scope and steps
-These register dynamically with localhost or custom-scheme callbacks, and headless ones need the OAuth **device code** grant. KROK's allowlist refuses them by design. Opening up means: accepting loopback redirects for public clients with PKCE, possibly adding a device flow, and a security review (any local app could request a token, so the consent screen must name the client clearly).
+KROK already accepts local loopback callbacks (`http://localhost|127.0.0.1/callback`) but labels them Claude or ChatGPT by the client's name (`firebase/functions/src/auth/oauth.ts`). Work: name each client correctly on the consent screen, decide whether to support them officially, and add the OAuth device-code flow for headless agents. Security review first (any local app can ask for a token).
+
+## Open decisions
+- Support developer agents officially?
 
 ## Definition of done
 The shared checklist items that apply (README §3: legal text, setup sheet, screenshots, evals), plus: Owner decision after a security review; verified with each client.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).

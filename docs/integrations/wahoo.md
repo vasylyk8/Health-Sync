@@ -4,8 +4,8 @@
 
 - **Direction:** In
 - **Status:** Owner to apply (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #12: apply to Wahoo; Step 3 (build once approved) #11
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §3.12
+- **Build order (README §2):** Step 1 (apply now) #13: apply to Wahoo; ask about AI use; Step 3 (build once approved) #12
+- **Evidence:** the owner's private integrations research (ask the owner for access), §3.12
 
 ## Goal
 Rides with power and FIT, zones and training plans from Wahoo.
@@ -41,7 +41,8 @@ Connect sheet.
 Every item of the shared checklist (README §3), plus: Approval; real-user verification.
 
 ## Open decisions
-- (add product decisions the owner must make before building)
+- None recorded yet. Add any product choice the owner must make before building.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).

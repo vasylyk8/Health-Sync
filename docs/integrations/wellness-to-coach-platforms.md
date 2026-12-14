@@ -4,17 +4,17 @@
 
 - **Direction:** Out
 - **Status:** Not started (14 Dec 2026)
-- **Build order (README §2):** Step 3 (build once approved) #7: build with the first coach-platform approval
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §4.8
+- **Build order (README §2):** Step 3 (build once approved) #8: with the first coach-platform approval
+- **Evidence:** the owner's private integrations research (ask the owner for access), §4.8
 
 ## Goal
-Send daily resting heart rate, HRV, SpO2 (and optionally a glucose summary) to the athlete's coach platform.
+Send daily resting heart rate, HRV and SpO2 to the athlete's coach platform.
 
 ## What KROK reads
 Existing daily rows.
 
 ## What KROK sends
-Final Surge and TrainingPeaks accept glucose summary, RHR, SpO2 and HRV from other apps; TrainAsONE and Runalyze take RHR; Strava takes body weight. Daily averages only, once a day, per-metric switches (off by default).
+Daily resting heart rate, HRV and SpO2 (daily values from KROK's existing daily rows), once a day, per-metric switches (off by default). Final Surge, TrainingPeaks, TrainAsONE and Runalyze accept some of these from other apps. No glucose: KROK's privacy policy says KROK never reads ECG, reproductive health, glucose, insulin, blood pressure or medications; do not request or store them.
 
 ## Sign-in and consent
 Uses each platform's connection.
@@ -41,7 +41,8 @@ Per-metric switches inside each platform's sheet.
 Every item of the shared checklist (README §3), plus: Shipped for at least one platform with consent text approved.
 
 ## Open decisions
-- (add product decisions the owner must make before building)
+- Which metrics, and on by default per platform or off?
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).

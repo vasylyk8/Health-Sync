@@ -4,17 +4,21 @@
 
 - **Direction:** AI/MCP
 - **Status:** Not listed (not checked) (14 Dec 2026)
-- **Build order (README §2):** Step 4 (later) #8
-- **Evidence:** `vasylyk8/freddy-research` (private) → `analysis/INTEGRATIONS_BUILD_REFERENCE.md` §5
+- **Build order (README §2):** Step 4 (later) #7
+- **Evidence:** the owner's private integrations research (ask the owner for access), §5
 
 ## Goal
 Be discoverable by any MCP client and by people searching registries.
 
 ## Scope and steps
-Self-serve listings (a `server.json` for the Official MCP Registry; claim ownership on Glama). These are AI-directory submissions: **only when the owner names them.** Only useful once KROK accepts other clients (below).
+Self-serve listings (a `server.json` for the Official MCP Registry; claim ownership on Glama; PulseMCP). Smithery's hosted proxy reportedly shut down (Oct 2026): check before listing. These are AI-directory submissions: **only when the owner names them.**
+
+## Open decisions
+- None recorded yet.
 
 ## Definition of done
 The shared checklist items that apply (README §3: legal text, setup sheet, screenshots, evals), plus: Listed with correct URL and description.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
+- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
