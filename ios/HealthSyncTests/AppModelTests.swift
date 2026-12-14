@@ -579,9 +579,43 @@ final class ConnectPermissionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         let queued = ProductEventQueue(defaults: defaults).load()
         let actions = queued.filter { $0.name == "action_tapped" }.compactMap { $0.extra?["action"] }
-        XCTAssertEqual(actions, ["help", "setup_allow_claude"])
+        XCTAssertEqual(actions, ["help", "setup_allow_claude", "started_claude"])
         XCTAssertEqual(queued.first { $0.name == "app_backgrounded" }?.extra, ["length": "under_10s"])
         XCTAssertTrue(queued.contains { $0.name == "sync_finished" && $0.extra?["trigger"] == "pull" })
+    }
+
+    /// The end of the connecting funnel: "connected_<id>" once per connection the app sees, never for connections that
+    /// were already on when the app was updated, and again after a disconnect and a new connection.
+    func testConnectedIsCountedOncePerConnection() async throws {
+        let backend = StubBackend()
+        backend.productEventError = URLError(.notConnectedToInternet)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let defaults = UserDefaults(suiteName: "appmodel-\(UUID().uuidString)")!
+        let model = AppModel(backend: backend, source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(), defaults: defaults)
+        func connected() -> [String] {
+            ProductEventQueue(defaults: defaults).load().filter { $0.name == "action_tapped" }.compactMap { $0.extra?["action"] }.filter { $0.hasPrefix("connected_") }
+        }
+        var status = ServerStatus.empty
+        status.registered = true
+        status.setUp = ["chatgpt": true]
+        backend.serverStatus = status
+        await model.refreshStatus()
+        XCTAssertEqual(connected(), [], "already on when the app was updated: not counted")
+
+        status.setUp = ["chatgpt": true, "claude": true]
+        status.intervals = IntervalsStatus(offered: true, connected: true, status: "ok", errorCode: nil, lastSyncAt: nil, planned: 0)
+        backend.serverStatus = status
+        await model.refreshStatus()
+        await model.refreshStatus()
+        XCTAssertEqual(connected(), ["connected_claude", "connected_intervals"], "new connections, counted once")
+
+        status.setUp = ["chatgpt": true]
+        backend.serverStatus = status
+        await model.refreshStatus()
+        status.setUp = ["chatgpt": true, "claude": true]
+        backend.serverStatus = status
+        await model.refreshStatus()
+        XCTAssertEqual(connected(), ["connected_claude", "connected_intervals", "connected_claude"], "connected again after a disconnect")
     }
 
     func testSessionLengthBuckets() {

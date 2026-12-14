@@ -89,24 +89,41 @@ private struct ScaledSystemFont: ViewModifier {
     }
 }
 
+/// KROK's text styles (owner, 14 Dec 2026: "consistent, not fragmented"). Every screen uses only these, in regular or
+/// semibold, in Theme.ink or Theme.muted (orange or red only for a warning). Exceptions are artwork: the Welcome tagline
+/// (displayText) and the big numbers on the medal and metric.
+///   titleText    28  Home question, screen and sheet titles
+///   bodyText     17  names, body text; semibold for buttons
+///   smallText    15  values on the right of a row, explanations, small buttons
+///   captionText  13  status line, the grey line under a row, section labels (capitals, semibold)
 extension View {
-    /// 15 pt: captions, details, small labels.
+    /// 13 pt: the status line, the grey line under a row, section labels.
+    func captionText(_ weight: Font.Weight = .regular) -> some View {
+        modifier(ScaledSystemFont(size: 13, weight: weight, style: .footnote))
+    }
+
+    /// 15 pt: values on the right of a row, explanations, small buttons.
     func smallText(_ weight: Font.Weight = .regular) -> some View {
         modifier(ScaledSystemFont(size: 15, weight: weight, style: .subheadline))
     }
 
-    /// 17 pt: buttons, body text, step titles.
+    /// 17 pt: names and body text; semibold for buttons.
     func bodyText(_ weight: Font.Weight = .regular) -> some View {
         modifier(ScaledSystemFont(size: 17, weight: weight, style: .body))
     }
 
-    /// 24 pt: headlines (metric label, sheet titles).
-    func headlineText() -> some View {
-        modifier(ScaledSystemFont(size: 24, weight: .semibold, style: .title2))
+    /// 28 pt semibold: the Home question, screen and sheet titles.
+    func titleText() -> some View {
+        modifier(ScaledSystemFont(size: 28, weight: .semibold, style: .title))
     }
 
-    /// 44 pt: the Welcome tagline.
+    /// 44 pt: the Welcome tagline only.
     func displayText() -> some View {
         modifier(ScaledSystemFont(size: 44, weight: .semibold, style: .largeTitle))
+    }
+
+    /// A section label: small capitals in grey ("AI ASSISTANTS", "TRY ASKING CLAUDE").
+    func sectionLabel() -> some View {
+        captionText(.semibold).textCase(.uppercase).tracking(0.3).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
     }
 }

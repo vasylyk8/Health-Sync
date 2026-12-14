@@ -271,7 +271,7 @@ struct SetupSheet: View {
         let text = (link.host() ?? "") + link.path()
         return HStack(spacing: 8) {
             Text(text)
-                .font(.system(.subheadline, design: .monospaced).weight(.medium))
+                .smallText(.semibold)
                 .foregroundStyle(Theme.ink)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)

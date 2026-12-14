@@ -1,14 +1,12 @@
 import SwiftUI
 import UIKit
 
-/// The Connections screen (docs/integrations/connections-hub.md): every service KROK connects to or plans to, in sections
-/// Connected, AI assistants, Data in, Data out. Each row: a tile, the name, one optional grey line, one control. Built
-/// services open their own sheet, unchanged; the rest offer "Request" (counted, no promise). `aiOnly` shows just the
-/// assistants ("Your AI" on Home).
+/// The Connections screen (docs/integrations/connections-hub.md): every service KROK connects to or plans to, in three
+/// groups: AI assistants, Data in, Data out. In each group what is on comes first (green dot), then what can be connected
+/// now, then "Request" (counted, no promise). Built services open their own sheet, unchanged.
 struct ConnectionsView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    var aiOnly = false
     @State private var open: Destination?
 
     enum Destination: Identifiable {
@@ -22,42 +20,39 @@ struct ConnectionsView: View {
         }
     }
 
-    private var on: [Service] { ServiceCatalog.all.filter { model.connectionState($0).isOn } }
-    private func notOn(_ section: Service.Section) -> [Service] {
-        ServiceCatalog.all.filter { $0.section == section && !model.connectionState($0).isOn }
+    /// One group's services: on first, then connectable now, then the rest; catalog order within each.
+    private func rows(_ section: Service.Section) -> [Service] {
+        ServiceCatalog.ordered(ServiceCatalog.all.filter { $0.section == section }, state: model.connectionState)
     }
+
+    /// Assistants set up first, then the rest, in the app's usual order.
+    private var assistants: [AIProvider] { model.providers.filter(model.isSetUp) + model.providers.filter { !model.isSetUp($0) } }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    if aiOnly {
-                        assistantRows
-                    } else {
-                        header(Copy.Connections.connected, first: true)
-                        ConnectionRow(tile: .health, name: Copy.Connections.appleHealth, line: nil,
-                                      control: .text(Copy.Connections.alwaysOn, dot: true), spoken: Copy.Connections.alwaysOn)
-                            .accessibilityIdentifier("connection.apple_health")
-                        ForEach(on) { serviceRow($0) }
-                        header(Copy.Connections.assistants)
-                        assistantRows
-                        header(Copy.Connections.dataIn)
-                        ForEach(notOn(.dataIn)) { serviceRow($0) }
-                        header(Copy.Connections.dataOut)
-                        ForEach(notOn(.dataOut)) { serviceRow($0) }
-                        Text(Copy.Connections.requestFoot)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 8)
-                            .padding(.top, 4)
-                    }
+                    header(Copy.Connections.assistants, first: true)
+                    assistantRows
+                    header(Copy.Connections.dataIn)
+                    ConnectionRow(tile: .health, name: Copy.Connections.appleHealth, line: nil,
+                                  control: .text(Copy.Connections.on, dot: true), spoken: Copy.Connections.on)
+                        .accessibilityIdentifier("connection.apple_health")
+                    ForEach(rows(.dataIn)) { serviceRow($0) }
+                    header(Copy.Connections.dataOut)
+                    ForEach(rows(.dataOut)) { serviceRow($0) }
+                    Text(Copy.Connections.requestFoot)
+                        .captionText()
+                        .foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                        .padding(.top, 4)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
             }
             .background(ConnectionsBackground().ignoresSafeArea())
-            .navigationTitle(aiOnly ? Copy.Connections.yourAITitle : Copy.Connections.title)
+            .navigationTitle(Copy.Connections.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -74,22 +69,20 @@ struct ConnectionsView: View {
             }
         }
         .task {
-            model.reportScreen(aiOnly ? "your_ai" : "connections")
+            model.reportScreen("connections")
             await model.refreshStatus()
         }
     }
 
     private func header(_ title: String, first: Bool = false) -> some View {
         Text(title)
-            .smallText(.semibold)
-            .foregroundStyle(Theme.muted)
+            .sectionLabel()
             .padding(.horizontal, 8)
             .padding(.top, first ? 8 : 18)
-            .accessibilityAddTraits(.isHeader)
     }
 
     private var assistantRows: some View {
-        ForEach(model.providers) { provider in
+        ForEach(assistants) { provider in
             let setUp = model.isSetUp(provider)
             Button {
                 model.reportAction("assistant_\(provider.id)")
@@ -231,9 +224,9 @@ struct ConnectionRow: View {
 
     private var texts: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(name).bodyText().foregroundStyle(Color.black).lineLimit(1)
+            Text(name).bodyText().foregroundStyle(Theme.ink).lineLimit(1)
             if let line {
-                Text(line).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(line).captionText().foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
     }
@@ -249,7 +242,7 @@ struct ConnectionRow: View {
         case .action(let title, let action):
             Button(title, action: action).buttonStyle(.plain).glassCapsule()
         case .done(let title):
-            Label(title, systemImage: "checkmark").smallText(.medium).foregroundStyle(Theme.muted)
+            Label(title, systemImage: "checkmark").smallText(.semibold).foregroundStyle(Theme.muted)
         case .text(let title, let dot):
             HStack(spacing: 6) {
                 if dot { ConnectedDot() }
@@ -315,7 +308,7 @@ extension View {
 
     /// A small glass capsule button label ("Connect", "Request", "Open Claude").
     @ViewBuilder func glassCapsule() -> some View {
-        let styled = smallText(.semibold).foregroundStyle(Color.black).padding(.horizontal, 14).frame(minHeight: 34)
+        let styled = smallText(.semibold).foregroundStyle(Theme.ink).padding(.horizontal, 14).frame(minHeight: 34)
         if #available(iOS 26, *) {
             styled.glassEffect(.regular.interactive(), in: Capsule())
         } else {

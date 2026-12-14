@@ -124,6 +124,7 @@ final class AppModel: ObservableObject {
 
     func recordAIConsent(_ p: AIProvider) {
         reportAction("setup_allow_\(p.id)")
+        reportStarted(p.id)
         let ids = Set(defaults.stringArray(forKey: Self.aiConsentKey) ?? []).union([p.id])
         defaults.set(ids.sorted(), forKey: Self.aiConsentKey)
     }
@@ -567,6 +568,8 @@ final class AppModel: ObservableObject {
     /// sync can take: after that the check carries on and Home keeps saying "Checking…". During the first sync the
     /// spinner only blinks (that sync has its own status).
     func pullToRefresh() async {
+        pulling = true
+        defer { pulling = false }
         if !isChecking && !progress.isSyncing {
             syncTask = Task { await syncNow(trigger: "pull") }
         }
@@ -577,6 +580,9 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(for: .milliseconds(250))
         }
     }
+
+    /// A pull to refresh is waiting (the new Home shows it on the status line instead of a spinner under it).
+    @Published private(set) var pulling = false
 
     /// The longest a pull to refresh waits for the check to finish.
     static let refreshWaitCap: TimeInterval = 10
@@ -722,6 +728,7 @@ final class AppModel: ObservableObject {
         guard let s = try? await backend.status() else { return }
         status = s
         await applyStravaStatus()
+        noteConnections()
         // The workout reminder runs in background wake-ups without the model: it reads which assistant to name from here.
         let names = providers.filter { s.setUp[$0.id] == true }.map(\.name)
         defaults.set(names.count == 1 ? names[0] : (names.isEmpty ? nil : "your AI"), forKey: WorkoutReminder.assistantKey)
@@ -881,7 +888,6 @@ final class AppModel: ObservableObject {
 
     static let requestedServicesKey = "requestedServices"
     @Published var showConnections = false
-    @Published var showYourAI = false
     /// Services this phone tapped "Request" on: the button stays "Requested", and one person's taps are counted once.
     @Published private(set) var requestedServices: Set<String> = []
 
@@ -915,8 +921,40 @@ final class AppModel: ObservableObject {
 
     /// Built services that are on, in catalog order (the small logos on Home's Connections button).
     var servicesOn: [Service] { ServiceCatalog.all.filter { connectionState($0).isOn } }
-    var connectionsSummary: String { ServiceCatalog.summary(ServiceCatalog.all.map(connectionState)) }
+    var connectionsSummary: String { ServiceCatalog.summary(ServiceCatalog.all.map(connectionState), assistants: assistantsSetUp.count) }
     var connectionsNeedYou: Bool { ServiceCatalog.all.contains { connectionState($0).needsYou } }
+
+    // MARK: Connecting funnel (analytics: tapped, started, finished; per service and per AI)
+
+    static let seenConnectedKey = "connections.seenConnected"
+
+    /// Connecting began: the sign-in page opened, the login was sent, or Allow was tapped for an AI. Ids only.
+    func reportStarted(_ id: String) {
+        reportAction("started_" + id)
+    }
+
+    /// The end of the funnel: reports "connected_<id>" the first time this phone sees a service or an AI connected, from
+    /// what the server says (so a connection finished in a browser counts too). The first check after installing only
+    /// remembers what is already on, so updating the app doesn't count old connections. Something the server says is
+    /// off is forgotten, so connecting it again counts again.
+    func noteConnections() {
+        var on = Set<String>(), off = Set<String>()
+        for service in ServiceCatalog.all {
+            guard let snap = service.sheet.flatMap(snapshot) else { continue }
+            if snap.connected { on.insert(service.id) } else { off.insert(service.id) }
+        }
+        for p in providers {
+            if isSetUp(p) { on.insert(p.id) } else if status.registered { off.insert(p.id) }
+        }
+        guard let stored = defaults.stringArray(forKey: Self.seenConnectedKey) else {
+            defaults.set(on.sorted(), forKey: Self.seenConnectedKey)
+            return
+        }
+        let seen = Set(stored)
+        for id in on.subtracting(seen).sorted() { reportAction("connected_" + id) }
+        let next = seen.subtracting(off).union(on)
+        if next != seen { defaults.set(next.sorted(), forKey: Self.seenConnectedKey) }
+    }
 
     /// Assistants set up for this account, in the app's usual order.
     var assistantsSetUp: [AIProvider] { providers.filter(isSetUp) }
@@ -976,6 +1014,7 @@ final class AppModel: ObservableObject {
     /// Returns true when Final Surge accepted the login. The password is sent once and never stored on the phone.
     func connectFinalSurge(email: String, password: String) async -> Bool {
         reportAction("final_surge_connect")
+        reportStarted("final_surge")
         busy = true
         defer { busy = false }
         do {
@@ -1029,6 +1068,7 @@ final class AppModel: ObservableObject {
     /// The token stays on the server; only "ok", "denied" or "error" reaches the phone.
     func connectIntervals() async {
         reportAction("intervals_connect")
+        reportStarted("intervals")
         busy = true
         defer { busy = false }
         var result = "error"
@@ -1205,6 +1245,7 @@ final class AppModel: ObservableObject {
     /// Opens Strava's own page (a secure browser sheet) and reports how it ended. The server keeps the tokens.
     func connectStrava() async {
         reportProductEvent("strava_connect_started")
+        reportStarted("strava")
         busy = true
         defer { busy = false }
         var result = "error"
@@ -1533,6 +1574,7 @@ final class AppModel: ObservableObject {
         requestedServices = []
         defaults.removeObject(forKey: Self.copiedQuestionsKey)
         copiedQuestions = []
+        defaults.removeObject(forKey: Self.seenConnectedKey)
         insightsAskedThisLaunch = false
         showInsightsAsk = false
         showNotificationsAsk = false

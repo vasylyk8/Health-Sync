@@ -108,6 +108,20 @@ enum ServiceCatalog {
 
     static func service(_ id: String) -> Service? { all.first { $0.id == id } }
 
+    /// A Connections group's order (owner, 14 Dec 2026): on first (green dot), then connectable now, then not in KROK yet;
+    /// catalog order within each.
+    static func ordered(_ services: [Service], state: (Service) -> ConnectionState) -> [Service] {
+        func rank(_ s: ConnectionState) -> Int {
+            if s.isOn { return 0 }
+            if s == .notConnected { return 1 }
+            return 2
+        }
+        return services.enumerated().sorted { a, b in
+            let ra = rank(state(a.element)), rb = rank(state(b.element))
+            return ra != rb ? ra < rb : a.offset < b.offset
+        }.map(\.element)
+    }
+
     /// One row's state. A built service the server doesn't offer to this account (its switch is off) and hasn't connected
     /// shows as not yet, never as connectable (scope: "a service with a feature flag off isn't shown as connectable").
     static func state(of service: Service, snapshot: ServiceSnapshot?, requested: Bool) -> ConnectionState {
@@ -120,9 +134,10 @@ enum ServiceCatalog {
     }
 
     /// The Connections button on Home: "1 needs you" when anything does, otherwise how many are on (Apple Health counts as one).
-    static func summary(_ states: [ConnectionState]) -> String {
+    /// Home's Connections button: "N on" counts Apple Health, the AIs set up and the services on; a problem comes first.
+    static func summary(_ states: [ConnectionState], assistants: Int = 0) -> String {
         let needs = states.filter(\.needsYou).count
         if needs > 0 { return Copy.Connections.needYou(needs) }
-        return Copy.Connections.onCount(1 + states.filter(\.isOn).count)
+        return Copy.Connections.onCount(1 + assistants + states.filter(\.isOn).count)
     }
 }

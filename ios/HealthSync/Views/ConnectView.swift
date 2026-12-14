@@ -31,12 +31,13 @@ struct ConnectView: View {
                     }
                     .padding(.horizontal, Theme.margin)
                     .frame(minHeight: geo.size.height)
+                    .background(PullProbe())
                 }
                 .scrollBounceBehavior(.always, axes: .vertical)
                 .scrollIndicators(.never)
                 // Scrolling the finish-time picker must not drag the page into a refresh.
                 .scrollDisabled(editingGoal)
-                .refreshable { await model.pullToRefresh() }
+                .modifier(HomePullToRefresh(statusLineSpinner: model.connectionsOffered))
             }
             if pinFooter {
                 footer.padding(.horizontal, Theme.margin)
@@ -45,9 +46,6 @@ struct ConnectView: View {
         .background(homeBackground.ignoresSafeArea())
         .sheet(isPresented: $model.showConnections, onDismiss: { model.considerNotificationsAsk() }) {
             ConnectionsView().environmentObject(model)
-        }
-        .sheet(isPresented: $model.showYourAI, onDismiss: { model.considerNotificationsAsk() }) {
-            ConnectionsView(aiOnly: true).environmentObject(model)
         }
         .sheet(isPresented: $model.showDiagnostics, onDismiss: { if !model.suiteRunning { model.start() } }) { DiagnosticsView().environmentObject(model) }
         .sheet(item: $selected, onDismiss: { model.considerNotificationsAsk() }) { provider in
@@ -238,9 +236,9 @@ struct ConnectView: View {
     /// The new Home (docs/integrations/plans/connections-hub.md, "Home"): the AI button(s), then Connections. The sync state and
     /// every warning that needs the person are on the status line under the logo (HomeStatusLine).
     private var hubFooter: some View {
-        VStack(spacing: 10) {
-            AIButtons(assistants: model.assistantsSetUp)
-            ConnectionsButton()
+        // One button (owner, 14 Dec 2026): "Connect your AI" until the first AI is set up, then Connections for good.
+        Group {
+            if model.assistantsSetUp.isEmpty { ConnectYourAIButton() } else { ConnectionsButton() }
         }
         .padding(.top, 8)
         .padding(.bottom, 16)
@@ -483,7 +481,7 @@ struct ServiceChipStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .smallText(.medium)
+            .smallText(.semibold)
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 14)
             .frame(minHeight: 40)

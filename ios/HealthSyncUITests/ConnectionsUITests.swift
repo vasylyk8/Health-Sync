@@ -13,9 +13,11 @@ final class ConnectionsUITests: XCTestCase {
         return app
     }
 
+    /// Home has one button: "Connect your AI" before any AI is set up, "Connections" after. Both open Connections.
     private func openConnections(_ app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
-        app.buttons["connectionsButton"].tap()
+        let button = app.buttons.matching(NSPredicate(format: "identifier IN %@", ["connectionsButton", "connectYourAI"])).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
         XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
     }
 
@@ -43,7 +45,7 @@ final class ConnectionsUITests: XCTestCase {
         app.buttons["intervalsConnect"].tap()
         XCTAssertTrue(app.buttons["intervalsDisconnect"].waitForExistence(timeout: 10))
         app.buttons["intervalsDone"].tap()
-        // Back on Connections, Intervals.icu has moved up to Connected.
+        // Back on Connections, Intervals.icu is on (it moves to the top of Data in).
         XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["connection.intervals"].firstMatch.label.contains("Brings in your planned workouts"))
     }
@@ -77,5 +79,39 @@ final class ConnectionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
         app.descendants(matching: .any)["connection.claude"].firstMatch.tap()
         XCTAssertTrue(app.buttons["consentContinue"].waitForExistence(timeout: 10))
+    }
+
+    /// One button on Home: "Connect your AI" until an AI is set up, then "Connections" for good; no AI buttons.
+    func testHomeHasOneButton() {
+        var app = launch(["-connections", "-noAutoSetUp"])
+        XCTAssertTrue(app.buttons["connectYourAI"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["connectionsButton"].exists)
+        app.terminate()
+        app = launch(["-connections", "-claudeSetUp", "-chatgptSetUp"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["connectYourAI"].exists)
+        XCTAssertFalse(app.buttons["openAI.claude"].exists, "the AI is opened from the link that shows after copying")
+        app.buttons["askCopy"].tap()
+        XCTAssertTrue(app.buttons["openAI.claude"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["openAI.chatgpt"].exists)
+    }
+
+    /// No "Connected" group: Apple Health says On at the top of Data in, and what is on leads its own group.
+    func testConnectedServicesLeadTheirGroup() {
+        let app = launch(["-connections", "-claudeSetUp", "-intervalsConnected", "-finalSurge", "-stravaConnected"])
+        openConnections(app)
+        XCTAssertFalse(app.staticTexts["Connected"].exists)
+        let health = app.descendants(matching: .any)["connection.apple_health"].firstMatch
+        XCTAssertTrue(health.waitForExistence(timeout: 5))
+        XCTAssertTrue(health.label.contains("On"), health.label)
+        let claude = app.descendants(matching: .any)["connection.claude"].firstMatch
+        let chatgpt = app.descendants(matching: .any)["connection.chatgpt"].firstMatch
+        XCTAssertLessThan(claude.frame.minY, chatgpt.frame.minY, "a set-up AI comes first")
+        let icu = app.descendants(matching: .any)["connection.intervals"].firstMatch
+        let fs = app.descendants(matching: .any)["connection.final_surge"].firstMatch
+        let garmin = app.descendants(matching: .any)["connection.garmin"].firstMatch
+        XCTAssertLessThan(health.frame.minY, icu.frame.minY)
+        XCTAssertLessThan(icu.frame.minY, fs.frame.minY, "on before connectable")
+        XCTAssertLessThan(fs.frame.minY, garmin.frame.minY, "connectable before Request")
     }
 }

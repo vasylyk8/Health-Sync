@@ -82,7 +82,7 @@ struct EditionMedalView: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 15, weight: copied ? .bold : .regular))
+                            .smallText(copied ? .semibold : .regular)
                             .foregroundStyle(copied ? Theme.ink : Theme.muted)
                     }
                     .padding(.leading, 16)
@@ -119,7 +119,7 @@ struct EditionMedalView: View {
     private var picker: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Expected finish time")
-                .headlineText()
+                .titleText()
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Text("Your AI can use it to help you prepare for race day.")

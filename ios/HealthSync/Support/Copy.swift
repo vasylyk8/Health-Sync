@@ -334,12 +334,10 @@ enum Copy {
     enum Connections {
         static let title = "Connections"
         static let done = "Done"
-        static let connected = "Connected"
         static let assistants = "AI assistants"
         static let dataIn = "Data in"
         static let dataOut = "Data out"
         static let appleHealth = "Apple Health"
-        static let alwaysOn = "Always on"
         static let on = "On"
         static let connect = "Connect"
         static let request = "Request"
@@ -361,9 +359,7 @@ enum Copy {
         static let spokenNotConnected = "not connected"
 
         // Home
-        static let yourAITitle = "Your AI"
         static let connectYourAI = "Connect your AI"
-        static let add = "Add"
     }
 
     /// Home's question (the questions themselves are in shared/try-asking.json).
@@ -373,6 +369,8 @@ enum Copy {
         static let headerNone = "SOON YOU CAN ASK YOUR AI"
         static let copy = "Copy question"
         static let copied = "Copied"
+        static let copiedDot = "Copied ·"
+        static let copiedOpenIn = "Copied · Open in"
         static let swipeHint = "Swipe left or right for another question"
         static func open(_ ai: String) -> String { "Open \(ai)" }
     }
@@ -383,6 +381,7 @@ enum Copy {
         static func limited(_ date: String) -> String { "KROK sees your data from \(date) · tap to fix" }
         static func needsYou(_ name: String) -> String { "\(name) needs you · tap to fix" }
         static let recentReady = "Recent workouts are ready to ask about"
+        static let checking = "Checking for new data…"
     }
 
     enum Settings {
