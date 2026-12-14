@@ -200,7 +200,7 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-hub-home-two-ais-copied")
         app.terminate()
 
-        app = launch(["-connections", "-claudeSetUp", "-stravaConnected", "-intervalsConnected", "-finalSurge", "-recentRun"])
+        app = launch(["-connections", "-claudeSetUp", "-stravaConnected", "-intervalsConnected", "-finalSurge", "-recentRun", "-slowPull"])
         XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["askCopy"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["connectYourAI"].exists, "the black button gives way to Connections once an AI is set up")
@@ -211,13 +211,16 @@ final class ScreenshotUITests: XCTestCase {
         app.descendants(matching: .any)["askQuestion"].firstMatch.swipeLeft()
         sleep(1)
         shot("review-hub-home-next-question")
+        let copiedText = app.descendants(matching: .any)["askQuestion"].firstMatch.label
         app.buttons["askCopy"].tap()
         XCTAssertTrue(app.buttons["openAI.claude"].waitForExistence(timeout: 5), "Open Claude shows after copying")
+        XCTAssertEqual(app.descendants(matching: .any)["askQuestion"].firstMatch.label, copiedText, "the copied question stays on screen")
         shot("review-hub-home-copied")
 
         // Pull down: the status line's dot turns into the spinner ("Checking for new data…"); nothing appears under it.
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 260)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 260)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(app.descendants(matching: .any)["homeStatusSpinner"].firstMatch.waitForExistence(timeout: 2), "the spinner is on the status line")
         shot("review-hub-home-pull")
 
         app.buttons["connectionsButton"].tap()

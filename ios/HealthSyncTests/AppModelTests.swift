@@ -624,6 +624,18 @@ final class ConnectPermissionTests: XCTestCase {
         XCTAssertEqual(connected().count, 4)
     }
 
+    /// Copying keeps the question on screen; it moves back only when Home picks again (app opened, check finished).
+    func testCopiedQuestionStaysUntilHomePicksAgain() async throws {
+        let model = makeModel(StubBackend())
+        model.askWorkoutsReader = { ([], nil) }
+        await model.refreshAskWorkouts()
+        let first = model.askQuestions()[0]
+        model.copyQuestion(first)
+        XCTAssertEqual(model.askQuestions()[0].id, first.id, "no jump right after the tap")
+        await model.refreshAskWorkouts()
+        XCTAssertNotEqual(model.askQuestions()[0].id, first.id, "moved back at the next pick")
+    }
+
     func testConnectionsBeforeTheFirstRefreshAreNotCounted() async throws {
         let backend = StubBackend()
         backend.productEventError = URLError(.notConnectedToInternet)

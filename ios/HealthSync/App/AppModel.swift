@@ -162,6 +162,7 @@ final class AppModel: ObservableObject {
         uploadFinished = defaults.bool(forKey: Self.uploadFinishedKey)
         requestedServices = Set(defaults.stringArray(forKey: Self.requestedServicesKey) ?? [])
         copiedQuestions = Set(defaults.stringArray(forKey: Self.copiedQuestionsKey) ?? [])
+        askOrderCopied = copiedQuestions
         let defaultCategories = Set(scope.categories.filter { $0.default == true }.map(\.id))
         let consent = ConsentStore(defaults: defaults, fallback: defaultCategories)
         // A choice saved by an older version may name groups that no longer exist (glucose, medications, symptoms...).
@@ -575,13 +576,15 @@ final class AppModel: ObservableObject {
             syncTask = Task { await syncNow(trigger: "pull") }
         }
         let started = Date()
-        let cap: TimeInterval = progress.historyComplete ? Self.refreshWaitCap : 1
-        try? await Task.sleep(for: .seconds(1))
+        let cap: TimeInterval = max(pullMinWait, progress.historyComplete ? Self.refreshWaitCap : 1)
+        try? await Task.sleep(for: .seconds(pullMinWait))
         while isChecking, Date().timeIntervalSince(started) < cap {
             try? await Task.sleep(for: .milliseconds(250))
         }
     }
 
+    /// The shortest a pull to refresh waits; UI screenshots hold it longer so the status-line spinner can be captured.
+    var pullMinWait: TimeInterval = 1
     /// A pull to refresh is waiting (the new Home shows it on the status line instead of a spinner under it).
     @Published private(set) var pulling = false
 
@@ -966,6 +969,9 @@ final class AppModel: ObservableObject {
     static let copiedQuestionsKey = "tryAsking.copied"
     /// Questions this phone copied: they move to the back so Home offers something new.
     @Published private(set) var copiedQuestions: Set<String> = []
+    /// The copied questions Home orders by. Updated when Home picks again (opening the app, a finished check), not on the
+    /// tap itself, so a question never changes under the person's finger right after they copy it.
+    @Published private(set) var askOrderCopied: Set<String> = []
     /// Workout types of the last 90 days and the newest workout, read from Apple Health on the phone (never sent).
     @Published private(set) var recentWorkoutKinds: Set<TryAskingSignals.Kind> = []
     @Published private(set) var lastWorkout: TryAskingSignals.LastWorkout?
@@ -977,7 +983,7 @@ final class AppModel: ObservableObject {
     }
 
     func askQuestions(now: Date = Date()) -> [AskQuestion] {
-        TryAsking.pick(.bundled, signals: askSignals, copied: copiedQuestions, now: now)
+        TryAsking.pick(.bundled, signals: askSignals, copied: askOrderCopied, now: now)
     }
 
     /// Reads Apple Health on the phone; UI tests swap in a fixed answer.
@@ -986,6 +992,7 @@ final class AppModel: ObservableObject {
     }
 
     func refreshAskWorkouts() async {
+        askOrderCopied = copiedQuestions
         let r = await askWorkoutsReader()
         recentWorkoutKinds = r.kinds
         lastWorkout = r.last
@@ -1576,6 +1583,7 @@ final class AppModel: ObservableObject {
         requestedServices = []
         defaults.removeObject(forKey: Self.copiedQuestionsKey)
         copiedQuestions = []
+        askOrderCopied = []
         defaults.removeObject(forKey: Self.seenConnectedKey)
         insightsAskedThisLaunch = false
         showInsightsAsk = false
