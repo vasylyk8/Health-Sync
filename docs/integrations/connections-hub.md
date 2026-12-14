@@ -3,7 +3,7 @@
 # Connections screen and new home
 
 - **Direction:** App (no provider)
-- **Status:** Design approved (14 Dec 2026). Not started
+- **Status:** Design approved (14 Dec 2026). Plan in review (`plans/connections-hub.md`)
 - **Build order (README §2):** Step 2 (build while waiting) #1: before any new connection screen
 - **Existing doc (source of truth for what is built):** `docs/STRAVA.md`, `docs/FINAL_SURGE.md`, `docs/INTERVALS.md` (today's per-service sheets)
 - **Official docs (start here):** Apple Human Interface Guidelines (lists, sheets, materials)
@@ -53,3 +53,4 @@ Every item of the shared checklist (README §3) that applies (screens, screensho
 
 ## Log
 - 14 Dec 2026: design session on the KROK mockups canvas; owner approved the mockups and the build order (step 2 #1).
+- 14 Dec 2026: build plan written (`docs/integrations/plans/connections-hub.md`), draft PR opened; waiting for the outside audit and the owner's OK.
