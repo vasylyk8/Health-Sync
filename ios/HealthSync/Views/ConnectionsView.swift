@@ -35,7 +35,7 @@ struct ConnectionsView: View {
                         assistantRows
                     } else {
                         header(Copy.Connections.connected, first: true)
-                        ConnectionRow(tile: .health, name: Copy.Connections.appleHealth, line: Copy.Connections.alwaysOn,
+                        ConnectionRow(tile: .health, name: Copy.Connections.appleHealth, line: nil,
                                       control: .text(Copy.Connections.alwaysOn, dot: true), spoken: Copy.Connections.alwaysOn)
                             .accessibilityIdentifier("connection.apple_health")
                         ForEach(on) { serviceRow($0) }
@@ -187,17 +187,23 @@ struct ConnectionRow: View {
     /// What VoiceOver says after the name.
     let spoken: String
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                tileView
-                texts
-                Spacer(minLength: 4)
-                controlView.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) { tileView; texts }
-                controlView
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) { tileView; texts }
+                    controlView
+                }
+            } else {
+                // The name and its line shorten (…) before the control ever moves.
+                HStack(spacing: 12) {
+                    tileView
+                    texts.layoutPriority(-1)
+                    Spacer(minLength: 4)
+                    controlView.fixedSize()
+                }
             }
         }
         .padding(.vertical, 12)

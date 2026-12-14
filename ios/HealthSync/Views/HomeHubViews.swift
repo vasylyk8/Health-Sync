@@ -140,7 +140,7 @@ struct YourAIButton: View {
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(Copy.Connections.yourAI).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.buttonText.opacity(0.6))
-                Spacer(minLength: 10)
+                    .padding(.bottom, 14)
                 HStack(spacing: 10) {
                     if setUp.isEmpty {
                         Text(Copy.Connections.connectYourAI).font(.system(size: 20, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -158,6 +158,7 @@ struct YourAIButton: View {
             .padding(.vertical, 14)
             .padding(.horizontal, 18)
             .frame(maxWidth: .infinity, minHeight: 96, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
             .background(Theme.buttonFill, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
