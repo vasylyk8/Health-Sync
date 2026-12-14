@@ -629,8 +629,9 @@ final class ConnectPermissionTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let model = AppModel(backend: StubBackend(), source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(),
                              defaults: UserDefaults(suiteName: "appmodel-\(UUID().uuidString)")!)
-        model.askWorkoutsReader = { (kinds: Set<TryAskingSignals.Kind>(), last: nil) }
+        model.askWorkoutsReader = { (kinds: [.run, .ride, .swim], last: nil) }
         await model.refreshAskWorkouts()
+        XCTAssertGreaterThan(model.askQuestions().count, 2)
         let first = model.askQuestions()[0]
         model.copyQuestion(first)
         XCTAssertEqual(model.askQuestions()[0].id, first.id, "no jump right after the tap")

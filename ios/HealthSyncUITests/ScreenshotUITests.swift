@@ -220,7 +220,9 @@ final class ScreenshotUITests: XCTestCase {
         // Pull down: the status line's dot turns into the spinner ("Checking for new data…"); nothing appears under it.
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
         top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 260)), withVelocity: .fast, thenHoldForDuration: 0)
-        XCTAssertTrue(app.descendants(matching: .any)["homeStatusSpinner"].firstMatch.waitForExistence(timeout: 2), "the spinner is on the status line")
+        let status = app.buttons["homeStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 2))
+        XCTAssertTrue(status.label.contains("Checking for new data"), "the status line shows the check: \(status.label)")
         shot("review-hub-home-pull")
 
         app.buttons["connectionsButton"].tap()
