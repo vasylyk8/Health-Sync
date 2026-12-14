@@ -76,7 +76,7 @@ except urllib.error.HTTPError as error:
     assert error.headers['Location'] == 'https://gemini.google.com/customize/connectors?pli=1&mcp_url=https://krok-1d60a.firebaseapp.com/mcp', error.headers['Location']
 print('PASS: /gemini short link')
 css, _ = read('/style.css')
-assert b'--ink:#3a3a3c' in css and b'--background:#141414' in css
+assert b'--ink:#3a3a3c' in css and b'--background:#fff' in css and b'#141414' not in css  # dark mode was removed from the website
 assert b'#e8385e' not in css and b'[hidden]{display:none!important}' in css
 icon, _ = read('/icon.png')
 assert icon[:8] == b'\x89PNG\r\n\x1a\n' and struct.unpack('>II', icon[16:24]) == (1024, 1024)

@@ -288,11 +288,14 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
         let ok = false;
         // Whether the tool said the data behind its answer was complete (never the data itself).
         let complete: boolean | undefined;
+        // Why a call failed, as a fixed code (ToolError codes, missing_scope, internal); never the message or arguments.
+        let error: string | undefined;
         try {
           if (identity) {
             // Exact start/end points need no extra permission (owner decision, Dec 2026): route read access plus the user's explicit request.
             const required = toolScopes(tool.name);
             if (required.some((s) => !identity.scopes.includes(s))) {
+              error = 'missing_scope';
               return { isError: true, content: [{ type: 'text' as const, text: 'This connection does not have permission for that data. Reconnect KROK and grant the required permissions.' }],
                 _meta: { 'mcp/www_authenticate': [`Bearer resource_metadata="${deps.oauth?.issuer}.well-known/oauth-protected-resource/mcp", error="insufficient_scope", scope="${required.join(' ')}"`] } };
             }
@@ -313,11 +316,12 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
           return { structuredContent: result, content: [{ type: 'text' as const, text }] };
         } catch (err) {
           const message = err instanceof ToolError ? err.message : 'Something went wrong reading the data. Try a smaller request.';
+          error = err instanceof ToolError ? err.code : 'internal';
           if (!(err instanceof ToolError)) log.error('tool failed', { tool: tool.name, code: (err as { code?: string }).code ?? 'internal' });
           return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: err instanceof ToolError ? err.code : 'internal', message }) }] };
         } finally {
           log.info('tool call', { tool: tool.name, provider, ms: Date.now() - started, status: ok ? 'ok' : 'error' });
-          await deps.accessLog.record({ uid: q.uid, provider, tool: tool.name, topic: topicOf(tool.name, args), ok, ms: Date.now() - started, ...(complete === undefined ? {} : { complete }) }).catch(() => undefined);
+          await deps.accessLog.record({ uid: q.uid, provider, tool: tool.name, topic: topicOf(tool.name, args), ok, ms: Date.now() - started, ...(complete === undefined ? {} : { complete }), ...(ok || error === undefined ? {} : { error }) }).catch(() => undefined);
         }
       }) as never,
     );

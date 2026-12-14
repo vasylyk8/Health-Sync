@@ -24,3 +24,24 @@ describe('device_reported event', () => {
     expect(() => parseProductEvent(payload)).toThrow();
   });
 });
+
+describe('buttons, session length and sync trigger', () => {
+  it('accepts only the fixed lists', () => {
+    expect(parseProductEvent({ name: 'action_tapped', action: 'setup_allow_claude', appVersion: '1.2.5' })).toEqual({ name: 'action_tapped', action: 'setup_allow_claude', appVersion: '1.2.5' });
+    expect(parseProductEvent({ name: 'app_backgrounded', length: '1m_5m' })).toEqual({ name: 'app_backgrounded', length: '1m_5m' });
+    expect(parseProductEvent({ name: 'sync_finished', outcome: 'success', durationMs: 10, trigger: 'pull' })).toMatchObject({ trigger: 'pull' });
+    expect(parseProductEvent({ name: 'sync_finished', outcome: 'success', durationMs: 10 })).not.toHaveProperty('trigger');
+  });
+
+  it('refuses free text, unknown values and fields on the wrong event', () => {
+    expect(() => parseProductEvent({ name: 'action_tapped', action: 'typed: my resting HR is 48' })).toThrow(/action/);
+    expect(() => parseProductEvent({ name: 'action_tapped' })).toThrow(/action/);
+    expect(() => parseProductEvent({ name: 'action_tapped', action: 'help', screen: 'home' })).toThrow(/does not accept screen/);
+    expect(() => parseProductEvent({ name: 'screen_viewed', screen: 'home', action: 'help' })).toThrow(/does not accept action/);
+    expect(() => parseProductEvent({ name: 'app_backgrounded', length: '37s' })).toThrow(/length/);
+    expect(() => parseProductEvent({ name: 'app_opened', length: 'under_10s' })).toThrow(/does not accept length/);
+    expect(() => parseProductEvent({ name: 'sync_finished', outcome: 'success', durationMs: 10, trigger: 'cron' })).toThrow(/trigger/);
+    expect(() => parseProductEvent({ name: 'app_opened', trigger: 'open' })).toThrow(/does not accept trigger/);
+    expect(() => parseProductEvent({ name: 'strava_connect_started', action: 'help' })).toThrow();
+  });
+});

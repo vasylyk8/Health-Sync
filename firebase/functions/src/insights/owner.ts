@@ -3,6 +3,7 @@ import { QUESTION_GAP_MS, isInternal } from '../analytics/rollup.js';
 import { AnalyticsQueryError } from '../analytics/query.js';
 import { TOPICS } from '../analytics/topics.js';
 import type { UserDoc } from '../store/types.js';
+import { peopleCount, summarizeTopUserCard } from '../feedback/feedback.js';
 import type { InsightsProfile } from './profile.js';
 
 /**
@@ -145,8 +146,8 @@ export async function usagePatterns(db: Firestore, start: string, end: string) {
   if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) throw new AnalyticsQueryError('bad_request', 'start_date must be on or before end_date.');
   if (e - s > 90 * DAY_MS) throw new AnalyticsQueryError('bad_request', 'At most 90 days (the access log keeps 90 days).');
   const [access, users] = await Promise.all([
-    db.collection('accessLog').where('at', '>=', s).where('at', '<', e).select('uid', 'ok', 'topic', 'at').get(),
-    db.collection('users').select('analytics', 'deleting').get(),
+    db.collection('accessLog').where('at', '>=', s).where('at', '<', e).select('uid', 'ok', 'topic', 'at', 'tool', 'error').get(),
+    db.collection('users').select('analytics', 'deleting', 'topUserAsk').get(),
   ]);
   const internal = new Set(users.docs.filter((d) => isInternal({ uid: d.id, analytics: d.get('analytics') as UserDoc['analytics'] })).map((d) => d.id));
   // Same people as usage_overview: known accounts that are not internal and not being deleted.
@@ -154,8 +155,31 @@ export async function usagePatterns(db: Firestore, start: string, end: string) {
   const q = summarizeQuestions(access.docs.map((d) => ({ uid: String(d.get('uid')), at: Number(d.get('at')), ok: d.get('ok') === true, topic: d.get('topic') })).filter((r) => real.has(r.uid)));
   const weeks = (e - s) / (7 * DAY_MS);
   const bucket = (n: number) => { const w = n / weeks; return w < 1 ? 'under 1 a week' : w < 3 ? '1-3 a week' : w < 7 ? '3-7 a week' : '7+ a week'; };
-  const events = await db.collection('productEvents').where('at', '>=', s).where('at', '<', e).select('uid', 'name', 'screen', 'answer', 'reason', 'type').get();
+  const events = await db.collection('productEvents').where('at', '>=', s).where('at', '<', e).select('uid', 'name', 'screen', 'answer', 'reason', 'type', 'action', 'length', 'trigger').get();
   const ev = events.docs.filter((d) => !internal.has(String(d.get('uid'))));
+  // Each value of one event's property: how many times, and by how many distinct people (1 to 4 show as "fewer than 5").
+  const byPeople = (name: string, field: string) => {
+    const m = new Map<string, { times: number; people: Set<string> }>();
+    for (const d of ev) if (d.get('name') === name && d.get(field) !== undefined) {
+      const v = String(d.get(field)); const g = m.get(v) ?? { times: 0, people: new Set<string>() };
+      g.times++; g.people.add(String(d.get('uid'))); m.set(v, g);
+    }
+    return Object.fromEntries([...m].sort((a, b) => b[1].times - a[1].times).map(([v, g]) => [v, { times: g.times, people: peopleCount(g.people.size) }]));
+  };
+  // AI tool calls by tool, and failed calls by reason (fixed codes; older rows have no reason).
+  const realCalls = access.docs.filter((d) => real.has(String(d.get('uid'))));
+  const tally2 = (vals: string[]) => Object.fromEntries(Object.entries(vals.reduce<Record<string, number>>((m, v) => { m[v] = (m[v] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]));
+  const toolCalls = tally2(realCalls.map((d) => String(d.get('tool') ?? 'unknown')));
+  const failedCalls = tally2(realCalls.filter((d) => d.get('ok') !== true).map((d) => String(d.get('error') ?? 'not_recorded')));
+  // The top-user card: shown (app), message sent (stored message), "Not now" (server event or the account's last one).
+  const feedback = await db.collectionGroup('feedback').where('at', '>=', s).where('at', '<', e).select('kind').get();
+  const inPeriod = (t: unknown) => typeof t === 'number' && t >= s && t < e;
+  const topUserCard = summarizeTopUserCard({
+    shown: ev.filter((d) => d.get('name') === 'screen_viewed' && d.get('screen') === 'top_user').map((d) => String(d.get('uid'))),
+    sent: feedback.docs.filter((d) => d.get('kind') === 'top_user' && d.ref.parent.parent?.parent.id === 'users').map((d) => d.ref.parent.parent!.id).filter((u) => real.has(u)),
+    dismissed: [...ev.filter((d) => d.get('name') === 'top_user_card_dismissed').map((d) => String(d.get('uid'))),
+      ...users.docs.filter((d) => real.has(d.id) && inPeriod(d.get('topUserAsk.laterAt'))).map((d) => d.id)],
+  });
   const by = (name: string, field: string) => {
     const m: Record<string, number> = {};
     for (const d of ev) if (d.get('name') === name) { const v = String(d.get(field) ?? 'unknown'); m[v] = (m[v] ?? 0) + 1; }
@@ -173,8 +197,17 @@ export async function usagePatterns(db: Firestore, start: string, end: string) {
     notificationAnswers: by('notifications_answered', 'answer'),
     notificationsOpened: by('notification_opened', 'type'),
     exitReasons: by('exit_reason', 'reason'),
+    topUserCard,
+    actions: byPeople('action_tapped', 'action'),
+    sessionLengths: byPeople('app_backgrounded', 'length'),
+    syncTriggers: byPeople('sync_finished', 'trigger'),
+    toolCalls,
+    failedCallsByReason: failedCalls,
     notes: ['Questions are estimated as in usage_overview: one person\'s tool calls less than 3 minutes apart are one question.',
-      'Topics are worked out from which KROK tool the assistant used, never from the question text. A question that touched several topics counts once under each, so topics can add up to more than questions. Internal accounts excluded.'],
+      'Topics are worked out from which KROK tool the assistant used, never from the question text. A question that touched several topics counts once under each, so topics can add up to more than questions. Internal accounts excluded.',
+      'topUserCard ("What should we build next?") counts distinct people in the period: shown the card, sent a message from it, tapped "Not now". 1 to 4 people show as "fewer than 5". A person who closes the app without answering sees it again on a later launch, so shown can be larger than sent plus dismissed. Shown is reported by app versions that have the card; sent and dismissed are recorded by the server.',
+      'actions: buttons and switches used (fixed names, never what was typed), with how many times and how many distinct people. sessionLengths: how long the app was open each time before it went to the background. syncTriggers: what started each sync the app reported. These three come only from app versions that report them; empty before people update.',
+      'toolCalls: AI tool calls by KROK tool. failedCallsByReason: failed calls by fixed reason code (not_recorded = before reasons were recorded). All calls, not questions. Internal accounts excluded.'],
   };
 }
 

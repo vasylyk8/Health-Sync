@@ -69,7 +69,7 @@ struct HealthSyncApp: App {
         if !uiTesting {
             BGTaskScheduler.shared.register(forTaskWithIdentifier: AppModel.backgroundTaskId, using: nil) { task in
                 let work = Task { @MainActor in
-                    await model.syncNow()
+                    await model.syncNow(trigger: "background")
                     task.setTaskCompleted(success: true)
                 }
                 task.expirationHandler = {
@@ -113,7 +113,7 @@ struct HealthSyncApp: App {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { model.stopDiagnosticSuite(); model.stopSyncComparison(reason: "KROK left the foreground or the phone locked") }
             if phase == .active, !benchMode { model.start() }
-            if phase == .background { model.flushStats() }
+            if phase == .background { model.flushStats(); model.appBackgrounded() }
         }
     }
 }
