@@ -3,7 +3,7 @@
 # Intervals.icu
 
 - **Direction:** In + out
-- **Status:** Read: built, waiting on Intervals.icu approval. Push: not started (14 Dec 2026)
+- **Status:** Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started (14 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #5: chase the pending app approval; confirm `ACTIVITY:WRITE` and `WELLNESS:READ` can be added; Step 2 (build while waiting) #1: build push now behind the flag; launch read and push together once approved
 - **Existing doc (source of truth for what is built):** `docs/INTERVALS.md`
 - **Official docs (start here):** https://forum.intervals.icu/t/intervals-icu-oauth-support/2759 · terms https://www.intervals.icu/api-terms/
@@ -50,3 +50,4 @@ Every item of the shared checklist (README §3), plus: Read live for everyone; p
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §5; route checked on the provider's site.
+- 14 Dec 2026: Intervals.icu approved KROK's OAuth app (owner, 13 Dec 2026).
