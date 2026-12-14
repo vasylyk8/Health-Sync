@@ -97,7 +97,7 @@ struct ConnectionsView: View {
             } label: {
                 ConnectionRow(tile: .letter(provider.name), name: provider.name, line: setUp ? Copy.Connections.assistantRole : nil,
                               control: setUp ? .text(Copy.Connections.on, dot: true) : .button(Copy.Connections.connect),
-                              spoken: setUp ? Copy.Connections.on : Copy.Connections.spokenNotConnected)
+                              spoken: setUp ? "\(Copy.Connections.on), \(Copy.Connections.assistantRole)" : "\(Copy.Connections.spokenNotConnected), \(Copy.Connections.connect)")
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("connection.\(provider.id)")
@@ -124,7 +124,7 @@ struct ConnectionsView: View {
                 if let sheet = service.sheet { open = .service(sheet) }
             } label: {
                 ConnectionRow(tile: .letter(service.name), name: service.name, line: line(service, state), control: control(state),
-                              spoken: line(service, state) ?? Copy.Connections.spokenNotConnected)
+                              spoken: spoken(service, state))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("connection.\(service.id)")
@@ -134,11 +134,22 @@ struct ConnectionsView: View {
     private func line(_ service: Service, _ state: ConnectionState) -> String? {
         switch state {
         case .connected: return service.role
-        case .syncing: return Copy.Connections.syncing
+        case .syncing: return service.section == .dataOut ? Copy.Connections.sending : Copy.Connections.syncing
         case .needsYou(let why): return why
         case .notConnected: return service.limitation
         default: return nil
         }
+    }
+
+    /// VoiceOver: the state first ("on", "not connected, Connect"), then the grey line, so rows that share a line still differ.
+    private func spoken(_ service: Service, _ state: ConnectionState) -> String {
+        let head: String
+        switch state {
+        case .connected: head = Copy.Connections.on
+        case .notConnected: head = "\(Copy.Connections.spokenNotConnected), \(Copy.Connections.connect)"
+        default: head = ""
+        }
+        return [head, line(service, state) ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     private func control(_ state: ConnectionState) -> ConnectionRow.Control {

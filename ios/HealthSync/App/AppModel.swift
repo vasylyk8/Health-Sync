@@ -900,7 +900,8 @@ final class AppModel: ObservableObject {
         switch sheet {
         case .strava:
             return strava.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect,
-                                                waiting: !stravaPendingTypes.isEmpty) }
+                                                waiting: !stravaPendingTypes.isEmpty,
+                                                sending: !stravaSending.isEmpty || stravaItems.contains { $0.state == .waiting }) }
         case .finalSurge:
             return finalSurge.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .intervals:

@@ -345,6 +345,7 @@ enum Copy {
         static let request = "Request"
         static let requested = "Requested"
         static let syncing = "Importing your plan"
+        static let sending = "Sending your workouts"
         static let bringsPlan = "Brings in your planned workouts"
         static let sendsWorkouts = "Sends your finished workouts"
         static let signInAgain = "Sign in again"

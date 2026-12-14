@@ -20,6 +20,9 @@ final class ConnectionsTests: XCTestCase {
                        .needsYou(Copy.Connections.signInAgain))
         XCTAssertEqual(ServiceCatalog.state(of: strava, snapshot: snap(connected: true, status: "ok", waiting: true), requested: false),
                        .needsYou(Copy.Connections.questionWaiting))
+        // Strava with workouts on their way: busy, not just "On".
+        var sending = snap(connected: true, status: "ok"); sending.sending = true
+        XCTAssertEqual(ServiceCatalog.state(of: strava, snapshot: sending, requested: false), .syncing)
         // An error that isn't "sign in again" still reads as on; the service's own sheet says what's wrong.
         XCTAssertEqual(ServiceCatalog.state(of: intervals, snapshot: snap(connected: true, status: "error"), requested: false), .connected)
     }

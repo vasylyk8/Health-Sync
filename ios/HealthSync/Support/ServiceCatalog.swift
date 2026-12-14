@@ -25,7 +25,7 @@ struct Service: Identifiable, Equatable, Sendable {
 /// What one service's row shows, worked out from what the server last said about it.
 enum ConnectionState: Equatable, Sendable {
     case connected
-    /// Connected and importing (Final Surge and Intervals.icu right after connecting).
+    /// Connected and busy: importing a plan (Final Surge, Intervals.icu) or sending workouts (Strava).
     case syncing
     /// Connected but the person has to do something: sign in again, or answer Strava's question.
     case needsYou(String)
@@ -55,6 +55,8 @@ struct ServiceSnapshot: Equatable, Sendable {
     var needsReconnect: Bool
     /// Strava only: a "Send <type> workouts to Strava?" question is waiting.
     var waiting = false
+    /// Strava only: workouts on their way (waiting for a route, a retry or Strava's processing, or a Sync tap in flight).
+    var sending = false
 }
 
 enum ServiceCatalog {
@@ -113,7 +115,7 @@ enum ServiceCatalog {
         guard s.connected else { return .notConnected }
         if s.needsReconnect { return .needsYou(Copy.Connections.signInAgain) }
         if s.waiting { return .needsYou(Copy.Connections.questionWaiting) }
-        if s.status == "syncing" { return .syncing }
+        if s.status == "syncing" || s.sending { return .syncing }
         return .connected
     }
 
