@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# The report covers calendar days up to and including yesterday (midnight cutoff, REPORT_TZ): people who signed up or answered the sharing question today appear tomorrow, and question, failure and active-day counts stop at the end of yesterday. Last sync, last opened, stored MB and the connection flags are live values.
 # Read-only daily user snapshot (internal accounts excluded): ROW = one JSON line per person, sorted by sign-up;
 # META = the report days; DAY = totals for yesterday and the day before; TREND = one line per day for the last 7 full days (calendar days in REPORT_TZ, default Toronto).
 # Non-health account and usage facts only. Health values of people who said yes are read through the analytics tools
@@ -21,7 +22,7 @@ const label = (u) => createHash("sha256").update(u).digest("hex").slice(0, 8);
 const internal = (id, a) => /^(krok-reviewer-|synthetic-)/.test(id) || a?.internal === true || a?.channel === "debug";
 const since = (a) => !a || a.restoredAt !== undefined ? NaN : Math.min(...[a.appleLinkedAt, a.assistantConnectedAt, a.activatedAt].filter((x) => typeof x === "number"));
 const users = (await db.collection("users").select("analytics", "tz", "deleting", "insights", "lastVisibleAt", "connections", "push.token", "topUserAsk.laterAt").get()).docs
-  .filter((d) => !d.get("deleting") && !internal(d.id, d.get("analytics")) && Number.isFinite(since(d.get("analytics"))))
+  .filter((d) => !d.get("deleting") && !internal(d.id, d.get("analytics")) && Number.isFinite(since(d.get("analytics"))) && dkey(since(d.get("analytics"))) <= yesterday)
   .sort((a, b) => since(a.get("analytics")) - since(b.get("analytics")));
 const real = new Set(users.map((d) => d.id));
 // The top-user card ("What should we build next?"), distinct people per day: shown (the app reports the screen), "Not now"
@@ -48,10 +49,13 @@ const blank = () => ({ newPeople: 0, newConnected: 0, newAsked: 0, questions: 0,
 const keys = Array.from({ length: 7 }, (_, i) => dkey(now - (i + 1) * DAY));
 const days = Object.fromEntries(keys.map((k) => [k, blank()]));
 for (const d of users) {
-  const a = d.get("analytics") ?? {}, s = since(a), r = (calls.get(d.id) ?? []).sort((x, y) => x.at - y.at);
+  const a = d.get("analytics") ?? {}, s = since(a), r = (calls.get(d.id) ?? []).filter((x) => dkey(x.at) <= yesterday).sort((x, y) => x.at - y.at);
   const qStarts = []; let prev = -Infinity; for (const x of r) { if (x.at - prev > 180000) qStarts.push(x.at); prev = x.at; }
-  const daysSince = Math.max(1, Math.round((Date.parse(today) - Date.parse(dkey(s))) / DAY) + 1);
+  const daysSince = Math.max(1, Math.round((Date.parse(yesterday) - Date.parse(dkey(s))) / DAY) + 1);
   const ins = d.get("insights");
+  // Sharing answers given today (after midnight) count tomorrow.
+  const shareToday = (ins?.on && ins.at && dkey(ins.at) === today) || (!ins?.on && ins?.declinedAt && dkey(ins.declinedAt) === today);
+  const shareOn = ins?.on && !shareToday, shareDeclined = !ins?.on && d.get("insights.declines") && !shareToday;
   for (const [k, agg] of Object.entries(days)) {
     if (dkey(s) === k) { agg.newPeople++; if (Object.keys(d.get("connections") ?? {}).length) agg.newConnected++; if (qStarts.length) agg.newAsked++; }
     const q = qStarts.filter((t) => dkey(t) === k).length; agg.questions += q; if (q) agg.askers.add(d.id);
@@ -62,15 +66,15 @@ for (const d of users) {
   const okc = r.filter((x) => x.ok && x.complete !== undefined);
   const types = await db.collection("users").doc(d.id).collection("types").select("files").get();
   const bytes = types.docs.reduce((t, x) => t + Object.values(x.get("files") ?? {}).flat().reduce((y, f) => y + (f.bytes ?? 0), 0), 0);
-  console.log("ROW " + JSON.stringify({ label: label(d.id), insightsLabel: d.get("insights.on") ? d.get("insights.label") : null, signedUp: dkey(s), tz: d.get("tz") ?? null,
+  console.log("ROW " + JSON.stringify({ label: label(d.id), insightsLabel: shareOn ? d.get("insights.label") : null, signedUp: dkey(s), tz: d.get("tz") ?? null,
     firstVersion: a.appVersion ?? null, currentVersion: ver.get(d.id)?.v ?? a.appVersion ?? null, ai: Object.keys(d.get("connections") ?? {}),
-    qToday: qStarts.filter((t) => dkey(t) === today).length, q7: qStarts.filter((t) => t >= now - 7 * DAY).length, qTotal: qStarts.length,
+    q7: qStarts.filter((t) => dkey(t) >= keys[6]).length, qTotal: qStarts.length,
     qYesterday: qStarts.filter((t) => dkey(t) === yesterday).length, qDayBefore: qStarts.filter((t) => dkey(t) === dayBefore).length,
     daysSinceSignup: daysSince, activeDays: new Set(qStarts.map(dkey)).size,
     // Top user (🔥): used KROK on at least 3 different days in the last 14 (src/feedback/feedback.ts; the app uses the person own time zone).
-    activeDays14: new Set(r.filter((x) => x.ok && x.at >= now - 14 * DAY && dkey(x.at) > dkey(now - 14 * DAY)).map((x) => dkey(x.at))).size,
+    activeDays14: new Set(r.filter((x) => x.ok && dkey(x.at) >= dkey(now - 14 * DAY)).map((x) => dkey(x.at))).size,
     firstQHours: typeof a.activatedAt === "number" ? Math.max(0, Math.round((a.activatedAt - s) / 360000) / 10) : null,
-    storedMB: Math.round(bytes / 1e5) / 10, share: d.get("insights.on") ? "yes" : d.get("insights.declines") ? "not now" : "not asked",
+    storedMB: Math.round(bytes / 1e5) / 10, share: shareOn ? "yes" : shareDeclined ? "not now" : "not asked",
     failed: r.filter((x) => !x.ok).length, missingPct: okc.length ? Math.round(100 * okc.filter((x) => x.complete === false).length / okc.length) : null,
     lastSync: d.get("lastVisibleAt") ? dkey(d.get("lastVisibleAt")) : null, finalSurge: fs.has(d.id), notifications: !!d.get("push.token"), strava: strava.get(d.id) ?? null, lastOpened: a.lastOpenedAt ? dkey(a.lastOpenedAt) : null }));
 }
