@@ -4,9 +4,21 @@ The owner starts a fresh chat with: "Read `docs/integrations/BUILD_PROMPT.md` an
 
 KROK is an iPhone app that mirrors Apple Health to a private EU server so the user's own AI assistant (Claude, ChatGPT, Gemini) can answer questions about their training. The owner is non-technical. Follow `AGENTS.md` exactly: plain-language updates, red lines, draft PRs, screen-review rules, "ship it" rules, and being honest about what was and wasn't checked.
 
+## Handing over to a new chat (owner's rule, 14 Dec 2026)
+Whenever the work reaches a point where a new plan is needed, tell the owner plainly and give the exact line to paste into a new chat, in its own block, for example:
+
+> Read docs/integrations/BUILD_PROMPT.md and build Garmin Connect
+
+This applies every time:
+- **At the end of a build** (after merge, or when the build stops for good): name the next item in the approved order (README §2) that is ready to start, and give its line. If nothing is ready, say what it's waiting for (e.g. "Garmin: waiting for approval").
+- **When you stop at step 0** (a prerequisite is missing): give the line for the prerequisite to build first.
+- **When work outside this item turns up** that needs its own plan (a split-off piece, a follow-up the owner approved): give the line for it, with the item name as it appears in README §2 or a short new name.
+- **When a provider approval or refusal arrives** (in any chat): say which item is now ready and give its line.
+Use the item names from README §2. Never tell the owner to reuse `KICKOFF.md`; that setup is done.
+
 ## 0. Before anything: is it this item's turn?
 - Find the item in the build order (`docs/integrations/README.md` §2, approved by the owner on 14 Dec 2026) and open its scope file (`docs/integrations/<slug>.md`). If the name is ambiguous, pick the closest row and say which.
-- Check its prerequisites and stop with a short plain note to the owner if one is missing:
+- Check its prerequisites and stop with a short plain note to the owner if one is missing (and give the line for the prerequisite, see above):
   - Every data-in integration needs the §2a foundation merged first (step 2 #0).
   - Every new connect screen needs the Connections screen (`connections-hub.md`, step 2 #1) merged first.
   - Step 3 items need the provider's approval, plus any written OK on AI use the row names. Check the scope file's Status and Log; if the approval isn't recorded there, ask the owner whether it arrived (don't search their mailbox unless they ask).
@@ -30,7 +42,7 @@ Write `docs/integrations/plans/<slug>.md` and open it as a draft PR. Cover:
 - **Ship readiness:** terms and legal (privacy policy, DPIA and Health-sharing text the owner must approve), tests, the rollout flag, and the definition of done (scope file plus the §3 checklist).
 
 Then:
-1. **Outside audit of the plan.** Codex reviews PRs automatically under the "Code Review Rules" in `AGENTS.md`; if it hasn't reviewed the draft, comment `@codex review`. If there's no review within about 30 minutes (or the owner's plan limit is hit), run a separate Claude agent as auditor with only the PR, the docs and the AGENTS.md review rules, not your reasoning. Say which auditor was used. Fix what holds up; list what you rejected and why in the PR.
+1. **Outside audit of the plan.** Codex reviews PRs automatically under the "Code Review Rules" in `AGENTS.md`. Drafts aren't reviewed by themselves, so comment `@codex review`. Codex puts 👀 on the PR when it starts and posts its review (or a 👍) when done, usually within a few minutes. If there's no 👀 within 5 minutes, or no review 15 minutes after the 👀 (or the owner's plan limit is hit), run a separate Claude agent as auditor with only the PR, the docs and the AGENTS.md review rules, not your reasoning. Say which auditor was used. Fix what holds up; list what you rejected and why in the PR.
 2. **Owner summary.** Send the owner a short plain summary: what users get, what they'll see, anything only the owner can do or decide (with your recommendation). **Build only after their OK.**
 
 ## 3. Build (same PR)
@@ -53,6 +65,7 @@ Same auditor route as the plan, through the same lenses, plus "does it match the
 ## 6. Close out
 - Update the scope file's Status and Log, and its row in `docs/integrations/README.md` §2.
 - If this file, the scope file or the README turned out to be wrong, fix it in the same PR so the next chat inherits the fix.
+- Tell the owner it's out, then hand over: the next ready item and its exact line (see "Handing over to a new chat").
 
 ## Rules
 - One integration per chat, in the owner's order. Stay within the item; mention unrelated problems instead of fixing them.

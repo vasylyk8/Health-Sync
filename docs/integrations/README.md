@@ -2,7 +2,7 @@
 
 Every service KROK plans to connect to: data coming **in** (other wearables and apps), data going **out** (training platforms, the Apple Watch) and **AI/MCP** clients. One file per integration says what to build, what the provider allows, what the owner must do, and when it is done.
 
-**Starting the buildout or an integration:** the owner points a new chat at `KICKOFF.md` (first time) or `BUILD_PROMPT.md` (each integration).
+**Starting an integration:** the owner pastes "Read docs/integrations/BUILD_PROMPT.md and build <item>" into a new chat (`KICKOFF.md` was the one-time setup, done 14 Dec 2026). Any chat that reaches the point where a new plan is needed tells the owner and gives that exact line (owner's rule; see "Handing over to a new chat" in `BUILD_PROMPT.md`).
 
 **Sessions building an integration:** follow the order in §2 unless the owner says otherwise. Read this README, then the integration's file, then any existing doc it links. Before writing code, read the provider's official developer docs and terms (linked in each file where known): the facts here were gathered in December 2026, partly second-hand, and two external audits already corrected several. Keep the file's Status line and Log current, and update its row in §2 in the same PR.
 
