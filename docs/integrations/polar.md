@@ -4,7 +4,7 @@
 
 - **Direction:** In
 - **Status:** Not started (14 Dec 2026)
-- **Build order (README §2):** Step 2 (build while waiting) #3: after the step 2 foundation (own storage, duplicate rules)
+- **Build order (README §2):** Step 2 (build while waiting) #4: after the step 2 foundation (own storage, duplicate rules)
 - **Official docs (start here):** https://www.polar.com/accesslink-api/
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.4
 
@@ -47,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Both authorizations work 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 2 (build while waiting) #4.

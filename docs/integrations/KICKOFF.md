@@ -1,5 +1,7 @@
 # Integrations buildout: kickoff instructions
 
+**Status (14 Dec 2026): all four phases are done.** Applications were sent (`APPLICATIONS.md`), the owner approved the connections design (KROK mockups canvas, "connections" page) and the build order (`README.md` §2). To build an integration, use [`BUILD_PROMPT.md`](BUILD_PROMPT.md), not this file. This file stays as the record of how the buildout was set up.
+
 Start a new chat with: "Read `docs/integrations/KICKOFF.md` in the Health-Sync repo and follow it." Everything the chat needs is here or linked from here, so nothing depends on an earlier conversation.
 
 You are starting KROK's integrations buildout. KROK is an iPhone app that mirrors Apple Health to a private EU server so the user's own AI assistant (Claude, ChatGPT, Gemini) can answer questions about their training. The owner is non-technical. Follow `AGENTS.md` exactly (plain-language updates, red lines, screen-review rules, draft PRs, "ship it" rules).

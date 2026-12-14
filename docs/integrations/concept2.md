@@ -4,7 +4,7 @@
 
 - **Direction:** In
 - **Status:** Not started (no approval needed to read) (14 Dec 2026)
-- **Build order (README §2):** Step 1 #16: nothing to send (read-only needs no approval); Step 3 (build once approved) #15
+- **Build order (README §2):** Step 1 #16: nothing to send (read-only needs no approval); Step 2 (build while waiting) #5: moved up from step 3 (owner, 14 Dec 2026); after the foundation
 - **Official docs (start here):** https://log.concept2.com/developers/documentation/
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.11
 
@@ -48,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Real-user verification.
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §14; route checked on the provider's site.
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 2 (build while waiting) #5.

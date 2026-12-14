@@ -4,7 +4,7 @@
 
 - **Direction:** AI/MCP
 - **Status:** Works as a custom connector. Submission draft prepared (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #11: submit the directory listing (only when the owner names it); Step 3 (build once approved) #10: update the setup sheet once the listing is live
+- **Build order (README §2):** Step 1 (apply now) #11: submit the directory listing (only when the owner names it); Step 3 (build once approved) #16: update the setup sheet once the listing is live
 - **Evidence:** the owner's private integrations research (ask the owner for access), §5
 
 ## Goal
@@ -22,3 +22,4 @@ The shared checklist items that apply (README §3: legal text, setup sheet, scre
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #16.

@@ -4,7 +4,7 @@
 
 - **Direction:** In
 - **Status:** Not started (14 Dec 2026)
-- **Build order (README §2):** Step 2 (build while waiting) #4: check Lyfta's terms first; after the foundation
+- **Build order (README §2):** Step 2 (build while waiting) #6: check Lyfta's terms first; after the foundation
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.15
 
 ## Goal
@@ -46,3 +46,4 @@ Every item of the shared checklist (README §3), plus: Real-user verification.
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 2 (build while waiting) #6.

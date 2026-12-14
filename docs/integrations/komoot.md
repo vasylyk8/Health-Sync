@@ -4,7 +4,7 @@
 
 - **Direction:** Out
 - **Status:** Declined by Komoot (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #19: ask for partner access (workout upload; reportedly rare for software-only apps); Step 3 (build once approved) #18
+- **Build order (README §2):** Step 1 (apply now) #19: ask for partner access (workout upload; reportedly rare for software-only apps); Step 4 (later) #30: dropped (owner, 14 Dec 2026) after Komoot declined
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.7
 
 ## Goal
@@ -50,3 +50,4 @@ Every item of the shared checklist (README §3), plus: Real-account upload verif
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §17; route checked on the provider's site.
 - 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §17).
 - 14 Dec 2026: Komoot declined the partner request ("we're not able to move forward at this time"; it supports "a limited number of selected collaborations"). Parked.
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 4 (later) #30.

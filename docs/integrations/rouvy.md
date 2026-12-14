@@ -4,7 +4,7 @@
 
 - **Direction:** In
 - **Status:** Applied (14 Dec 2026)
-- **Build order (README §2):** Step 1 (apply now) #17: ask for partner API access; Step 3 (build once approved) #16
+- **Build order (README §2):** Step 1 (apply now) #17: ask for partner API access; Step 3 (build once approved) #13
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.14
 
 ## Goal
@@ -49,3 +49,4 @@ Every item of the shared checklist (README §3), plus: Real-user verification.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §15; route checked on the provider's site.
 - 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §15).
+- 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #13.
