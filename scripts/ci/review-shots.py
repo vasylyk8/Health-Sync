@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Save the owner-review screenshots from an ios-ci run as image files.
+"""Save the owner-review screenshots from an ios-ci or quick-build run as image files.
 
-ios-ci prints every "review-*" screenshot into the log of its `test` job (see ScreenshotUITests.swift). This reads that
-log through the GitHub API (works from the cloud sandbox, where the artifact storage host is not reachable) and writes
-the images to a folder, so an agent can show them to the owner before merging a screen change (AGENTS.md).
+ios-ci prints every "review-*" screenshot into the log of its `test` job (see ScreenshotUITests.swift), and the quick
+build (scripts/quick-build.sh) into the log of its `build` job when the tests it ran took any. This reads that log
+through the GitHub API (works from the cloud sandbox, where the artifact storage host is not reachable) and writes
+the images to a folder, so an agent can check a screen, and show it to the owner (AGENTS.md).
 
 Usage:
-  python3 scripts/ci/review-shots.py <branch | run id> [output folder]   # default folder: review-shots
-Picks the latest completed ios-ci run for the branch. Needs `gh` signed in.
+  python3 scripts/ci/review-shots.py <branch | run id> [output folder]           # ios-ci; default folder: review-shots
+  python3 scripts/ci/review-shots.py --quick <branch | run id> [output folder]   # quick build
+Picks the latest completed run for the branch. Needs `gh` signed in.
 """
 import base64
 import json
@@ -23,12 +25,12 @@ def api(path, raw=False):
     return out if raw else json.loads(out)
 
 
-def find_run(target):
+def find_run(target, workflow="ios-ci.yml"):
     if target.isdigit():
         return api(f"repos/{REPO}/actions/runs/{target}")
-    runs = api(f"repos/{REPO}/actions/workflows/ios-ci.yml/runs?branch={target}&status=completed&per_page=1")
+    runs = api(f"repos/{REPO}/actions/workflows/{workflow}/runs?branch={target}&status=completed&per_page=1")
     if not runs["workflow_runs"]:
-        sys.exit(f"No completed ios-ci run for branch {target}.")
+        sys.exit(f"No completed {workflow.removesuffix('.yml')} run for branch {target}.")
     return runs["workflow_runs"][0]
 
 
@@ -53,14 +55,18 @@ def extract(log, folder):
 
 
 def main():
-    if len(sys.argv) < 2:
+    args = sys.argv[1:]
+    quick = bool(args) and args[0] == "--quick"
+    args = args[1:] if quick else args
+    if not args:
         sys.exit(__doc__)
-    folder = sys.argv[2] if len(sys.argv) > 2 else "review-shots"
-    run = find_run(sys.argv[1])
+    folder = args[1] if len(args) > 1 else "review-shots"
+    run = find_run(args[0], "quick-build.yml" if quick else "ios-ci.yml")
     jobs = api(f"repos/{REPO}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
-    test = next((j for j in jobs if j["name"] == "test"), None)
+    job_name = "build" if quick else "test"
+    test = next((j for j in jobs if j["name"] == job_name), None)
     if not test:
-        sys.exit(f"Run {run['id']} has no test job.")
+        sys.exit(f"Run {run['id']} has no {job_name} job.")
     saved = extract(api(f"repos/{REPO}/actions/jobs/{test['id']}/logs", raw=True).decode("utf-8", "replace"), folder)
     print(f"Run {run['id']} ({run['head_branch']}, {run.get('conclusion')}): {run['html_url']}")
     print(f"{len(saved)} screenshot(s) in {folder}/" if saved else "No review screenshots in this run's log.")

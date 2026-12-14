@@ -12,3 +12,6 @@ __pycache__/
 firebase/hosting/connect.js
 firebase/hosting/android.js
 firebase/hosting/site.js
+
+# Quick build output saved by scripts/quick-build.sh (logs, screenshots)
+/quick-build-out/

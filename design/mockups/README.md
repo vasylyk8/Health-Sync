@@ -9,6 +9,13 @@ create a new canvas: every new canvas costs ~15k tokens of setup text, and the o
 - Wording fixes and small tweaks: no mockup; go straight to the screenshot review (AGENTS.md, "Screen changes").
 - No artifact tools (Codex, other agents): send a short plain-words plan with box sketches in chat instead.
 
+## Behaviour iOS doesn't offer built in
+When a mockup needs behaviour the iPhone's standard controls don't give (a custom gesture, a custom pull-to-refresh, a
+custom animation or scroll effect), say so on the canvas next to it, with a rough time cost ("custom swipe: about half
+a day, may not feel right"). Once the owner OKs the mockup, build and test that piece first (quick build with its
+screenshot test). If it isn't working after one attempt, ship the rest without it, tell the owner, and follow up
+in a separate change. (14 Dec 2026: a small Home screen change took ~90 minutes from the owner's OK.)
+
 ## What's here
 - `kit.css`: the app's look as classes (values from `ios/HealthSync/Support/Theme.swift`, `Components.swift` and the
   review screenshots). Home: `k-home`, `k-pill k-fill|k-outline|k-grey`, `k-pair`, `k-link`. Sheets: `k-sheet`, `k-nav`,
