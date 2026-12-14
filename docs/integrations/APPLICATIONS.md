@@ -265,7 +265,7 @@ No application. Concept2's documentation says apps that only read can use the li
 
 > Hello COROS team,
 >
-> We've just submitted the API application form. KROK is a free iPhone app by 2ndOp Inc (Toronto, Canada) that keeps an athlete's Apple Health workouts in sync and lets them ask their own AI assistant about their training. With COROS, an athlete could choose to send workouts recorded on an Apple Watch or by other apps to their COROS account as FIT files, so their COROS training load stays complete. We'd also like to read COROS workouts later. Uploads are tagged so nothing is ever sent twice.
+> We've just submitted the API application form. KROK is a free iPhone app by 2ndOp Inc (Toronto, Canada) that keeps an athlete's Apple Health workouts in sync and lets them ask their own AI assistant about their training. With COROS, an athlete could choose to send workouts recorded on an Apple Watch or by other apps to their COROS account as FIT files, so their COROS training load stays complete. Uploads are tagged so nothing is ever sent twice.
 >
 > Company: 2ndOp Inc · Technical contact: support@2ndopinions.ai · Redirect URI: https://krok-1d60a.web.app/connect/coros/callback · Privacy policy: https://krok-1d60a.web.app/privacy
 >
