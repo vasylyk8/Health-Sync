@@ -26,6 +26,7 @@ See `docs/INTERVALS.md`. Push: `POST` activity upload endpoint; check Intervals.
 
 ## Access and owner tasks
 KROK's OAuth app is pending approval. Owner: chase the approval; ask whether the scope list can change before approval.
+Application text and route: `APPLICATIONS.md` §5. Checked 14 Dec 2026: scopes are requested in each sign-in, not registered on the app, so adding `ACTIVITY:WRITE` and `WELLNESS:READ` needs no change to the registration. Approval questions: support@intervals.icu.
 
 ## Risks and terms
 Intervals.icu's terms allow AI use with consent but require respecting the upstream source: activities that came from Strava (stubs) or other restricted sources must not be read into KROK's AI tools.
@@ -48,3 +49,4 @@ Every item of the shared checklist (README §3), plus: Read live for everyone; p
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §5; route checked on the provider's site.

@@ -24,6 +24,7 @@ Check COROS's developer docs for an upload API and duplicate handling.
 
 ## Access and owner tasks
 Partner approval. Ask in step 1 (a Claude session drafts the email; the owner sends it).
+Application text and route: `APPLICATIONS.md` §16. COROS's application: form plus email to api@coros.com; COROS says the Partner API is for platforms with an established user base.
 
 ## Risks and terms
 Small audience. Non-EU services: the transfer must be covered in the privacy policy.
@@ -46,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Real-account upload verif
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §16; route checked on the provider's site.

@@ -25,6 +25,7 @@ Webhooks tell the server new data is ready. History: what Oura serves. Scores ca
 
 ## Access and owner tasks
 Owner: ask Oura in writing whether KROK may relay API data to the user's own assistant. Build nothing until they say yes.
+Application text and route: `APPLICATIONS.md` §3. Contact: api-support@ouraring.com. The agreement treats an app that passes data to a third party as an "Aggregator" needing a separate written agreement (§2(d)).
 
 ## Risks and terms
 Oura's API and MCP Agreement (effective 8 Jun 2026) allows AI use only through Oura's own MCP server: it says you shall not use the Oura API to provide data to any AI model or platform, and bans training. KROK's route (API → KROK → the user's assistant) is barred unless Oura agrees in writing. Users can already connect Oura's own MCP server to their assistant.
@@ -47,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Oura's written OK for KRO
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §3; route checked on the provider's site.

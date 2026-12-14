@@ -25,6 +25,7 @@ Ask Final Surge for documentation in the partner request.
 
 ## Access and owner tasks
 Owner: send the partner request in `docs/FINAL_SURGE.md`.
+Application text and route: `APPLICATIONS.md` §7. The request now goes to info@finalsurge.com in KROK's own wording.
 
 ## Risks and terms
 Today's web-login route breaks Final Surge's terms (owner accepted). Moving to the partner route removes that risk and the stored password.
@@ -47,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Partner access granted; a
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §7; route checked on the provider's site.

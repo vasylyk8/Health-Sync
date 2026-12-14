@@ -25,6 +25,7 @@ Webhooks (v2; v1 removed). Sleep and recovery can arrive separately. Reported li
 
 ## Access and owner tasks
 WHOOP developer platform: 10-member sandbox, then approval in tiers. Owner: apply and ask WHOOP in writing whether a user sending their own data to their own AI assistant is allowed. Build nothing until they say yes.
+Application text and route: `APPLICATIONS.md` §2. Checked 14 Dec 2026: every WHOOP developer must own a WHOOP device with a membership, and WHOOP accepts contact only through the Developer Dashboard and its Support page. Ask the AI question there before buying.
 
 ## Risks and terms
 **WHOOP's API terms (effective 6 Oct 2026) §4.2.3 bar using WHOOP data to develop any AI or machine-learning "model, application, or system"**, and §4.2.1 bars exposing data to third parties without the user's explicit opt-in. KROK's purpose may fall under this. Also: no medical advice (§3.1), connection caps (§1.5).
@@ -47,3 +48,4 @@ Every item of the shared checklist (README §3), plus: WHOOP's written OK for th
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §2; route checked on the provider's site.

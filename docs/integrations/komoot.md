@@ -24,6 +24,7 @@ Check Komoot's developer docs for an upload API and duplicate handling.
 
 ## Access and owner tasks
 Partner access. Ask in step 1 (a Claude session drafts the email; the owner sends it).
+Application text and route: `APPLICATIONS.md` §17. Partner-only API; contact through komoot.business.
 
 ## Risks and terms
 Small audience. Non-EU services: the transfer must be covered in the privacy policy.
@@ -46,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Real-account upload verif
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §17; route checked on the provider's site.

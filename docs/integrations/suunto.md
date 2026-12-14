@@ -25,6 +25,7 @@ Webhooks. History per data type; training and daily records can cover different 
 
 ## Access and owner tasks
 Suunto partner program: approval, companies only. Owner: apply as 2ndOp Inc.
+Application text and route: `APPLICATIONS.md` §4. Apply through the form on Suunto's partner page (linked from apizone.suunto.com); reviews weekly, at most two weeks.
 
 ## Risks and terms
 Approval.
@@ -47,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Approval; real-user read 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §4; route checked on the provider's site.

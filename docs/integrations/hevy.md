@@ -25,6 +25,7 @@ Webhooks for new workouts (reported). Handle edits and deletions. Check limits i
 
 ## Access and owner tasks
 Owner: apply for a Hevy OAuth app and ask for written approval of continuous sync and of using Hevy data with the user's AI assistant (both reported to need prior written approval).
+Application text and route: `APPLICATIONS.md` §6. Checked 14 Dec 2026: creating an OAuth app needs Hevy Pro on KROK's Hevy account; it works for 10 accounts before Hevy's review. Hevy's developer terms say mirroring sync is "generally less likely" to be approved, require approval for AI features, and forbid combining Hevy data across users for analytics. Contact: pavel@hevyapp.com.
 
 ## Risks and terms
 Terms reportedly require written approval for syncing to another service and for AI features, and ban AI training.
@@ -47,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Hevy's written approval; 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §6; route checked on the provider's site.

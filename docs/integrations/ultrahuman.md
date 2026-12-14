@@ -24,6 +24,7 @@ Polling. Day records can change after processing.
 
 ## Access and owner tasks
 Partner application.
+Application text and route: `APPLICATIONS.md` §12. Registration route not published; ask through ultrahuman.com/partners.
 
 ## Risks and terms
 Partner approval. Glucose data from M1 must be ignored.
@@ -46,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Approval; real-user verif
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §12; route checked on the provider's site.

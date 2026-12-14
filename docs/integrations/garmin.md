@@ -25,6 +25,7 @@ Tiers (official overview, checked Dec 2026): Personal (own data only, pull), **S
 
 ## Access and owner tasks
 Applications are open (Starter has a request form; Enterprise is requested through the portal). Owner: apply for Starter now as 2ndOp Inc, ask what Enterprise costs, and state the AI use in the application (Garmin's terms ask for AI sub-processors to be disclosed; not verified).
+Application text and route: `APPLICATIONS.md` §1. Garmin's Starter form (checked 14 Dec 2026) asks for every third party that processes Garmin data, including AI providers, and the expected user count.
 
 ## Risks and terms
 Garmin's 2026 terms reportedly bar passing Garmin data to services Garmin hasn't approved in writing; an AI assistant could count. Garmin has cut off unapproved data access (Oct 2026) and owns TrainingPeaks. Do not build any password-based route.
@@ -48,3 +49,4 @@ Every item of the shared checklist (README §3), plus: Garmin's written approval
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §1; route checked on the provider's site.

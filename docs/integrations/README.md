@@ -15,18 +15,18 @@ Not started · Owner to apply · Applied · Approved · Building · Live (pilot)
 Four steps. Applications go first because approvals take weeks to months. Each integration file repeats its place in this order. When a status changes, update both the file and its row here.
 
 ### Step 1: apply for everything that needs approval (now, all at once)
-Approvals take weeks to months, so every application goes out first, in parallel, most-wanted first. A Claude session drafts each application; the owner sends it.
+Approvals take weeks to months, so every application goes out first, in parallel, most-wanted first. A Claude session drafts each application; the owner sends it. The drafts and the owner's checklist are in [`APPLICATIONS.md`](APPLICATIONS.md).
 
 | # | Integration | Action | Status |
 |---|---|---|---|
 | 1 | [Garmin Connect](garmin.md) | apply for Starter (form on the program overview); ask the Enterprise price; state the AI use | Owner to apply |
-| 2 | [WHOOP](whoop.md) | apply; ask in writing whether sending a user's data to their own AI assistant is allowed (terms §4.2) | Owner to apply (AI permission needed) |
+| 2 | [WHOOP](whoop.md) | ask in writing (Dashboard Support page only) whether sending a user's data to their own AI assistant is allowed (terms §4.2), then apply; developers need a WHOOP membership | Owner to apply (AI permission needed) |
 | 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Blocked: Oura's terms |
 | 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Owner to apply |
-| 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval; confirm `ACTIVITY:WRITE` and `WELLNESS:READ` can be added | Read: built, waiting on Intervals.icu approval. Push: not started |
-| 6 | [Hevy](hevy.md) | apply for an OAuth app; ask for written approval of continuous sync and AI use | Owner to apply |
-| 7 | [Final Surge](final-surge.md) | send the partner request in `docs/FINAL_SURGE.md` | Read: live (web login). Partner request drafted, not sent |
-| 8 | [TrainingPeaks](trainingpeaks.md) | send the updated application in `docs/plans/PLAN_SERVICES_BUILD_PLAN.md` (read, upload, wellness, AI use, 7-day limits) | Partner application not sent |
+| 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Read: built, waiting on Intervals.icu approval. Push: not started |
+| 6 | [Hevy](hevy.md) | ask for written approval of continuous sync and AI use, then create the OAuth app (needs Hevy Pro) | Owner to apply |
+| 7 | [Final Surge](final-surge.md) | send the partner request (`APPLICATIONS.md` §7) | Read: live (web login). Partner request drafted, not sent |
+| 8 | [TrainingPeaks](trainingpeaks.md) | fill the request-access form (read, upload, wellness, AI use, 7-day limits; TrainingPeaks says it isn't taking new partners right now) | Partner application not sent |
 | 9 | [Strava](strava.md) | chase the review that lifts the 10-athlete cap and the AI question in `docs/STRAVA.md` | Live (pilot, 10-athlete cap) |
 | 10 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | submit the directory package (only when the owner names it) | Works as a custom connector. Directory package prepared, not submitted |
 | 11 | [Claude (incl. Claude Duet)](ai-claude.md) | submit the directory listing (only when the owner names it) | Works as a custom connector. Submission draft prepared |
@@ -34,7 +34,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 13 | [Wahoo](wahoo.md) | apply to Wahoo; ask about AI use | Owner to apply |
 | 14 | [Ultrahuman](ultrahuman.md) | apply to the partner programme; ask about AI use | Owner to apply |
 | 15 | [Runalyze](runalyze.md) | ask for partner (multi-user) access, read and write | Owner to apply |
-| 16 | [Concept2 Logbook](concept2.md) | apply for live Logbook API access | Owner to apply |
+| 16 | [Concept2 Logbook](concept2.md) | none: read-only apps need no approval; register a client at build time | Not started (no approval needed) |
 | 17 | [ROUVY](rouvy.md) | ask for partner API access | Owner to apply |
 | 18 | [COROS](coros.md) | ask for Open Platform access (workout upload) | Owner to apply |
 | 19 | [Komoot](komoot.md) | ask for partner access (workout upload; reportedly rare for software-only apps) | Owner to apply |
@@ -73,7 +73,7 @@ If several arrive together, follow this order (most-wanted first). Anything refu
 | 12 | [Wahoo](wahoo.md) | In | Owner to apply |  |
 | 13 | [Ultrahuman](ultrahuman.md) | In | Owner to apply |  |
 | 14 | [Runalyze](runalyze.md) | In + out | Owner to apply |  |
-| 15 | [Concept2 Logbook](concept2.md) | In | Owner to apply |  |
+| 15 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | can move to step 2 if the owner wants it sooner |
 | 16 | [ROUVY](rouvy.md) | In | Owner to apply |  |
 | 17 | [COROS](coros.md) | Out | Owner to apply |  |
 | 18 | [Komoot](komoot.md) | Out | Owner to apply |  |
