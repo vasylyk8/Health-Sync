@@ -1,5 +1,5 @@
 {
-  "about": "Try asking: the questions Home suggests (docs/integrations/plans/connections-hub.md). A question shows only when the person's own data and connections meet its needs (all of 'needs', and one of 'needsAny' if given). 'checks' are the KROK tool calls that answer it: the server test runs each one on the synthetic dataset, so a question KROK can't answer can't ship. Tokens in checks: {today}, {today-N} (days), {lastWorkout} (latest workout id). Needs: workouts, runs, rides, swims, gps, sleep, hrv, plan, race. Ids are stable (analytics ask_<id>); never reuse one.",
+  "about": "Try asking: the questions Home suggests (docs/integrations/plans/connections-hub.md). A question shows only when the person's own data and connections meet its needs (all of 'needs', and one of 'needsAny' if given). 'checks' are the KROK tool calls that answer it: the server test runs each one on the synthetic dataset, so a question KROK can't answer can't ship. The 'right now' workout question uses only the workout's summary (get_workout, get_workouts), so it is answerable for any workout, even one entered by hand. Tokens in checks: {today}, {today-N} (days), {lastWorkout} (latest workout id). Needs: workouts, runs, rides, swims, gps, sleep, hrv, plan, race. Ids are stable (analytics ask_<id>); never reuse one.",
   "version": 1,
   "moments": {
     "recentWorkoutHours": 24,
@@ -7,7 +7,7 @@
     "planWeekdays": [1, 2],
     "recentWorkout": {
       "id": "recent_workout",
-      "run": "Break down {day} run: splits, heart rate and drift.",
+      "run": "How did {day} run compare with my usual runs?",
       "ride": "How did {day} ride compare with my usual rides?",
       "swim": "How did {day} swim compare with my usual swims?",
       "other": "How hard was {day} workout compared with my usual?",
@@ -15,8 +15,6 @@
       "yesterday": "yesterday’s",
       "checks": [
         { "tool": "get_workout", "args": { "workout_id": "{lastWorkout}" } },
-        { "tool": "workout_splits", "args": { "workout_id": "{lastWorkout}" } },
-        { "tool": "workout_hr_drift", "args": { "workout_id": "{lastWorkout}" } },
         { "tool": "get_workouts", "args": { "start_date": "{today-90}", "end_date": "{today}" } }
       ]
     }

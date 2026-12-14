@@ -95,7 +95,8 @@ struct ConnectView: View {
             model.considerPrompts()
             if model.connectionsOffered { await model.refreshAskWorkouts() }
         }
-        .onChange(of: model.uploadFinished) { _, _ in
+        // Every finished check (opening the app, pull to refresh, returning to it): a new workout can be the first question.
+        .onChange(of: model.progress.lastCheckedAt) { _, _ in
             if model.connectionsOffered { Task { await model.refreshAskWorkouts() } }
         }
     }

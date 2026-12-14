@@ -38,7 +38,7 @@ struct TryAskingLibrary: Decodable, Equatable {
 
     static let fallback = TryAskingLibrary(
         moments: Moments(recentWorkoutHours: 24, raceSoonDays: 56, planWeekdays: [1, 2],
-                         recentWorkout: RecentWorkout(id: "recent_workout", run: "Break down {day} run: splits, heart rate and drift.",
+                         recentWorkout: RecentWorkout(id: "recent_workout", run: "How did {day} run compare with my usual runs?",
                                                       ride: "How did {day} ride compare with my usual rides?", swim: "How did {day} swim compare with my usual swims?",
                                                       other: "How hard was {day} workout compared with my usual?", today: "today’s", yesterday: "yesterday’s")),
         questions: [Question(id: "activity_month", text: "How active was I this month compared with last month?")])
@@ -88,7 +88,7 @@ enum TryAsking {
     static let limit = 6
 
     /// The questions for Home, best first: a workout in the last day, a race coming up, a plan week that just ended, then
-    /// the rest rotated by day so Home doesn't repeat. A question already copied moves to the back. Never empty.
+    /// the rest rotated by day so Home doesn't repeat. A question already copied ("right now" ones too) moves to the back. Never empty.
     static func pick(_ lib: TryAskingLibrary, signals: TryAskingSignals, copied: Set<String>, now: Date, calendar: Calendar = .current, limit: Int = TryAsking.limit) -> [AskQuestion] {
         let eligible = lib.questions.filter { q in
             Set(q.needs ?? []).isSubset(of: signals.has) && (q.needsAny.map { !Set($0).isDisjoint(with: signals.has) } ?? true)
@@ -124,8 +124,8 @@ enum TryAsking {
             let shift = day % rest.count
             rest = Array(rest[shift...] + rest[..<shift])
         }
-        rest = rest.filter { !copied.contains($0.id) } + rest.filter { copied.contains($0.id) }
-        let out = Array((first + rest).prefix(limit))
+        let all = first + rest
+        let out = Array((all.filter { !copied.contains($0.id) } + all.filter { copied.contains($0.id) }).prefix(limit))
         return out.isEmpty ? TryAskingLibrary.fallback.questions.map { AskQuestion(id: $0.id, text: $0.text) } : out
     }
 

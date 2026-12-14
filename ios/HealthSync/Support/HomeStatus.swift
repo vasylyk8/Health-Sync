@@ -30,16 +30,17 @@ struct HomeStatus: Equatable {
     }
 
     static func make(_ i: Inputs) -> HomeStatus {
+        // Warnings first: a sync that stopped or history the AI can't see is never hidden behind the first-sync progress.
+        if let issue = i.syncIssue {
+            return HomeStatus(tone: .problem, texts: [Copy.StatusLine.tapForDetails(Copy.Home.waitingToSync)], tap: .detail(title: Copy.Home.waitingToSync, text: issue))
+        }
+        if let from = i.limitedFrom { return HomeStatus(tone: .problem, texts: [Copy.StatusLine.limited(from)], tap: .history) }
         if let first = i.firstSync {
             let ready = i.recentReady ? [Copy.StatusLine.recentReady] : []
             return HomeStatus(tone: .neutral, texts: [first.headline, "\(first.estimate) · \(Copy.Home.keepOpen)"] + ready, tap: nil)
         }
         if i.notStarted { return HomeStatus(tone: .neutral, texts: [Copy.Home.gettingReady], tap: nil) }
         if i.noData { return HomeStatus(tone: .problem, texts: [Copy.Home.noData], tap: .detail(title: Copy.Home.noData, text: Copy.Home.noDataDetail)) }
-        if let issue = i.syncIssue {
-            return HomeStatus(tone: .problem, texts: [Copy.StatusLine.tapForDetails(Copy.Home.waitingToSync)], tap: .detail(title: Copy.Home.waitingToSync, text: issue))
-        }
-        if let from = i.limitedFrom { return HomeStatus(tone: .problem, texts: [Copy.StatusLine.limited(from)], tap: .history) }
         if let name = i.needsYou { return HomeStatus(tone: .problem, texts: [Copy.StatusLine.needsYou(name)], tap: .connections) }
         if i.lines.title == Copy.Home.waitingToSync {
             return HomeStatus(tone: .problem, texts: [Copy.StatusLine.tapForDetails(Copy.Home.waitingToSync)], tap: .detail(title: i.lines.title, text: i.lines.detail))

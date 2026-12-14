@@ -97,7 +97,7 @@ final class ConnectionsTests: XCTestCase {
         let race = cal.date(byAdding: .day, value: 30, to: wednesday)!
         let picked = TryAsking.pick(lib, signals: TryAskingSignals(has: runner, lastWorkout: run, raceDay: race), copied: [], now: wednesday, calendar: cal)
         XCTAssertEqual(picked.prefix(2).map(\.id), ["recent_workout", "race_track"])
-        XCTAssertEqual(picked[0].text, "Break down today’s run: splits, heart rate and drift.")
+        XCTAssertEqual(picked[0].text, "How did today’s run compare with my usual runs?")
         // Yesterday evening's ride; a workout older than a day is not "right now"; a race months away isn't either.
         let ride = TryAskingSignals.LastWorkout(kind: .ride, end: wednesday.addingTimeInterval(-16 * 3600))
         XCTAssertEqual(TryAsking.pick(lib, signals: TryAskingSignals(has: ["workouts", "rides"], lastWorkout: ride), copied: [], now: wednesday, calendar: cal)[0].text,
@@ -115,6 +115,10 @@ final class ConnectionsTests: XCTestCase {
         let has: Set<String> = ["workouts", "runs", "gps", "sleep", "hrv"]
         let today = ids(has)
         XCTAssertNotEqual(ids(has, copied: [today[0]]).first, today[0])
+        // A copied "right now" question moves back too.
+        let run = TryAskingSignals.LastWorkout(kind: .run, end: wednesday.addingTimeInterval(-3600))
+        XCTAssertEqual(ids(has, last: run).first, "recent_workout")
+        XCTAssertNotEqual(ids(has, last: run, copied: ["recent_workout"]).first, "recent_workout")
         let tomorrow = ids(has, now: cal.date(byAdding: .day, value: 1, to: wednesday)!)
         XCTAssertNotEqual(today.first, tomorrow.first, "Home doesn't open on the same question every day")
     }
@@ -155,6 +159,9 @@ final class ConnectionsTests: XCTestCase {
         XCTAssertEqual(failed.tone, .problem)
         let checking = status { $0.lines = SyncStatus.lines(lastChecked: now.addingTimeInterval(-3600), checking: true, failed: false, now: now) }
         XCTAssertEqual(checking.tone, .neutral)
+        // A sync that stopped during the first sync, or limited history, shows instead of the progress.
+        XCTAssertEqual(status { $0.firstSync = .init(headline: "Reading", estimate: "4 min"); $0.syncIssue = "Offline" }.tone, .problem)
+        XCTAssertEqual(status { $0.firstSync = .init(headline: "Reading", estimate: "4 min"); $0.limitedFrom = "Nov 11" }.tap, .history)
         // First sync: what is being read, the time left with "keep the app open", and recent workouts when ready.
         let first = status { $0.firstSync = .init(headline: "Reading every day since 2019", estimate: "About 4 min left"); $0.recentReady = true }
         XCTAssertEqual(first.texts, ["Reading every day since 2019", "About 4 min left · Keep the app open.", Copy.StatusLine.recentReady])

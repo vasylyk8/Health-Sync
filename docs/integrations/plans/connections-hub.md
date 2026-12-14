@@ -47,7 +47,7 @@ App screens plus one small server change (a flag and a few analytics names). No 
 
 ## Home (approved: canvas "Home A: refined + states", 14 Dec 2026)
 Flag on only; with the flag off Home is exactly today's.
-- **Status line** under the logo, one line, small grey text, no dots. While nothing needs the person it rotates every few seconds: today's sync wording (`SyncStatus.lines`: "Up to date · checked 2 min ago", "Checking…"), then the facts the big number used to cycle through (`HeroMetrics`: days of history, workouts, …). During the first sync it shows the progress line instead and "keep KROK open". Anything that needs the person stops the rotation and stays in orange until fixed: a sync issue or failed check ("Waiting to sync"), limited history access (tap opens the steps, as today), no data, or a service that needs the person (tap opens Connections). Tapping a plain status shows the full status text, as today. Nothing that today's Home warns about is lost.
+- **Status line** under the logo, one line, small grey text, no dots. While nothing needs the person it rotates every few seconds: today's sync wording (`SyncStatus.lines`: "Up to date · checked 2 min ago", "Checking…"), then the facts the big number used to cycle through (`HeroMetrics`: days of history, workouts, …). During the first sync it shows the progress line instead and "keep KROK open". Anything that needs the person stops the rotation and stays in orange until fixed, during the first sync too: a sync issue or failed check ("Waiting to sync"), limited history access (tap opens the steps, as today), no data, or a service that needs the person (tap opens Connections). Tapping a plain status shows the full status text, as today. Nothing that today's Home warns about is lost.
 - **Question (the hero):** label "TRY ASKING CLAUDE" (one AI), "TRY ASKING" (two or more), "SOON YOU CAN ASK YOUR AI" (none yet, no copy icon). The question in large bold text, a copy icon beside it, small dots under it; swipe sideways for the next question. The race medal, when a race edition is live, takes this spot as it does today.
 - **Main button (black):** no AI → "Connect your AI" (opens the AI list). One AI → "Open Claude ↗". Two or three AIs → the button splits into equal buttons, one per AI, each opening that AI in one tap, in the fixed order of the AI list (no "last used" ordering: owner, keep it simple). Adding or removing an AI lives in Connections. Opening an AI opens its new-chat web address (claude.ai/new, chatgpt.com, gemini.google.com/app), which iOS hands to the installed app.
 - **Connections button (secondary, under it):** small logos of what is on and "N on"; with nothing connected yet, faded logos of what can be added and "Add"; "1 needs you" with an orange dot when something needs the person.
@@ -61,7 +61,7 @@ The owner's priority: the questions must be relevant and useful for this person'
    - a workout that ended in the last 24 hours → "Break down today's run: splits, heart rate zones and drift." (run, ride, swim or other, today or yesterday);
    - a race within 8 weeks with a goal set → the race question;
    - plan connected and it's Sunday or Monday → the plan-vs-actual question.
-   A question the person already copied moves to the back.
+   A question the person already copied moves to the back, "right now" ones included. The picker re-reads Apple Health after every finished check, so a workout recorded while KROK was in the background counts.
 4. **Quality checks:** a server test runs every library question's tool calls on the synthetic dataset through the real MCP endpoint and fails if any errors or returns nothing, so a question KROK can't answer can't ship. Copy taps are counted per question (`try_asking_copy` plus the question id, never the text or any data) so weak questions can be rewritten or retired.
 5. **Later (not this build):** more "right now" rules (a poor night against the person's usual, a big jump in load, a new best effort) once v1's copy counts show what people use.
 
@@ -111,6 +111,13 @@ All other §3 items (credentials, sync, data contract, AI tools, reviewer data, 
 
 ## Audit
 Codex (outside auditor), 14 Dec 2026, one finding, accepted: the first draft collapsed the sync state into a green "Up to date" without saying what happens when a later sync fails or history access is limited. Fixed: the dot follows today's status rules (green, checking, orange on failure) and the warnings and the history-access button stay on Home. Nothing rejected.
+
+Codex, 14 Dec 2026, on the redesigned Home and the question picker: five findings, all accepted and fixed.
+1. A sync that stopped (or limited history) during the first sync was hidden behind the progress line: warnings now come first.
+2. The picker only re-read Apple Health on opening Home or after the first sync: it now re-reads after every finished check.
+3. The plan questions were checked on empty dates: the test now uses the sample plan's week and requires planned workouts and a matched day.
+4. The "right now" run question asked for splits and drift, which a workout entered by hand can't answer: it now asks for a comparison with usual runs, answerable from the summary.
+5. A copied "right now" question stayed first: copied questions now move back whatever their kind.
 
 ## Log
 - 14 Dec 2026: plan written; Codex audit (one finding, fixed). Owner OK on the plan and all three decisions.

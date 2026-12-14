@@ -16,16 +16,18 @@ const lib = JSON.parse(readFileSync(new URL('../../../../shared/try-asking.json'
   questions: Question[];
 };
 const NEEDS = new Set(['workouts', 'runs', 'rides', 'swims', 'gps', 'sleep', 'hrv', 'plan', 'race']);
-/** What the synthetic user has: Monday runs with GPS, sleep and HRV. Questions needing only these must find data. */
+/** What the synthetic user has: Monday runs with GPS, sleep and HRV, plus the sample plan. Questions needing only these must find data. */
 const SYNTHETIC_HAS = new Set(['workouts', 'runs', 'gps', 'sleep', 'hrv']);
 const TODAY = '2024-12-31';
+/** Inside the review account's sample plan week (1-7 Jan 2024), so the plan questions find planned workouts. */
+const PLAN_TODAY = '2024-01-03';
 const LAST_RUN = 'run-2024-12-30';
 
-function fill(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(fill);
+function fill(v: unknown, today: string): unknown {
+  if (Array.isArray(v)) return v.map((x) => fill(x, today));
   if (typeof v !== 'string') return v;
   return v.replace('{lastWorkout}', LAST_RUN).replace(/\{today([+-]\d+)?\}/, (_, d: string | undefined) => {
-    const t = new Date(`${TODAY}T00:00:00Z`);
+    const t = new Date(`${today}T00:00:00Z`);
     t.setUTCDate(t.getUTCDate() + Number(d ?? 0));
     return t.toISOString().slice(0, 10);
   });
@@ -63,12 +65,17 @@ describe('try asking library', () => {
     afterAll(async () => { await s.close(); });
 
     it.each(all.map((q) => [q.id, q] as const))('%s is answerable', async (_id, q) => {
-      const hasData = [...(q.needs ?? [])].every((n) => SYNTHETIC_HAS.has(n));
+      const plan = q.needs?.includes('plan') ?? false;
+      const hasData = plan || [...(q.needs ?? [])].every((n) => SYNTHETIC_HAS.has(n));
       for (const c of q.checks) {
-        const args = Object.fromEntries(Object.entries(c.args).map(([k, v]) => [k, fill(v)]));
+        const args = Object.fromEntries(Object.entries(c.args).map(([k, v]) => [k, fill(v, plan ? PLAN_TODAY : TODAY)]));
         const r = await s.call(c.tool, args);
         expect(r.isError, `${q.id} ${c.tool}: ${r.text.slice(0, 200)}`).toBe(false);
-        if (hasData) expect(r.json?.dataAsOf, `${q.id} ${c.tool} found no data`).toBeTruthy();
+        if (!hasData) continue;
+        if (c.tool === 'get_planned_workouts') expect(r.json?.count, `${q.id}: no planned workouts`).toBeGreaterThan(0);
+        else if (c.tool === 'compare_plan_to_actual') {
+          expect((r.json?.days as { match?: string }[] | undefined)?.some((d) => d.match === 'matched'), `${q.id}: nothing to compare`).toBe(true);
+        } else expect(r.json?.dataAsOf, `${q.id} ${c.tool} found no data`).toBeTruthy();
       }
     }, 30_000);
   });
