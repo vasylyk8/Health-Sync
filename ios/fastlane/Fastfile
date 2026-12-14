@@ -152,6 +152,7 @@ platform :ios do
       ipa = Dir[File.join(build_dir, "*.ipa")].first or UI.user_error!("Export produced no .ipa")
     end
     verify_entitlements(ipa)
+    upload_crashlytics_symbols(lane_context[SharedValues::XCODEBUILD_ARCHIVE] || archive)
     # Returns once Apple has accepted the upload. Apple's processing (2 min typically, 70 min on 11 Dec 2026) is waited for
     # on Linux by the workflow's next job, so the Mac is not held for it. No changelog is passed: with one, pilot waits.
     with_apple_retries("TestFlight upload") do
@@ -186,6 +187,21 @@ platform :ios do
     nested.each { |path| sh("codesign --force --sign - --timestamp=none #{path.shellescape}") }
     sh("codesign --force --sign - --timestamp=none --generate-entitlement-der --entitlements #{entitlements.shellescape} #{app.shellescape}")
     sh("codesign -d --entitlements :- #{app.shellescape}")
+  end
+
+  # Sends the archive's dSYMs to Firebase Crashlytics so crash reports show readable code lines (Firebase's "Missing dSYM"
+  # emails). Apple's own uploadSymbols does not reach Firebase. Never blocks the TestFlight upload: on failure it warns.
+  def upload_crashlytics_symbols(archive)
+    dsyms = File.join(archive.to_s, "dSYMs")
+    plist = File.expand_path("../HealthSync/GoogleService-Info.plist", __dir__)
+    tool = Dir[File.join(Dir.home, "Library/Developer/Xcode/DerivedData/*/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/upload-symbols")].first
+    unless tool && Dir.exist?(dsyms) && File.exist?(plist)
+      UI.important("Crashlytics symbols not uploaded (tool: #{tool ? 'found' : 'missing'}, dSYMs: #{Dir.exist?(dsyms)}, config: #{File.exist?(plist)})")
+      return
+    end
+    sh("#{tool.shellescape} -gsp #{plist.shellescape} -p ios #{dsyms.shellescape}")
+  rescue => e
+    UI.important("Crashlytics symbol upload failed (build continues): #{e.message[0, 200]}")
   end
 
   # Refuse to upload an app whose signature lost its HealthKit entitlement.
