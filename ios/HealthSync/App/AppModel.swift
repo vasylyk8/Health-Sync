@@ -161,8 +161,9 @@ final class AppModel: ObservableObject {
         goalSeconds = edition.flatMap { RaceGoalStore(defaults: defaults).goal(for: $0.id) }
         uploadFinished = defaults.bool(forKey: Self.uploadFinishedKey)
         requestedServices = Set(defaults.stringArray(forKey: Self.requestedServicesKey) ?? [])
-        copiedQuestions = Set(defaults.stringArray(forKey: Self.copiedQuestionsKey) ?? [])
-        askOrderCopied = copiedQuestions
+        let copied = Set(defaults.stringArray(forKey: Self.copiedQuestionsKey) ?? [])
+        copiedQuestions = copied
+        askOrderCopied = copied
         let defaultCategories = Set(scope.categories.filter { $0.default == true }.map(\.id))
         let consent = ConsentStore(defaults: defaults, fallback: defaultCategories)
         // A choice saved by an older version may name groups that no longer exist (glucose, medications, symptoms...).
