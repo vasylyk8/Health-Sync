@@ -12,7 +12,7 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 |---|---|---|---|---|
 | 1 | Garmin (sent 14 Dec 2026) | [Starter request form](https://www.garmin.com/en-US/forms/StarterGarminConnectDeveloperAccess/) | Fill the form with §1 | None |
 | 2 | WHOOP (sent 14 Dec 2026, member support ticket; support pointed to App Approval and the Developer Dashboard) | [developer-dashboard.whoop.com/support](https://developer-dashboard.whoop.com/support); if it won't let you in without a device, [WHOOP partnerships](https://www.whoop.com/us/en/whoop-partnerships/) | Send §2 | None to ask; a WHOOP device and membership before building |
-| 3 | Oura (sent 14 Dec 2026) | email api-support@ouraring.com | Send §3 | None |
+| 3 | Oura (sent 14 Dec 2026; member support replied without confirming the agreement: ask for partnerships, see §3) | email api-support@ouraring.com | Send §3 | None |
 | 4 | Suunto (sent 14 Dec 2026) | [Become a Suunto Partner form](https://survey.alchemer.eu/s3/90553908/PARTNER-Become-a-Suunto-Partner) | Fill the form with §4 | None |
 | 5 | Intervals.icu (approved 13 Dec 2026: nothing to send) | email support@intervals.icu | Send §5 | None |
 | 6 | Hevy (sent 14 Dec 2026) | email pavel@hevyapp.com, then [developers.hevy.com/apps](https://developers.hevy.com/apps) | Send §6 first; create the OAuth app after a yes | Hevy Pro on KROK's Hevy account (needed to create an app) |
@@ -20,14 +20,14 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 | 8 | TrainingPeaks (sent 14 Dec 2026) | [API request form](https://api.trainingpeaks.com/request-access) | Fill the form with §8 (they say they are not taking new partners right now but still accept the form) | None |
 | 9 | Strava (AI question sent before 14 Dec 2026) | Strava developer account | Send §9 if not sent yet; the capacity review only once about 8 athletes are connected | None |
 | 10 | Amazfit (Zepp) (sent 14 Dec 2026) | email developer@zepp.com | Send §10 | None |
-| 11 | Wahoo (sent 14 Dec 2026) | [developers.wahooligan.com/sso_login](https://developers.wahooligan.com/sso_login) → request a Cloud API app | Fill the request with §11 | A Wahoo account |
+| 11 | Wahoo (sent 14 Dec 2026; **approved** as a Production app 14 Dec 2026) | [developers.wahooligan.com/sso_login](https://developers.wahooligan.com/sso_login) → request a Cloud API app | Fill the request with §11 | A Wahoo account |
 | 12 | Ultrahuman (OAuth app created 13 Dec 2026; approval request sent 14 Dec 2026) | email support@ultrahuman.com, or the support button on the developer dashboard | Send §12 to get the written OK for AI use | None |
 | 13 | Runalyze (sent 14 Dec 2026) | email api@runalyze.com | Send §13; attach the KROK icon | None |
 | 14 | Concept2 | nothing to send | Reading needs no approval (see §14) | — |
 | 15 | ROUVY (sent 14 Dec 2026) | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
 | 16 | COROS (sent 14 Dec 2026) | [COROS API application form](https://coros-teams.feishu.cn/share/base/form/shrcnLqSduZsaNhbvDJTO2x0Vlf) and email api@coros.com | Fill the form and send §16 | None |
 | 17 | Komoot (sent 14 Dec 2026; declined 14 Dec 2026) | [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829) | Send §17 | None |
-| 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message) | see §18 | One message each | Some need a free account |
+| 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message. Replies: AI Endurance declined for now; Nolio wants the app partner program form, see §18.9) | see §18 | One message each | Some need a free account |
 
 ChatGPT and Claude directory submissions are not in this list: they go out only when the owner names them (AGENTS.md red line).
 
@@ -115,6 +115,11 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 >
 > Thank you,
 > KROK (2ndOp Inc) · support@2ndopinions.ai
+
+
+**Follow-up (14 Dec 2026), after member support's first answer.** Reply in the same ticket:
+
+> Thanks, Nela. The API docs cover the technical side; our question is about the API and MCP Agreement itself. Section 2(d) asks for a separate written agreement before an app passes Oura data to a third party, and section 3(d) covers AI use. Could you route this ticket to the Oura partnerships or developer-relations team who handle those agreements? We'd like to set one up before we build.
 
 ## 4. Suunto
 
@@ -506,6 +511,9 @@ Step 4 ("later"): send these after rows 1–17, or wait for user demand. Each me
 >
 > Thanks,
 > KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+
+**Reply (14 Dec 2026):** Nolio asks for a Nolio account and an application through its app partner program: https://www.nolio.io/customize/?show=27 . Paste the message above into that form.
 
 ### 18.10 Tredict
 
