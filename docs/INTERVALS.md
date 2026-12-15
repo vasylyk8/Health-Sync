@@ -7,9 +7,9 @@ Intervals.icu plans reach the AI through the same plan tools as Final Surge (`ge
 ## Status (10 Dec 2026)
 - Server built and tested (unit tests, Firestore emulator, and the reader checked against the owner's test account). Not deployed.
 - Off for everyone (`INTERVALS_ENABLED=false`); `INTERVALS_TESTERS` (labels, as for Final Surge) would see it once switched on.
-- Intervals.icu approved KROK's OAuth app (owner, 13 Dec 2026). Still to do: the client id and secret as GitHub secrets
-  `INTERVALS_CLIENT_ID` and `INTERVALS_CLIENT_SECRET`; "Require PKCE" ticked on Intervals.icu's app page; the legal
-  wording below approved by the owner; the reviewer's sample plan before launch.
+- Intervals.icu approved KROK's OAuth app (owner, 13 Dec 2026). Done: GitHub secrets `INTERVALS_CLIENT_ID` and
+  `INTERVALS_CLIENT_SECRET` (used by deploys), "Require PKCE" ticked on Intervals.icu's app page (owner). Still to do: the
+  legal wording below approved by the owner; the reviewer's sample plan before launch.
 - 15 Dec 2026: sending workouts built (server and iPhone), behind the same flag.
 - Not offered to the App Review account until it has a sample plan (it would be an empty feature otherwise).
 
