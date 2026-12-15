@@ -3,7 +3,7 @@
 # Intervals.icu
 
 - **Direction:** In + out
-- **Status:** Read and push: built behind the flag (PR #240, merged 15 Dec 2026), not launched. Launch needs: Require PKCE on Intervals.icu, secrets, legal approval, reviewer sample plan, real-iPhone check ([plan](plans/intervals-icu.md)).
+- **Status:** Built behind the flag (PR #240, 15 Dec 2026): read and push, not launched; turning it on is the owner's. Launch needs: Require PKCE on Intervals.icu, secrets, legal approval, reviewer sample plan, real-iPhone check. OAuth app approved by Intervals.icu (13 Dec 2026) ([plan](plans/intervals-icu.md))
 - **Build order (README §2):** Step 1 (apply now) #5: chase the pending app approval; confirm `ACTIVITY:WRITE` and `WELLNESS:READ` can be added; Step 2 (build while waiting) #2: build push behind the flag; launch read and push together
 - **Existing doc (source of truth for what is built):** `docs/INTERVALS.md`
 - **Official docs (start here):** https://forum.intervals.icu/t/intervals-icu-oauth-support/2759 · terms https://www.intervals.icu/api-terms/

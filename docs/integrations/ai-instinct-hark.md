@@ -3,7 +3,7 @@
 # Instinct and Hark
 
 - **Direction:** AI/MCP
-- **Status:** Blocked (14 Dec 2026)
+- **Status:** Blocked: no way to add a custom MCP server yet (15 Dec 2026)
 - **Build order (README §2):** Step 4 (later) #28
 - **Evidence:** the owner's private integrations research (ask the owner for access), §5
 
