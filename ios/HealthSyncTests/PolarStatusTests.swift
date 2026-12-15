@@ -52,6 +52,7 @@ final class PolarStatusTests: XCTestCase {
         XCTAssertEqual(r3.polar?.isPartial, false)
 
         try await fake.disconnectPolar()
-        XCTAssertEqual(try await fake.status().polar, .notConnected)
+        let after = try await fake.status().polar
+        XCTAssertEqual(after, .notConnected)
     }
 }
