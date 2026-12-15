@@ -193,6 +193,27 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectPolar", [:])
     }
 
+    func startConcept2Connect() async throws -> Concept2ConnectStart {
+        let d = try await call("startConcept2Connect", [:]) as? [String: Any]
+        guard let text = d?["authorizeUrl"] as? String, let url = URL(string: text), url.scheme == "https",
+              let attempt = d?["attempt"] as? String else { throw BackendError.badResponse }
+        return Concept2ConnectStart(url: url, attempt: attempt)
+    }
+
+    func concept2ConnectResult(attempt: String) async throws -> Concept2ConnectResult {
+        let d = try await call("concept2ConnectResult", ["attempt": attempt]) as? [String: Any]
+        guard let status = d?["status"] as? String else { throw BackendError.badResponse }
+        var concept2: Concept2Status?
+        if let view = d?["concept2"] as? [String: Any] {
+            concept2 = try? JSONDecoder().decode(Concept2Status.self, from: JSONSerialization.data(withJSONObject: view))
+        }
+        return Concept2ConnectResult(status: status, error: d?["error"] as? String, concept2: concept2)
+    }
+
+    func disconnectConcept2() async throws {
+        _ = try await call("disconnectConcept2", [:])
+    }
+
     func stravaConnectStart() async throws -> StravaConnectStart {
         let d = try await call("stravaConnectStart", [:]) as? [String: Any]
         if d?["blocked"] as? String == "capacity_full" { return .capacityFull }

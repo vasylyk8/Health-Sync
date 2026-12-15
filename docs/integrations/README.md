@@ -31,7 +31,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 |---|---|---|---|
 | 1 | [Garmin Connect](garmin.md) | apply for Starter (form on the program overview); ask the Enterprise price; state the AI use | Applied |
 | 2 | [WHOOP](whoop.md) | ask in writing (Dashboard Support page only) whether sending a user's data to their own AI assistant is allowed (terms §4.2), then apply; developers need a WHOOP membership | Applied: support pointed to App Approval (needs a WHOOP device) |
-| 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Applied: written agreement requested; member support couldn't confirm (blocked until Oura agrees) |
+| 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Applied: written agreement requested; member support points to the developer portal's Contact Us (blocked until Oura agrees) |
 | 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Applied |
 | 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Approved: OAuth app (13 Dec 2026); built behind the flag (PR #240), not launched |
 | 6 | [Hevy](hevy.md) | ask for written approval of continuous sync and AI use, then create the OAuth app (needs Hevy Pro) | Applied |
@@ -62,7 +62,7 @@ Order approved by the owner on 14 Dec 2026. Items 0 and 1 come before any other 
 | 2 | [Intervals.icu](intervals-icu.md) | In + out | Built behind the flag (PR #240, 15 Dec 2026): read and push, not launched; turning it on is the owner's | Connections screen | send queue | build push behind the flag; launch read and push together |
 | 3 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | — | AI tools, sync engine | started by asking the AI (approved design); KROK's first write tool |
 | 4 | [Polar](polar.md) | In | Built behind `POLAR_ENABLED=false` (PR #244, 15 Dec 2026); [plan](plans/polar.md) | Foundation, Connections screen | shared data model, AI tools | v4 Full history + v3 Live sync; awaiting owner Polar client credentials & real-account check |
-| 5 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | Foundation, Connections screen | — | moved up from step 3 (owner, 14 Dec 2026); after the foundation |
+| 5 | [Concept2 Logbook](concept2.md) | In | Built behind `CONCEPT2_ENABLED` (off by default); [plan](plans/concept2.md) | Foundation, Connections screen | — | moved up from step 3 (owner, 14 Dec 2026); awaiting Concept2 client credentials & real-account check |
 | 6 | [Lyfta](lyfta.md) | In | Not started | Foundation, Connections screen | — | check Lyfta's terms first; after the foundation |
 | 7 | [Strava](strava.md) | Out | Live (pilot, 10-athlete cap) | — | send queue | small additions only, when needed |
 
@@ -76,7 +76,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 3 | [Hevy](hevy.md) | In | Applied | Foundation, Connections screen | — | only once Hevy accepts KROK's AI use in writing (`APPLICATIONS.md` §6) |
 | 4 | [Suunto](suunto.md) | In + out | Applied | Foundation, Connections screen | shared data model, send queue |  |
 | 5 | [WHOOP](whoop.md) | In | Applied: support pointed to App Approval (needs a WHOOP device) | Foundation, Connections screen | AI tools | only with WHOOP's written OK on AI use |
-| 6 | [Oura](oura.md) | In | Applied: written agreement requested (blocked until Oura agrees) | Foundation, Connections screen | AI tools | only with Oura's written OK |
+| 6 | [Oura](oura.md) | In | Applied: written agreement requested via developer portal (blocked until Oura agrees) | Foundation, Connections screen | AI tools | only with Oura's written OK |
 | 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Applied | Connections screen | send queue |  |
 | 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Not started | Intervals.icu | send queue | with the first coach-platform approval |
 | 9 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval requested | Foundation, Connections screen | AI tools |  |
@@ -114,7 +114,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 20 | [MapMyFitness](mapmyfitness.md) | Out | Not started | Connections screen | send queue |  |
 | 21 | [SportTracks](sporttracks.md) | Out | Applied | Connections screen | send queue |  |
 | 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Applied | Connections screen | send queue |  |
-| 23 | [Train xHale](xhale.md) | Out | Applied | Connections screen | send queue |  |
+| 23 | [Train xHale](xhale.md) | Out | Accepted: send redirect URL, then keys arrive | Connections screen | send queue |  |
 | 24 | [Manus](ai-manus.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
 | 25 | [Muse](ai-muse.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
 | 26 | [Notion Custom Agents](ai-notion-agents.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |

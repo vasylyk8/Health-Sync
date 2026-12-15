@@ -30,6 +30,9 @@ jobs:
       POLAR_V3_CLIENT_ID: ${{ secrets.POLAR_V3_CLIENT_ID }}
       POLAR_V3_CLIENT_SECRET: ${{ secrets.POLAR_V3_CLIENT_SECRET }}
       POLAR_WEBHOOK_SECRET: ${{ secrets.POLAR_WEBHOOK_SECRET }}
+      # Concept2 Logbook OAuth app (docs/integrations/plans/concept2.md). Empty until registered; feature stays off.
+      CONCEPT2_CLIENT_ID: ${{ secrets.CONCEPT2_CLIENT_ID }}
+      CONCEPT2_CLIENT_SECRET: ${{ secrets.CONCEPT2_CLIENT_SECRET }}
       STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
       STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
     steps:

@@ -98,6 +98,10 @@ log_policy "Intervals.icu sync needs attention" hs_intervals_problem 2
 gcloud logging metrics describe hs_polar_problem >/dev/null 2>&1 || gcloud logging metrics create hs_polar_problem \
   --description="Polar sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="polar problem"'
 log_policy "Polar sync needs attention" hs_polar_problem 2
+# Concept2 Logbook (official API, docs/integrations/plans/concept2.md): "changed", "crypto", missing secret, or enqueue failed.
+gcloud logging metrics describe hs_concept2_problem >/dev/null 2>&1 || gcloud logging metrics create hs_concept2_problem \
+  --description="Concept2 sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="concept2 problem"'
+log_policy "Concept2 sync needs attention" hs_concept2_problem 2
 # Strava push: tokens unreadable, revokes not queued, lost upload answers, rate limits near the cap (docs/STRAVA.md).
 gcloud logging metrics describe hs_strava_problem >/dev/null 2>&1 || gcloud logging metrics create hs_strava_problem \
   --description="Strava push: delivery unknown, revoke or queueing failed, rate limit above 70%" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="strava problem"'

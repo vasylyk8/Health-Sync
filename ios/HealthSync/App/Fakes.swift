@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, topUserAsk: topUserAsk, connections: connections)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, topUserAsk: topUserAsk, connections: connections)
         }
     }
 
@@ -162,6 +162,18 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { PolarConnectResult(status: "ok", error: nil, polar: polar) }
     }
     func disconnectPolar() async throws { lock.withLock { polar = .notConnected } }
+    /// Concept2 Logbook (UI tests: `-concept2` offers it, `-concept2Connected` starts connected). Signing in succeeds at once.
+    var concept2: Concept2Status?
+    static let concept2Connected = Concept2Status(offered: true, connected: true, status: "ok", errorCode: nil,
+                                                  lastSyncAt: Date().timeIntervalSince1970 * 1000, workouts: 42)
+    func startConcept2Connect() async throws -> Concept2ConnectStart {
+        lock.withLock { concept2 = Self.concept2Connected }
+        return Concept2ConnectStart(url: URL(string: "krok-connect://concept2?status=ok")!, attempt: String(repeating: "b", count: 64))
+    }
+    func concept2ConnectResult(attempt: String) async throws -> Concept2ConnectResult {
+        lock.withLock { Concept2ConnectResult(status: "ok", error: nil, concept2: concept2) }
+    }
+    func disconnectConcept2() async throws { lock.withLock { concept2 = .notConnected } }
 
     /// Strava (UI tests: `-strava` offers it, `-stravaFull` makes the pilot full). Connecting succeeds at once.
     var strava: StravaStatus?

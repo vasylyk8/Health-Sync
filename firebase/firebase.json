@@ -120,6 +120,7 @@
       { "source": "/connect/intervals/callback", "function": { "functionId": "intervalsCallback", "region": "europe-west1" } },
       { "source": "/connect/polar/callback", "function": { "functionId": "polarCallback", "region": "europe-west1" } },
       { "source": "/connect/polar/webhook", "function": { "functionId": "polarWebhook", "region": "europe-west1" } },
+      { "source": "/connect/concept2/callback", "function": { "functionId": "concept2Callback", "region": "europe-west1" } },
       { "source": "/strava/callback", "function": { "functionId": "stravaCallback", "region": "europe-west1" } },
       { "source": "/strava/webhook", "function": { "functionId": "stravaWebhook", "region": "europe-west1" } },
       { "source": "/go/**", "function": { "functionId": "authorization", "region": "europe-west1" } },

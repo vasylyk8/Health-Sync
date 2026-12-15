@@ -7,9 +7,10 @@ Intervals.icu plans reach the AI through the same plan tools as Final Surge (`ge
 ## Status (10 Dec 2026)
 - Server built and tested (unit tests, Firestore emulator, and the reader checked against the owner's test account). Not deployed.
 - Off for everyone (`INTERVALS_ENABLED=false`); `INTERVALS_TESTERS` (labels, as for Final Surge) would see it once switched on.
-- Intervals.icu approved KROK's OAuth app (owner, 13 Dec 2026). Still to do: the client id and secret as GitHub secrets
-  `INTERVALS_CLIENT_ID` and `INTERVALS_CLIENT_SECRET`; "Require PKCE" ticked on Intervals.icu's app page; the legal
-  wording below approved by the owner; the reviewer's sample plan before launch.
+- Intervals.icu approved KROK's OAuth app (owner, 13 Dec 2026). Done: GitHub secrets `INTERVALS_CLIENT_ID` and
+  `INTERVALS_CLIENT_SECRET` (used by deploys), "Require PKCE" ticked on Intervals.icu's app page (owner). Legal wording below
+  approved by the owner (15 Dec 2026; published at launch). Still to do: the reviewer's sample plan before launch; the
+  owner's real-iPhone check, which the owner does once all integrations are built (open item).
 - 15 Dec 2026: sending workouts built (server and iPhone), behind the same flag.
 - Not offered to the App Review account until it has a sample plan (it would be an empty feature otherwise).
 
@@ -50,7 +51,7 @@ Intervals.icu plans reach the AI through the same plan tools as Final Surge (`ge
 4. Rate: OAuth apps share 100 calls per user per day (minimum 5,000 per app), 1/8 per 15 minutes. A send costs 2 calls.
    `intervals problem` with `check: rate_usage` fires when less than 30% of the daily allowance is left (`X-RateLimit-*`).
 
-## Legal wording to approve (drafts; published only at launch)
+## Legal wording (approved by the owner 15 Dec 2026; published only at launch)
 - **Privacy policy, "Who receives it":** "**Intervals.icu:** if you connect it from the KROK app, KROK reads your
   Intervals.icu calendar (planned workouts and races) so your AI assistant can compare plan and actual, and sends your
   workouts to your own Intervals.icu account: new workouts automatically (all of them, or only the types you choose), and

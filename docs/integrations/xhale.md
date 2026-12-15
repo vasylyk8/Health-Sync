@@ -3,7 +3,7 @@
 # Train xHale
 
 - **Direction:** Out
-- **Status:** Applied (14 Dec 2026)
+- **Status:** Accepted: Train xHale will set up API access once KROK sends its sign-in return address (15 Dec 2026)
 - **Build order (README §2):** Step 4 (later) #23
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.7
 
@@ -23,7 +23,7 @@ Observed sign-in host: `trainxhale.com`. Prefer the provider's OAuth; never coll
 Check Xhale's developer docs for an upload API and duplicate handling.
 
 ## Access and owner tasks
-Unknown. Ask in step 1 (a Claude session drafts the email; the owner sends it).
+Train xHale agreed to set up access and asked which OAuth redirect URL to whitelist. Owner: reply with the text in `APPLICATIONS.md` §18.15 (return address `https://krok-1d60a.web.app/connect/xhale/callback`). Keep the client ID and secret they send in the password manager; never paste them into the repo or chat. Upload API and duplicate handling still to be confirmed from their docs before building.
 
 ## Risks and terms
 Small audience. Non-EU services: the transfer must be covered in the privacy policy.
@@ -47,3 +47,4 @@ Every item of the shared checklist (README §3), plus: Real-account upload verif
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applied): the owner sent the message in `APPLICATIONS.md` §18.15.
+- 15 Dec 2026 (reply): Train xHale said it can set up access and asked which OAuth redirect URL to whitelist. Reply drafted in `APPLICATIONS.md` §18.15. Build stays in its turn (Step 4 #23).
