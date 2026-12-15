@@ -309,7 +309,7 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
           })(), LIMITS.requestDeadlineMs);
           const text = JSON.stringify(result);
           if (Buffer.byteLength(text) > LIMITS.maxResponseBytes) {
-            throw new ToolError('too_large', 'The result is too large to return in full. Use a shorter range or a coarser period.');
+            throw new ToolError('too_large', 'The result is too large to return in full. Use a shorter range, a coarser period (rollup "week" or "month"), or ask only for the metrics or groups you need.');
           }
           ok = true;
           complete = typeof (result as { complete?: unknown }).complete === 'boolean' ? (result as { complete: boolean }).complete : undefined;
