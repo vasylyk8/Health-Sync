@@ -931,9 +931,7 @@ final class AppModel: ObservableObject {
     func connectionState(_ service: Service) -> ConnectionState {
         var snap = service.sheet.flatMap(snapshot)
         // One Intervals.icu sign-in covers both rows; a half the person didn't allow on Intervals.icu's page needs a new sign-in.
-        if let icu = intervals, icu.connected, (service.id == "intervals_out" && !icu.sends) || (service.id == "intervals" && !icu.readsPlan) {
-            snap?.needsReconnect = true
-        }
+        if intervalsHalfMissing(service.id) { snap?.needsReconnect = true }
         return ServiceCatalog.state(of: service, snapshot: snap, requested: requestedServices.contains(service.id))
     }
 
@@ -960,7 +958,7 @@ final class AppModel: ObservableObject {
         var on = Set<String>(), off = Set<String>()
         for service in ServiceCatalog.all {
             guard let snap = service.sheet.flatMap(snapshot) else { continue }
-            if snap.connected { on.insert(service.id) } else { off.insert(service.id) }
+            if snap.connected && !intervalsHalfMissing(service.id) { on.insert(service.id) } else { off.insert(service.id) }
         }
         for p in providers {
             if isSetUp(p) { on.insert(p.id) } else if status.registered { off.insert(p.id) }
@@ -973,6 +971,13 @@ final class AppModel: ObservableObject {
         for id in on.subtracting(seen).sorted() { reportAction("connected_" + id) }
         let next = seen.subtracting(off).union(on)
         if next != seen { defaults.set(next.sorted(), forKey: Self.seenConnectedKey) }
+    }
+
+    /// One Intervals.icu sign-in covers two Connections rows: true for the row whose half the person didn't allow on
+    /// Intervals.icu's page (plan for "intervals", sending for "intervals_out"). That row isn't connected yet.
+    private func intervalsHalfMissing(_ id: String) -> Bool {
+        guard let icu = intervals, icu.connected else { return false }
+        return (id == "intervals_out" && !icu.sends) || (id == "intervals" && !icu.readsPlan)
     }
 
     /// Assistants set up for this account, in the app's usual order.
