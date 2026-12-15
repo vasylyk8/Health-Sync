@@ -256,7 +256,7 @@ Test/CI infrastructure that came out of this (all on `main`): `mcp-probe` workfl
 ### 7.2 CI facts
 - No Swift toolchain in the sandbox; **CI is the only compiler**. `ios-ci` ~12-15 min, `server-ci` ~2 min, deploy ~4 min, TestFlight
   upload ~10 min + Apple processing 5-15 min before the owner can install.
-- Known UI flakes (re-run once): `testConnectClaudeShowsSetUpCheckmark`, `testLaunchPerformance`, `testChatGPTConsentCanBeCancelled`,
+- Known UI flakes (re-run once; current list in `AGENTS.md`): `testConnectClaudeShowsSetUpCheckmark`, `testLaunchPerformance`, `testChatGPTConsentCanBeCancelled`,
   `qa-ios small-device` (light-mode run), simulator "Authorization session timed out" (daily-check retries once).
 - `workflow_dispatch` only runs workflows that exist on `main`. `daily-check` triggers on push to `main` and some branches.
 - Two sessions edit this repo concurrently (e.g. PR #54 analytics, #56 Home screen were merged by another session). Always pull `main`.

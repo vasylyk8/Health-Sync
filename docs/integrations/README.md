@@ -163,7 +163,7 @@ Copy the items that apply into the PR description and tick them.
 
 **iPhone**
 - [ ] Mockup on the KROK mockups canvas first (`design/mockups/README.md`), then the build.
-- [ ] Screenshot added to `ios/HealthSyncUITests/ScreenshotUITests.swift`; owner OKs the screenshots before merge.
+- [ ] Screenshot added to `ios/HealthSyncUITests/ScreenshotUITests.swift`; screenshots sent to the owner (information if they match an approved mockup; otherwise the owner OKs them before merge).
 - [ ] Sign-in opens the provider's own page; KROK never asks for another service's password.
 - [ ] Data-out from the phone: one upload queue shared by all destinations (iOS gives background work only seconds).
 
