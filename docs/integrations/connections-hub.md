@@ -3,7 +3,7 @@
 # Connections screen and new home
 
 - **Direction:** App (no provider)
-- **Status:** Built (14 Dec 2026, `plans/connections-hub.md`), behind `CONNECTIONS_ENABLED` (off), not launched. Real logos for services not built yet come with each service
+- **Status:** Live (15 Dec 2026, owner): `CONNECTIONS_ENABLED` on for everyone; plan `plans/connections-hub.md`. Real logos for services not built yet come with each service
 - **Build order (README §2):** Step 2 (build while waiting) #1: before any new connection screen
 - **Existing doc (source of truth for what is built):** `docs/STRAVA.md`, `docs/FINAL_SURGE.md`, `docs/INTERVALS.md` (today's per-service sheets)
 - **Official docs (start here):** Apple Human Interface Guidelines (lists, sheets, materials)
@@ -56,3 +56,4 @@ Every item of the shared checklist (README §3) that applies (screens, screensho
 - 14 Dec 2026: build plan written (`docs/integrations/plans/connections-hub.md`), draft PR opened; waiting for the outside audit and the owner's OK.
 - 14 Dec 2026: owner approved the plan; built behind `CONNECTIONS_ENABLED` (off) in the same PR.
 - 14 Dec 2026: owner asked for a calmer Home; approved option A (question hero, rotating status line, one button per AI in a fixed order) and the question picker (`shared/try-asking.json`). Codex audit: 5 findings, all fixed. Owner OK on the screenshots; shipped with the flag off.
+- 15 Dec 2026: owner turned the new Home and Connections on for everyone (`CONNECTIONS_ENABLED` default true in `scripts/tasks/deploy.sh`). App versions without the new Home ignore the flag.
