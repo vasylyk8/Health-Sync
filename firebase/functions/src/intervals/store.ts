@@ -130,6 +130,8 @@ export interface IntervalsStore {
    */
   claimDelivery(g: SyncGuard, d: IcuDelivery, replace: ReadonlySet<DeliveryState>, staleMs: number): Promise<{ claimed: true } | { claimed: false; existing: IcuDelivery } | null>;
   updateDelivery(g: SyncGuard, workoutId: string, patch: Partial<IcuDelivery>): Promise<boolean>;
+  /** Removes a claim that sent nothing (only while it is still "claimed"). */
+  releaseDelivery(g: SyncGuard, workoutId: string): Promise<boolean>;
   /** Newest first, for the Recent workouts list. */
   recentDeliveries(uid: string, limit: number): Promise<IcuDelivery[]>;
 }
@@ -324,5 +326,15 @@ export class FirestoreIntervalsStore implements IntervalsStore {
   async recentDeliveries(uid: string, limit: number) {
     const s = await this.userRef(uid).collection('intervalsDeliveries').orderBy('claimedAt', 'desc').limit(limit).get();
     return s.docs.map((d) => d.data() as IcuDelivery);
+  }
+
+  async releaseDelivery(g: SyncGuard, workoutId: string) {
+    return this.db.runTransaction(async (tx) => {
+      if (!(await this.check(tx, g))) return false;
+      const snap = await tx.get(this.delivery(g.uid, workoutId));
+      if (!snap.exists || (snap.data() as IcuDelivery).state !== 'claimed') return false;
+      tx.delete(this.delivery(g.uid, workoutId));
+      return true;
+    });
   }
 }

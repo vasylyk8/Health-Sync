@@ -96,6 +96,12 @@ export class MemoryIntervalsStore implements IntervalsStore {
     this.deliveries.set(`${g.uid}/${d.workoutId}`, structuredClone(d));
     return { claimed: true as const };
   }
+  async releaseDelivery(g: SyncGuard, workoutId: string) {
+    const d = this.deliveries.get(`${g.uid}/${workoutId}`);
+    if (!this.ok(g) || d?.state !== 'claimed') return false;
+    this.deliveries.delete(`${g.uid}/${workoutId}`);
+    return true;
+  }
   async recentDeliveries(uid: string, limit: number) {
     return [...this.deliveries.entries()].filter(([k]) => k.startsWith(`${uid}/`)).map(([, d]) => structuredClone(d)).sort((a, b) => b.claimedAt - a.claimedAt).slice(0, limit);
   }

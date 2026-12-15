@@ -176,8 +176,8 @@ export async function relayIntervalsUpload(deps: IcuUploadDeps, uid: string, val
       return { result: 'sent', state: 'already_there' };
     }
   } catch (err) {
-    // Nothing was sent: free the claim so the phone tries again later.
-    await settle({ state: 'delivery_unknown', reason: 'not_sent' }).catch(() => false);
+    // Nothing was sent: drop the claim (no record), so the next try starts clean.
+    await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
     return failedBeforeSending(deps, guard, uid, err);
   } finally {
     warnRate(uid, client);
@@ -194,7 +194,7 @@ export async function relayIntervalsUpload(deps: IcuUploadDeps, uid: string, val
     const code = err instanceof IntervalsError ? err.code : 'internal';
     if (code === 'unauthorized' || code === 'forbidden' || code === 'rate_limited') {
       // Refused before Intervals.icu took the file: safe to try again.
-      await settle({ state: 'delivery_unknown', reason: 'not_sent' }).catch(() => false);
+      await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
       return failedBeforeSending(deps, guard, uid, err);
     }
     if (code === 'rejected') {

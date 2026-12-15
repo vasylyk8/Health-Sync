@@ -177,8 +177,8 @@ describe('Intervals.icu upload', () => {
     expect(await relayIntervalsUpload(w.deps(), UID, send())).toEqual({ result: 'reconnect' });
     expect((await w.store.getConnection(UID))!.status).toBe('reconnect');
     expect(w.api.uploads).toHaveLength(0);
-    // The claim was released: once reconnected, the workout goes.
-    expect(claimable(await w.store.getDelivery(UID, WID), { athleteId: w.api.athleteId, claimedAt: NOW } as IcuDelivery, new Set(['delivery_unknown']), 10 * MIN)).toBe(true);
+    // Nothing was sent, so no record is left: once reconnected, the workout goes.
+    expect(await w.store.getDelivery(UID, WID)).toBeNull();
   });
 
   it('rate limit: tells the phone when to try again', async () => {
@@ -186,6 +186,7 @@ describe('Intervals.icu upload', () => {
     await w.connect();
     w.api.failNext.set('/api/v1/athlete/0/activities', { status: 429, headers: { 'Retry-After': '120' } });
     expect(await relayIntervalsUpload(w.deps(), UID, send())).toEqual({ result: 'retry', why: 'rate_limited', afterMs: 120_000 });
+    expect(await w.store.getDelivery(UID, WID)).toBeNull();
     expect(await relayIntervalsUpload(w.deps(), UID, send())).toEqual({ result: 'sent', state: 'processed' });
   });
 
@@ -224,6 +225,20 @@ describe('Intervals.icu upload', () => {
     expect(await relayIntervalsUpload(w.deps(), UID, send())).toMatchObject({ result: 'retry', why: 'busy' });
     w.setNow(NOW + 15 * MIN);
     expect(await relayIntervalsUpload(w.deps(), UID, send())).toEqual({ result: 'sent', state: 'processed' });
+  });
+});
+
+describe('Intervals.icu delivery claims', () => {
+  const rec = (o: Partial<IcuDelivery>): IcuDelivery => ({ workoutId: WID, connVersion: 1, athleteId: 'i1', state: 'processed', reason: null, claimedAt: NOW, handedAt: NOW, activityId: 'a', updatedAt: NOW, ...o });
+  const again = new Set(['processed', 'delivery_unknown'] as const);
+  it('claims when there is no record, a record for another athlete, a replaceable state or a stale claim', () => {
+    const d = rec({ state: 'claimed', claimedAt: NOW + 20 * MIN });
+    expect(claimable(null, d, new Set(), 10 * MIN)).toBe(true);
+    expect(claimable(rec({ athleteId: 'i2' }), d, new Set(), 10 * MIN)).toBe(true);
+    expect(claimable(rec({}), d, again, 10 * MIN)).toBe(true);
+    expect(claimable(rec({}), d, new Set(), 10 * MIN)).toBe(false);
+    expect(claimable(rec({ state: 'claimed', claimedAt: NOW + 15 * MIN }), d, again, 10 * MIN)).toBe(false);
+    expect(claimable(rec({ state: 'claimed', claimedAt: NOW }), d, new Set(), 10 * MIN)).toBe(true);
   });
 });
 
