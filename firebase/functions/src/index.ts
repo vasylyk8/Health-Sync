@@ -44,6 +44,10 @@ import { IntervalsClient } from './intervals/client.js';
 import { FirestoreIntervalsStore } from './intervals/store.js';
 import { disconnectIntervals as disconnectICU, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, startIntervalsConnect as startICU } from './intervals/connect.js';
 import { revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
+import { Concept2Client } from './concept2/client.js';
+import { FirestoreConcept2Store } from './concept2/store.js';
+import { concept2Callback as handleConcept2Callback, concept2ConnectResult as c2ConnectResult, concept2OfferedTo, concept2Status, disconnectConcept2 as disconnectC2, startConcept2Connect as startC2 } from './concept2/connect.js';
+import { syncConcept2User } from './concept2/sync.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
@@ -96,6 +100,18 @@ const INTERVALS_SA = defineString('INTERVALS_SA');
 const INTERVALS_CLIENT_ID = defineString('INTERVALS_CLIENT_ID', { default: '' });
 const INTERVALS_REDIRECT_URI = defineString('INTERVALS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/intervals/callback' });
 const intervalsOffered = (uid: string) => intervalsOfferedTo(uid, INTERVALS_ENABLED.value(), INTERVALS_TESTERS.value());
+/**
+ * Concept2 Logbook workouts (docs/integrations/plans/concept2.md), official OAuth (read-only, scope results:read).
+ * Off for everyone until CONCEPT2_ENABLED; listed test accounts see it before. CONCEPT2_KMS_KEY encrypts tokens;
+ * CONCEPT2_SA is the only identity allowed to decrypt them. Client secret is read from Secret Manager (concept2-client-secret).
+ */
+const CONCEPT2_ENABLED = defineBoolean('CONCEPT2_ENABLED', { default: false });
+const CONCEPT2_TESTERS = defineString('CONCEPT2_TESTERS', { default: '' });
+const CONCEPT2_KMS_KEY = defineString('CONCEPT2_KMS_KEY', { default: '' });
+const CONCEPT2_SA = defineString('CONCEPT2_SA');
+const CONCEPT2_CLIENT_ID = defineString('CONCEPT2_CLIENT_ID', { default: '' });
+const CONCEPT2_REDIRECT_URI = defineString('CONCEPT2_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/concept2/callback' });
+const concept2Offered = (uid: string) => concept2OfferedTo(uid, CONCEPT2_ENABLED.value(), CONCEPT2_TESTERS.value());
 /**
  * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
  * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
@@ -164,6 +180,27 @@ async function icuClientSecret(): Promise<string> {
 const INTERVALS_QUEUE = `locations/${REGION}/functions/intervalsSyncTask`;
 const enqueueIntervals = (uid: string, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(INTERVALS_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
+let cachedC2: FirestoreConcept2Store | undefined;
+const c2Store = () => (cachedC2 ??= new FirestoreConcept2Store(deps().db));
+const c2Crypter = () => {
+  try { return new KmsCrypter(CONCEPT2_KMS_KEY.value(), kmsToken, fetch, 'krok-concept2'); }
+  catch { throw new AccountError('unavailable', 'Concept2 is not available right now.'); }
+};
+let cachedC2Secret: { value: string; at: number } | undefined;
+async function c2ClientSecret(job: string): Promise<string> {
+  if (cachedC2Secret && Date.now() - cachedC2Secret.at < 600_000) return cachedC2Secret.value;
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/concept2-client-secret/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) { log.warn('concept2 problem', { job, check: 'client_secret', code: String(res.status) }); return ''; }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  cachedC2Secret = { value, at: Date.now() };
+  return value;
+}
+const CONCEPT2_QUEUE = `locations/${REGION}/functions/concept2SyncTask`;
+const enqueueConcept2 = (uid: string, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(CONCEPT2_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 let cachedStrava: FirestoreStravaStore | undefined;
 const stravaStore = () => (cachedStrava ??= new FirestoreStravaStore(deps().db));
 const stravaUnavailable = () => new AccountError('unavailable', 'Strava is not available right now.');
@@ -316,14 +353,15 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, topUser] = await Promise.all([
+  const [status, finalSurge, strava, intervals, concept2, topUser] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
     intervalsStatus(icuStore(), uid, intervalsOffered(uid)),
+    concept2Status(c2Store(), uid, concept2Offered(uid)),
     topUserAsk(deps().db, uid),
   ]);
-  return { ...status, finalSurge, strava, intervals, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
+  return { ...status, finalSurge, strava, intervals, concept2, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -488,6 +526,103 @@ export const intervalsSchedule = onSchedule({ schedule: '23 */3 * * *', timeZone
     catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('intervals problem', { job: 'intervalsSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
   }
   log.info('intervals schedule', { job: 'intervalsSchedule', count: queued });
+});
+
+// ---- Concept2 Logbook workouts (docs/integrations/plans/concept2.md) --------------------------
+
+export const startConcept2Connect = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startC2(
+    {
+      store: c2Store(),
+      config: { clientId: CONCEPT2_CLIENT_ID.value(), clientSecret: '', redirectUri: CONCEPT2_REDIRECT_URI.value() },
+      hit: (k, l, w) => deps().tokens.hit(k, l, w),
+    },
+    uid,
+    concept2Offered(uid),
+  );
+}));
+
+export const concept2ConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return c2ConnectResult(c2Store(), uid, req.data, concept2Offered(uid));
+}));
+
+export const disconnectConcept2 = onCall(callableOpts, wrap((req) => {
+  const d = deps();
+  return disconnectC2({ store: c2Store(), sources: { meta: d.meta, data: d.data } }, uidOf(req));
+}));
+
+/** Concept2 sends the browser here after the user approves or declines (hosting: /connect/concept2/callback). */
+export const concept2Callback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let target = 'krok-connect://concept2?status=error';
+  try {
+    const d = deps();
+    target = await handleConcept2Callback({
+      store: c2Store(),
+      sources: { meta: d.meta, data: d.data },
+      crypter: c2Crypter(),
+      client: new Concept2Client(),
+      enqueueSync: (u) => enqueueConcept2(u),
+      config: {
+        clientId: CONCEPT2_CLIENT_ID.value(),
+        clientSecret: await c2ClientSecret('concept2Callback'),
+        redirectUri: CONCEPT2_REDIRECT_URI.value(),
+      },
+    }, req.query as Record<string, unknown>);
+  } catch (err) {
+    log.warn('concept2 problem', { job: 'concept2Callback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, target);
+});
+
+/** The only function that can decrypt Concept2 tokens (runs as CONCEPT2_SA): syncs one account's Logbook results. */
+export const concept2SyncTask = onTaskDispatched(
+  {
+    serviceAccount: CONCEPT2_SA,
+    retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 },
+    rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 },
+    memory: '1GiB',
+    timeoutSeconds: 540,
+  },
+  async (req) => {
+    const uid = (req.data as { uid?: unknown }).uid;
+    if (typeof uid !== 'string' || !uid) return;
+    const d = deps();
+    await syncConcept2User({
+      store: c2Store(),
+      sources: { meta: d.meta, data: d.data, now: Date.now },
+      crypter: new KmsCrypter(CONCEPT2_KMS_KEY.value(), kmsToken, fetch, 'krok-concept2'),
+      client: new Concept2Client(),
+      clientId: CONCEPT2_CLIENT_ID.value(),
+      clientSecret: await c2ClientSecret('concept2SyncTask'),
+    }, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync for each Concept2 connection that is due. */
+export const concept2Schedule = onSchedule({ schedule: '41 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await c2Store().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('concept2 schedule waiting for index', { job: 'concept2Schedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueueConcept2(uid, 0, `c2-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) {
+      if ((err as { code?: string }).code !== 'functions/task-already-exists') {
+        log.warn('concept2 problem', { job: 'concept2Schedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' });
+      }
+    }
+  }
+  log.info('concept2 schedule', { job: 'concept2Schedule', count: queued });
 });
 
 // ---- Strava push (docs/STRAVA.md) ----------------------------------------------------------

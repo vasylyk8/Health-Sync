@@ -66,6 +66,7 @@ struct ConnectionsView: View {
             case .service(.strava): StravaSheet().environmentObject(model)
             case .service(.finalSurge): FinalSurgeSheet().environmentObject(model)
             case .service(.intervals): IntervalsSheet().environmentObject(model)
+            case .service(.concept2): Concept2Sheet().environmentObject(model)
             }
         }
         .task {
@@ -127,7 +128,9 @@ struct ConnectionsView: View {
     private func line(_ service: Service, _ state: ConnectionState) -> String? {
         switch state {
         case .connected: return service.role
-        case .syncing: return service.section == .dataOut ? Copy.Connections.sending : Copy.Connections.syncing
+        case .syncing:
+            if service.section == .dataOut { return Copy.Connections.sending }
+            return service.sheet == .concept2 ? Copy.Connections.syncingWorkouts : Copy.Connections.syncing
         case .needsYou(let why): return why
         case .notConnected: return service.limitation
         default: return nil
@@ -292,7 +295,10 @@ extension AIProvider {
 extension Service {
     /// Built services show their logo (owner, 15 Dec 2026); the ones not built yet keep the letter, so nothing suggests a
     /// connection that doesn't exist.
-    var tile: ConnectionRow.Tile { sheet == nil ? .letter(name) : .logo("Logo-\(id)") }
+    var tile: ConnectionRow.Tile {
+        guard sheet != nil, UIImage(named: "Logo-\(id)") != nil else { return .letter(name) }
+        return .logo("Logo-\(id)")
+    }
 }
 
 /// A faint tint behind the glass cards, so the glass reads as glass on a light screen.

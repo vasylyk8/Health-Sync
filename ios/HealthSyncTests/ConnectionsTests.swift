@@ -81,7 +81,7 @@ final class ConnectionsTests: XCTestCase {
         let ids = ServiceCatalog.all.map(\.id)
         XCTAssertEqual(Set(ids).count, ids.count, "ids are unique")
         XCTAssertTrue(ids.allSatisfy { $0.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil })
-        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["strava", "final_surge", "intervals"])
+        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["strava", "final_surge", "intervals", "concept2"])
         // Only built services carry a line under their name (it must be true for KROK).
         XCTAssertTrue(ServiceCatalog.all.filter { $0.sheet == nil }.allSatisfy { $0.role == nil && $0.limitation == nil })
         XCTAssertEqual(garmin.requestAction, "request_garmin")

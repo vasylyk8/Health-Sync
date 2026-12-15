@@ -52,7 +52,7 @@ Order approved by the owner on 14 Dec 2026. Items 0 and 1 come before any other 
 | 2 | [Intervals.icu](intervals-icu.md) | In + out | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started | build push behind the flag; launch read and push together |
 | 3 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | started by asking the AI (approved design); KROK's first write tool |
 | 4 | [Polar](polar.md) | In | Not started | after the foundation |
-| 5 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | moved up from step 3 (owner, 14 Dec 2026); after the foundation |
+| 5 | [Concept2 Logbook](concept2.md) | In | Built behind `CONCEPT2_ENABLED` (off by default); [plan](plans/concept2.md) | moved up from step 3 (owner, 14 Dec 2026); awaiting Concept2 client credentials & real-account check |
 | 6 | [Lyfta](lyfta.md) | In | Not started | check Lyfta's terms first; after the foundation |
 | 7 | [Strava](strava.md) | Out | Live (pilot, 10-athlete cap) | small additions only, when needed |
 

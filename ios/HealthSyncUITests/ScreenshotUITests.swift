@@ -264,4 +264,23 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-hub-connections-states")
         app.terminate()
     }
+
+    /// Concept2 Logbook connect sheet: not connected (setup) and connected states.
+    func testConcept2Sheet() {
+        var app = launch(["-connections", "-claudeSetUp", "-concept2"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.concept2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["concept2Connect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-concept2-setup")
+        app.buttons["concept2Connect"].tap()
+        XCTAssertTrue(app.buttons["concept2Disconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-concept2-connected")
+        app.terminate()
+    }
 }

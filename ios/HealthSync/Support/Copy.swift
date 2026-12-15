@@ -230,6 +230,37 @@ enum Copy {
             }
         }
     }
+    enum Concept2 {
+        static let name = "Concept2"
+        static let title = "Concept2 Logbook"
+        static let intro = "Connect your Concept2 Online Logbook so your AI can see your RowErg, SkiErg and BikeErg workouts with splits, pace and stroke rate."
+        static let pointSignIn = "Opens Concept2’s own sign-in page. KROK never sees your password."
+        static let pointRead = "Read-only access to your Logbook results (no profile or contact details). KROK never changes anything."
+        static let pointSync = "Syncs workouts already in your Online Logbook (via ErgData or Concept2 Utility). Summaries and splits, not stroke-by-stroke."
+        static let connect = "Connect Concept2"
+        static let reconnect = "Connect again"
+        static let connecting = "Connecting…"
+        static let official = "Official Concept2 connection. KROK is not affiliated with Concept2; you can also remove it in Concept2 Logbook under Edit Profile → Applications."
+        static let disconnect = "Disconnect Concept2"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "Deletes all imported Concept2 workouts from KROK immediately. Nothing changes in your Concept2 Logbook."
+        static let reconnectNeeded = "Concept2 ended KROK’s access. Connect again to keep your workouts up to date."
+        static let connected = "Connected"
+        static let syncing = "Importing your workouts…"
+        static let problem = "Couldn’t reach Concept2. KROK will try again."
+        static func workouts(_ n: Int) -> String { n == 1 ? "1 workout" : "\(n) workouts" }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
+        static let done = "Done"
+
+        static func connectMessage(_ result: String) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "denied": return "You didn’t allow KROK on Concept2, so nothing was connected."
+            case "expired", "pending": return "That took too long. Please try connecting again."
+            default: return "Couldn’t connect to Concept2. Please try again."
+            }
+        }
+    }
     enum Strava {
         static let name = "Strava"
         /// Spoken on Home; the link itself just says "Strava".
@@ -343,8 +374,11 @@ enum Copy {
         static let request = "Request"
         static let requested = "Requested"
         static let syncing = "Importing your plan"
+        static let syncingWorkouts = "Importing your workouts"
         static let sending = "Sending your workouts"
         static let bringsPlan = "Brings in your planned workouts"
+        static let bringsErgs = "Brings in your erg workouts"
+        static let concept2Limit = "Reads workouts in your Online Logbook"
         static let sendsWorkouts = "Sends your finished workouts"
         static let signInAgain = "Sign in again"
         static let questionWaiting = "A question is waiting"
