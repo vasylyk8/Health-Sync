@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, concept2: concept2, topUserAsk: topUserAsk, connections: connections)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, concept2: concept2, lyfta: lyfta, topUserAsk: topUserAsk, connections: connections)
         }
     }
 
@@ -140,6 +140,19 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { Concept2ConnectResult(status: "ok", error: nil, concept2: concept2) }
     }
     func disconnectConcept2() async throws { lock.withLock { concept2 = .notConnected } }
+
+    /// Lyfta (UI tests: `-lyfta` offers it, `-lyftaConnected` starts connected). Signing in succeeds at once.
+    var lyfta: LyftaStatus?
+    static let lyftaConnected = LyftaStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                            lastSyncAt: Date().timeIntervalSince1970 * 1000, workouts: 24)
+    func startLyftaConnect() async throws -> LyftaConnectStart {
+        lock.withLock { lyfta = Self.lyftaConnected }
+        return LyftaConnectStart(url: URL(string: "krok-connect://lyfta?status=ok")!, attempt: String(repeating: "c", count: 64))
+    }
+    func lyftaConnectResult(attempt: String) async throws -> LyftaConnectResult {
+        lock.withLock { LyftaConnectResult(status: "ok", error: nil, lyfta: lyfta) }
+    }
+    func disconnectLyfta() async throws { lock.withLock { lyfta = .notConnected } }
 
     /// Strava (UI tests: `-strava` offers it, `-stravaFull` makes the pilot full). Connecting succeeds at once.
     var strava: StravaStatus?

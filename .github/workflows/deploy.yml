@@ -28,6 +28,8 @@ jobs:
       # Concept2 Logbook OAuth app (docs/integrations/plans/concept2.md). Empty until registered; feature stays off.
       CONCEPT2_CLIENT_ID: ${{ secrets.CONCEPT2_CLIENT_ID }}
       CONCEPT2_CLIENT_SECRET: ${{ secrets.CONCEPT2_CLIENT_SECRET }}
+      LYFTA_CLIENT_ID: ${{ secrets.LYFTA_CLIENT_ID }}
+      LYFTA_CLIENT_SECRET: ${{ secrets.LYFTA_CLIENT_SECRET }}
       STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
       STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
     steps:

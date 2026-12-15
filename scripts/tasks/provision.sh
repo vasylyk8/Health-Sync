@@ -228,6 +228,55 @@ if [[ -n "${CONCEPT2_CLIENT_SECRET:-}" ]]; then
   done
 fi
 gcloud firestore fields ttls update deleteAt --collection-group=concept2Attempts --enable-ttl --async --quiet >/dev/null 2>&1 || echo "::warning::could not set the TTL on concept2Attempts"
+step "Lyfta: token key, sync identity and optional client secret (docs/integrations/plans/lyfta.md)"
+# Same model as Intervals.icu: the runtime account may only encrypt tokens; only krok-lyfta-sync (lyftaSyncTask)
+# may decrypt them and write ext.lyfta.workout Parquet files into the data bucket.
+LY_KEY=lyfta-token
+gcloud kms keys describe "$LY_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$LY_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $LY_KEY"
+LY_SA_NAME=krok-lyfta-sync
+LY_SA="$LY_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$LY_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$LY_SA_NAME" --display-name="KROK Lyfta sync (only identity that can decrypt Lyfta tokens)" --quiet || \
+  echo "::warning::could not create $LY_SA"
+ly_key_grant() { # member role
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$LY_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $LY_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $LY_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $LY_KEY to $1"; return 0
+}
+ly_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+ly_key_grant "serviceAccount:$LY_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$LY_SA" "$role"; done
+# Sync writes ext.lyfta.workout Parquet files into the data bucket.
+gcloud storage buckets add-iam-policy-binding "gs://$DATA" --member="serviceAccount:$LY_SA" --role=roles/storage.objectUser --quiet >/dev/null 2>&1 \
+  && echo "granted objectUser on $DATA to $LY_SA" || echo "::warning::could not let $LY_SA write $DATA"
+for member in "serviceAccount:$LY_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$LY_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $LY_SA to $member" || echo "::warning::could not let $member act as $LY_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$LY_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$LY_SA" > /tmp/lyfta-sa
+else
+  echo "::warning::Lyfta sync identity is not ready; Lyfta syncs will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/lyfta-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$LY_KEY" > /tmp/lyfta-key
+if [[ -n "${LYFTA_CLIENT_SECRET:-}" ]]; then
+  gcloud secrets describe lyfta-client-secret >/dev/null 2>&1 || \
+    gcloud secrets create lyfta-client-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create lyfta-client-secret"
+  if [[ "$(gcloud secrets versions access latest --secret=lyfta-client-secret 2>/dev/null || true)" != "$LYFTA_CLIENT_SECRET" ]]; then
+    printf '%s' "$LYFTA_CLIENT_SECRET" | gcloud secrets versions add lyfta-client-secret --data-file=- --quiet >/dev/null && echo "stored a new Lyfta client secret version" \
+      || echo "::warning::could not store the Lyfta client secret"
+  fi
+  for member in "serviceAccount:$RUNTIME" "serviceAccount:$LY_SA"; do
+    gcloud secrets add-iam-policy-binding lyfta-client-secret --member="$member" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 \
+      || echo "::warning::could not let $member read lyfta-client-secret"
+  done
+fi
+gcloud firestore fields ttls update deleteAt --collection-group=lyftaAttempts --enable-ttl --async --quiet >/dev/null 2>&1 || echo "::warning::could not set the TTL on lyftaAttempts"
 
 step "Strava push: token key, upload identity, client secret (docs/STRAVA.md)"
 # Strava tokens are encrypted with their own key. The runtime account may only encrypt (connect); only the dedicated
