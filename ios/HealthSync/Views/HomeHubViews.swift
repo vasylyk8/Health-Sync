@@ -109,12 +109,14 @@ struct HomeStatusLine: View {
 struct AskHero: View {
     @EnvironmentObject var model: AppModel
     let assistants: [AIProvider]
-    @State private var current: String?
-    @State private var copied = false
+    // Kept on the model, not in the view: Home redraws during a check (pull to refresh, coming back to the app), and the
+    // prompt on screen and its Open links must survive that.
+    private var current: Binding<String?> { $model.askShown }
 
     var body: some View {
         let questions = model.askQuestions()
-        let shown = questions.first { $0.id == current } ?? questions[0]
+        let shown = questions.first { $0.id == model.askShown } ?? questions[0]
+        let copied = model.askCopiedId == shown.id
         VStack(alignment: .leading, spacing: 0) {
             Text(label).sectionLabel()
             ScrollView(.horizontal) {
@@ -133,7 +135,7 @@ struct AskHero: View {
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $current)
+            .scrollPosition(id: current)
             .scrollIndicators(.never)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(shown.text)
@@ -160,16 +162,15 @@ struct AskHero: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.easeInOut(duration: 0.2), value: copied)
-        .onChange(of: current) { _, _ in copied = false }
-        // Home re-picks only on a new day or a new workout; then the Open links belong to a prompt no longer shown.
-        .onChange(of: questions.map(\.id)) { _, _ in copied = false }
+        // A swipe ends the Open links; so does a re-pick (a new day or a new workout), as the links belong to that prompt.
+        .onChange(of: model.askShown) { _, _ in model.askCopiedId = nil }
     }
 
     private func copyButton(_ shown: AskQuestion) -> some View {
         Button {
             model.copyQuestion(shown)
             Haptics.success()
-            copied = true
+            model.askCopiedId = shown.id
             UIAccessibility.post(notification: .announcement, argument: Copy.TryAsking.copied)
         } label: {
             HStack(spacing: 8) {
@@ -217,9 +218,9 @@ struct AskHero: View {
     }
 
     private func step(_ by: Int, in questions: [AskQuestion]) {
-        guard let i = questions.firstIndex(where: { $0.id == (current ?? questions[0].id) }) else { return }
+        guard let i = questions.firstIndex(where: { $0.id == (model.askShown ?? questions[0].id) }) else { return }
         let next = min(max(i + by, 0), questions.count - 1)
-        withAnimation { current = questions[next].id }
+        withAnimation { model.askShown = questions[next].id }
     }
 }
 

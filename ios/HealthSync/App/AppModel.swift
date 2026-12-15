@@ -974,6 +974,9 @@ final class AppModel: ObservableObject {
     /// tap, a refresh or coming back from the AI, so the copied prompt stays on screen (owner, 15 Dec 2026).
     @Published private(set) var askOrderCopied: Set<String> = []
     private var askPickedDay: Date?
+    /// The prompt Home shows (nil: the first) and the one just copied, whose Open links show until a swipe.
+    @Published var askShown: String?
+    @Published var askCopiedId: String?
     /// Workout types of the last 90 days and the newest workout, read from Apple Health on the phone (never sent).
     @Published private(set) var recentWorkoutKinds: Set<TryAskingSignals.Kind> = []
     @Published private(set) var lastWorkout: TryAskingSignals.LastWorkout?
@@ -999,6 +1002,8 @@ final class AppModel: ObservableObject {
         if askPickedDay != day || r.last != lastWorkout || r.kinds != recentWorkoutKinds {
             askOrderCopied = copiedQuestions
             askPickedDay = day
+            askShown = nil
+            askCopiedId = nil
         }
         recentWorkoutKinds = r.kinds
         lastWorkout = r.last
@@ -1591,6 +1596,8 @@ final class AppModel: ObservableObject {
         copiedQuestions = []
         askOrderCopied = []
         askPickedDay = nil
+        askShown = nil
+        askCopiedId = nil
         defaults.removeObject(forKey: Self.seenConnectedKey)
         insightsAskedThisLaunch = false
         showInsightsAsk = false
