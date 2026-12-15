@@ -12,7 +12,7 @@ import { IntervalsClient, IntervalsError, withoutVolatile } from './client.js';
 import type { Crypter } from '../finalsurge/crypto.js';
 import { MAX_HISTORY, type PlannedWorkoutDoc, type SyncGuard } from '../finalsurge/store.js';
 import { chunks, backoffMs, stableHash } from '../finalsurge/sync.js';
-import type { IntervalsConnection, IntervalsStore, IntervalsSyncError } from './store.js';
+import { canReadPlan, type IntervalsConnection, type IntervalsStore, type IntervalsSyncError } from './store.js';
 import type { IntervalsEvent } from './plan.js';
 import { log } from '../log.js';
 
@@ -89,6 +89,11 @@ export async function syncIntervalsUser(deps: IcuSyncDeps, uid: string): Promise
   const { guard, conn } = leased;
   if (conn.status === 'reconnect' || conn.status === 'disconnecting' || conn.notBefore > started || conn.sample || !conn.token) {
     await deps.store.update(guard, { leaseUntil: 0 });
+    return { outcome: 'skipped', ...base };
+  }
+  if (!canReadPlan(conn)) {
+    // The athlete allowed sending only: there is no plan to read. Nothing is fetched.
+    await deps.store.update(guard, { leaseUntil: 0, status: 'ok', errorCode: null, initialDone: true });
     return { outcome: 'skipped', ...base };
   }
   const client = deps.client;
@@ -192,6 +197,25 @@ async function run(deps: IcuSyncDeps, guard: SyncGuard, conn: IntervalsConnectio
   };
   if (!(await store.update(guard, patch))) return { outcome: 'discarded', upserts: 0, removed: 0 };
   return { outcome: 'ok', upserts: upserts.length - removed, removed };
+}
+
+/**
+ * Account deletion: the connection is about to go with users/{uid}, so the token (still encrypted) travels in the task.
+ * Revokes it at Intervals.icu; 'retry' lets the task queue try again. Nothing is stored.
+ */
+export async function revokeIntervalsToken(deps: Pick<IcuSyncDeps, 'crypter' | 'client'>, uid: string, token: string, last: boolean): Promise<'done' | 'retry'> {
+  try {
+    await deps.client.revoke(await deps.crypter.decrypt(uid, token));
+    return 'done';
+  } catch (err) {
+    const code = err instanceof IntervalsError ? err.code : (err as { name?: string }).name === 'CryptoError' ? 'crypto' : 'internal';
+    if (last || code === 'crypto') {
+      log.warn('intervals problem', { uid, job: 'intervalsRevoke', check: 'revoke_on_delete', code });
+      return 'done';
+    }
+    log.info('intervals revoke failed', { uid, job: 'intervalsRevoke', code });
+    return 'retry';
+  }
 }
 
 /**

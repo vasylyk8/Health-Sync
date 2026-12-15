@@ -2,6 +2,7 @@
  * Where Intervals.icu data lives (docs/INTERVALS.md):
  *   users/{uid}/integrations/intervals    the encrypted access token and sync state (IntervalsConnection)
  *   users/{uid}/plannedWorkouts/icu-...   one planned workout or race as Intervals.icu sent it (provider "intervals")
+ *   users/{uid}/intervalsDeliveries/{workoutId}   KROK's record of one workout sent to Intervals.icu (no measurements)
  *   intervalsAttempts/{sha256(state)}     one sign-in in progress (10 minutes, single use)
  * Clients can read none of these (firestore.rules); only Cloud Functions do. Account deletion removes users/{uid}.
  *
@@ -40,6 +41,50 @@ export interface IntervalsConnection {
   /** Revoking at Intervals.icu after a disconnect: attempts so far. */
   revokeAttempts?: number;
   sample?: boolean;
+  /** Which new workouts are sent (missing on connections made before sending existed: all). */
+  send?: SendSettings;
+}
+
+export type SendMode = 'all' | 'types';
+export interface SendSettings {
+  mode: SendMode;
+  /** Apple activity names (actName) the person ticked; used when mode is "types". */
+  types: string[];
+}
+export const DEFAULT_SEND: SendSettings = { mode: 'all', types: [] };
+
+/** The scopes KROK asks for, and what each one turns on. */
+export const READ_SCOPE = 'CALENDAR:READ';
+export const SEND_SCOPE = 'ACTIVITY:WRITE';
+const has = (c: Pick<IntervalsConnection, 'scope'>, ...any: string[]) => (c.scope ?? []).some((s) => any.includes(s.toUpperCase()));
+/** Reading the calendar was allowed (CALENDAR:WRITE implies read). */
+export const canReadPlan = (c: Pick<IntervalsConnection, 'scope'>) => has(c, READ_SCOPE, 'CALENDAR:WRITE');
+/** Adding activities was allowed. */
+export const canSend = (c: Pick<IntervalsConnection, 'scope'>) => has(c, SEND_SCOPE);
+
+/**
+ * KROK's record of one workout sent to Intervals.icu. States:
+ *   claimed           about to be sent (one at a time per workout)
+ *   processed         Intervals.icu created the activity
+ *   duplicate         Intervals.icu already had this exact file
+ *   already_there     not sent: Intervals.icu already had the session (watch, Strava or another app; or KROK earlier)
+ *   failed            Intervals.icu refused the file
+ *   delivery_unknown  the file left KROK but no answer came back; never re-sent blindly (the duplicate check runs first)
+ */
+export type DeliveryState = 'claimed' | 'processed' | 'duplicate' | 'already_there' | 'failed' | 'delivery_unknown';
+export interface IcuDelivery {
+  workoutId: string;
+  connVersion: number;
+  /** The Intervals.icu athlete it was sent to: a record for another athlete doesn't count. */
+  athleteId: string;
+  state: DeliveryState;
+  /** Fixed words only ("rejected", "timeout"...). */
+  reason: string | null;
+  claimedAt: number;
+  handedAt: number | null;
+  /** Intervals.icu's activity id, when it created one. */
+  activityId: string | null;
+  updatedAt: number;
 }
 
 export type AttemptStatus = 'pending' | 'used' | 'ok' | 'denied' | 'error';
@@ -75,6 +120,27 @@ export interface IntervalsStore {
   listPlanned(uid: string, start?: string, end?: string): Promise<PlannedWorkoutDoc[]>;
   writePlanned(g: SyncGuard, upserts: PlannedWorkoutDoc[]): Promise<boolean>;
   dueConnections(now: number, limit: number): Promise<string[]>;
+  /** The connection and a guard for writes, without taking the sync lease (sending runs beside the sync). */
+  current(uid: string): Promise<{ guard: SyncGuard; conn: IntervalsConnection } | null>;
+  setSendSettings(uid: string, s: SendSettings, now: number): Promise<boolean>;
+  getDelivery(uid: string, workoutId: string): Promise<IcuDelivery | null>;
+  /**
+   * Claims a workout for sending. Claimed when there is no record, the record is for another athlete, its state is in
+   * `replace`, or an earlier claim is older than `staleMs`. Null when the guard no longer holds.
+   */
+  claimDelivery(g: SyncGuard, d: IcuDelivery, replace: ReadonlySet<DeliveryState>, staleMs: number): Promise<{ claimed: true } | { claimed: false; existing: IcuDelivery } | null>;
+  updateDelivery(g: SyncGuard, workoutId: string, patch: Partial<IcuDelivery>): Promise<boolean>;
+  /** Removes a claim that sent nothing (only while it is still "claimed"). */
+  releaseDelivery(g: SyncGuard, workoutId: string): Promise<boolean>;
+  /** Newest first, for the Recent workouts list. */
+  recentDeliveries(uid: string, limit: number): Promise<IcuDelivery[]>;
+}
+
+/** May this record be claimed again? (Pure, shared by both stores.) */
+export function claimable(existing: IcuDelivery | null, d: IcuDelivery, replace: ReadonlySet<DeliveryState>, staleMs: number): boolean {
+  if (!existing || existing.athleteId !== d.athleteId) return true;
+  if (existing.state === 'claimed') return d.claimedAt - existing.claimedAt > staleMs;
+  return replace.has(existing.state);
 }
 
 const CHUNK = 200;
@@ -86,6 +152,7 @@ export class FirestoreIntervalsStore implements IntervalsStore {
   private connRef(uid: string) { return this.userRef(uid).collection('integrations').doc('intervals'); }
   private plans(uid: string) { return this.userRef(uid).collection('plannedWorkouts'); }
   private attempt(h: string) { return this.db.collection('intervalsAttempts').doc(h); }
+  private delivery(uid: string, workoutId: string) { return this.userRef(uid).collection('intervalsDeliveries').doc(workoutId); }
 
   async getConnection(uid: string) {
     const snap = await this.connRef(uid).get();
@@ -125,8 +192,11 @@ export class FirestoreIntervalsStore implements IntervalsStore {
         provider: 'intervals', connVersion, token: init.token, athleteId: init.athleteId, scope: init.scope, status: 'syncing', errorCode: null,
         connectedAt: now, lastSyncAt: null, lastAttemptAt: null, initialDone: false, notBefore: 0, failures: 0, leaseUntil: 0, planned: 0, readFrom: null, readTo: null,
       };
+      const sameAthlete = prev?.athleteId === init.athleteId && prev.status !== 'disconnecting';
+      // Signing in again keeps the athlete's choice of workouts: it must never widen what is sent.
+      if (sameAthlete && prev?.send) conn.send = prev.send;
       tx.set(this.connRef(uid), conn);
-      return { guard: { uid, generation: (user.data() as UserDoc).generation, connVersion }, sameAthlete: prev?.athleteId === init.athleteId && prev.status !== 'disconnecting' };
+      return { guard: { uid, generation: (user.data() as UserDoc).generation, connVersion }, sameAthlete };
     });
     if (!result) return null;
     // Another Intervals.icu athlete's plans must never mix with this one's.
@@ -152,6 +222,9 @@ export class FirestoreIntervalsStore implements IntervalsStore {
       const c = snap.data() as IntervalsConnection | undefined;
       if (c && c.status === 'disconnecting' && c.connVersion === connVersion) tx.delete(this.connRef(uid));
     });
+    // KROK's records of what it sent go with the connection (the workouts stay on Intervals.icu).
+    const left = await this.connRef(uid).get();
+    if (!left.exists) await this.db.recursiveDelete(this.userRef(uid).collection('intervalsDeliveries'));
   }
 
   private async check(tx: FirebaseFirestore.Transaction, g: SyncGuard): Promise<IntervalsConnection | null> {
@@ -210,5 +283,61 @@ export class FirestoreIntervalsStore implements IntervalsStore {
       if (uid && c.status !== 'reconnect' && !c.sample && c.leaseUntil <= now) out.push(uid);
     }
     return out;
+  }
+
+  async current(uid: string) {
+    const [user, conn] = await Promise.all([this.userRef(uid).get(), this.connRef(uid).get()]);
+    const u = user.data() as UserDoc | undefined, c = conn.data() as IntervalsConnection | undefined;
+    if (!u || u.deleting || !c) return null;
+    return { guard: { uid, generation: u.generation, connVersion: c.connVersion }, conn: c };
+  }
+
+  async setSendSettings(uid: string, send: SendSettings, now: number) {
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(this.connRef(uid));
+      const c = snap.data() as IntervalsConnection | undefined;
+      if (!c || c.status === 'disconnecting') return false;
+      tx.update(this.connRef(uid), { send, sendUpdatedAt: now });
+      return true;
+    });
+  }
+
+  async getDelivery(uid: string, workoutId: string) {
+    const snap = await this.delivery(uid, workoutId).get();
+    return snap.exists ? (snap.data() as IcuDelivery) : null;
+  }
+
+  async claimDelivery(g: SyncGuard, d: IcuDelivery, replace: ReadonlySet<DeliveryState>, staleMs: number) {
+    return this.db.runTransaction(async (tx) => {
+      if (!(await this.check(tx, g))) return null;
+      const snap = await tx.get(this.delivery(g.uid, d.workoutId));
+      const existing = snap.exists ? (snap.data() as IcuDelivery) : null;
+      if (!claimable(existing, d, replace, staleMs)) return { claimed: false as const, existing: existing! };
+      tx.set(this.delivery(g.uid, d.workoutId), d);
+      return { claimed: true as const };
+    });
+  }
+
+  async updateDelivery(g: SyncGuard, workoutId: string, patch: Partial<IcuDelivery>) {
+    return this.db.runTransaction(async (tx) => {
+      if (!(await this.check(tx, g))) return false;
+      tx.update(this.delivery(g.uid, workoutId), patch);
+      return true;
+    });
+  }
+
+  async recentDeliveries(uid: string, limit: number) {
+    const s = await this.userRef(uid).collection('intervalsDeliveries').orderBy('claimedAt', 'desc').limit(limit).get();
+    return s.docs.map((d) => d.data() as IcuDelivery);
+  }
+
+  async releaseDelivery(g: SyncGuard, workoutId: string) {
+    return this.db.runTransaction(async (tx) => {
+      if (!(await this.check(tx, g))) return false;
+      const snap = await tx.get(this.delivery(g.uid, workoutId));
+      if (!snap.exists || (snap.data() as IcuDelivery).state !== 'claimed') return false;
+      tx.delete(this.delivery(g.uid, workoutId));
+      return true;
+    });
   }
 }

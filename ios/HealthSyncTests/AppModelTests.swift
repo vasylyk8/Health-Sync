@@ -622,6 +622,11 @@ final class ConnectPermissionTests: XCTestCase {
         model.status.intervals = IntervalsStatus(offered: true, connected: true, status: "ok", errorCode: nil, lastSyncAt: nil, planned: 0)
         XCTAssertEqual(connected().last, "connected_intervals")
         XCTAssertEqual(connected().count, 4)
+
+        // Sending to Intervals.icu counts only once the person allowed it (one sign-in, two rows).
+        model.status.intervals?.canSend = true
+        XCTAssertEqual(connected().last, "connected_intervals_out")
+        XCTAssertEqual(connected().count, 5)
     }
 
     /// Copying keeps the prompt on screen, through refreshes too; it moves back only when Home picks again (a new day or a

@@ -339,6 +339,9 @@ struct StravaRecentView: View {
 struct StravaRecentRowView: View {
     let row: StravaRecentRow
     let status: StravaRowStatus
+    /// Accessibility ids start with it ("strava", "intervals"); the words follow the destination.
+    var prefix = "strava"
+    var checkText = Copy.Strava.check
     let sync: () -> Void
 
     /// "Dec 10 · 18.0 km · Hevy".
@@ -357,16 +360,19 @@ struct StravaRecentRowView: View {
                 Text(row.workout.actName).smallText(.semibold)
                 Text(Self.subtitle(row))
                     .captionText().foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("stravaDetail.\(row.id)")
+                    .accessibilityIdentifier("\(prefix)Detail.\(row.id)")
                 if case .cantSync(let reason) = status {
                     Text(Copy.Strava.cantSyncReason(reason)).captionText().foregroundStyle(Theme.muted)
+                }
+                if status == .alreadyThere {
+                    Text(Copy.Intervals.alreadyThere).captionText().foregroundStyle(Theme.muted)
                 }
             }
             Spacer(minLength: 8)
             trailing
         }
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("stravaRow.\(row.id)")
+        .accessibilityIdentifier("\(prefix)Row.\(row.id)")
     }
 
     @ViewBuilder private var trailing: some View {
@@ -375,7 +381,7 @@ struct StravaRecentRowView: View {
             Button(Copy.Strava.sync, action: sync)
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-                .accessibilityIdentifier("stravaSync.\(row.id)")
+                .accessibilityIdentifier("\(prefix)Sync.\(row.id)")
         case .syncing:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
@@ -383,22 +389,25 @@ struct StravaRecentRowView: View {
             }
             .captionText().foregroundStyle(Theme.muted)
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("stravaSyncing.\(row.id)")
+            .accessibilityIdentifier("\(prefix)Syncing.\(row.id)")
         case .synced:
             Label(Copy.Strava.synced, systemImage: "checkmark.circle.fill")
                 .labelStyle(GreenIconLabel())
                 .captionText(.semibold)
-                .accessibilityIdentifier("stravaSynced.\(row.id)")
+                .accessibilityIdentifier("\(prefix)Synced.\(row.id)")
         case .already:
             Text(Copy.Strava.already).captionText(.semibold).foregroundStyle(Theme.muted)
-                .accessibilityIdentifier("stravaAlready.\(row.id)")
+                .accessibilityIdentifier("\(prefix)Already.\(row.id)")
         case .failed:
             Text(Copy.Strava.failed).captionText(.semibold).foregroundStyle(.red)
         case .check:
-            Text(Copy.Strava.check).captionText(.semibold).foregroundStyle(.orange)
+            Text(checkText).captionText(.semibold).foregroundStyle(.orange)
+        case .alreadyThere:
+            Text(Copy.Intervals.skipped).captionText().foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("\(prefix)AlreadyThere.\(row.id)")
         case .cantSync:
             Text(Copy.Strava.cantSync).captionText().foregroundStyle(Theme.muted)
-                .accessibilityIdentifier("stravaCantSync.\(row.id)")
+                .accessibilityIdentifier("\(prefix)CantSync.\(row.id)")
         }
     }
 }

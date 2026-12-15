@@ -367,4 +367,67 @@ final class StravaPushTests: XCTestCase {
         let excluded = try dir.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
         XCTAssertEqual(excluded, true)
     }
+
+    // MARK: Intervals.icu (the same queue, a second destination)
+
+    private func intervalsPush() -> StravaPush {
+        let clock = self.clock!
+        return StravaPush(health: health, backend: backend, store: MemoryStravaPushStore(), destination: .intervals(backend), rules: .bundled, now: { clock.now() })
+    }
+
+    func testIntervalsQueueSendsToIntervalsOnlyAndKeepsItsOwnRecord() async {
+        let icu = intervalsPush()
+        await push.update(config: config())
+        await icu.update(config: config())
+        health.list = [workout("A")]
+        await icu.run(deadline: clock.now().addingTimeInterval(60))
+        XCTAssertEqual(backend.intervalsUploads, ["A"])
+        XCTAssertEqual(backend.stravaUploads, [], "each destination sends only through its own queue")
+        await run()
+        XCTAssertEqual(backend.stravaUploads, ["A"])
+        let sent = await icu.items().first
+        XCTAssertEqual(sent?.state, .sent)
+        XCTAssertEqual(sent?.reason, "processed")
+    }
+
+    func testIntervalsSkipsAnUntickedTypeWithoutAsking() async {
+        let icu = intervalsPush()
+        await icu.update(config: config(mode: "types", types: ["Cycling"]))
+        health.list = [workout("A")]
+        await icu.run(deadline: clock.now().addingTimeInterval(60))
+        XCTAssertEqual(backend.intervalsUploads, [])
+        let a = await icu.items().first
+        XCTAssertEqual(a?.state, .skipped)
+        XCTAssertEqual(a?.reason, "type_not_selected")
+        XCTAssertEqual(log.asked, [], "only Strava asks about new types")
+    }
+
+    func testIntervalsAlreadyThereRowReadsSkipped() {
+        let w = workout("A")
+        let item = StravaPushItem(id: "A", startMs: w.startMs, endMs: w.endMs, actName: w.actName, firstSeen: clock.now(), state: .sent, reason: "already_there")
+        let row = StravaRecentRow(workout: w, item: item, canSync: false)
+        XCTAssertEqual(StravaRowStatus.of(row, delivery: "already_there", sending: false), .alreadyThere)
+        XCTAssertEqual(Copy.Strava.status(.alreadyThere), "Skipped")
+    }
+
+    func testIntervalsOffersSyncAgainWhenDeliveryWasUncertainOrRefused() {
+        XCTAssertTrue(StravaRowStatus.check.intervalsOffersAgain, "a send that may not have arrived can be retried")
+        XCTAssertTrue(StravaRowStatus.failed.intervalsOffersAgain)
+        XCTAssertTrue(StravaRowStatus.synced.intervalsOffersAgain)
+        XCTAssertFalse(StravaRowStatus.syncing.intervalsOffersAgain)
+        XCTAssertFalse(StravaRowStatus.alreadyThere.intervalsOffersAgain)
+        XCTAssertEqual(Copy.Intervals.againMessage(.check), Copy.Intervals.checkAgainMessage)
+        XCTAssertEqual(Copy.Intervals.againMessage(.synced), Copy.Intervals.syncAgainMessage)
+    }
+
+    func testIntervalsFooterSaysOnlyWhatWasAllowed() {
+        XCTAssertEqual(Copy.Intervals.connectedFooter(readsPlan: true, sends: true), Copy.Intervals.official)
+        XCTAssertFalse(Copy.Intervals.connectedFooter(readsPlan: true, sends: false).contains("adds your workouts"))
+        XCTAssertFalse(Copy.Intervals.connectedFooter(readsPlan: false, sends: true).contains("reads your calendar"))
+    }
+
+    func testNotAllowedAnswerMeansConnectAgain() throws {
+        XCTAssertEqual(try StravaUploadAnswer.parse(["result": "not_allowed"]), .reconnect)
+    }
+
 }
