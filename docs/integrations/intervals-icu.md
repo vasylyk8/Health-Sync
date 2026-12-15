@@ -25,8 +25,8 @@ OAuth already built (`docs/INTERVALS.md`); the server requires `CALENDAR:READ` a
 See `docs/INTERVALS.md`. Push: `POST /api/v1/athlete/0/activities` (multipart FIT, `external_id`, `device_name`); 201 created, 200 = identical file already there (Intervals.icu de-duplicates by file hash only). Rate limit about 100 calls per user per day, pooled per app (min 5,000), 1/8 per 15 min; 429 with Retry-After. Webhooks exist (activity, calendar) but are not needed for push. Checked on the official API spec and cookbook, 15 Dec 2026.
 
 ## Access and owner tasks
-KROK's OAuth app is pending approval. Owner: chase the approval; ask whether the scope list can change before approval.
-Application text and route: `APPLICATIONS.md` §5. Checked 14 Dec 2026: scopes are requested in each sign-in, not registered on the app, so adding `ACTIVITY:WRITE` and `WELLNESS:READ` needs no change to the registration. Approval questions: support@intervals.icu.
+KROK's OAuth app was approved on 13 Dec 2026 (and made public). Owner: tick "Require PKCE" on the Manage App page; GitHub secrets `INTERVALS_CLIENT_ID` and `INTERVALS_CLIENT_SECRET`.
+Application text and route: `APPLICATIONS.md` §5. Checked 14 Dec 2026: scopes are requested in each sign-in, not registered on the app, so adding `ACTIVITY:WRITE` needs no change to the registration. Approval questions: support@intervals.icu.
 
 ## Risks and terms
 Intervals.icu's terms allow AI use with consent but require respecting the upstream source: activities that came from Strava (stubs) or other restricted sources must not be read into KROK's AI tools.
