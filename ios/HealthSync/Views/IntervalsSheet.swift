@@ -1,24 +1,73 @@
 import SwiftUI
 
-/// Training plan from Intervals.icu: connect through Intervals.icu's own sign-in page (official OAuth), see whether the plan
-/// is up to date, disconnect. The token stays on KROK's server; the phone never sees it or the password.
+/// Intervals.icu: the coach's plan in and finished workouts out, through one sign-in on Intervals.icu's own page (official
+/// OAuth). Before connecting: what is read, what is sent and to whom. Once connected: the plan's status, "Automatically
+/// sync" (as Strava's, with Save/Cancel), "Recent workouts" and disconnect. If the person unticked one half on Intervals.icu's
+/// page, that half says so and offers "Connect again". The token stays on KROK's server; the phone never sees it.
 struct IntervalsSheet: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
     @State private var confirmDisconnect = false
+    /// Unsaved "Automatically sync" choice (nil: nothing changed yet).
+    @State private var draft: IntervalsStatus.SendSettings?
+    @State private var confirmDiscard = false
+    @State private var saving = false
     private static let ok = Color.green
 
     private var icu: IntervalsStatus { model.intervals ?? .notConnected }
     private var showConnect: Bool { !icu.connected || icu.needsReconnect }
+    private var settings: IntervalsStatus.SendSettings { draft ?? model.intervalsSend }
+    private var changed: Bool { icu.connected && draft != nil && draft != model.intervalsSend }
+    /// The person's own workout types, plus chosen ones Apple Health no longer has.
+    private var types: [String] { model.stravaUserTypes + settings.types.filter { !model.stravaUserTypes.contains($0) }.sorted() }
+
+    private func edit(_ change: (inout IntervalsStatus.SendSettings) -> Void) {
+        var next = settings
+        change(&next)
+        draft = next == model.intervalsSend ? nil : next
+    }
+
+    private func save() {
+        guard let next = draft else { return dismiss() }
+        saving = true
+        Task {
+            let ok = await model.setIntervalsSend(next)
+            saving = false
+            if ok { draft = nil; dismiss() }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    if icu.connected { statusRow } else { Text(Copy.Intervals.intro).smallText().foregroundStyle(Theme.muted).plainFormRow() }
+                if showConnect {
+                    Section {
+                        Text(Copy.Intervals.intro).smallText().foregroundStyle(Theme.muted).plainFormRow()
+                        if icu.needsReconnect {
+                            Label(Copy.Intervals.reconnectNeeded, systemImage: "exclamationmark.triangle.fill")
+                                .smallText()
+                                .foregroundStyle(.orange)
+                                .plainFormRow()
+                                .accessibilityIdentifier("intervalsReconnect")
+                        }
+                    }
+                    connectSection
+                } else {
+                    Section {
+                        statusRow
+                        errorRow
+                    }
+                    if icu.sends {
+                        sendSection
+                        Section {
+                            NavigationLink(Copy.Strava.recentRow) { IntervalsRecentView().environmentObject(model) }
+                                .accessibilityIdentifier("intervalsRecent")
+                        }
+                    } else {
+                        sendOffSection
+                    }
                 }
-                if showConnect { connectSection }
                 if icu.connected {
                     Section {
                         Button(Copy.Intervals.disconnect, role: .destructive) { confirmDisconnect = true }
@@ -32,15 +81,34 @@ struct IntervalsSheet: View {
             .navigationTitle(Copy.Intervals.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(Copy.Intervals.done) { dismiss() }.accessibilityIdentifier("intervalsDone")
+                if changed {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(Copy.Strava.cancel) { confirmDiscard = true }
+                            .disabled(saving)
+                            .accessibilityIdentifier("intervalsCancel")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(Copy.Strava.save, action: save)
+                            .fontWeight(.semibold)
+                            .disabled(saving)
+                            .accessibilityIdentifier("intervalsSave")
+                    }
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(Copy.Intervals.done) { dismiss() }.accessibilityIdentifier("intervalsDone")
+                    }
                 }
             }
+            .interactiveDismissDisabled(changed)
             .confirmationDialog(Copy.Intervals.disconnect, isPresented: $confirmDisconnect, titleVisibility: .visible) {
                 Button(Copy.Intervals.disconnectConfirm, role: .destructive) { Task { await model.disconnectIntervals() } }
             } message: {
                 Text(Copy.Intervals.disconnectMessage)
             }
+        }
+        .confirmationDialog(Copy.Strava.discardTitle, isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button(Copy.Strava.discard, role: .destructive) { draft = nil; dismiss() }
+            Button(Copy.Strava.keepEditing, role: .cancel) {}
         }
         // Errors show inside this sheet (the app-wide alert sits underneath it).
         .onChange(of: model.errorMessage) { _, message in
@@ -48,19 +116,31 @@ struct IntervalsSheet: View {
             error = message
             model.errorMessage = nil
         }
+        .onDisappear { model.intervalsOpenedFrom = "intervals" }
         .task {
             model.reportScreen("training_plan")
             await model.refreshStatus()
+            await model.loadStravaTypes()
+        }
+    }
+
+    @ViewBuilder private var errorRow: some View {
+        if let error {
+            Text(error)
+                .captionText()
+                .foregroundStyle(.red)
+                .plainFormRow()
+                .accessibilityIdentifier("intervalsError")
         }
     }
 
     private var statusRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: icu.needsReconnect ? "exclamationmark.triangle.fill" : icu.status == "error" ? "arrow.clockwise" : "checkmark.circle.fill")
-                .foregroundStyle(icu.needsReconnect ? Color.orange : (icu.status == "error" ? Color.secondary : Self.ok))
+            Image(systemName: icu.status == "error" ? "arrow.clockwise" : "checkmark.circle.fill")
+                .foregroundStyle(icu.status == "error" ? Color.secondary : Self.ok)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(icu.needsReconnect ? Copy.Intervals.name : Copy.Intervals.connected).bodyText(.semibold)
+                Text(Copy.Intervals.connected).bodyText(.semibold)
                 Text(statusLine).smallText().foregroundStyle(Theme.muted)
             }
         }
@@ -70,48 +150,59 @@ struct IntervalsSheet: View {
     }
 
     private var statusLine: String {
-        if icu.needsReconnect { return Copy.Intervals.reconnectNeeded }
+        if !icu.readsPlan { return Copy.Intervals.planOff }
         if icu.status == "syncing" || icu.lastSyncDate == nil { return Copy.Intervals.syncing }
         if icu.status == "error" { return Copy.Intervals.problem }
         let ago = icu.lastSyncDate.map { SyncStatus.ago($0, now: Date()) } ?? ""
         return Copy.Intervals.planned(icu.planned) + " · " + Copy.Intervals.updated(ago)
     }
 
+    // MARK: Not connected
+
     @ViewBuilder private var connectSection: some View {
         if !icu.connected {
             Section {
-                VStack(alignment: .leading, spacing: 12) {
-                    point(Copy.Intervals.pointSignIn)
-                    point(Copy.Intervals.pointRead)
-                    point(Copy.Intervals.pointStored)
+                // What is read, what is sent and to whom: plain lines above the button, not in boxes.
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array([Copy.Intervals.pointSignIn, Copy.Intervals.pointRead, Copy.Intervals.pointSend, Copy.Intervals.pointStored].enumerated()), id: \.offset) { i, line in
+                        point(line).accessibilityIdentifier("intervalsConsent\(i)")
+                    }
                 }
                 .plainFormRow()
+            } header: {
+                Text(Copy.Intervals.consentTitle)
             }
         }
         Section {
-            Button(action: connect) {
-                HStack(spacing: 10) {
-                    Text(model.busy ? Copy.Intervals.connecting : icu.needsReconnect ? Copy.Intervals.reconnect : Copy.Intervals.connect)
-                    if model.busy { ProgressView().tint(Theme.buttonText) }
-                }
-            }
-            .buttonStyle(PillButtonStyle())
-            .disabled(model.busy)
-            .plainFormRow()
-            .listRowInsets(EdgeInsets())
-            .accessibilityIdentifier("intervalsConnect")
+            connectButton
         } footer: {
-            if let error {
-                Text(error)
-                    .captionText()
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("intervalsError")
+            VStack(alignment: .leading, spacing: 6) {
+                if !icu.connected { Text(Copy.Intervals.consentFooter) }
+                if let error {
+                    Text(error)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("intervalsError")
+                }
             }
         }
     }
 
+    private var connectButton: some View {
+        Button(action: connect) {
+            HStack(spacing: 10) {
+                Text(model.busy ? Copy.Intervals.connecting : icu.connected ? Copy.Intervals.reconnect : Copy.Intervals.connect)
+                if model.busy { ProgressView().tint(Theme.buttonText) }
+            }
+        }
+        .buttonStyle(PillButtonStyle())
+        .disabled(model.busy)
+        .plainFormRow()
+        .listRowInsets(EdgeInsets())
+        .accessibilityIdentifier("intervalsConnect")
+    }
+
     private func point(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("•").accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
@@ -121,5 +212,109 @@ struct IntervalsSheet: View {
     private func connect() {
         error = nil
         Task { await model.connectIntervals() }
+    }
+
+    // MARK: Connected
+
+    /// "All workouts" / "Some workouts" with the person's own types inside the same box, as Strava's.
+    private var sendSection: some View {
+        Section {
+            Picker(Copy.Strava.sendTitle, selection: Binding(get: { settings.mode }, set: { mode in edit { $0.mode = mode } })) {
+                Text(Copy.Strava.allWorkouts).tag("all")
+                Text(Copy.Strava.chooseTypes).tag("types")
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            .accessibilityIdentifier("intervalsMode")
+            if settings.mode == "types" { typeRows }
+        } header: {
+            Text(Copy.Strava.sendTitle)
+        } footer: {
+            Text(Copy.Intervals.skipLine)
+        }
+    }
+
+    @ViewBuilder private var typeRows: some View {
+        Group {
+            if types.isEmpty {
+                if model.stravaTypesLoading {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(Copy.Strava.loadingTypes).captionText().foregroundStyle(Theme.muted)
+                    }
+                    .accessibilityElement(children: .combine)
+                } else {
+                    Text(Copy.Strava.noTypes).captionText().foregroundStyle(Theme.muted)
+                }
+            }
+            ForEach(types, id: \.self) { type in
+                Toggle(type, isOn: Binding(get: { settings.types.contains(type) }, set: { on in
+                    edit { $0.types = on ? Array(Set($0.types).union([type])).sorted() : $0.types.filter { $0 != type } }
+                }))
+                .smallText()
+                .accessibilityIdentifier("intervalsType.\(type)")
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 6, leading: 40, bottom: 6, trailing: 20))
+    }
+
+    /// The person unticked "activities" on Intervals.icu's page: say so, and offer the sign-in again.
+    private var sendOffSection: some View {
+        Section {
+            Text(Copy.Intervals.sendOff).smallText().foregroundStyle(Theme.muted).plainFormRow()
+                .accessibilityIdentifier("intervalsSendOff")
+            connectButton
+        } header: {
+            Text(Copy.Strava.sendTitle)
+        }
+    }
+}
+
+/// Intervals.icu's "Recent workouts": the same list as Strava's. A session Intervals.icu already had (from the watch, Strava or
+/// another app) reads "Already on Intervals.icu · Skipped". Tapping a synced row offers "Sync again".
+struct IntervalsRecentView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var again: StravaRecentRow?
+
+    var body: some View {
+        Form {
+            Section {
+                if model.intervalsRecent.isEmpty {
+                    if model.intervalsRecentLoading {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(Copy.Strava.recentLoading).captionText().foregroundStyle(Theme.muted)
+                        }
+                    } else {
+                        Text(Copy.Strava.recentEmpty(days: model.intervalsRecentDays)).captionText().foregroundStyle(Theme.muted)
+                            .accessibilityIdentifier("intervalsRecentEmpty")
+                    }
+                }
+                ForEach(model.intervalsRecent) { row in
+                    let status = model.intervalsRowStatus(row)
+                    let offersAgain = status == .synced && row.canSyncAgain
+                    StravaRecentRowView(row: row, status: status, prefix: "intervals", checkText: Copy.Intervals.check) {
+                        Task { await model.syncIntervalsWorkout(row.workout) }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { if offersAgain { again = row } }
+                    .accessibilityAction(named: Copy.Strava.syncAgain) { if offersAgain { again = row } }
+                }
+            } footer: {
+                Text(Copy.Strava.recentFooter(days: model.intervalsRecentDays, max: model.intervalsRecentMax))
+            }
+        }
+        .navigationTitle(Copy.Strava.recentTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(again.map { StravaRecentRowView.title($0) } ?? "", isPresented: Binding(get: { again != nil }, set: { if !$0 { again = nil } }),
+                            titleVisibility: .visible, presenting: again) { row in
+            Button(Copy.Strava.syncAgain) { Task { await model.syncIntervalsWorkout(row.workout, again: true) } }
+                .accessibilityIdentifier("intervalsSyncAgain")
+            Button(Copy.Strava.cancel, role: .cancel) {}
+        } message: { _ in
+            Text(Copy.Intervals.syncAgainMessage)
+        }
+        .task { await model.loadIntervalsRecent() }
+        .refreshable { await model.loadIntervalsRecent() }
     }
 }

@@ -44,16 +44,34 @@ final class IntervalsUITests: XCTestCase {
         XCTAssertEqual(icu.label, "Connect Intervals.icu")
     }
 
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    /// Rows below the fold of a Form are not in the accessibility tree until scrolled to (smaller phones).
+    @discardableResult
+    private func scrollTo(_ app: XCUIApplication, _ e: XCUIElement) -> Bool {
+        var tries = 0
+        while !(e.exists && e.isHittable) && tries < 8 { app.swipeUp(); tries += 1 }
+        return e.waitForExistence(timeout: 2)
+    }
+
+    /// Before connecting: what is read and what is sent; once connected: the plan, "Automatically sync", Recent workouts.
     func testConnectAndDisconnect() {
         let app = launch(["-intervals"])
         openSheet(app)
+        XCTAssertTrue(element(app, "intervalsConsent2").waitForExistence(timeout: 5), "says what is sent, and to whom")
         sleep(1)
         capture(app, "review-intervals-connect")
+        XCTAssertTrue(scrollTo(app, app.buttons["intervalsConnect"]))
         app.buttons["intervalsConnect"].tap()
-        XCTAssertTrue(app.buttons["intervalsDisconnect"].waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "intervalsStatus").waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "intervalsMode").exists)
         sleep(1)
         capture(app, "review-intervals-connected")
-        app.buttons["intervalsDisconnect"].tap()
+        let disconnect = app.buttons["intervalsDisconnect"]
+        XCTAssertTrue(scrollTo(app, disconnect))
+        disconnect.tap()
         let confirm = app.sheets.buttons["Disconnect"].exists ? app.sheets.buttons["Disconnect"] : app.buttons["Disconnect"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 3))
         confirm.tap()
@@ -62,5 +80,33 @@ final class IntervalsUITests: XCTestCase {
         app.buttons["intervalsDone"].tap()
         XCTAssertTrue(app.buttons["intervals"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["intervals"].label, "Connect Intervals.icu")
+    }
+
+    /// Recent workouts: the run from before connecting can be sent by hand, and then reads Synced.
+    func testRecentWorkoutsSyncByHand() {
+        let app = launch(["-intervalsConnected"])
+        openSheet(app)
+        let recent = element(app, "intervalsRecent")
+        XCTAssertTrue(scrollTo(app, recent))
+        recent.tap()
+        let runId = "0F0F0F0F-0000-4000-8000-000000000001"
+        let sync = app.buttons["intervalsSync.\(runId)"]
+        XCTAssertTrue(sync.waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "intervalsCantSync.0F0F0F0F-0000-4000-8000-000000000002").exists, "Strava's own copy is never sent")
+        capture(app, "review-intervals-recent")
+        sync.tap()
+        XCTAssertTrue(element(app, "intervalsSynced.\(runId)").waitForExistence(timeout: 10))
+        capture(app, "review-intervals-recent-synced")
+    }
+
+    /// The person unticked "activities" on Intervals.icu's page: sending says it's off and offers the sign-in again.
+    func testSendingOffOffersConnectAgain() {
+        let app = launch(["-intervalsSendOff"])
+        openSheet(app)
+        XCTAssertTrue(element(app, "intervalsSendOff").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["intervalsConnect"].exists)
+        XCTAssertFalse(element(app, "intervalsRecent").exists)
+        sleep(1)
+        capture(app, "review-intervals-send-off")
     }
 }

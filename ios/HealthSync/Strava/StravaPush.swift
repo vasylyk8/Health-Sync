@@ -96,6 +96,8 @@ enum StravaRowStatus: Equatable, Sendable {
     case failed
     case check
     case cantSync(String)
+    /// Intervals.icu: not sent, because it already had the session (from the watch, Strava or another app).
+    case alreadyThere
 
     /// `delivery` is the server's record for a sent workout (KROK's own, never Strava's data); `sending` is a Sync tap in flight.
     static func of(_ row: StravaRecentRow, delivery: String?, sending: Bool, already: Bool = false) -> StravaRowStatus {
@@ -124,6 +126,7 @@ enum StravaRowStatus: Equatable, Sendable {
         case .sent:
             switch delivery ?? item.reason ?? "posted" {
             case "processed", "handed", "duplicate": return .synced
+            case "already_there": return .alreadyThere
             case "failed": return .failed
             case "delivery_unknown": return .check
             default: return .syncing
@@ -152,6 +155,23 @@ enum StravaLocalDecision: Equatable, Sendable {
     }
 }
 
+/// Where a queue sends workouts: Strava, or Intervals.icu (docs/integrations/plans/intervals-icu.md). Each destination has its
+/// own queue, store and settings; the rules for which workouts may go are the same (`StravaPush.decide`).
+struct PushDestination: Sendable {
+    /// "strava" or "intervals".
+    var key: String
+    /// "Send <type> workouts?" is asked for a new type in "Some workouts" (Strava). Without it a type not ticked is skipped.
+    var asksNewTypes: Bool
+    var upload: @Sendable (_ workoutId: String, _ connGen: Int, _ startHint: Int64, _ fitGzip: String, _ manual: Bool, _ again: Bool) async throws -> StravaUploadAnswer
+
+    static func strava(_ backend: Backend) -> PushDestination {
+        PushDestination(key: "strava", asksNewTypes: true) { try await backend.stravaUpload(workoutId: $0, connGen: $1, startHint: $2, fitGzip: $3, manual: $4, again: $5) }
+    }
+    static func intervals(_ backend: Backend) -> PushDestination {
+        PushDestination(key: "intervals", asksNewTypes: false) { try await backend.intervalsUpload(workoutId: $0, connVersion: $1, startHint: $2, fitGzip: $3, manual: $4, again: $5) }
+    }
+}
+
 /// Persisted state of the push. Kept on the phone only, excluded from backups.
 struct StravaPushState: Codable, Equatable, Sendable {
     var config: StravaPushConfig?
@@ -173,8 +193,9 @@ final class FileStravaPushStore: StravaPushStore, @unchecked Sendable {
     private let url: URL
     private let lock = NSLock()
 
-    init(directory: URL? = nil) {
-        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("strava", isDirectory: true)
+    /// `folder`: one per destination ("strava", "intervals").
+    init(directory: URL? = nil, folder: String = "strava") {
+        let base = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(folder, isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         var dir = base
         var values = URLResourceValues()
@@ -205,7 +226,7 @@ final class MemoryStravaPushStore: StravaPushStore, @unchecked Sendable {
     func save(_ state: StravaPushState) { lock.withLock { self.state = state } }
 }
 
-/// Sends new Apple Health workouts to Strava automatically (docs/STRAVA.md). Runs after each sync, when iOS wakes the app
+/// Sends new Apple Health workouts to Strava (docs/STRAVA.md) or, as a second instance, to Intervals.icu automatically. Runs after each sync, when iOS wakes the app
 /// for a new workout or route, and at launch; the server decides again from its own copy and never sends a file twice.
 actor StravaPush {
     /// Outdoor workouts of these types usually have a GPS route, which Apple Health often saves a little after the workout.
@@ -229,7 +250,7 @@ actor StravaPush {
     static func pastWindow(_ c: StravaPushConfig?) -> TimeInterval { Double(recentDays(c?.recentDays)) * 86_400 }
 
     private let health: StravaHealth
-    private let backend: Backend
+    private let destination: PushDestination
     private let store: StravaPushStore
     private let rules: StravaRules
     private let now: @Sendable () -> Date
@@ -239,10 +260,11 @@ actor StravaPush {
     private let ask: @Sendable (String) async -> Void
     private var running = false
 
-    init(health: StravaHealth, backend: Backend, store: StravaPushStore, rules: StravaRules = .bundled, now: @escaping @Sendable () -> Date = { Date() },
+    /// `destination`: nil is Strava.
+    init(health: StravaHealth, backend: Backend, store: StravaPushStore, destination: PushDestination? = nil, rules: StravaRules = .bundled, now: @escaping @Sendable () -> Date = { Date() },
          report: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in }, ask: @escaping @Sendable (String) async -> Void = { _ in }) {
         self.health = health
-        self.backend = backend
+        self.destination = destination ?? .strava(backend)
         self.store = store
         self.rules = rules
         self.now = now
@@ -252,14 +274,14 @@ actor StravaPush {
 
     /// The rules, in the server's order (firebase/functions/src/strava/upload.ts `decide`), for one workout.
     /// A workout the person picked by hand is sent whatever its type.
-    static func decide(_ w: StravaWorkout, config: StravaPushConfig, knownTypes: [String], rules: StravaRules, manual: Bool = false) -> StravaLocalDecision {
+    static func decide(_ w: StravaWorkout, config: StravaPushConfig, knownTypes: [String], rules: StravaRules, manual: Bool = false, asksNewTypes: Bool = true) -> StravaLocalDecision {
         switch w.source {
         case .stravaOrigin: return .skip("strava_origin")
         case .manualEntry: return .skip("manual_entry")
         default: break
         }
         if !manual && config.mode == "types" && !config.types.contains(w.actName) {
-            return knownTypes.contains(w.actName) ? .skip("type_not_selected") : .hold("new_type")
+            return knownTypes.contains(w.actName) || !asksNewTypes ? .skip("type_not_selected") : .hold("new_type")
         }
         if w.source == .unknown { return .hold("unknown_source") }
         if rules.fitSport(actName: w.actName, indoor: w.indoor) == nil { return .hold("unsupported_type") }
@@ -393,7 +415,7 @@ actor StravaPush {
         let s = store.load()
         guard let config = s.config else { return false }
         let manual = item.manual == true
-        let decision = Self.decide(w, config: config, knownTypes: s.knownTypes, rules: rules, manual: manual)
+        let decision = Self.decide(w, config: config, knownTypes: s.knownTypes, rules: rules, manual: manual, asksNewTypes: destination.asksNewTypes)
         if item.reported != decision.analytics {
             var props = ["decision": decision.analytics]
             if config.insightsOn { props["category"] = Self.category(w.actName) }
@@ -463,7 +485,7 @@ actor StravaPush {
         }
         let gz = Gzip.compress(FITEncoder.encode(input)).base64EncodedString()
         do {
-            let answer = try await backend.stravaUpload(workoutId: w.id, connGen: config.connGen, startHint: w.startMs, fitGzip: gz, manual: manual, again: item.again == true)
+            let answer = try await destination.upload(w.id, config.connGen, w.startMs, gz, manual, item.again == true)
             switch answer {
             case .sent(let state), .already(let state):
                 change(item.id) { $0.state = .sent; $0.reason = state; $0.nextTry = nil; $0.again = nil }
