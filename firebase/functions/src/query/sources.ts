@@ -22,7 +22,9 @@ export async function addSourceRows(c: DuckDBConnection, dir: string, deps: Quer
   let i = 0;
   for (const { type } of await sourcesOf(deps, kind)) {
     const tmp = `${alias}_src${i++}`;
-    const man = await loadType(c, dir, deps, type, range, tmp, { what: 'raw', budget });
+    // Workouts: every month, so the latest version wins even when a service moved a workout's start into another
+    // month (its older version stays in the old month's files). Callers filter by time. Days never move.
+    const man = await loadType(c, dir, deps, type, kind === 'workout' ? 'all' : range, tmp, { what: 'raw', budget });
     await c.run(`INSERT INTO ${alias} BY NAME SELECT * FROM ${tmp}`);
     out.push([type, man]);
   }

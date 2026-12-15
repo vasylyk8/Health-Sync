@@ -175,13 +175,15 @@ export async function getDailyContext(deps: QueryDeps, args: DailyArgs): Promise
     const core = mans.find(([t]) => t === DAILY_TYPE)?.[1] ?? null;
     const sorted = [...byDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
     // Days read directly from other services: beside Apple Health, each under its own source, never merged into it.
-    const services = (await serviceDailyMaps(c, dir, deps, s, e, r.start, r.end)).filter((x) => x.byDay.size);
+    // Every connected service counts for coverage and completeness, also one with no days in the range (it may be stale).
+    const all = await serviceDailyMaps(c, dir, deps, s, e, r.start, r.end);
+    const services = all.filter((x) => x.byDay.size);
     const notes = [
       'Each day is a local calendar day on the user\'s phone. Sleep is dated by the morning it ends. A missing metric means it was not recorded that day, not zero.',
       `Metric groups you can ask for: ${DAILY_GROUPS.join(', ')}. Categories the user has not switched on are not available.`,
     ];
     if (services.length) notes.push('days / periods come from Apple Health. other_sources holds days KROK read directly from other services, each under its own source and with that service\'s own metric names: never add or average them together with the Apple Health values, and say which source a number came from.');
-    const serviceMans = services.map((x) => [x.type, x.man] as [string, TypeManifest | null]);
+    const serviceMans = all.map((x) => [x.type, x.man] as [string, TypeManifest | null]);
     const complete = isComplete(core, s, e, deps.now(), true) && sourcesComplete(serviceMans, s, e, deps.now());
     const pick = (m: Record<string, unknown>) => tidyMetrics(Object.fromEntries(Object.entries(m).filter(([k]) => keep(k))));
     const sortedOf = (m: Map<string, Record<string, unknown>>) => [...m.entries()].sort(([a], [b]) => (a < b ? -1 : 1));

@@ -108,6 +108,19 @@ describe('another service\'s storage area', () => {
     const r = await list(env);
     expect(r.workouts).toEqual([expect.objectContaining({ id: 'polar:r1', distance_km: 10.2 })]);
   });
+
+  it('an edit that moves a workout into another month replaces it there too (each month asked separately)', async () => {
+    const env = env0();
+    const june15 = Date.UTC(2024, 5, 15, 7);
+    const july1 = Date.UTC(2024, 6, 1, 0, 30);
+    await put(env, { workouts: [polarRun({ s: june15, e: june15 + 50 * MIN })] });
+    env.now += 1000;
+    // The user corrects a wrongly dated entry at the service: now 1 July, another monthly partition.
+    await put(env, { workouts: [polarRun({ s: july1, e: july1 + 50 * MIN })] });
+    const month = (start_date: string, end_date: string) => getWorkouts(deps(env), { start_date, end_date, timezone: 'UTC' });
+    expect((await month('2024-06-10', '2024-06-20')).count).toBe(0);
+    expect((await month('2024-07-01', '2024-07-31')).workouts).toEqual([expect.objectContaining({ id: 'polar:r1', start: '2024-07-01 00:30' })]);
+  });
 });
 
 describe('connection fencing', () => {
@@ -180,6 +193,19 @@ describe('the phone\'s jobs never touch another service\'s area', () => {
     env.now += 1000;
     await put(env, { days: [{ day: '2024-06-20', m: { restingHr: 48 } }] });
     expect((await getDailyContext(deps(env), { start_date: '2024-06-20', end_date: '2024-06-20' })).other_sources).toEqual([{ source: 'Polar', days: [{ date: '2024-06-20', restingHr: 48 }] }]);
+  });
+
+  it('a stale service with no days in the range still has its coverage entry and makes the answer incomplete', async () => {
+    const env = env0();
+    await upload(env, { type: '_daily', mode: 'stats', window: { start: 0, end: env.now } }, [{ k: 'day', day: '2024-06-21', m: { restingHr: 51 } }]);
+    await put(env, { days: [{ day: '2024-06-18', m: { restingHr: 47 } }], window: { start: 0, end: env.now } });
+    env.now += 2 * 86_400_000;
+    await upload(env, { type: '_daily', mode: 'stats', window: { start: 0, end: env.now } }, [{ k: 'day', day: '2024-06-23', m: { restingHr: 50 } }]);
+    const r = await getDailyContext(deps(env), { start_date: '2024-06-23', end_date: '2024-06-23' });
+    expect(r).not.toHaveProperty('other_sources');
+    expect(r.coverage.map((c) => c.type)).toEqual(expect.arrayContaining(['polar daily']));
+    expect(r.complete).toBe(false);
+    expect(r.notes.join(' ')).toMatch(/KROK last checked polar daily more than a day ago/);
   });
 
   it('without other services every answer is unchanged (no other_sources, no service note)', async () => {
