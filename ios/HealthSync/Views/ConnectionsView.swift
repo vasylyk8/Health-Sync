@@ -67,6 +67,7 @@ struct ConnectionsView: View {
             case .service(.finalSurge): FinalSurgeSheet().environmentObject(model)
             case .service(.intervals): IntervalsSheet().environmentObject(model)
             case .service(.concept2): Concept2Sheet().environmentObject(model)
+            case .service(.withings): WithingsSheet().environmentObject(model)
             }
         }
         .task {
@@ -131,7 +132,9 @@ struct ConnectionsView: View {
         case .connected: return service.role
         case .syncing:
             if service.section == .dataOut { return Copy.Connections.sending }
-            return service.sheet == .concept2 ? Copy.Connections.syncingWorkouts : Copy.Connections.syncing
+            if service.sheet == .concept2 { return Copy.Connections.syncingWorkouts }
+            if service.sheet == .withings { return Copy.Connections.syncingData }
+            return Copy.Connections.syncing
         case .needsYou(let why): return why
         case .notConnected: return service.limitation
         default: return nil
@@ -294,10 +297,13 @@ extension AIProvider {
 }
 
 extension Service {
-    /// Built services show their logo (owner, 15 Dec 2026); the ones not built yet keep the letter, so nothing suggests a
-    /// connection that doesn't exist.
+    /// Built services show their logo when a brand-approved asset exists; otherwise they keep the letter tile.
     /// A service's two rows (data in and out) share its logo.
-    var tile: ConnectionRow.Tile { sheet == nil ? .letter(name) : .logo("Logo-\(id.hasSuffix("_out") ? String(id.dropLast(4)) : id)") }
+    var tile: ConnectionRow.Tile {
+        guard sheet != nil else { return .letter(name) }
+        let asset = "Logo-\(id.hasSuffix("_out") ? String(id.dropLast(4)) : id)"
+        return UIImage(named: asset) != nil ? .logo(asset) : .letter(name)
+    }
 }
 
 /// A faint tint behind the glass cards, so the glass reads as glass on a light screen.

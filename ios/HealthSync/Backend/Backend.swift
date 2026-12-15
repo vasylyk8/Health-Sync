@@ -21,6 +21,7 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var intervals: IntervalsStatus? = nil
     /// Concept2 Logbook workouts (older servers do not report this).
     var concept2: Concept2Status? = nil
+    var withings: WithingsStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
@@ -131,6 +132,34 @@ struct Concept2ConnectResult: Equatable, Sendable {
     var status: String
     var error: String?
     var concept2: Concept2Status?
+}
+
+/// The Withings connection as the server sees it (docs/integrations/plans/withings.md). `status`: "syncing", "ok", "reconnect" or "error".
+struct WithingsStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var workouts: Int
+    var days: Int
+
+    static let notConnected = WithingsStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, workouts: 0, days: 0)
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+/// What `startWithingsConnect` answers: Withings' sign-in page and the id to ask about the result afterwards.
+struct WithingsConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+/// How a sign-in on Withings ended: `status` "ok", "denied", "error", "pending", "used" or "expired".
+struct WithingsConnectResult: Equatable, Sendable {
+    var status: String
+    var error: String?
+    var withings: WithingsStatus?
 }
 
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
@@ -271,6 +300,12 @@ protocol Backend: Uploader {
     func concept2ConnectResult(attempt: String) async throws -> Concept2ConnectResult
     /// Deletes the Concept2 connection and every imported Concept2 workout from KROK.
     func disconnectConcept2() async throws
+    /// Withings' sign-in page for this account. The server keeps the tokens; the phone never sees them.
+    func startWithingsConnect() async throws -> WithingsConnectStart
+    /// How the sign-in started with `startWithingsConnect` ended.
+    func withingsConnectResult(attempt: String) async throws -> WithingsConnectResult
+    /// Revokes KROK's access at Withings and deletes all imported Withings data from KROK.
+    func disconnectWithings() async throws
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -298,6 +333,9 @@ extension Backend {
     func startConcept2Connect() async throws -> Concept2ConnectStart { throw BackendError.notConfigured }
     func concept2ConnectResult(attempt: String) async throws -> Concept2ConnectResult { throw BackendError.notConfigured }
     func disconnectConcept2() async throws { throw BackendError.notConfigured }
+    func startWithingsConnect() async throws -> WithingsConnectStart { throw BackendError.notConfigured }
+    func withingsConnectResult(attempt: String) async throws -> WithingsConnectResult { throw BackendError.notConfigured }
+    func disconnectWithings() async throws { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }

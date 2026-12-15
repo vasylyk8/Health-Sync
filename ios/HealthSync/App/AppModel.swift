@@ -927,6 +927,8 @@ final class AppModel: ObservableObject {
             return intervals.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .concept2:
             return concept2.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .withings:
+            return withings.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         }
     }
 
@@ -1254,6 +1256,49 @@ final class AppModel: ObservableObject {
             try await backend.disconnectConcept2()
             status.concept2 = .notConnected
             telemetry.event("concept2_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Withings (docs/integrations/plans/withings.md)
+
+    var withings: WithingsStatus? { status.withings }
+    var withingsOffered: Bool { withings?.offered == true || withings?.connected == true }
+
+    func connectWithings() async {
+        reportAction("withings_connect")
+        reportStarted("withings")
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        do {
+            let start = try await backend.startWithingsConnect()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let answer = try await backend.withingsConnectResult(attempt: start.attempt)
+            if let view = answer.withings { status.withings = view }
+            result = answer.status
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("withings_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if result == "ok" { telemetry.event("withings_connected", [:]) }
+        await refreshStatus()
+        if let message = Copy.Withings.connectMessage(result) { errorMessage = message }
+    }
+
+    func disconnectWithings() async {
+        reportAction("withings_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectWithings()
+            status.withings = .notConnected
+            telemetry.event("withings_disconnected", [:])
         } catch {
             errorMessage = friendly(error)
         }

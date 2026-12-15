@@ -48,6 +48,13 @@
 - **Risk: double-counting with Apple Health / ErgData.** Mitigation: stored in a separate provider area (`ext.concept2.workout`), deduplicated at read time (Apple Watch > Concept2 > ErgData Apple Health copy), every value source-labelled.
 - **Retention:** kept until disconnect, deletion at Concept2 (reconciled within 3 h for recent 90 days and weekly for full 2-year history), account deletion, or 1-year inactivity auto-deletion.
 
+### Withings connection (draft — awaiting owner approval and Withings written AI OK before launch)
+- **What:** read-only OAuth access (`user.metrics,user.activity,user.sleepevents` only; no `user.info` profile PII) to the user's Withings body composition, sleep summaries, daily activity, temperature, SpO2, VO2 max, and workouts. Blood pressure, ECG, glucose, reproductive health, and medications are strictly excluded at both request and mapping time. Stored in the user's private EU provider store (`ext.withings.daily`, `ext.withings.workout`).
+- **Roles and basis:** Withings SAS (France, EU) is an independent controller of the user's Withings account; KROK reads data on the user's explicit OAuth authorization and processes imported data in the EU under explicit consent (Art. 9(2)(a)). No data is written back to Withings.
+- **Risk: OAuth tokens or Withings user id leak.** Mitigation: dedicated Cloud KMS key (`withings-token`, purpose `krok-withings`, bound to uid), decrypt-only sync identity (`krok-withings-sync`), Withings `userid` stored only inside encrypted tokens (never plaintext), tokens revoked at Withings (`action=revoke`, HMAC-SHA256 signed) and all imported data purged immediately on disconnect or account deletion (fenced by atomic `connVersion` increment).
+- **Risk: double-counting with Apple Health.** Mitigation: stored in a separate provider area (`ext.withings.daily`, `ext.withings.workout`); daily rows returned under `other_sources` (never merged/averaged with Apple Health); workouts deduplicated at read time (Apple Watch > Withings direct > Withings Apple Health copy), every value source-labelled.
+- **Retention:** kept until disconnect, workout deletion at Withings (reconciled within 3 h for recent 90 days and weekly for full 2-year history), account deletion, or 1-year inactivity auto-deletion.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 
