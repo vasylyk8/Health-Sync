@@ -271,7 +271,7 @@ struct ConnectionsButton: View {
                 } else {
                     HStack(spacing: 4) {
                         ServiceTile(tile: .health, size: 22)
-                        ForEach(Array(tiles.prefix(3).enumerated()), id: \.offset) { ServiceTile(tile: .letter($0.element), size: 22) }
+                        ForEach(Array(tiles.prefix(3).enumerated()), id: \.offset) { ServiceTile(tile: $0.element, size: 22) }
                     }
                 }
                 Text("\(right) ›").smallText().foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
@@ -286,8 +286,8 @@ struct ConnectionsButton: View {
         .accessibilityIdentifier("connectionsButton")
     }
 
-    /// The AIs set up, then the services on (names; each tile shows the first letter until real logos go in).
-    private var tiles: [String] { model.assistantsSetUp.map(\.name) + model.servicesOn.map(\.name) }
+    /// The AIs set up, then the services on, as logo tiles.
+    private var tiles: [ConnectionRow.Tile] { model.assistantsSetUp.map(\.tile) + model.servicesOn.map(\.tile) }
 }
 
 /// A slight press for the big Home buttons, like the pills.
