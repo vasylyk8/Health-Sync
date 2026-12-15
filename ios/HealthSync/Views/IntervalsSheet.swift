@@ -76,7 +76,7 @@ struct IntervalsSheet: View {
                             .disabled(model.busy)
                             .accessibilityIdentifier("intervalsDisconnect")
                     } footer: {
-                        Text(Copy.Intervals.official)
+                        Text(Copy.Intervals.connectedFooter(readsPlan: icu.readsPlan, sends: icu.sends))
                     }
                 }
             }

@@ -213,6 +213,16 @@ enum Copy {
         static let reconnect = "Connect again"
         static let connecting = "Connecting…"
         static let official = "Connected through Intervals.icu’s official sign-in. KROK reads your calendar and adds your workouts; you can also remove it in Intervals.icu under Settings."
+
+        /// The footer says only what the person allowed on Intervals.icu's page.
+        static func connectedFooter(readsPlan: Bool, sends: Bool) -> String {
+            let what = switch (readsPlan, sends) {
+            case (true, true): "KROK reads your calendar and adds your workouts"
+            case (true, false): "KROK reads your calendar"
+            default: "KROK adds your workouts"
+            }
+            return "Connected through Intervals.icu’s official sign-in. \(what); you can also remove it in Intervals.icu under Settings."
+        }
         static let disconnect = "Disconnect Intervals.icu"
         static let disconnectConfirm = "Disconnect"
         static let disconnectMessage = "Deletes your Intervals.icu plan from KROK and ends KROK’s access. Workouts already sent stay on Intervals.icu."

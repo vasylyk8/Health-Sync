@@ -420,6 +420,12 @@ final class StravaPushTests: XCTestCase {
         XCTAssertEqual(Copy.Intervals.againMessage(.synced), Copy.Intervals.syncAgainMessage)
     }
 
+    func testIntervalsFooterSaysOnlyWhatWasAllowed() {
+        XCTAssertEqual(Copy.Intervals.connectedFooter(readsPlan: true, sends: true), Copy.Intervals.official)
+        XCTAssertFalse(Copy.Intervals.connectedFooter(readsPlan: true, sends: false).contains("adds your workouts"))
+        XCTAssertFalse(Copy.Intervals.connectedFooter(readsPlan: false, sends: true).contains("reads your calendar"))
+    }
+
     func testNotAllowedAnswerMeansConnectAgain() throws {
         XCTAssertEqual(try StravaUploadAnswer.parse(["result": "not_allowed"]), .reconnect)
     }
