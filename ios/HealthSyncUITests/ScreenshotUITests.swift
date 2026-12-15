@@ -281,6 +281,9 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["concept2Disconnect"].waitForExistence(timeout: 10))
         sleep(1)
         shot("review-concept2-connected")
+        app.terminate()
+    }
+
     /// Lyfta connect sheet (not connected, then connected) opened from Connections.
     func testLyftaSheet() {
         var app = launch(["-connections", "-claudeSetUp", "-lyfta"])

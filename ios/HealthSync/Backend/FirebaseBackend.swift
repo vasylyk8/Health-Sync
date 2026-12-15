@@ -191,6 +191,8 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
 
     func disconnectConcept2() async throws {
         _ = try await call("disconnectConcept2", [:])
+    }
+
     func startLyftaConnect() async throws -> LyftaConnectStart {
         let d = try await call("startLyftaConnect", [:]) as? [String: Any]
         guard let text = d?["authorizeUrl"] as? String, let url = URL(string: text), url.scheme == "https",
