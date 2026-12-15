@@ -1,13 +1,13 @@
 # Build one integration
 
-The owner starts a fresh chat with: "Read `docs/integrations/BUILD_PROMPT.md` and build <integration>." Build that one item, nothing else. Everything you need is here or linked from here; nothing depends on an earlier conversation.
+The owner starts a fresh chat (Claude, or Gemini in Antigravity) with: "Read AGENTS.md, then docs/integrations/BUILD_PROMPT.md and build <part>." Build that one item or part, nothing else. Everything you need is here or linked from here; nothing depends on an earlier conversation.
 
 KROK is an iPhone app that mirrors Apple Health to a private EU server so the user's own AI assistant (Claude, ChatGPT, Gemini) can answer questions about their training. The owner is non-technical. Follow `AGENTS.md` exactly: plain-language updates, red lines, draft PRs, screen-review rules, shipping rules (no "ship it" needed), when to ask the owner and what counts as "really wrong", and being honest about what was and wasn't checked.
 
 ## Handing over to a new chat (owner's rule, 14 Dec 2026)
 Whenever the work reaches a point where a new plan is needed, tell the owner plainly and give the exact line to paste into a new chat, in its own block, for example:
 
-> Read docs/integrations/BUILD_PROMPT.md and build Garmin Connect
+> Read AGENTS.md, then docs/integrations/BUILD_PROMPT.md and build Garmin Connect
 
 This applies every time:
 - **At the end of a build** (after merge, or when the build stops for good): name the next item in the approved order (README §2) that is ready to start, and give its line. If nothing is ready, say what it's waiting for (e.g. "Garmin: waiting for approval").
@@ -16,7 +16,19 @@ This applies every time:
 - **When a provider approval or refusal arrives** (in any chat): say which item is now ready and give its line.
 Use the item names from README §2. Never tell the owner to reuse `KICKOFF.md`; that setup is done.
 
-## 0. Before anything: is it this item's turn?
+## 0. Before anything: snapshot, clash check, claim
+Do these first, in this order (owner, 15 Dec 2026). Claude and Gemini sessions run the same commands, so the owner sees the same thing.
+1. **Status snapshot.** Run `scripts/plan-status.sh` and show the owner its output as is (it is written for a phone screen). It reads §2 of `docs/integrations/README.md` and the open pull requests. If it says "in-progress list unavailable", say so.
+2. **Clash check for your part.** Run `scripts/plan-status.sh --part "<part>"` with the part's name from §2.
+   - ▶️ "can start now": carry on.
+   - ⏸ (it waits for a "Needs first" part, shares a "Touches" area with a part being built, is already being built, or 3 parts are already being built): **stop.** Tell the owner in one line what it is waiting for, and offer the ▶️ parts from the snapshot, each with its line to paste. Never start a clashing part on your own.
+   - "can't see open pull requests": say so and ask the owner before starting.
+3. **Is someone already on it?** The check above counts an open PR whose title starts with the part's §2 name. Also look at the open PRs yourself (`gh api "repos/vasylyk8/Health-Sync/pulls?state=open&per_page=100"`): if one already covers this part under another title, skip it, tell the owner in one line which PR has it, and offer the next ▶️ part.
+4. **Claim it first.** Your very first change is your own draft PR for the part: commit a stub `docs/integrations/plans/<slug>.md` (title and "plan in progress"), push it and open it as a draft titled with the part's name exactly as in §2, then a colon (for example "Polar: read sessions and sleep"). That title is how other sessions see the part is taken. Everything below happens in that PR.
+5. **A clash that shows up mid-build** (another part's PR changes the same core area): the part whose draft PR was opened later waits for the other to merge, then updates from `main` and continues. Tell the owner in one line.
+6. **The plan fixes its own row.** If the plan finds the part's "Needs first" or "Touches" in §2 is wrong, correct it in this PR.
+
+### Is it this item's turn?
 - Find the item in the build order (`docs/integrations/README.md` §2, approved by the owner on 14 Dec 2026) and open its scope file (`docs/integrations/<slug>.md`). If the name is ambiguous, pick the closest row and say which.
 - Check its prerequisites and stop with a short plain note to the owner if one is missing (and give the line for the prerequisite, see above):
   - Every data-in integration needs the §2a foundation merged first (step 2 #0).
@@ -33,7 +45,7 @@ Use the item names from README §2. Never tell the owner to reuse `KICKOFF.md`; 
 - This repo is public: never copy competitor wording, screenshots, user numbers or client IDs into it. Put what you need in your own words.
 
 ## 2. Plan first (draft PR)
-Write `docs/integrations/plans/<slug>.md` and open it as a draft PR. Cover:
+Write `docs/integrations/plans/<slug>.md` in your draft PR (opened in step 0). Cover:
 - **Technical approach:** F/HF as the baseline, the provider's best practice, KROK's existing patterns reused, no over-engineering. Push or poll, history import, rate limits, edits, deletions, revoked access.
 - **Data correctness:** storage (the §2a per-provider area), a field-by-field mapping with units, duplicates and which copy wins, source labels in every AI answer. Nothing lost, double-counted or merged across sources.
 - **User experience:** fewest taps, clear wording, honest about what is shared, highest connect rate. Use the approved patterns; the limitation line under the service's name must be true for KROK (write it from the provider's docs).
@@ -67,6 +79,14 @@ When the code is done, do two things at once: comment `@codex review` on the dra
 - Update the scope file's Status and Log, and its row in `docs/integrations/README.md` §2.
 - If this file, the scope file or the README turned out to be wrong, fix it in the same PR so the next chat inherits the fix.
 - Tell the owner it's out, then hand over: the next ready item and its exact line (see "Handing over to a new chat").
+
+## Sessions without Claude's tools (Gemini in Antigravity, or any chat missing one)
+Some sessions can't see the KROK mockups canvas, the owner's private research repo or open pull requests, or can't run `scripts/quick-build.sh`. If that's you:
+- Say in the PR which of these you couldn't see or run. Carry on from the scope file and the provider's official docs (they win anyway).
+- Can't see open pull requests: say so and ask the owner before starting (step 0).
+- **Never start a part that needs a new screen design** (a new screen, layout or flow beyond a row on the approved Connections pattern): stop and tell the owner in one line. Without the canvas you can't check it against the approved mockups.
+- Leave the PR as a draft when the code is done. **A Claude session runs the quick build** (and screenshots) before the PR is marked ready: tell the owner in one line and give the exact line to paste into a Claude chat: "Read AGENTS.md, then docs/integrations/BUILD_PROMPT.md and finish <part> (PR <number>): quick build, then mark it ready."
+- Everything else in this file and `AGENTS.md` applies as written.
 
 ## Rules
 - One integration per chat, in the owner's order. Stay within the item; mention unrelated problems instead of fixing them.
