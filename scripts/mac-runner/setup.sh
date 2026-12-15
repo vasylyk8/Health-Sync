@@ -49,9 +49,12 @@ else
   DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -downloadPlatform iOS
 fi
 
-say "GitHub Actions runner $NAME"
+say "GitHub Actions runner $NAME${SLOT:- (the first runner; add a number such as 2 for another one)}"
 mkdir -p "$DIR" ~/krok-ci && cd "$DIR"
 if [[ -x ./svc.sh ]]; then ./svc.sh stop || true; ./svc.sh uninstall || true; fi
+# config.sh refuses to run over an earlier local registration ("already configured"); drop it here and let --replace
+# take over the same name on GitHub, so running this again really does repair a broken runner.
+rm -f .runner .credentials .credentials_rsaparams
 VERSION=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
 curl -fsSL -o runner.tar.gz "https://github.com/actions/runner/releases/download/v$VERSION/actions-runner-osx-arm64-$VERSION.tar.gz"
 tar xzf runner.tar.gz && rm runner.tar.gz
