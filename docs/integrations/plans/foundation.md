@@ -1,6 +1,6 @@
 # Plan: Foundation: storage and duplicates for other sources
 
-Build order: step 2 #0 (README §2, §2a). Required before Polar, Concept2, Lyfta and every step-3 data-in build. No scope file: README §2a is the scope. Status: built 15 Dec 2026 (PR #239), owner OK given; waiting for the finished-PR audit and "ship it".
+Build order: step 2 #0 (README §2, §2a). Required before Polar, Concept2, Lyfta and every step-3 data-in build. No scope file: README §2a is the scope. Status: done, shipped with PR #239 (15 Dec 2026).
 
 ## What users get
 Nothing new on screen. Two things change:
@@ -130,4 +130,5 @@ Plan audited by Codex (automatic review, 15 Dec 2026). One finding, accepted and
 ## Log
 - 15 Dec 2026: plan written.
 - 15 Dec 2026: plan audited (Codex, one finding fixed); owner approved the build and shipping the duplicate fix without a switch.
-- 15 Dec 2026: built in PR #239. Server unit tests 807 pass, emulator tests 57 pass; answers on the synthetic test account identical before and after for 12 tool calls.
+- 15 Dec 2026: built in PR #239. Server unit tests pass, emulator tests 57 pass; answers on the synthetic test account identical before and after for 12 tool calls.
+- 15 Dec 2026: finished-PR audit (Codex): two findings accepted and fixed (a service workout moved to another month stayed in the old month; a connected service without days in the range was left out of daily completeness). Re-review clean. Owner: "ship it".
