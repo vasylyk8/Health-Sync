@@ -3,7 +3,7 @@
 # Intervals.icu
 
 - **Direction:** In + out
-- **Status:** Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: building, owner OK 15 Dec 2026 ([plan](plans/intervals-icu.md)); server done, iPhone in progress
+- **Status:** Read and push: built behind the flag (PR #240, merged 15 Dec 2026), not launched. Launch needs: Require PKCE on Intervals.icu, secrets, legal approval, reviewer sample plan, real-iPhone check ([plan](plans/intervals-icu.md)).
 - **Build order (README §2):** Step 1 (apply now) #5: chase the pending app approval; confirm `ACTIVITY:WRITE` and `WELLNESS:READ` can be added; Step 2 (build while waiting) #2: build push behind the flag; launch read and push together
 - **Existing doc (source of truth for what is built):** `docs/INTERVALS.md`
 - **Official docs (start here):** https://forum.intervals.icu/t/intervals-icu-oauth-support/2759 · terms https://www.intervals.icu/api-terms/
@@ -55,3 +55,4 @@ Every item of the shared checklist (README §3), plus: Read live for everyone; p
 - 14 Dec 2026 (build order): owner approved the build order; this item is now Step 2 (build while waiting) #2.
 - 15 Dec 2026: push plan written (`plans/intervals-icu.md`), mockup on the canvas page "Intervals.icu: send workouts"; scopes `CALENDAR:READ,ACTIVITY:WRITE` (no `WELLNESS:READ`).
 - 15 Dec 2026: owner OK'd plan and mockup; audit fixes applied (account deletion now revokes the token); server part of sending built behind the flag.
+- 15 Dec 2026: sending built on the iPhone too; second audit's findings fixed (reconnect keeps the chosen types, uncertain sends can be retried, missing calendar access offers Connect again); owner OK'd the screenshots; merged (PR #240), still behind the flag.
