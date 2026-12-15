@@ -71,8 +71,9 @@ struct HealthSyncApp: App {
         model.workoutRemindersEnabled = backend is FirebaseBackend
         // UI tests: a runner, with a run that ended two hours ago when asked (Home's "right now" question).
         if uiTesting {
-            let recentRun = args.contains("-recentRun")
-            model.askWorkoutsReader = { ([.run], recentRun ? TryAskingSignals.LastWorkout(kind: .run, end: Date().addingTimeInterval(-7200)) : nil) }
+            // One fixed run two hours before launch: the same workout on every check, as on a real phone.
+            let recentRun = args.contains("-recentRun") ? TryAskingSignals.LastWorkout(kind: .run, end: Date().addingTimeInterval(-7200)) : nil
+            model.askWorkoutsReader = { ([.run], recentRun) }
             if args.contains("-slowPull") { model.pullMinWait = 5 }
         }
         AppDelegate.onPushToken = { [weak model] token in model?.pushTokenReceived(token) }

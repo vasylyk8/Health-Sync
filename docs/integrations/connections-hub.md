@@ -39,7 +39,7 @@ None.
 
 ## iPhone screens (mockup first)
 Approved mockups on the KROK mockups canvas, "connections" page (owner OK 14 Dec 2026):
-- **Home (built, canvas "Home B"):** a status line under the KROK logo that rotates the sync state and a few facts (warnings stay, in orange); a question picked from the person's data as the hero, with a copy icon ("Copied · Open Claude ↗" after copying); one button: black "Connect your AI" until the first AI is set up, then a white Connections button with small logos and "N on". Details: `plans/connections-hub.md`.
+- **Home (built, canvas "Home B"):** a status line under the KROK logo that rotates the sync state and a few facts (warnings stay, in orange); a prompt picked from the person's data as the hero, with "Copy prompt" under it ("Open Claude ↗", or one link per AI, after copying; canvas "Home C"); one button: black "Connect your AI" until the first AI is set up, then a white Connections button with small logos and "N on". Details: `plans/connections-hub.md`.
 - **Connections:** groups AI assistants, Data in, Data out; in each, what is on first (green dot, "On"; Apple Health at the top of Data in), then what can be connected now, then "Request". Each row: logo, name, an optional one-line limitation in grey under the name, and one control. No search for now.
 - **Every state:** not connected, connecting, connected, syncing (with progress), needs reconnect, coming soon (Notify me), not available (with the reason as the subtitle).
 - **Try asking:** grouped questions with Copy.

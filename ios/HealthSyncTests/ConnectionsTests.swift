@@ -1,4 +1,5 @@
 import HealthKit
+import UIKit
 import XCTest
 @testable import HealthSync
 
@@ -45,6 +46,25 @@ final class ConnectionsTests: XCTestCase {
         XCTAssertEqual(ServiceCatalog.summary([.connected, .needsYou("x")]), "1 needs you")
         // The AIs set up count too (Apple Health + Claude + one service).
         XCTAssertEqual(ServiceCatalog.summary([.connected, .notYet], assistants: 1), "3 on")
+    }
+
+    /// Every AI and every built service has its logo in the app; services not built yet keep the letter.
+    func testLogos() {
+        for p in AIProvider.all {
+            guard case .logo(let asset) = p.tile else { return XCTFail("\(p.id) has no logo tile") }
+            XCTAssertNotNil(UIImage(named: asset), asset)
+        }
+        for s in ServiceCatalog.all {
+            switch s.tile {
+            case .logo(let asset):
+                XCTAssertNotNil(s.sheet, "\(s.id): only built services show a logo")
+                XCTAssertNotNil(UIImage(named: asset), asset)
+            case .letter:
+                XCTAssertNil(s.sheet, "\(s.id) is built and needs a logo")
+            case .health:
+                XCTFail("\(s.id)")
+            }
+        }
     }
 
     /// Each Connections group: on first, then connectable now, then not in KROK yet; catalog order within each.

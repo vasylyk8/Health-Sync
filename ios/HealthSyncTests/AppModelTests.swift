@@ -624,7 +624,8 @@ final class ConnectPermissionTests: XCTestCase {
         XCTAssertEqual(connected().count, 4)
     }
 
-    /// Copying keeps the question on screen; it moves back only when Home picks again (app opened, check finished).
+    /// Copying keeps the prompt on screen, through refreshes too; it moves back only when Home picks again (a new day or a
+    /// new workout).
     func testCopiedQuestionStaysUntilHomePicksAgain() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let model = AppModel(backend: StubBackend(), source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(),
@@ -636,7 +637,10 @@ final class ConnectPermissionTests: XCTestCase {
         model.copyQuestion(first)
         XCTAssertEqual(model.askQuestions()[0].id, first.id, "no jump right after the tap")
         await model.refreshAskWorkouts()
-        XCTAssertNotEqual(model.askQuestions()[0].id, first.id, "moved back at the next pick")
+        XCTAssertEqual(model.askQuestions()[0].id, first.id, "a refresh on the same day with no new workout keeps it")
+        let tomorrow = Date().addingTimeInterval(86_400)
+        await model.refreshAskWorkouts(now: tomorrow)
+        XCTAssertNotEqual(model.askQuestions(now: tomorrow)[0].id, first.id, "moved back on a new day")
     }
 
     func testConnectionsBeforeTheFirstRefreshAreNotCounted() async throws {
