@@ -18,7 +18,6 @@ Status words (start of the Status cell, README §1 key):
 Parallel safety (owner, 15 Dec 2026), for not-started parts in Steps 2-4, from the "Needs first" and "Touches" columns:
   ▶️ can start now
   ⏸ waits for <part>: a "Needs first" part isn't done yet, or it shares a "Touches" area with a part being built
-At most 3 parts are built at once ("N of 3 slots in use").
 
   scripts/plan-status.sh --part "<name>"   one-line check for the part a session is about to start.
   Exit code: 0 can start, 1 must wait (says for what), 2 can't see open pull requests (ask the owner), 3 unknown part.
@@ -35,7 +34,6 @@ REPO = "vasylyk8/Health-Sync"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README = os.path.join(ROOT, "docs", "integrations", "README.md")
 WIDTH = 36  # characters per line: fits a phone screen
-SLOTS = 3  # parts built at once (owner, 15 Dec 2026)
 
 
 def plain(cell: str) -> str:
@@ -160,7 +158,6 @@ def check_part(wanted: str) -> int:
     if prs is None:
         print(f"{row['name']}: can't see open pull requests, so I can't tell if it clashes. Ask the owner.")
         return 2
-    building = sum(1 for r in rows if r["kind"] == "building")
     if row["kind"] == "building":
         print(f"⏸ {row['name']} is already being built" + (f" (PR {row['pr']})." if row["pr"] else "."))
         return 1
@@ -170,10 +167,7 @@ def check_part(wanted: str) -> int:
     if row["waits"]:
         print(f"⏸ {row['name']} waits for {', '.join(row['waits'])}.")
         return 1
-    if building >= SLOTS:
-        print(f"⏸ {row['name']} can't start: {building} of {SLOTS} slots in use.")
-        return 1
-    print(f"▶️ {row['name']} can start now ({building} of {SLOTS} slots in use).")
+    print(f"▶️ {row['name']} can start now.")
     return 0
 
 
@@ -183,15 +177,12 @@ def main() -> None:
     symbol = {"done": "✅", "building": "🔨", "waiting": "⏳", "todo": "⬜", "blocked": "❌"}
     count = {k: sum(1 for r in rows if r["kind"] == k) for k in symbol}
     total = len(rows)
-    building = sum(1 for r in rows if r["step"] > 1 and r["kind"] == "building")
     filled = round(10 * count["done"] / total) if total else 0
     print(f"{count['done']} of {total} done · {count['building']} being built · "
           f"{count['waiting']} waiting · {count['blocked']} blocked")
     print("▓" * filled + "░" * (10 - filled) + f" {round(100 * count['done'] / total) if total else 0}%")
     if prs is None:
         print("(in-progress list unavailable)")
-    else:
-        print(f"{building} of {SLOTS} slots in use")
     titles_by_step = {1: "Step 1 · Applications", 2: "Step 2 · Build now",
                       3: "Step 3 · Build when approved", 4: "Step 4 · Later"}
     for step in (1, 2, 3, 4):
@@ -209,7 +200,7 @@ def main() -> None:
             elif kind == "todo" and step > 1:
                 if r["waits"]:
                     line = clip(f"⏸ {r['name']}", WIDTH + 2) + "\n" + f"   waits for {', '.join(r['waits'])}"
-                elif prs is not None and building < SLOTS:
+                elif prs is not None:
                     line = f"▶️ {r['name']}"
             print("\n".join(clip(x, WIDTH + 2) for x in line.split("\n")))
     print()
