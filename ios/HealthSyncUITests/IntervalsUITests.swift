@@ -109,4 +109,16 @@ final class IntervalsUITests: XCTestCase {
         sleep(1)
         capture(app, "review-intervals-send-off")
     }
+
+    /// The person unticked the calendar on Intervals.icu's page: the plan says it isn't read and offers the sign-in again,
+    /// while sending carries on.
+    func testPlanOffOffersConnectAgain() {
+        let app = launch(["-intervalsPlanOff"])
+        openSheet(app)
+        XCTAssertTrue(element(app, "intervalsStatus").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["intervalsConnect"].exists)
+        XCTAssertTrue(element(app, "intervalsMode").exists, "sending stays on")
+        sleep(1)
+        capture(app, "review-intervals-plan-off")
+    }
 }

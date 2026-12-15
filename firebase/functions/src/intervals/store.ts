@@ -192,8 +192,11 @@ export class FirestoreIntervalsStore implements IntervalsStore {
         provider: 'intervals', connVersion, token: init.token, athleteId: init.athleteId, scope: init.scope, status: 'syncing', errorCode: null,
         connectedAt: now, lastSyncAt: null, lastAttemptAt: null, initialDone: false, notBefore: 0, failures: 0, leaseUntil: 0, planned: 0, readFrom: null, readTo: null,
       };
+      const sameAthlete = prev?.athleteId === init.athleteId && prev.status !== 'disconnecting';
+      // Signing in again keeps the athlete's choice of workouts: it must never widen what is sent.
+      if (sameAthlete && prev?.send) conn.send = prev.send;
       tx.set(this.connRef(uid), conn);
-      return { guard: { uid, generation: (user.data() as UserDoc).generation, connVersion }, sameAthlete: prev?.athleteId === init.athleteId && prev.status !== 'disconnecting' };
+      return { guard: { uid, generation: (user.data() as UserDoc).generation, connVersion }, sameAthlete };
     });
     if (!result) return null;
     // Another Intervals.icu athlete's plans must never mix with this one's.

@@ -540,7 +540,7 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { _ in
             Task {
                 try? await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(20))
-                await push?.run(deadline: Date().addingTimeInterval(15))
+                for push in pushes { await push.run(deadline: Date().addingTimeInterval(15)) }
             }
         }
     }

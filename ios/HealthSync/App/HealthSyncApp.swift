@@ -35,6 +35,11 @@ struct HealthSyncApp: App {
                 s.canSend = false
                 fake.intervals = s
             }
+            if uiTesting && args.contains("-intervalsPlanOff") {
+                var s = FakeBackend.intervalsConnected
+                s.canReadPlan = false
+                fake.intervals = s
+            }
             if uiTesting && args.contains("-intervalsReconnect") {
                 fake.intervals = IntervalsStatus(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, planned: 0)
             }

@@ -135,6 +135,12 @@ enum StravaRowStatus: Equatable, Sendable {
     }
 }
 
+extension StravaRowStatus {
+    /// Intervals.icu's "Sync again": a sent workout that synced, may not have arrived, or was refused. The server checks
+    /// Intervals.icu first, so a workout that is already there is never added twice.
+    var intervalsOffersAgain: Bool { self == .synced || self == .check || self == .failed }
+}
+
 /// What the phone does with a new workout, before asking the server (which applies the same rules to its own copy).
 enum StravaLocalDecision: Equatable, Sendable {
     case send

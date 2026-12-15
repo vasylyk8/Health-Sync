@@ -57,6 +57,8 @@ struct IntervalsSheet: View {
                     Section {
                         statusRow
                         errorRow
+                        // The person unticked the calendar on Intervals.icu's page: offer the sign-in again for it.
+                        if !icu.readsPlan { connectButton }
                     }
                     if icu.sends {
                         sendSection
@@ -271,7 +273,8 @@ struct IntervalsSheet: View {
 }
 
 /// Intervals.icu's "Recent workouts": the same list as Strava's. A session Intervals.icu already had (from the watch, Strava or
-/// another app) reads "Already on Intervals.icu · Skipped". Tapping a synced row offers "Sync again".
+/// another app) reads "Already on Intervals.icu · Skipped". Tapping a synced row, one KROK couldn't confirm ("Check
+/// Intervals.icu") or one Intervals.icu refused offers "Sync again".
 struct IntervalsRecentView: View {
     @EnvironmentObject var model: AppModel
     @State private var again: StravaRecentRow?
@@ -292,7 +295,7 @@ struct IntervalsRecentView: View {
                 }
                 ForEach(model.intervalsRecent) { row in
                     let status = model.intervalsRowStatus(row)
-                    let offersAgain = status == .synced && row.canSyncAgain
+                    let offersAgain = status.intervalsOffersAgain && row.canSyncAgain
                     StravaRecentRowView(row: row, status: status, prefix: "intervals", checkText: Copy.Intervals.check) {
                         Task { await model.syncIntervalsWorkout(row.workout) }
                     }
@@ -311,8 +314,8 @@ struct IntervalsRecentView: View {
             Button(Copy.Strava.syncAgain) { Task { await model.syncIntervalsWorkout(row.workout, again: true) } }
                 .accessibilityIdentifier("intervalsSyncAgain")
             Button(Copy.Strava.cancel, role: .cancel) {}
-        } message: { _ in
-            Text(Copy.Intervals.syncAgainMessage)
+        } message: { row in
+            Text(Copy.Intervals.againMessage(model.intervalsRowStatus(row)))
         }
         .task { await model.loadIntervalsRecent() }
         .refreshable { await model.loadIntervalsRecent() }

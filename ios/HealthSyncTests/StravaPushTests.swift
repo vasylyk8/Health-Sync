@@ -410,6 +410,16 @@ final class StravaPushTests: XCTestCase {
         XCTAssertEqual(Copy.Strava.status(.alreadyThere), "Skipped")
     }
 
+    func testIntervalsOffersSyncAgainWhenDeliveryWasUncertainOrRefused() {
+        XCTAssertTrue(StravaRowStatus.check.intervalsOffersAgain, "a send that may not have arrived can be retried")
+        XCTAssertTrue(StravaRowStatus.failed.intervalsOffersAgain)
+        XCTAssertTrue(StravaRowStatus.synced.intervalsOffersAgain)
+        XCTAssertFalse(StravaRowStatus.syncing.intervalsOffersAgain)
+        XCTAssertFalse(StravaRowStatus.alreadyThere.intervalsOffersAgain)
+        XCTAssertEqual(Copy.Intervals.againMessage(.check), Copy.Intervals.checkAgainMessage)
+        XCTAssertEqual(Copy.Intervals.againMessage(.synced), Copy.Intervals.syncAgainMessage)
+    }
+
     func testNotAllowedAnswerMeansConnectAgain() throws {
         XCTAssertEqual(try StravaUploadAnswer.parse(["result": "not_allowed"]), .reconnect)
     }

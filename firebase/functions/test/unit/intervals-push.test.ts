@@ -250,6 +250,16 @@ describe('Intervals.icu send settings', () => {
     await setIntervalsSettings(w.store, UID, { mode: 'types', types: ['Running'] });
     expect((await intervalsStatus(w.store, UID, true)).send).toEqual({ mode: 'types', types: ['Running'] });
   });
+
+  it('keeps the choice when the same athlete signs in again, and starts fresh for another athlete', async () => {
+    const w = world();
+    await w.connect();
+    await setIntervalsSettings(w.store, UID, { mode: 'types', types: ['Running'] });
+    await w.connect(NOW);
+    expect((await intervalsStatus(w.store, UID, true)).send).toEqual({ mode: 'types', types: ['Running'] });
+    await w.store.connect(UID, { token: 't2', athleteId: 'i999', scope: ['ACTIVITY:WRITE'] }, NOW);
+    expect((await intervalsStatus(w.store, UID, true)).send).toEqual({ mode: 'all', types: [] });
+  });
 });
 
 describe('Intervals.icu on account deletion', () => {

@@ -32,9 +32,11 @@ export class MemoryIntervalsStore implements IntervalsStore {
     if (!u || u.deleting) return null;
     const prev = this.conns.get(uid);
     const connVersion = (prev?.connVersion ?? 0) + 1;
+    const same = prev?.athleteId === init.athleteId && prev.status !== 'disconnecting';
     this.conns.set(uid, { provider: 'intervals', connVersion, token: init.token, athleteId: init.athleteId, scope: init.scope, status: 'syncing', errorCode: null,
-      connectedAt: now, lastSyncAt: null, lastAttemptAt: null, initialDone: false, notBefore: 0, failures: 0, leaseUntil: 0, planned: 0, readFrom: null, readTo: null });
-    if (!(prev?.athleteId === init.athleteId && prev.status !== 'disconnecting')) this.fs.deleteProvider(uid, 'intervals');
+      connectedAt: now, lastSyncAt: null, lastAttemptAt: null, initialDone: false, notBefore: 0, failures: 0, leaseUntil: 0, planned: 0, readFrom: null, readTo: null,
+      ...(same && prev?.send ? { send: prev.send } : {}) });
+    if (!same) this.fs.deleteProvider(uid, 'intervals');
     return { guard: { uid, generation: u.generation, connVersion } };
   }
   async beginDisconnect(uid: string, now: number) {

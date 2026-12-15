@@ -230,6 +230,16 @@ enum Copy {
         static let skipped = "Skipped"
         static let check = "Check Intervals.icu"
         static let syncAgainMessage = "If you deleted this workout on Intervals.icu, you can sync it again. If it’s still there, nothing changes."
+        static let checkAgainMessage = "KROK couldn’t confirm Intervals.icu got this workout. Syncing again checks Intervals.icu first, so it’s never added twice."
+        static let failedAgainMessage = "Intervals.icu didn’t accept this workout. You can try sending it again."
+
+        static func againMessage(_ status: StravaRowStatus) -> String {
+            switch status {
+            case .check: checkAgainMessage
+            case .failed: failedAgainMessage
+            default: syncAgainMessage
+            }
+        }
         static let done = "Done"
 
         /// How the sign-in page ended, in plain words (nil for success and for a cancel).
