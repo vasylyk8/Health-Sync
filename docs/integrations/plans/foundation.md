@@ -1,6 +1,6 @@
 # Plan: Foundation: storage and duplicates for other sources
 
-Build order: step 2 #0 (README §2, §2a). Required before Polar, Concept2, Lyfta and every step-3 data-in build. No scope file: README §2a is the scope. Status: plan written 15 Dec 2026, waiting for the outside audit and the owner's OK.
+Build order: step 2 #0 (README §2, §2a). Required before Polar, Concept2, Lyfta and every step-3 data-in build. No scope file: README §2a is the scope. Status: built 15 Dec 2026 (PR #239), owner OK given; waiting for the finished-PR audit and "ship it".
 
 ## What users get
 Nothing new on screen. Two things change:
@@ -33,7 +33,7 @@ Reuse KROK's existing Parquet store (same row shape, same writer, same read code
 | Kind | Type (manifest `users/{uid}/types/{type}`) | Files | Row id |
 |---|---|---|---|
 | Workouts | `ext.<provider>.workout` | `data/{uid}/ext.<provider>.workout/c{connVersion}/{yyyy-mm}/{batch}.parquet` | `<provider>:<provider's id>` |
-| Daily rows | `ext.<provider>.daily` | `data/{uid}/ext.<provider>.daily/c{connVersion}/{yyyy-mm}/…` | `<provider>:<YYYY-MM-DD>` |
+| Daily rows | `ext.<provider>.daily` | `data/{uid}/ext.<provider>.daily/c{connVersion}/{yyyy-mm}/…` | the local date `YYYY-MM-DD` (unique within the provider's own type) |
 | Hourly series, raw streams | `ext.<provider>.hourly`; `data/{uid}/ext.<provider>.wstream/…` and index `users/{uid}/extWorkouts/{id}` | layout fixed now, built by the first provider that brings them (Polar) | |
 
 Why this is safe, rule by rule:
@@ -52,7 +52,7 @@ New server module `src/sources/store.ts` (the only writer, used by every provide
 - Provider daily row: KROK's metric name only when meaning and unit are identical (`restingHr`, `sleepAsleepMin`, `steps`…; RMSSD always `hrvRmssd`, never `hrv`, which is SDNN; a night dated by the morning it ends); everything else under `<provider>_<name>` with the unit in the name.
 
 ### 2. Source-labelled answers
-- `get_workouts` (and so `compare_plan_to_actual`): reads Apple Health and every provider workout type the user has, labels each row's `source` (provider rows: the service name, e.g. "Polar (direct)"), then removes duplicates with the rule below. With no provider data the answer is exactly today's.
+- `get_workouts` (and so `compare_plan_to_actual`): reads Apple Health and every provider workout type the user has, labels each row's `source` (provider rows: the service name, e.g. "Polar", plus `source_kind: "service"`), then removes duplicates with the rule below. With no provider data the answer is exactly today's.
 - `get_workout`: opens a provider id (`polar:123`) as well. For a kept workout with copies, the copies' extras are attached under `other_recordings` (see the field table). Raw-data tools on a provider id answer "no raw data from this source yet" instead of "not found".
 - `get_training_load`: provider workouts count, through the same duplicate rule, so one session adds its load once.
 - `get_daily_context`: Apple Health stays the default and unchanged; provider rows come back beside it as `other_sources: [{source, days | periods}]`, never merged into the Apple Health day or rollup.
@@ -61,7 +61,7 @@ New server module `src/sources/store.ts` (the only writer, used by every provide
 - Tool descriptions and server instructions are not changed in this PR (no provider data exists yet, and ChatGPT's app review fixes the tool list). The first data-in build updates them ("where each value came from") and triggers the ChatGPT re-review.
 
 ### 3. One duplicate rule for every tool
-One module (`query/dedupe.ts`), used by `get_workouts`, `get_training_load` and `assess_race_readiness` (the second rule in `readiness/features.ts` is removed).
+One module (`query/dedupe.ts`), used by `get_workouts`, `get_training_load`, `assess_race_readiness` and the insights profile (the second rule in `readiness/features.ts` is removed).
 
 **Same session:** different recorders, same activity family, overlapping by more than half of the shorter one.
 - Recorder = the device or service: Apple Health rows by bundle id (the Watch and the iPhone have different ones), provider rows by provider. One recorder never duplicates itself: its overlapping recordings are real sessions (doubles, multisport) and are all kept.
@@ -129,3 +129,5 @@ Plan audited by Codex (automatic review, 15 Dec 2026). One finding, accepted and
 
 ## Log
 - 15 Dec 2026: plan written.
+- 15 Dec 2026: plan audited (Codex, one finding fixed); owner approved the build and shipping the duplicate fix without a switch.
+- 15 Dec 2026: built in PR #239. Server unit tests 807 pass, emulator tests 57 pass; answers on the synthetic test account identical before and after for 12 tool calls.

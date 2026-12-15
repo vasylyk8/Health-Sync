@@ -47,7 +47,7 @@ Order approved by the owner on 14 Dec 2026. Items 0 and 1 come before any other 
 
 | # | Integration | Direction | Status | Note |
 |---|---|---|---|---|
-| 0 | Foundation: storage and duplicates for other sources | In | Not started | See §2a. Required before Polar, Concept2, Lyfta and every step-3 data-in build |
+| 0 | Foundation: storage and duplicates for other sources | In | Built (PR #239), not merged; [plan](plans/foundation.md) | See §2a. Required before Polar, Concept2, Lyfta and every step-3 data-in build |
 | 1 | [Connections screen and new home](connections-hub.md) | App | Built, behind `CONNECTIONS_ENABLED` (off), not launched | one place for every service; every later integration plugs into it |
 | 2 | [Intervals.icu](intervals-icu.md) | In + out | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started | build push behind the flag; launch read and push together |
 | 3 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | started by asking the AI (approved design); KROK's first write tool |
