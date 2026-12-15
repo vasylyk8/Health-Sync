@@ -36,6 +36,8 @@ export interface QueryDeps {
   sharedFrom?: number | null;
   /** Earliest time (epoch ms) the current tool reads, when it reads a date range; set by `range()` and by tools with their own window. */
   readsFrom?: number;
+  /** Other services with stored data (query/sources.ts), looked up once per tool call. */
+  sources?: Promise<{ provider: string; kind: 'workout' | 'daily'; man: TypeManifest }[]>;
 }
 
 /** Conservative completeness: an earlier accepted page may still be in flight.

@@ -15,9 +15,10 @@ export class MemoryMeta implements MetaStore {
   async batchState(uid: string, batchId: string) { return this.batches.get(`${uid}/${batchId}`)?.state ?? null; }
   async markBatch(uid: string, batchId: string, state: BatchState, detail?: string) { this.batches.set(`${uid}/${batchId}`, { state, detail }); }
   async noteBatchCounts() { /* the isolated probe keeps no record check */ }
-  async publish({ uid, type, batchId, generation, mutate, userPatch }: Parameters<MetaStore['publish']>[0]) {
+  async publish({ uid, type, batchId, generation, mutate, userPatch, connection }: Parameters<MetaStore['publish']>[0]) {
     const user = this.users.get(uid);
-    if (!user || user.deleting || user.generation !== generation) return 'discarded' as const;
+    // The isolated probe has no connected services: another source's data is never stored here.
+    if (!user || user.deleting || user.generation !== generation || connection) return 'discarded' as const;
     if (this.batches.get(`${uid}/${batchId}`)?.state === 'published') return 'duplicate' as const;
     const cur = this.manifests.get(`${uid}/${type}`) ?? emptyManifest(type);
     this.manifests.set(`${uid}/${type}`, mutate(structuredClone(cur)));
@@ -26,6 +27,12 @@ export class MemoryMeta implements MetaStore {
     return 'published' as const;
   }
   async deleteManifest(uid: string, type: string) { this.manifests.delete(`${uid}/${type}`); }
+  async deleteManifestUpTo(uid: string, type: string, connVersion: number) {
+    const m = this.manifests.get(`${uid}/${type}`);
+    if (!m || (m.connVersion ?? 0) > connVersion) return false;
+    this.manifests.delete(`${uid}/${type}`);
+    return true;
+  }
   async getWorkoutData(uid: string, wid: string) { return structuredClone(this.workoutData.get(`${uid}/${wid}`) ?? null); }
   async listWorkoutData(uid: string) { return [...this.workoutData.entries()].filter(([k]) => k.startsWith(uid + '/')).map(([, v]) => structuredClone(v)); }
   async publishWorkoutData({ uid, wid, batchId, generation, mutate, userPatch }: Parameters<MetaStore['publishWorkoutData']>[0]) {

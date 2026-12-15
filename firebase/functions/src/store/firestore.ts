@@ -62,16 +62,23 @@ export class FirestoreMeta implements MetaStore {
   }
 
   async publish(args: Parameters<MetaStore['publish']>[0]): ReturnType<MetaStore['publish']> {
-    const { uid, type, batchId, generation, mutate, userPatch } = args;
+    const { uid, type, batchId, generation, mutate, userPatch, connection } = args;
     const userRef = this.user(uid);
     const manRef = userRef.collection('types').doc(typeDocId(type));
     const batchRef = userRef.collection('batches').doc(batchId);
+    const connRef = connection ? userRef.collection('integrations').doc(connection.provider) : null;
     return this.db.runTransaction(async (tx) => {
-      const [userSnap, batchSnap, manSnap] = await Promise.all([tx.get(userRef), tx.get(batchRef), tx.get(manRef)]);
+      const [userSnap, batchSnap, manSnap, connSnap] = await Promise.all([tx.get(userRef), tx.get(batchRef), tx.get(manRef), connRef ? tx.get(connRef) : Promise.resolve(null)]);
       const user = userSnap.data() as UserDoc | undefined;
       if (!user || user.deleting || user.generation !== generation) return 'discarded';
       if (batchSnap.get('state') === 'published') return 'duplicate';
-      const current = manSnap.exists ? fromDoc(manSnap.data()!) : emptyManifest(type);
+      let current = manSnap.exists ? fromDoc(manSnap.data()!) : emptyManifest(type);
+      if (connection) {
+        if (!connSnap?.exists || connSnap.get('connVersion') !== connection.connVersion) return 'discarded';
+        const held = current.connVersion ?? 0;
+        if (held > connection.connVersion) return 'discarded';
+        if (held < connection.connVersion) current = { ...emptyManifest(type), connVersion: connection.connVersion };
+      }
       tx.set(manRef, toDoc(mutate(current)));
       tx.set(batchRef, { state: 'published', at: Date.now(), expireAt: new Date(Date.now() + 30 * 86_400_000) });
       const patch = effectiveUserPatch(user, userPatch);
@@ -85,6 +92,16 @@ export class FirestoreMeta implements MetaStore {
 
   async deleteManifest(uid: string, type: string): Promise<void> {
     await this.user(uid).collection('types').doc(typeDocId(type)).delete();
+  }
+
+  async deleteManifestUpTo(uid: string, type: string, connVersion: number): Promise<boolean> {
+    const ref = this.user(uid).collection('types').doc(typeDocId(type));
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || ((snap.get('connVersion') as number | undefined) ?? 0) > connVersion) return false;
+      tx.delete(ref);
+      return true;
+    });
   }
 
   private workoutRef(uid: string, wid: string) {

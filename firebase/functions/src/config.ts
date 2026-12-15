@@ -90,6 +90,9 @@ export const DAILY_KEY_CATEGORY = new Map<string, string>(
 export function shortName(id: string): string {
   if (id === 'HKWorkoutTypeIdentifier') return 'Workouts';
   if (id === '_daily') return 'DailyContext';
+  // Another service's area (sources/store.ts): "polar workouts", "polar daily".
+  const ext = /^ext\.([a-z0-9]+)\.(workout|daily)$/.exec(id);
+  if (ext) return `${ext[1]} ${ext[2] === 'workout' ? 'workouts' : 'daily'}`;
   return id.replace(/^HK(QuantityTypeIdentifier|CategoryTypeIdentifier|DataTypeIdentifier|CorrelationTypeIdentifier|ScoredAssessmentTypeIdentifier)/, '').replace(/^HK/, '');
 }
 

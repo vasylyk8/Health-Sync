@@ -93,7 +93,8 @@ export async function seedRuns(env: Env, seeds: RunSeed[]): Promise<void> {
     return {
       k: 'w', id: s.id, s: startMs, e: startMs + dur * 1000, act: 37, actName: 'Running', dur, en: dur * 0.2, dist: s.km * 1000,
       ...(hrs.length ? { hrAvg: hrs.reduce((a, b) => a + b, 0) / hrs.length, hrMax: s.hrMax ?? Math.max(...hrs) + 4 } : {}),
-      src: s.src ?? 'Apple Watch', bid: 'com.apple.health', dev: 'Watch7,1',
+      // A named source is a phone app (its own bundle id, no Watch device); otherwise the Apple Watch.
+      ...(s.src ? { src: s.src, bid: `com.example.${s.src.toLowerCase().replace(/[^a-z0-9]/g, '')}` } : { src: 'Apple Watch', bid: 'com.apple.health', dev: 'Watch7,1' }),
       md: { HKIndoorWorkout: s.indoor ?? false, ...(s.temp ? { HKWeatherTemperature: s.temp } : {}) },
     };
   });

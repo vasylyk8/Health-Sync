@@ -154,6 +154,25 @@ describe('FirestoreMeta.publish', () => {
     expect(man.version).toBe(8);
   });
 
+  it('publishes another service\'s data only for the current connection, and purges only older connections', async () => {
+    await registerDevice(db, 'src1', 'UTC');
+    const type = 'ext.polar.workout';
+    const pub = (batchId: string, connVersion: number) => meta.publish({ uid: 'src1', type, batchId, generation: 1, connection: { provider: 'polar', connVersion }, mutate: (m) => add(m, batchId) });
+    expect(await pub('b0', 1)).toBe('discarded');
+    await db.doc('users/src1/integrations/polar').set({ provider: 'polar', connVersion: 1 });
+    expect(await pub('b1', 1)).toBe('published');
+    expect(await meta.getManifest('src1', type)).toMatchObject({ connVersion: 1 });
+    // Reconnected: the old connection's late write is discarded, the new one replaces the manifest.
+    await db.doc('users/src1/integrations/polar').set({ provider: 'polar', connVersion: 2 });
+    expect(await pub('b2', 1)).toBe('discarded');
+    expect(await pub('b3', 2)).toBe('published');
+    expect((await meta.getManifest('src1', type))!.files['2024-06']!.map((f) => f.path)).toEqual(['b3']);
+    expect(await meta.deleteManifestUpTo('src1', type, 1)).toBe(false);
+    expect(await meta.getManifest('src1', type)).toMatchObject({ connVersion: 2 });
+    expect(await meta.deleteManifestUpTo('src1', type, 2)).toBe(true);
+    expect(await meta.getManifest('src1', type)).toBeNull();
+  });
+
   it('swaps compacted files while keeping files published meanwhile', async () => {
     await registerDevice(db, 'u3', 'UTC');
     for (const i of [1, 2, 3]) await meta.publish({ uid: 'u3', type: 'HR', batchId: `b${i}`, generation: 1, mutate: (m) => add(m, `p${i}`) });
@@ -306,6 +325,9 @@ describe('accounts', () => {
     const incoming = new DirBlobs();
     const data = new DirBlobs();
     await data.write('data/u5/HR/2024-06/p1.parquet', Buffer.from('x'));
+    await data.write('data/u5/ext.polar.workout/c1/2024-06/p1.parquet', Buffer.from('x'));
+    await db.doc('users/u5/integrations/polar').set({ provider: 'polar', connVersion: 1 });
+    await meta.publish({ uid: 'u5', type: 'ext.polar.workout', batchId: 'x1', generation: 2, connection: { provider: 'polar', connVersion: 1 }, mutate: (m) => add(m, 'x1') });
     await data.write('data/u6/HR/2024-06/p1.parquet', Buffer.from('x'));
     const deleted: string[] = [];
     await purgeUserData({ db, incoming, data, deleteAuthUser: async (u) => void deleted.push(u) }, 'u5');

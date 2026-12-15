@@ -1,6 +1,7 @@
 import { DAILY_TYPE, WORKOUT_TYPE } from '../ingest/batch.js';
 import type { BlobStore, MetaStore } from '../store/types.js';
 import { log } from '../log.js';
+import { isExtType } from '../sources/store.js';
 
 /** Manifest types that stay: workouts and daily context (raw streams have no manifest). */
 export const KEEP_TYPES: ReadonlySet<string> = new Set([WORKOUT_TYPE, DAILY_TYPE]);
@@ -27,6 +28,9 @@ export interface LegacyPlan {
 }
 
 const dirOf = (uid: string, name: string) => name.slice(`data/${uid}/`.length).split('/')[0] ?? '';
+/** Another source's area (`ext.<provider>.<kind>`, sources/store.ts) is current data, never legacy. */
+const keepType = (type: string) => KEEP_TYPES.has(type) || isExtType(type);
+const keepDir = (dir: string) => KEEP_DIRS.has(dir) || isExtType(dir);
 
 /**
  * Finds everything the app no longer syncs: manifests and Parquet folders of every type other
@@ -40,11 +44,11 @@ export async function planLegacyCleanup(deps: Pick<LegacyDeps, 'meta' | 'data'>,
     return e;
   };
   for (const man of await deps.meta.listManifests(uid)) {
-    if (!KEEP_TYPES.has(man.type)) entry(man.type).hasManifest = true;
+    if (!keepType(man.type)) entry(man.type).hasManifest = true;
   }
   for (const name of await deps.data.list(`data/${uid}/`)) {
     const dir = dirOf(uid, name);
-    if (dir && !KEEP_DIRS.has(dir)) entry(dir).files.push(name);
+    if (dir && !keepDir(dir)) entry(dir).files.push(name);
   }
   const types = [...byType.values()].sort((a, b) => (a.type < b.type ? -1 : a.type > b.type ? 1 : 0));
   return { uid, types, totalFiles: types.reduce((n, t) => n + t.files.length, 0) };
@@ -70,7 +74,7 @@ export async function runLegacyCleanup(deps: LegacyDeps, uid: string, opts: { dr
   if (!deps.backup) throw new Error('a backup store is required before deleting anything');
 
   // Keep the manifests too, so the backup can be understood (and restored) later.
-  const manifests = (await deps.meta.listManifests(uid)).filter((m) => !KEEP_TYPES.has(m.type));
+  const manifests = (await deps.meta.listManifests(uid)).filter((m) => !keepType(m.type));
   await deps.backup.write(`legacy/${uid}/_manifests.json`, Buffer.from(JSON.stringify(manifests)));
 
   for (const t of plan.types) {

@@ -110,7 +110,7 @@ describe('assess_race_readiness end to end', () => {
   });
 
   it('removes a duplicate recording of the same run and says so', async () => {
-    await seedRuns(env, [{ id: 'long-6-dup0', start: at(addDays(AS_OF, -7 * 5), '07:00:20'), km: 29.9, pace: 340, hr: null, raw: false }]);
+    await seedRuns(env, [{ id: 'long-6-dup0', start: at(addDays(AS_OF, -7 * 5), '07:00:20'), km: 29.9, pace: 340, hr: null, raw: false, src: 'Strava' }]);
     const r = await ask({ race_workout_ids: [HM_ID] });
     expect(JSON.stringify(r.notes)).toMatch(/1 overlapping duplicate workout\(s\)/);
   });

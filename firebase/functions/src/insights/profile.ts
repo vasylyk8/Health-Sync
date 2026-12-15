@@ -1,3 +1,4 @@
+import { duplicateOf, isAppleWatch, recordingOf } from '../query/dedupe.js';
 import type { Firestore } from 'firebase-admin/firestore';
 import { isInternal } from '../analytics/rollup.js';
 import { TOPICS } from '../analytics/topics.js';
@@ -90,37 +91,19 @@ function recentMean(byDay: Map<string, Record<string, unknown>>, key: string, to
   return { value: m === null ? null : round(m * scale, digits), daysWithData: xs.length, ofDays: days };
 }
 
-const isWatch = (w: WorkoutRow) => /watch/i.test(w.dev ?? '');
 const durSec = (w: WorkoutRow) => num(w.extra.dur) ?? (w.e - w.s) / 1000;
 const sportOf = (w: WorkoutRow) => (typeof w.extra.actName === 'string' ? w.extra.actName : 'Unknown');
 
-/**
- * The same session recorded twice (a watch and a phone app) is counted once: two workouts of the same sport that
- * overlap by at least half of the shorter one. The Watch recording wins; otherwise the longer one.
- */
+/** The same session recorded by several sources is counted once, by the shared duplicate rule (query/dedupe.ts). */
 export function dedupeWorkouts(ws: WorkoutRow[]): WorkoutRow[] {
-  const sorted = [...ws].sort((a, b) => a.s - b.s);
-  const drop = new Set<string>();
-  for (let i = 0; i < sorted.length; i++) {
-    const a = sorted[i]!;
-    if (drop.has(a.id)) continue;
-    for (let j = i + 1; j < sorted.length && sorted[j]!.s < a.e; j++) {
-      const b = sorted[j]!;
-      if (drop.has(b.id) || sportOf(a) !== sportOf(b)) continue;
-      const overlap = Math.min(a.e, b.e) - Math.max(a.s, b.s);
-      if (overlap < 0.5 * Math.min(a.e - a.s, b.e - b.s)) continue;
-      const keepA = isWatch(a) !== isWatch(b) ? isWatch(a) : durSec(a) >= durSec(b);
-      drop.add(keepA ? b.id : a.id);
-      if (!keepA) break;
-    }
-  }
-  return sorted.filter((w) => !drop.has(w.id));
+  const drop = duplicateOf(ws.map(recordingOf));
+  return [...ws].sort((a, b) => a.s - b.s).filter((w) => !drop.has(w.id));
 }
 
 /** Source app of a workout without personal names: Apple's own sources are named by device type, not the device's name. */
 const appOf = (w: WorkoutRow) => {
   if (!w.bid) return 'Unknown';
-  if (w.bid.startsWith('com.apple.')) return isWatch(w) ? 'Apple Watch (Workout app)' : 'Apple (iPhone)';
+  if (w.bid.startsWith('com.apple.')) return isAppleWatch(w.dev, w.bid, w.src) ? 'Apple Watch (Workout app)' : 'Apple (iPhone)';
   return w.src && w.src.length <= 60 ? w.src : w.bid;
 };
 

@@ -53,6 +53,11 @@ export interface TypeManifest {
   reconcileStartSeq?: number | null;
   /** Set when some partition has accumulated enough files to be worth compacting. */
   fragmented?: boolean;
+  /**
+   * Another source's area only (`ext.<provider>.<kind>`, docs/DATA_CONTRACT.md "Other sources"): the connection
+   * (`users/{uid}/integrations/{provider}.connVersion`) these files belong to. A newer connection's first publish replaces it.
+   */
+  connVersion?: number;
 }
 
 /** A runner's self-set expected finish time for one race (users/{uid}.raceGoals[raceId]). Not a measurement. */
@@ -186,7 +191,17 @@ export interface MetaStore {
     generation: number;
     mutate: (m: TypeManifest) => TypeManifest;
     userPatch?: UserPatch;
+    /**
+     * Another source's area only: also requires `users/{uid}/integrations/{provider}.connVersion` to equal `connVersion`.
+     * A manifest of an older connection is replaced by an empty one before `mutate`; one of a newer connection discards.
+     */
+    connection?: { provider: string; connVersion: number };
   }): Promise<'published' | 'duplicate' | 'discarded'>;
+  /**
+   * Another source's area only: deletes the manifest if it belongs to connection `connVersion` or an older one (one
+   * transaction), so a reconnect that published meanwhile keeps its data. Returns whether it was deleted.
+   */
+  deleteManifestUpTo(uid: string, type: string, connVersion: number): Promise<boolean>;
   /**
    * Compaction: atomically removes `removed` paths from a partition and adds `added`, keeping any
    * files published meanwhile. Returns false (no change) if some removed path is already gone.
