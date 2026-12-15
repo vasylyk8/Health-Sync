@@ -2,7 +2,8 @@
  * Connecting Intervals.icu with OAuth (docs/INTERVALS.md). KROK never sees the athlete's Intervals.icu password.
  *
  *   1. The app calls startIntervalsConnect: KROK makes a single-use state and a PKCE verifier, stores them for
- *      10 minutes, and returns Intervals.icu's sign-in page address (scope CALENDAR:READ only).
+ *      10 minutes, and returns Intervals.icu's sign-in page address (scopes CALENDAR:READ for the plan, ACTIVITY:WRITE for sending
+ *      workouts; the athlete may untick either).
  *   2. The athlete signs in and approves at Intervals.icu, which sends the browser to /connect/intervals/callback.
  *   3. The callback consumes the state once, exchanges the code (with the verifier and KROK's client secret), checks
  *      the scope, stores the token encrypted and starts the first import. It ends on krok-connect://intervals?status=...
@@ -16,10 +17,13 @@ import { AccountError } from '../account.js';
 import { isReviewerUid } from '../config.js';
 import type { Crypter } from '../finalsurge/crypto.js';
 import { IntervalsClient, IntervalsError } from './client.js';
-import { ATTEMPT_MS, type AttemptStatus, type IntervalsStatus, type IntervalsStore, type IntervalsSyncError } from './store.js';
+import { ATTEMPT_MS, canReadPlan, canSend, DEFAULT_SEND, READ_SCOPE, SEND_SCOPE, type SendSettings, type DeliveryState, type AttemptStatus, type IntervalsStatus, type IntervalsStore, type IntervalsSyncError } from './store.js';
+import { RECENT_DAYS, RECENT_MAX } from '../strava/store.js';
+import { parseSendSettings } from './upload.js';
 import { log } from '../log.js';
 
-export const SCOPE = 'CALENDAR:READ';
+/** Read the coach's plan; send workouts (WRITE implies read: used only for the duplicate check before sending). */
+export const SCOPE = `${READ_SCOPE},${SEND_SCOPE}`;
 export const AUTHORIZE_URL = 'https://intervals.icu/oauth/authorize';
 export const APP_RETURN = 'krok-connect://intervals';
 
@@ -32,6 +36,19 @@ export interface IntervalsStatusView {
   errorCode: IntervalsSyncError | null;
   lastSyncAt: number | null;
   planned: number;
+  /** Which halves the athlete allowed at sign-in. */
+  canReadPlan?: boolean;
+  canSend?: boolean;
+  /** Only workouts that ended after this are sent automatically. */
+  connectedAt?: number;
+  /** Sent with each upload, so a send for an older connection is refused. */
+  connVersion?: number;
+  send?: SendSettings;
+  /** Recent workouts list: how far back and how many (as Strava's). */
+  recentDays?: number;
+  recentMax?: number;
+  /** KROK's own record of the latest sends (no measurements). */
+  recent?: { workoutId: string; state: DeliveryState; reason: string | null; handedAt: number | null; updatedAt: number }[];
 }
 
 /**
@@ -117,9 +134,8 @@ export async function intervalsCallback(deps: CallbackDeps, query: Record<string
     await finish('error', 'try_again');
     return back('error');
   }
-  // KROK asked for read access to the calendar only; anything else is not what the athlete approved for KROK's use.
-  const scopes = grant.scope.map((s) => s.toUpperCase());
-  if (!scopes.includes(SCOPE) && !scopes.includes('CALENDAR:WRITE')) {
+  // At least one of the two halves must be allowed; the granted list decides what KROK does with the connection.
+  if (!canReadPlan({ scope: grant.scope }) && !canSend({ scope: grant.scope })) {
     log.info('intervals connect failed', { uid, code: 'wrong_scope' });
     await deps.client.revoke(grant.accessToken).catch(() => undefined);
     await finish('error', 'wrong_scope');
@@ -164,8 +180,32 @@ export async function disconnectIntervals(deps: { store: IntervalsStore; enqueue
   return { ok: true };
 }
 
+/** Saves which new workouts are sent ("all", or only the listed Apple activity types). */
+export async function setIntervalsSettings(store: IntervalsStore, uid: string, value: unknown, now = Date.now()): Promise<{ ok: true; send: SendSettings }> {
+  const send = parseSendSettings(value);
+  if (!(await store.setSendSettings(uid, send, now))) throw new AccountError('failed-precondition', 'Intervals.icu is not connected.');
+  log.info('intervals settings', { uid, op: send.mode, count: send.types.length });
+  return { ok: true, send };
+}
+
+/**
+ * Account deletion (runs before the purge): queue the revoke at Intervals.icu with the encrypted token, because the
+ * connection is deleted with the account. Throws when it cannot be queued, so the purge retries and the token stays.
+ */
+export async function intervalsBeforeDelete(deps: { store: IntervalsStore; enqueueRevokeToken: (uid: string, token: string) => Promise<void> }, uid: string): Promise<void> {
+  const c = await deps.store.getConnection(uid);
+  if (!c?.token) return;
+  await deps.enqueueRevokeToken(uid, c.token);
+  log.info('intervals revoke queued for deletion', { uid });
+}
+
 export async function intervalsStatus(store: IntervalsStore, uid: string, offered: boolean): Promise<IntervalsStatusView> {
   const c = await store.getConnection(uid);
   if (!c || c.status === 'disconnecting') return { offered, connected: false, status: null, errorCode: null, lastSyncAt: null, planned: 0 };
-  return { offered: true, connected: true, status: c.status, errorCode: c.errorCode, lastSyncAt: c.lastSyncAt, planned: c.planned };
+  return {
+    offered: true, connected: true, status: c.status, errorCode: c.errorCode, lastSyncAt: c.lastSyncAt, planned: c.planned,
+    canReadPlan: canReadPlan(c), canSend: canSend(c), connectedAt: c.connectedAt, connVersion: c.connVersion, send: c.send ?? DEFAULT_SEND,
+    recentDays: RECENT_DAYS, recentMax: RECENT_MAX,
+    recent: (await store.recentDeliveries(uid, 20)).map((d) => ({ workoutId: d.workoutId, state: d.state, reason: d.reason, handedAt: d.handedAt, updatedAt: d.updatedAt })),
+  };
 }

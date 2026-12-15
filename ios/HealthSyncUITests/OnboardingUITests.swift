@@ -184,8 +184,11 @@ final class OnboardingUITests: XCTestCase {
         waitForExpectations(timeout: 60)
         snapshot("04-Connected")
 
-        // Re-opening shows the connected state with Disconnect. The setup sheet closes itself 1.5 s after the check mark:
-        // tap the row once Home is in front again.
+        // Re-opening shows the connected state with Disconnect. The setup sheet closes itself 1.5 s after the check mark;
+        // Home's row already reads "Set up" behind the sheet, so wait for the sheet itself to go. On a busy CI Mac (two
+        // simulators on the laptop) the check mark, the 1.5 s pause and the closing animation took over 10 s (14 Dec
+        // 2026): the old 10 s wait for the row to become tappable ran out while the sheet was still closing.
+        XCTAssertTrue(app.buttons["openPlugin"].waitForNonExistence(timeout: 30), "the setup sheet closes itself")
         expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["provider.claude"])
         waitForExpectations(timeout: 10)
         app.buttons["provider.claude"].tap()

@@ -4,6 +4,8 @@
 #   bash setup.sh <TOKEN>
 # A second runner on the same Mac, so two jobs can run at once (its own folder ~/actions-runner-2, name krok-laptop-2):
 #   bash setup.sh <TOKEN> 2
+# A runner on another Mac: give it the next free number, e.g. bash setup.sh <TOKEN> 3 (name krok-laptop-3). Never run it
+# without a number on a second Mac: that would take over the first laptop's registration (krok-laptop).
 # Safe to run again (it replaces the earlier registration). Remove the second runner: bash setup.sh --remove 2
 # See docs/MAC_RUNNER.md.
 set -euo pipefail
@@ -40,11 +42,19 @@ grep -q 'brew shellenv' ~/.zprofile 2>/dev/null || echo 'eval "$(/opt/homebrew/b
 brew install xcodegen ruby@3.3
 
 say "iPhone simulators for $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$XCODE/Contents/Info.plist")"
-[[ -n "$SLOT" ]] && echo "Already installed with the first runner." || DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -downloadPlatform iOS
+# An extra runner may be on the same Mac (simulators already there) or on another Mac (none yet): check, don't assume.
+if DEVELOPER_DIR="$XCODE/Contents/Developer" xcrun simctl list runtimes 2>/dev/null | grep -q '^iOS'; then
+  echo "Already installed."
+else
+  DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -downloadPlatform iOS
+fi
 
-say "GitHub Actions runner $NAME"
+say "GitHub Actions runner $NAME${SLOT:- (the first runner; add a number such as 2 for another one)}"
 mkdir -p "$DIR" ~/krok-ci && cd "$DIR"
 if [[ -x ./svc.sh ]]; then ./svc.sh stop || true; ./svc.sh uninstall || true; fi
+# config.sh refuses to run over an earlier local registration ("already configured"); drop it here and let --replace
+# take over the same name on GitHub, so running this again really does repair a broken runner.
+rm -f .runner .runner_migrated .credentials .credentials_migrated .credentials_rsaparams
 VERSION=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'].lstrip('v'))")
 curl -fsSL -o runner.tar.gz "https://github.com/actions/runner/releases/download/v$VERSION/actions-runner-osx-arm64-$VERSION.tar.gz"
 tar xzf runner.tar.gz && rm runner.tar.gz

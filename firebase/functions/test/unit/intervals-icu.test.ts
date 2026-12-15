@@ -243,11 +243,11 @@ describe('Intervals.icu sign-in', () => {
     store: w.store, crypter: w.crypter, client: new IntervalsClient(w.api.fetch, 'https://intervals.test'), config, enqueueSync: async (u: string) => { enq.push(u); }, now: () => now,
   });
 
-  it('asks for calendar read access only, with PKCE and a single-use state', async () => {
+  it('asks to read the calendar and add activities, with PKCE and a single-use state', async () => {
     const w = world();
     const { url, verifier, start } = await begin(w);
     expect(url.origin + url.pathname).toBe('https://intervals.icu/oauth/authorize');
-    expect(Object.fromEntries(url.searchParams)).toMatchObject({ client_id: '42', scope: 'CALENDAR:READ', code_challenge_method: 'S256', redirect_uri: config.redirectUri });
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ client_id: '42', scope: 'CALENDAR:READ,ACTIVITY:WRITE', code_challenge_method: 'S256', redirect_uri: config.redirectUri });
     expect(url.searchParams.get('code_challenge')).toBe(createHash('sha256').update(verifier).digest('base64url'));
     expect(start.authorizeUrl).not.toContain(verifier);
     await expect(startIntervalsConnect({ store: w.store, config, hit: async () => true }, UID, false)).rejects.toMatchObject({ code: 'failed-precondition' });
@@ -287,6 +287,15 @@ describe('Intervals.icu sign-in', () => {
     expect(w.store.attempts.get(stateHash(b.state))!.error).toBe('wrong_scope');
     expect(w.api.revoked).toBe(true);
     expect(await w.store.getConnection(UID)).toBeNull();
+  });
+
+  it('accepts a sign-in that allows only one half, and keeps what was granted', async () => {
+    const w = world();
+    const b = await begin(w);
+    w.api.codes.set('code-3', b.verifier);
+    w.api.scope = 'ACTIVITY:WRITE';
+    expect(await intervalsCallback(cb(w), { state: b.state, code: 'code-3' })).toBe('krok-connect://intervals?status=ok');
+    expect(await intervalsStatus(w.store, UID, true)).toMatchObject({ connected: true, canSend: true, canReadPlan: false });
   });
 
   it('disconnects: hides and deletes the plans at once, then revokes the token', async () => {

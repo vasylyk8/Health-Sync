@@ -42,8 +42,9 @@ import { connectFinalSurge as connectFS, disconnectFinalSurge as disconnectFS, f
 import { syncUser } from './finalsurge/sync.js';
 import { IntervalsClient } from './intervals/client.js';
 import { FirestoreIntervalsStore } from './intervals/store.js';
-import { disconnectIntervals as disconnectICU, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, startIntervalsConnect as startICU } from './intervals/connect.js';
-import { revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
+import { disconnectIntervals as disconnectICU, intervalsBeforeDelete, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, setIntervalsSettings as setICUSettings, startIntervalsConnect as startICU } from './intervals/connect.js';
+import { relayIntervalsUpload } from './intervals/upload.js';
+import { revokeIntervalsToken, revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
 import { Concept2Client } from './concept2/client.js';
 import { FirestoreConcept2Store } from './concept2/store.js';
 import { concept2Callback as handleConcept2Callback, concept2ConnectResult as c2ConnectResult, concept2OfferedTo, concept2Status, disconnectConcept2 as disconnectC2, startConcept2Connect as startC2 } from './concept2/connect.js';
@@ -241,7 +242,12 @@ async function stravaBeforeDelete(uid: string): Promise<void> {
   await disconnectSV(store, uid, enqueueStravaRevoke);
   await store.deleteStates(uid);
 }
-const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete: stravaBeforeDelete }; };
+/** Account deletion: every provider that holds a token of the person revokes it before their data goes. */
+async function beforeDelete(uid: string): Promise<void> {
+  await stravaBeforeDelete(uid);
+  await intervalsBeforeDelete({ store: icuStore(), enqueueRevokeToken: (u, token) => getFunctions().taskQueue(INTERVALS_QUEUE).enqueue({ uid: u, token }) }, uid);
+}
+const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
 
 const FINAL_SURGE_QUEUE = `locations/${REGION}/functions/finalSurgeSyncTask`;
 const enqueueFinalSurge = (uid: string, delaySeconds = 0, id?: string) =>
@@ -477,6 +483,17 @@ export const intervalsConnectResult = onCall(callableOpts, wrap((req) => { const
 
 export const disconnectIntervals = onCall(callableOpts, wrap((req) => disconnectICU({ store: icuStore(), enqueueRevoke: (u) => enqueueIntervals(u) }, uidOf(req))));
 
+export const setIntervalsSettings = onCall(callableOpts, wrap((req) => setICUSettings(icuStore(), uidOf(req), req.data)));
+
+/** Sends one workout (a FIT file the phone built) to the person's Intervals.icu. Runs as the only identity that can decrypt its token. */
+export const intervalsUpload = onCall({ ...callableOpts, serviceAccount: INTERVALS_SA, memory: '1GiB', timeoutSeconds: 60, maxInstances: 10 }, wrap(async (req) => {
+  const d = deps();
+  return relayIntervalsUpload({
+    store: icuStore(), crypter: icuCrypter(), client: new IntervalsClient(), now: Date.now,
+    lookup: new SyncedWorkoutLookup((u) => ({ uid: u, meta: d.meta, data: d.data, now: Date.now, tz: 'UTC' })),
+  }, uidOf(req), req.data);
+}));
+
 /** Intervals.icu sends the browser here after the athlete approves or declines (hosting: /connect/intervals/callback). */
 export const intervalsCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -501,6 +518,12 @@ export const intervalsSyncTask = onTaskDispatched(
     const uid = (req.data as { uid?: unknown }).uid;
     if (typeof uid !== 'string' || !uid) return;
     const d = { store: icuStore(), crypter: new KmsCrypter(INTERVALS_KMS_KEY.value(), kmsToken, fetch, 'krok-intervals'), client: new IntervalsClient() };
+    const token = (req.data as { token?: unknown }).token;
+    if (typeof token === 'string') {
+      // Account deletion: the connection is already gone; revoke the token it handed over.
+      if ((await revokeIntervalsToken(d, uid, token, req.retryCount >= 2)) === 'retry') throw new Error('Intervals.icu revoke will be retried.');
+      return;
+    }
     const conn = await d.store.getConnection(uid);
     if (conn?.status === 'disconnecting') {
       if ((await revokeIntervalsUser(d, uid)) === 'retry') throw new Error('Intervals.icu revoke will be retried.');

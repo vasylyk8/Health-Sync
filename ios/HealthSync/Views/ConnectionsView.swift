@@ -115,6 +115,7 @@ struct ConnectionsView: View {
         default:
             Button {
                 model.reportAction(service.openAction)
+                if service.sheet == .intervals { model.intervalsOpenedFrom = service.id }
                 if let sheet = service.sheet { open = .service(sheet) }
             } label: {
                 ConnectionRow(tile: service.tile, name: service.name, line: line(service, state), control: control(state),
@@ -295,10 +296,8 @@ extension AIProvider {
 extension Service {
     /// Built services show their logo (owner, 15 Dec 2026); the ones not built yet keep the letter, so nothing suggests a
     /// connection that doesn't exist.
-    var tile: ConnectionRow.Tile {
-        guard sheet != nil, UIImage(named: "Logo-\(id)") != nil else { return .letter(name) }
-        return .logo("Logo-\(id)")
-    }
+    /// A service's two rows (data in and out) share its logo.
+    var tile: ConnectionRow.Tile { sheet == nil ? .letter(name) : .logo("Logo-\(id.hasSuffix("_out") ? String(id.dropLast(4)) : id)") }
 }
 
 /// A faint tint behind the glass cards, so the glass reads as glass on a light screen.

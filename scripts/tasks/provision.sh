@@ -131,7 +131,7 @@ echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$FS_KEY" > /tmp
 
 step "Intervals.icu: token key, sync identity and client secret (docs/INTERVALS.md)"
 # Same model as Final Surge: the runtime account may only encrypt access tokens; only krok-intervals-sync (which runs
-# nothing but intervalsSyncTask) may decrypt them. Failures warn and leave the feature unavailable, never break the deploy.
+# nothing but intervalsSyncTask and intervalsUpload) may decrypt them. Failures warn and leave the feature unavailable, never break the deploy.
 ICU_KEY=intervals-token
 gcloud kms keys describe "$ICU_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
   gcloud kms keys create "$ICU_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
@@ -151,6 +151,9 @@ icu_key_grant() { # member role
 icu_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
 icu_key_grant "serviceAccount:$ICU_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
 for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$ICU_SA" "$role"; done
+# Sending workouts checks each one against KROK's synced copy (data bucket), as Strava's push does.
+gcloud storage buckets add-iam-policy-binding "gs://$DATA" --member="serviceAccount:$ICU_SA" --role=roles/storage.objectViewer --quiet >/dev/null 2>&1 \
+  && echo "granted objectViewer on $DATA to $ICU_SA" || echo "::warning::could not let $ICU_SA read $DATA"
 for member in "serviceAccount:$ICU_SA" "serviceAccount:$DEPLOYER"; do
   gcloud iam service-accounts add-iam-policy-binding "$ICU_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
     && echo "granted roles/iam.serviceAccountUser on $ICU_SA to $member" || echo "::warning::could not let $member act as $ICU_SA: $(tail -1 /tmp/iam.err)"

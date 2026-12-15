@@ -68,7 +68,7 @@ targets:
         UIUserInterfaceStyle: Light
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIRequiredDeviceCapabilities: [healthkit]
-        NSHealthShareUsageDescription: "KROK reads your workouts from Apple Health, including heart rate, other measurements and GPS routes, plus daily and hourly summaries such as sleep, heart rate, steps and resting heart rate, so the AI assistants you connect (Claude, ChatGPT) can answer questions about your training and recovery. It also reads nutrition, cycle tracking and profile details if you track them; Apple Health lets you choose each type. Nothing is shared until you connect an assistant. If you connect Strava, KROK sends the new workouts you choose (with their route, heart rate and other measurements) to your Strava account."
+        NSHealthShareUsageDescription: "KROK reads your workouts from Apple Health, including heart rate, other measurements and GPS routes, plus daily and hourly summaries such as sleep, heart rate, steps and resting heart rate, so the AI assistants you connect (Claude, ChatGPT) can answer questions about your training and recovery. It also reads nutrition, cycle tracking and profile details if you track them; Apple Health lets you choose each type. Nothing is shared until you connect an assistant. If you connect Strava or Intervals.icu, KROK sends the new workouts you choose (with their route, heart rate and other measurements) to that account."
         NSHealthUpdateUsageDescription: "KROK never writes to Apple Health."
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [app.healthsync.sync, app.healthsync.refresh]

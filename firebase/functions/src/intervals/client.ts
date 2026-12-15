@@ -1,7 +1,9 @@
 /**
- * The few Intervals.icu API calls KROK makes, read-only towards the athlete's data (docs/INTERVALS.md):
+ * The few Intervals.icu API calls KROK makes (docs/INTERVALS.md):
  * - POST https://intervals.icu/api/oauth/token   (code + PKCE verifier + client secret -> access token, athlete id)
  * - GET  /api/v1/athlete/{id}/events?oldest&newest&category&resolve=true   (planned workouts and races)
+ * - POST /api/v1/athlete/0/activities   (one workout as a FIT file; ACTIVITY:WRITE)
+ * - GET  /api/v1/athlete/0/activities?oldest&newest&fields   (only around a workout being sent: is it already there?)
  * - DELETE /api/v1/disconnect-app   (revoke KROK's token)
  * Tokens never appear in errors or logs; error details are an HTTP status or fixed words only.
  */
@@ -12,7 +14,7 @@ export const CATEGORIES = ['WORKOUT', 'RACE_A', 'RACE_B', 'RACE_C'] as const;
 const USER_AGENT = 'KROK/1.0 (+https://krok-1d60a.web.app; support@2ndopinions.ai)';
 const TIMEOUT_MS = 20_000;
 
-export type IntervalsErrorCode = 'unauthorized' | 'forbidden' | 'rate_limited' | 'unavailable' | 'changed' | 'bad_grant';
+export type IntervalsErrorCode = 'unauthorized' | 'forbidden' | 'rate_limited' | 'unavailable' | 'changed' | 'bad_grant' | 'rejected';
 
 export class IntervalsError extends Error {
   constructor(readonly code: IntervalsErrorCode, message: string, readonly retryAfterMs?: number, readonly detail?: string) {
@@ -30,8 +32,26 @@ export function withoutVolatile(ev: Record<string, unknown>): Record<string, unk
   return Object.fromEntries(Object.entries(ev).filter(([k]) => !VOLATILE.has(k)));
 }
 
+/** An activity already on Intervals.icu near a workout KROK is about to send (only what the duplicate check needs). */
+export interface ExistingActivity {
+  /** Start, epoch ms (from start_date; null when only the local time is given). */
+  startMs: number | null;
+  /** Local start "YYYY-MM-DDTHH:MM:SS" as Intervals.icu gives it. */
+  startLocal: string | null;
+  /** Seconds; null for placeholders (activities from Strava come as stubs). */
+  elapsedS: number | null;
+  externalId: string | null;
+}
+
+/** Fields asked for in the duplicate check: nothing else is fetched. */
+export const AROUND_FIELDS = ['id', 'start_date', 'start_date_local', 'elapsed_time', 'moving_time', 'external_id'] as const;
+
+export interface UploadResult { created: boolean; activityId: string | null }
+
 export class IntervalsClient {
   calls = 0;
+  /** Lowest share of the app's daily request allowance left, as Intervals.icu reported it (X-RateLimit-*); null when not seen. */
+  dailyLeft: number | null = null;
   /** Events dropped because they had no id, date or known category (counted, never silently). */
   skipped = 0;
 
@@ -47,6 +67,7 @@ export class IntervalsClient {
     } catch {
       throw new IntervalsError('unavailable', 'Intervals.icu could not be reached.', undefined, 'network');
     }
+    this.noteRate(res.headers);
     if (res.status === 429) {
       const after = Number(res.headers.get('retry-after'));
       throw new IntervalsError('rate_limited', 'Intervals.icu asked KROK to slow down.', Number.isFinite(after) && after > 0 ? after * 1000 : undefined, 'HTTP 429');
@@ -56,6 +77,13 @@ export class IntervalsClient {
     if (res.status === 403) throw new IntervalsError('forbidden', 'Intervals.icu refused this request.', undefined, 'HTTP 403');
     if (res.status >= 500) throw new IntervalsError('unavailable', 'Intervals.icu is having trouble.', undefined, `HTTP ${res.status}`);
     return res;
+  }
+
+  private noteRate(h: Headers) {
+    // "X-RateLimit-Limit: <15m>,<daily>" and "X-RateLimit-Remaining: <15m>,<daily>".
+    const limit = Number((h.get('x-ratelimit-limit') ?? '').split(',')[1]);
+    const left = Number((h.get('x-ratelimit-remaining') ?? '').split(',')[1]);
+    if (limit > 0 && Number.isFinite(left)) this.dailyLeft = Math.min(this.dailyLeft ?? 1, Math.max(0, left) / limit);
   }
 
   /** Exchanges an authorization code (valid for 2 minutes) for the athlete's access token. */
@@ -90,6 +118,36 @@ export class IntervalsClient {
       if (ok) out.push(e as IntervalsEvent); else this.skipped++;
     }
     return out;
+  }
+
+  /**
+   * Uploads one workout (FIT). 201: a new activity; 200: Intervals.icu already had this exact file. A 4xx it refuses is
+   * "rejected" (not worth sending again); network errors and 5xx are "unavailable" (the file may have arrived).
+   */
+  async uploadActivity(token: string, fit: Uint8Array, o: { externalId: string }): Promise<UploadResult> {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(fit)], { type: 'application/octet-stream' }), 'workout.fit');
+    const qs = new URLSearchParams({ external_id: o.externalId });
+    const res = await this.request(`/api/v1/athlete/0/activities?${qs}`, { method: 'POST', body: form, auth: `Bearer ${token}` });
+    if (res.status >= 400) throw new IntervalsError('rejected', 'Intervals.icu did not accept the file.', undefined, `HTTP ${res.status}`);
+    const j = await res.json().catch(() => null) as { activities?: { id?: unknown }[] } | null;
+    const id = j?.activities?.[0]?.id;
+    return { created: res.status === 201, activityId: typeof id === 'string' || typeof id === 'number' ? String(id) : null };
+  }
+
+  /** The athlete's activities between two local dates (inclusive), only the fields the duplicate check needs. */
+  async activitiesAround(token: string, oldest: string, newest: string): Promise<ExistingActivity[]> {
+    const qs = new URLSearchParams({ oldest, newest: `${newest}T23:59:59`, fields: AROUND_FIELDS.join(',') });
+    const res = await this.request(`/api/v1/athlete/0/activities?${qs}`, { method: 'GET', auth: `Bearer ${token}` });
+    if (res.status >= 400) throw new IntervalsError('changed', 'Intervals.icu answered in an unexpected way.', undefined, `HTTP ${res.status}`);
+    const j = await res.json().catch(() => undefined);
+    if (!Array.isArray(j)) throw new IntervalsError('changed', 'Intervals.icu answered in an unexpected way.', undefined, 'activities: not a list');
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+    return j.filter((a) => a && typeof a === 'object').map((a: Record<string, unknown>) => {
+      const ms = typeof a.start_date === 'string' ? Date.parse(a.start_date) : NaN;
+      return { startMs: Number.isFinite(ms) ? ms : null, startLocal: str(a.start_date_local), elapsedS: num(a.elapsed_time) ?? num(a.moving_time), externalId: str(a.external_id) };
+    });
   }
 
   /** Revokes KROK's token at Intervals.icu. An already revoked token counts as done. */

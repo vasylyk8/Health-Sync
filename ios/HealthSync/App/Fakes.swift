@@ -91,7 +91,9 @@ final class FakeBackend: Backend, @unchecked Sendable {
     /// Intervals.icu (UI tests: `-intervals` offers it, `-intervalsConnected` starts connected). Signing in succeeds at once.
     var intervals: IntervalsStatus?
     static let intervalsConnected = IntervalsStatus(offered: true, connected: true, status: "ok", errorCode: nil,
-                                                    lastSyncAt: Date().timeIntervalSince1970 * 1000, planned: 8)
+                                                    lastSyncAt: Date().timeIntervalSince1970 * 1000, planned: 8, canReadPlan: true, canSend: true,
+                                                    connectedAt: Date().addingTimeInterval(-86_400).timeIntervalSince1970 * 1000, connVersion: 1,
+                                                    send: .defaults, recent: [], recentDays: 365, recentMax: 200)
     func startIntervalsConnect() async throws -> IntervalsConnectStart {
         lock.withLock { intervals = Self.intervalsConnected }
         // The app's own link: the model skips the browser sheet for it.
@@ -101,6 +103,30 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { IntervalsConnectResult(status: "ok", error: nil, intervals: intervals) }
     }
     func disconnectIntervals() async throws { lock.withLock { intervals = .notConnected } }
+    private(set) var intervalsUploads: [String] = []
+    /// What `intervalsUpload` answers (unit tests set it).
+    var intervalsAnswer: StravaUploadAnswer = .sent("processed")
+    func intervalsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        lock.withLock {
+            intervalsUploads.append(workoutId)
+            if case .sent(let state) = intervalsAnswer, var s = intervals {
+                let now = Date().timeIntervalSince1970 * 1000
+                var recent = s.recent ?? []
+                recent.removeAll { $0.workoutId == workoutId }
+                recent.insert(.init(workoutId: workoutId, state: state, reason: nil, handedAt: now, updatedAt: now), at: 0)
+                s.recent = recent
+                intervals = s
+            }
+            return intervalsAnswer
+        }
+    }
+    func setIntervalsSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        try lock.withLock {
+            guard var s = intervals, s.connected else { throw BackendError.badResponse }
+            s.send = settings
+            intervals = s
+        }
+    }
 
     /// Concept2 Logbook (UI tests: `-concept2` offers it, `-concept2Connected` starts connected). Signing in succeeds at once.
     var concept2: Concept2Status?

@@ -214,6 +214,14 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         try StravaUploadAnswer.parse(await call("stravaUpload", ["workoutId": workoutId, "connGen": connGen, "startHint": startHint, "fitGzip": fitGzip, "manual": manual, "again": again]))
     }
 
+    func intervalsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        try StravaUploadAnswer.parse(await call("intervalsUpload", ["workoutId": workoutId, "connVersion": connVersion, "startHint": startHint, "fitGzip": fitGzip, "manual": manual, "again": again]))
+    }
+
+    func setIntervalsSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        _ = try await call("setIntervalsSettings", ["mode": settings.mode, "types": settings.types])
+    }
+
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {
         guard let data else { throw BackendError.badResponse }
         return try JSONDecoder().decode(FinalSurgeStatus.self, from: JSONSerialization.data(withJSONObject: data))
