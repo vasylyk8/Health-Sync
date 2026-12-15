@@ -33,7 +33,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 2 | [WHOOP](whoop.md) | ask in writing (Dashboard Support page only) whether sending a user's data to their own AI assistant is allowed (terms §4.2), then apply; developers need a WHOOP membership | Applied: support pointed to App Approval (needs a WHOOP device) |
 | 3 | [Oura](oura.md) | ask in writing whether KROK may relay API data to the user's assistant (terms allow AI only through Oura's MCP server) | Applied: written agreement requested; member support couldn't confirm (blocked until Oura agrees) |
 | 4 | [Suunto](suunto.md) | apply to the partner program; ask about AI use | Applied |
-| 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started |
+| 5 | [Intervals.icu](intervals-icu.md) | chase the pending app approval (scopes are asked at sign-in, so `ACTIVITY:WRITE` and `WELLNESS:READ` need no registration change) | Approved: OAuth app (13 Dec 2026); built behind the flag (PR #240), not launched |
 | 6 | [Hevy](hevy.md) | ask for written approval of continuous sync and AI use, then create the OAuth app (needs Hevy Pro) | Applied |
 | 7 | [Final Surge](final-surge.md) | wait for Final Surge's answer to the partner request | Read: live (web login). Partner request sent |
 | 8 | [TrainingPeaks](trainingpeaks.md) | wait for TrainingPeaks' answer (it says it isn't taking new partners right now) | Applied |
@@ -59,7 +59,7 @@ Order approved by the owner on 14 Dec 2026. Items 0 and 1 come before any other 
 |---|---|---|---|---|---|---|
 | 0 | Foundation: storage and duplicates for other sources | In | Done (PR #239, 15 Dec 2026); [plan](plans/foundation.md) | — | shared data model, server ingest, AI tools | See §2a. Required before Polar, Concept2, Lyfta and every step-3 data-in build |
 | 1 | [Connections screen and new home](connections-hub.md) | App | Live: `CONNECTIONS_ENABLED` on for everyone (15 Dec 2026) | — | Connections screen | one place for every service; every later integration plugs into it |
-| 2 | [Intervals.icu](intervals-icu.md) | In + out | Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: not started | Connections screen | send queue | build push behind the flag; launch read and push together |
+| 2 | [Intervals.icu](intervals-icu.md) | In + out | Built behind the flag (PR #240, 15 Dec 2026): read and push, not launched; turning it on is the owner's | Connections screen | send queue | build push behind the flag; launch read and push together |
 | 3 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | — | AI tools, sync engine | started by asking the AI (approved design); KROK's first write tool |
 | 4 | [Polar](polar.md) | In | Not started | Foundation, Connections screen | shared data model, AI tools | after the foundation |
 | 5 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | Foundation, Connections screen | — | moved up from step 3 (owner, 14 Dec 2026); after the foundation |

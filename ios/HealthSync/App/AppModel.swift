@@ -69,6 +69,11 @@ final class AppModel: ObservableObject {
     private let stravaStore: StravaPushStore
     /// Sends new workouts to Strava (set at the end of init; nil only while init runs).
     private(set) var stravaPush: StravaPush?
+    private let intervalsStore: StravaPushStore
+    /// The same queue for Intervals.icu (docs/integrations/plans/intervals-icu.md): its own store, settings and records.
+    private(set) var intervalsPush: StravaPush?
+    /// Every destination's queue, in the order they run (the server checks each one against KROK's synced copy).
+    private var pushes: [StravaPush] { [stravaPush, intervalsPush].compactMap { $0 } }
     /// Data categories switched on (core is always on).
     @Published private(set) var enabledCategories: Set<String> = ["core"]
     private var started = false
@@ -147,10 +152,11 @@ final class AppModel: ObservableObject {
     private var goals: RaceGoalStore { RaceGoalStore(defaults: defaults) }
 
     init(backend: Backend, source: HealthSource, outbox: Outbox, scope: SyncScope, telemetry: Telemetry, defaults: UserDefaults = .standard,
-         stravaHealth: StravaHealth? = nil, stravaStore: StravaPushStore? = nil) {
+         stravaHealth: StravaHealth? = nil, stravaStore: StravaPushStore? = nil, intervalsStore: StravaPushStore? = nil) {
         self.backend = backend
         self.stravaHealth = stravaHealth ?? NoStravaHealth()
         self.stravaStore = stravaStore ?? MemoryStravaPushStore()
+        self.intervalsStore = intervalsStore ?? MemoryStravaPushStore()
         self.source = source
         self.outbox = outbox
         self.scope = scope
@@ -196,6 +202,7 @@ final class AppModel: ObservableObject {
                                     await StravaNotice.ask(type: type)
                                     await self?.refreshStravaItems()
                                 })
+        intervalsPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.intervalsStore, destination: .intervals(backend))
     }
 
     /// The first sync only makes progress while the phone is unlocked (HealthKit data is unreadable
@@ -515,12 +522,12 @@ final class AppModel: ObservableObject {
         observing = true
         let engine = self.engine
         let reminders = workoutRemindersEnabled
-        let push = stravaPush
+        let pushes = self.pushes
         source.observeWorkouts { done in
             Task {
                 try? await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(20))
                 // After the sync, so the server already has the workout it checks the file against.
-                await push?.run(deadline: Date().addingTimeInterval(15))
+                for push in pushes { await push.run(deadline: Date().addingTimeInterval(15)) }
                 if reminders {
                     await WorkoutReminder.check(store: HKHealthStore(), defaults: .standard, assistant: UserDefaults.standard.string(forKey: WorkoutReminder.assistantKey))
                 }
@@ -528,12 +535,12 @@ final class AppModel: ObservableObject {
             }
         }
         observeOtherData()
-        if stravaStore.load().config != nil { observeStravaRoutes() }
+        if stravaStore.load().config != nil || intervalsStore.load().config != nil { observeStravaRoutes() }
         // Apple Health can be read again once the phone is unlocked: catch up on a workout that ended while it was locked.
         NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { _ in
             Task {
                 try? await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(20))
-                await push?.run(deadline: Date().addingTimeInterval(15))
+                for push in pushes { await push.run(deadline: Date().addingTimeInterval(15)) }
             }
         }
     }
@@ -715,7 +722,7 @@ final class AppModel: ObservableObject {
         guard !benchmarkRunning, !isReviewDemo else { return }
         scheduleBackgroundRefresh()
         try? await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(25))
-        await stravaPush?.run(deadline: Date().addingTimeInterval(15))
+        for push in pushes { await push.run(deadline: Date().addingTimeInterval(15)) }
     }
 
     func scheduleBackgroundSyncIfNeeded() {
@@ -733,6 +740,7 @@ final class AppModel: ObservableObject {
         guard let s = try? await backend.status() else { return }
         status = s
         await applyStravaStatus()
+        await applyIntervalsStatus()
         noteConnections(seed: true)
         // The workout reminder runs in background wake-ups without the model: it reads which assistant to name from here.
         let names = providers.filter { s.setUp[$0.id] == true }.map(\.name)
@@ -921,7 +929,10 @@ final class AppModel: ObservableObject {
     }
 
     func connectionState(_ service: Service) -> ConnectionState {
-        ServiceCatalog.state(of: service, snapshot: service.sheet.flatMap(snapshot), requested: requestedServices.contains(service.id))
+        var snap = service.sheet.flatMap(snapshot)
+        // One Intervals.icu sign-in covers both rows; a half the person didn't allow on Intervals.icu's page needs a new sign-in.
+        if intervalsHalfMissing(service.id) { snap?.needsReconnect = true }
+        return ServiceCatalog.state(of: service, snapshot: snap, requested: requestedServices.contains(service.id))
     }
 
     /// Built services that are on, in catalog order (the small logos on Home's Connections button).
@@ -947,7 +958,7 @@ final class AppModel: ObservableObject {
         var on = Set<String>(), off = Set<String>()
         for service in ServiceCatalog.all {
             guard let snap = service.sheet.flatMap(snapshot) else { continue }
-            if snap.connected { on.insert(service.id) } else { off.insert(service.id) }
+            if snap.connected && !intervalsHalfMissing(service.id) { on.insert(service.id) } else { off.insert(service.id) }
         }
         for p in providers {
             if isSetUp(p) { on.insert(p.id) } else if status.registered { off.insert(p.id) }
@@ -960,6 +971,13 @@ final class AppModel: ObservableObject {
         for id in on.subtracting(seen).sorted() { reportAction("connected_" + id) }
         let next = seen.subtracting(off).union(on)
         if next != seen { defaults.set(next.sorted(), forKey: Self.seenConnectedKey) }
+    }
+
+    /// One Intervals.icu sign-in covers two Connections rows: true for the row whose half the person didn't allow on
+    /// Intervals.icu's page (plan for "intervals", sending for "intervals_out"). That row isn't connected yet.
+    private func intervalsHalfMissing(_ id: String) -> Bool {
+        guard let icu = intervals, icu.connected else { return false }
+        return (id == "intervals_out" && !icu.sends) || (id == "intervals" && !icu.readsPlan)
     }
 
     /// Assistants set up for this account, in the app's usual order.
@@ -1080,6 +1098,8 @@ final class AppModel: ObservableObject {
     /// The app's own link the server sends the browser back to after Intervals.icu's sign-in page.
     static let intervalsScheme = "krok-connect"
     @Published var showIntervals = false
+    /// Which Connections row opened the sheet ("intervals" or "intervals_out"), for the connecting funnel.
+    var intervalsOpenedFrom = "intervals"
     var intervals: IntervalsStatus? { status.intervals }
     /// The Home chip shows only when the server offers Intervals.icu to this account (owner first, then everyone).
     var intervalsOffered: Bool { intervals?.offered == true || intervals?.connected == true }
@@ -1088,7 +1108,8 @@ final class AppModel: ObservableObject {
     /// The token stays on the server; only "ok", "denied" or "error" reaches the phone.
     func connectIntervals() async {
         reportAction("intervals_connect")
-        reportStarted("intervals")
+        // One sign-in, two Connections rows: the funnel counts the row the person came from.
+        if intervalsOpenedFrom == "intervals_out" { reportStarted("intervals_out") } else { reportStarted("intervals") }
         busy = true
         defer { busy = false }
         var result = "error"
@@ -1110,6 +1131,7 @@ final class AppModel: ObservableObject {
         if result == "ok" { telemetry.event("intervals_connected", [:]) }
         await refreshStatus()
         if let message = Copy.Intervals.connectMessage(result) { errorMessage = message }
+        if result == "ok" { await runStravaPush() }
     }
 
     func disconnectIntervals() async {
@@ -1120,8 +1142,75 @@ final class AppModel: ObservableObject {
             try await backend.disconnectIntervals()
             status.intervals = .notConnected
             telemetry.event("intervals_disconnected", [:])
+            intervalsRecent = []
+            await applyIntervalsStatus()
         } catch {
             errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Sending workouts to Intervals.icu (the Strava queue's second destination)
+
+    @Published private(set) var intervalsRecent: [StravaRecentRow] = []
+    @Published private(set) var intervalsRecentLoading = false
+    @Published private(set) var intervalsSending: Set<String> = []
+    private var intervalsSettingsSeq = 0
+    var intervalsSend: IntervalsStatus.SendSettings { intervals?.send ?? .defaults }
+    var intervalsRecentDays: Int { StravaPush.recentDays(intervals?.recentDays) }
+    var intervalsRecentMax: Int { StravaPush.recentMax(intervals?.recentMax) }
+
+    /// Hands the server's view of the connection to the Intervals.icu queue. Without the sending permission nothing is sent.
+    private func applyIntervalsStatus() async {
+        guard let push = intervalsPush else { return }
+        var config: StravaPushConfig?
+        if let s = status.intervals, s.connected, let version = s.connVersion, let at = s.connectedAt {
+            let send = s.send ?? .defaults
+            config = StravaPushConfig(connGen: version, connectedAtMs: Int64(at), mode: send.mode, types: send.types, insightsOn: false,
+                                      needsReconnect: s.needsReconnect || !s.sends, recentDays: s.recentDays, recentMax: s.recentMax)
+        }
+        await push.update(config: config)
+        if config != nil { observeStravaRoutes() }
+    }
+
+    func loadIntervalsRecent() async {
+        guard let push = intervalsPush else { return }
+        intervalsRecentLoading = true
+        defer { intervalsRecentLoading = false }
+        intervalsRecent = await push.recentWorkouts()
+    }
+
+    /// Sync on a row of "Recent workouts", or "Sync again" on a synced one.
+    func syncIntervalsWorkout(_ w: StravaWorkout, again: Bool = false) async {
+        guard let push = intervalsPush, !intervalsSending.contains(w.id) else { return }
+        intervalsSending.insert(w.id)
+        await push.sendNow(w, again: again)
+        await refreshStatus()
+        intervalsRecent = await push.recentWorkouts()
+        intervalsSending.remove(w.id)
+    }
+
+    func intervalsRowStatus(_ row: StravaRecentRow) -> StravaRowStatus {
+        let delivery = intervals?.recent?.first { $0.workoutId == row.id }?.state
+        return StravaRowStatus.of(row, delivery: delivery, sending: intervalsSending.contains(row.id))
+    }
+
+    /// Returns false when the server refused the change (the message is in `errorMessage`).
+    @discardableResult
+    func setIntervalsSend(_ next: IntervalsStatus.SendSettings) async -> Bool {
+        guard next != intervalsSend else { return true }
+        let previous = intervalsSend
+        status.intervals?.send = next
+        intervalsSettingsSeq += 1
+        let seq = intervalsSettingsSeq
+        do {
+            try await backend.setIntervalsSettings(next)
+            guard seq == intervalsSettingsSeq else { return true }
+            await refreshStatus()
+            return true
+        } catch {
+            if seq == intervalsSettingsSeq { status.intervals?.send = previous }
+            errorMessage = friendly(error)
+            return false
         }
     }
 
@@ -1191,7 +1280,12 @@ final class AppModel: ObservableObject {
         stravaItems = []
         stravaRecent = []
         stravaPendingTypes = []
-        Task { await push?.update(config: nil) }
+        intervalsRecent = []
+        let icu = intervalsPush
+        Task {
+            await push?.update(config: nil)
+            await icu?.update(config: nil)
+        }
     }
 
     func refreshStravaItems() async {
@@ -1200,19 +1294,21 @@ final class AppModel: ObservableObject {
         stravaPendingTypes = await push.pendingTypes()
     }
 
+    /// Runs every destination's queue (Strava, Intervals.icu).
     func runStravaPush(seconds: TimeInterval = 20) async {
-        guard let push = stravaPush, phase != .welcome, !isReviewDemo, !benchmarkRunning else { return }
-        await push.run(deadline: Date().addingTimeInterval(seconds))
+        guard phase != .welcome, !isReviewDemo, !benchmarkRunning else { return }
+        for push in pushes { await push.run(deadline: Date().addingTimeInterval(seconds)) }
         await refreshStravaItems()
     }
 
     /// Apple Health often saves the GPS route a little after the workout: wake up for it too.
     private func observeStravaRoutes() {
-        guard !observingRoutes, !isReviewDemo, phase != .welcome, let push = stravaPush else { return }
+        guard !observingRoutes, !isReviewDemo, phase != .welcome else { return }
+        let pushes = self.pushes
         observingRoutes = true
         stravaHealth.observeRoutes { done in
             Task {
-                await push.run(deadline: Date().addingTimeInterval(20))
+                for push in pushes { await push.run(deadline: Date().addingTimeInterval(20)) }
                 done()
             }
         }

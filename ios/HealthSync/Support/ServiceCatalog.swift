@@ -85,7 +85,7 @@ enum ServiceCatalog {
         Service(id: "strava", name: "Strava", section: .dataOut, sheet: .strava, role: Copy.Connections.sendsWorkouts, limitation: Copy.Connections.sendsWorkouts),
         Service(id: "final_surge_out", name: "Final Surge", section: .dataOut),
         Service(id: "trainingpeaks_out", name: "TrainingPeaks", section: .dataOut),
-        Service(id: "intervals_out", name: "Intervals.icu", section: .dataOut),
+        Service(id: "intervals_out", name: "Intervals.icu", section: .dataOut, sheet: .intervals, role: Copy.Connections.sendsWorkouts, limitation: Copy.Connections.noStrengthSets),
         Service(id: "suunto_out", name: "Suunto", section: .dataOut),
         Service(id: "coros", name: "COROS", section: .dataOut),
         Service(id: "runalyze_out", name: "Runalyze", section: .dataOut),

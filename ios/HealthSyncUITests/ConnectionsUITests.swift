@@ -42,8 +42,9 @@ final class ConnectionsUITests: XCTestCase {
         openConnections(app)
         row(app, "connection.intervals").tap()
         XCTAssertTrue(app.buttons["intervalsConnect"].waitForExistence(timeout: 10))
-        app.buttons["intervalsConnect"].tap()
-        XCTAssertTrue(app.buttons["intervalsDisconnect"].waitForExistence(timeout: 10))
+        row(app, "intervalsConnect").tap()
+        // Connected: the plan's status sits at the top (Disconnect is further down, under the send settings).
+        XCTAssertTrue(app.descendants(matching: .any)["intervalsStatus"].firstMatch.waitForExistence(timeout: 10))
         app.buttons["intervalsDone"].tap()
         // Back on Connections, Intervals.icu is on (it moves to the top of Data in).
         XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 5))

@@ -1,5 +1,5 @@
 import type { PlannedWorkoutDoc, SyncGuard } from '../../src/finalsurge/store.js';
-import type { ConnectAttempt, AttemptStatus, IntervalsConnection, IntervalsStore } from '../../src/intervals/store.js';
+import { claimable, type ConnectAttempt, type AttemptStatus, type DeliveryState, type IcuDelivery, type IntervalsConnection, type IntervalsStore, type SendSettings } from '../../src/intervals/store.js';
 import { providerOf } from '../../src/plans/source.js';
 import type { MemoryPlanStore } from './finalsurge.js';
 
@@ -7,6 +7,7 @@ import type { MemoryPlanStore } from './finalsurge.js';
 export class MemoryIntervalsStore implements IntervalsStore {
   conns = new Map<string, IntervalsConnection>();
   attempts = new Map<string, ConnectAttempt>();
+  deliveries = new Map<string, IcuDelivery>(); // `${uid}/${workoutId}`
   beforeWrite?: () => void;
   constructor(readonly fs: MemoryPlanStore) {}
 
@@ -31,9 +32,11 @@ export class MemoryIntervalsStore implements IntervalsStore {
     if (!u || u.deleting) return null;
     const prev = this.conns.get(uid);
     const connVersion = (prev?.connVersion ?? 0) + 1;
+    const same = prev?.athleteId === init.athleteId && prev.status !== 'disconnecting';
     this.conns.set(uid, { provider: 'intervals', connVersion, token: init.token, athleteId: init.athleteId, scope: init.scope, status: 'syncing', errorCode: null,
-      connectedAt: now, lastSyncAt: null, lastAttemptAt: null, initialDone: false, notBefore: 0, failures: 0, leaseUntil: 0, planned: 0, readFrom: null, readTo: null });
-    if (!(prev?.athleteId === init.athleteId && prev.status !== 'disconnecting')) this.fs.deleteProvider(uid, 'intervals');
+      connectedAt: now, lastSyncAt: null, lastAttemptAt: null, initialDone: false, notBefore: 0, failures: 0, leaseUntil: 0, planned: 0, readFrom: null, readTo: null,
+      ...(same && prev?.send ? { send: prev.send } : {}) });
+    if (!same) this.fs.deleteProvider(uid, 'intervals');
     return { guard: { uid, generation: u.generation, connVersion } };
   }
   async beginDisconnect(uid: string, now: number) {
@@ -45,7 +48,10 @@ export class MemoryIntervalsStore implements IntervalsStore {
   }
   async finishDisconnect(uid: string, connVersion: number) {
     const c = this.conns.get(uid);
-    if (c && c.status === 'disconnecting' && c.connVersion === connVersion) this.conns.delete(uid);
+    if (c && c.status === 'disconnecting' && c.connVersion === connVersion) {
+      this.conns.delete(uid);
+      for (const k of [...this.deliveries.keys()]) if (k.startsWith(`${uid}/`)) this.deliveries.delete(k);
+    }
   }
   async lease(uid: string, now: number, ms: number) {
     const u = this.fs.users.get(uid), c = this.conns.get(uid);
@@ -72,6 +78,42 @@ export class MemoryIntervalsStore implements IntervalsStore {
   async dueConnections(now: number, limit: number) {
     return [...this.conns.entries()].filter(([, c]) => c.notBefore <= now && c.status !== 'reconnect' && !c.sample && c.leaseUntil <= now).map(([uid]) => uid).slice(0, limit);
   }
+  async current(uid: string) {
+    const u = this.fs.users.get(uid), c = this.conns.get(uid);
+    if (!u || u.deleting || !c) return null;
+    return { guard: { uid, generation: u.generation, connVersion: c.connVersion }, conn: structuredClone(c) };
+  }
+  async setSendSettings(uid: string, send: SendSettings) {
+    const c = this.conns.get(uid);
+    if (!c || c.status === 'disconnecting') return false;
+    c.send = structuredClone(send);
+    return true;
+  }
+  async getDelivery(uid: string, workoutId: string) { const d = this.deliveries.get(`${uid}/${workoutId}`); return d ? structuredClone(d) : null; }
+  async claimDelivery(g: SyncGuard, d: IcuDelivery, replace: ReadonlySet<DeliveryState>, staleMs: number) {
+    this.beforeWrite?.();
+    if (!this.ok(g)) return null;
+    const existing = this.deliveries.get(`${g.uid}/${d.workoutId}`) ?? null;
+    if (!claimable(existing, d, replace, staleMs)) return { claimed: false as const, existing: structuredClone(existing!) };
+    this.deliveries.set(`${g.uid}/${d.workoutId}`, structuredClone(d));
+    return { claimed: true as const };
+  }
+  async releaseDelivery(g: SyncGuard, workoutId: string) {
+    const d = this.deliveries.get(`${g.uid}/${workoutId}`);
+    if (!this.ok(g) || d?.state !== 'claimed') return false;
+    this.deliveries.delete(`${g.uid}/${workoutId}`);
+    return true;
+  }
+  async recentDeliveries(uid: string, limit: number) {
+    return [...this.deliveries.entries()].filter(([k]) => k.startsWith(`${uid}/`)).map(([, d]) => structuredClone(d)).sort((a, b) => b.claimedAt - a.claimedAt).slice(0, limit);
+  }
+  async updateDelivery(g: SyncGuard, workoutId: string, patch: Partial<IcuDelivery>) {
+    this.beforeWrite?.();
+    const d = this.deliveries.get(`${g.uid}/${workoutId}`);
+    if (!this.ok(g) || !d) return false;
+    Object.assign(d, patch);
+    return true;
+  }
 }
 
 /**
@@ -89,6 +131,14 @@ export class FakeIntervals {
   calls: string[] = [];
   failNext = new Map<string, { status: number; headers?: Record<string, string>; body?: string }>();
   lastQuery: URLSearchParams | null = null;
+  /** Activities on the account (the duplicate check reads them; uploads add to them). */
+  activities: Record<string, unknown>[] = [];
+  /** Uploaded files, with the query they came with. */
+  uploads: { bytes: number; query: URLSearchParams }[] = [];
+  /** Headers sent with every API answer (e.g. X-RateLimit-*). */
+  headers: Record<string, string> = {};
+  /** Hashes of files already uploaded (Intervals.icu answers 200 for an identical file). */
+  private seen = new Set<string>();
 
   fetch: typeof fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -96,7 +146,7 @@ export class FakeIntervals {
     this.calls.push(`${method} ${url.pathname}`);
     const forced = this.failNext.get(url.pathname);
     if (forced) { this.failNext.delete(url.pathname); return new Response(forced.body ?? '{}', { status: forced.status, headers: forced.headers }); }
-    const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
+    const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json', ...this.headers } });
     if (url.pathname === '/api/oauth/token') {
       const body = new URLSearchParams(String(init?.body));
       const code = body.get('code') ?? '';
@@ -107,6 +157,23 @@ export class FakeIntervals {
     const auth = (init?.headers as Record<string, string>)?.Authorization ?? '';
     if (auth !== `Bearer ${this.token}` || this.revoked) return json({ status: 401, error: 'Unauthorized' }, 401);
     if (url.pathname === '/api/v1/disconnect-app' && method === 'DELETE') { this.revoked = true; return json({}); }
+    if (url.pathname === '/api/v1/athlete/0/activities' && method === 'GET') {
+      this.lastQuery = url.searchParams;
+      const oldest = url.searchParams.get('oldest')!, newest = url.searchParams.get('newest')!.slice(0, 10);
+      const fields = (url.searchParams.get('fields') ?? '').split(',');
+      return json(this.activities.filter((a) => { const d = String(a.start_date_local ?? '').slice(0, 10); return d >= oldest && d <= newest; })
+        .map((a) => Object.fromEntries(Object.entries(a).filter(([k]) => fields.includes(k)))));
+    }
+    if (url.pathname === '/api/v1/athlete/0/activities' && method === 'POST') {
+      const file = (init?.body as FormData).get('file') as Blob;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      this.uploads.push({ bytes: bytes.length, query: url.searchParams });
+      const hash = Buffer.from(bytes).toString('base64');
+      if (this.seen.has(hash)) return json({ icu_athlete_id: this.athleteId, id: 'dup', activities: [{ icu_athlete_id: this.athleteId, id: 'i1' }] }, 200);
+      this.seen.add(hash);
+      const id = `i${this.uploads.length}`;
+      return json({ icu_athlete_id: this.athleteId, id, activities: [{ icu_athlete_id: this.athleteId, id }] }, 201);
+    }
     const m = /^\/api\/v1\/athlete\/([^/]+)\/events$/.exec(url.pathname);
     if (m) {
       if (m[1] !== this.athleteId) return json({}, 404);

@@ -11,7 +11,7 @@ Without gh it says "in-progress list unavailable" and shows the rest.
 Status words (start of the Status cell, README §1 key):
   ✅ done      Done, Live (Step 1: also an approved application, or none needed)
   🔨 building  an open PR for the part (Steps 2-4), or Building
-  ⏳ waiting   Owner to apply, Applied, Approved-but-waiting wording (requested, sent, waitlist, redirected), Works as/via
+  ⏳ waiting   Owner to apply, Applied, Built (behind a flag the owner turns on), Approved-but-waiting wording (requested, sent, waitlist, redirected), Works as/via
   ⬜ not started  Not started, Not listed, Approved in Steps 2-4 (ready to build, nobody on it), anything else ours to do
   ❌ blocked   Blocked, Declined (reason: the text after it)
 
@@ -82,6 +82,11 @@ def matches(wanted: str, name: str) -> bool:
     return name.lower().startswith(wanted.lower())
 
 
+def merged(row) -> bool:
+    """Its code is on main: done, live, or built behind a flag that isn't on yet."""
+    return row["kind"] == "done" or row["status"].lower().startswith("built")
+
+
 def open_prs():
     """Open PR (number, title) pairs, or None when gh is missing or fails."""
     if not shutil.which("gh"):
@@ -105,7 +110,7 @@ def classify(step: int, status: str):
         return "building"
     if s.startswith(("not started", "not listed")) or (step > 1 and s.startswith("approved")):
         return "todo"
-    if s.startswith(("owner to apply", "applied", "works", "redirected", "oauth app created")) or \
+    if s.startswith(("owner to apply", "applied", "works", "redirected", "oauth app created", "built")) or \
             re.search(r"sent|requested|waitlist|waiting", s):
         return "waiting"
     return "todo"
@@ -137,7 +142,7 @@ def build_rows(prs):
     for r in builds:
         if r["kind"] != "todo":
             continue
-        unmet = [n for n in r["needs"] if not any(matches(n, o["name"]) and o["kind"] == "done" for o in builds)]
+        unmet = [n for n in r["needs"] if not any(matches(n, o["name"]) and merged(o) for o in builds)]
         clash = [o["name"] for o in builds if o is not r and o["kind"] == "building"
                  and set(o["touches"]) & set(r["touches"])]
         r["waits"] = unmet + [c for c in clash if c not in unmet]
