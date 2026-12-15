@@ -92,7 +92,8 @@ private struct ScaledSystemFont: ViewModifier {
 /// KROK's text styles (owner, 14 Dec 2026: "consistent, not fragmented"). Every screen uses only these, in regular or
 /// semibold, in Theme.ink or Theme.muted (orange or red only for a warning). Exceptions are artwork: the Welcome tagline
 /// (displayText) and the big numbers on the medal and metric.
-///   titleText    28  Home question, screen and sheet titles
+///   promptText   34  the Home prompt only
+///   titleText    28  screen and sheet titles
 ///   bodyText     17  names, body text; semibold for buttons
 ///   smallText    15  values on the right of a row, explanations, small buttons
 ///   captionText  13  status line, the grey line under a row, section labels (capitals, semibold)
@@ -112,7 +113,12 @@ extension View {
         modifier(ScaledSystemFont(size: 17, weight: weight, style: .body))
     }
 
-    /// 28 pt semibold: the Home question, screen and sheet titles.
+    /// 34 pt semibold: the Home prompt only (owner, 15 Dec 2026: bigger, the hero of Home).
+    func promptText() -> some View {
+        modifier(ScaledSystemFont(size: 34, weight: .semibold, style: .largeTitle))
+    }
+
+    /// 28 pt semibold: screen and sheet titles.
     func titleText() -> some View {
         modifier(ScaledSystemFont(size: 28, weight: .semibold, style: .title))
     }
@@ -122,7 +128,7 @@ extension View {
         modifier(ScaledSystemFont(size: 44, weight: .semibold, style: .largeTitle))
     }
 
-    /// A section label: small capitals in grey ("AI ASSISTANTS", "TRY ASKING CLAUDE").
+    /// A section label: small capitals in grey ("AI ASSISTANTS", "TRY ASKING").
     func sectionLabel() -> some View {
         captionText(.semibold).textCase(.uppercase).tracking(0.3).foregroundStyle(Theme.muted).accessibilityAddTraits(.isHeader)
     }

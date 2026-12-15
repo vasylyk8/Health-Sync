@@ -970,9 +970,10 @@ final class AppModel: ObservableObject {
     static let copiedQuestionsKey = "tryAsking.copied"
     /// Questions this phone copied: they move to the back so Home offers something new.
     @Published private(set) var copiedQuestions: Set<String> = []
-    /// The copied questions Home orders by. Updated when Home picks again (opening the app, a finished check), not on the
-    /// tap itself, so a question never changes under the person's finger right after they copy it.
+    /// The copied questions Home orders by. Updated only when Home picks again: a new day or a new workout. Not on the
+    /// tap, a refresh or coming back from the AI, so the copied prompt stays on screen (owner, 15 Dec 2026).
     @Published private(set) var askOrderCopied: Set<String> = []
+    private var askPickedDay: Date?
     /// Workout types of the last 90 days and the newest workout, read from Apple Health on the phone (never sent).
     @Published private(set) var recentWorkoutKinds: Set<TryAskingSignals.Kind> = []
     @Published private(set) var lastWorkout: TryAskingSignals.LastWorkout?
@@ -992,9 +993,13 @@ final class AppModel: ObservableObject {
         await TryAsking.readWorkouts(store: HKHealthStore())
     }
 
-    func refreshAskWorkouts() async {
-        askOrderCopied = copiedQuestions
+    func refreshAskWorkouts(now: Date = Date()) async {
         let r = await askWorkoutsReader()
+        let day = Calendar.current.startOfDay(for: now)
+        if askPickedDay != day || r.last != lastWorkout || r.kinds != recentWorkoutKinds {
+            askOrderCopied = copiedQuestions
+            askPickedDay = day
+        }
         recentWorkoutKinds = r.kinds
         lastWorkout = r.last
     }
@@ -1585,6 +1590,7 @@ final class AppModel: ObservableObject {
         defaults.removeObject(forKey: Self.copiedQuestionsKey)
         copiedQuestions = []
         askOrderCopied = []
+        askPickedDay = nil
         defaults.removeObject(forKey: Self.seenConnectedKey)
         insightsAskedThisLaunch = false
         showInsightsAsk = false

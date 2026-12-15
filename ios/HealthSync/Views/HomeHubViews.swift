@@ -102,8 +102,10 @@ struct HomeStatusLine: View {
     }
 }
 
-/// The hero: a question picked for this person (TryAsking.pick), big and bold, with a copy icon. Swipe sideways for the
-/// next one; the dots show which. Before an AI is connected it is a preview: no copy icon.
+/// The hero: a prompt picked for this person (TryAsking.pick), big and bold. Under it, on one line, "Copy prompt" and the
+/// dots; swipe sideways for the next one. After copying, the button turns into "Open Claude ↗" (several AIs: one link
+/// each) and stays until the person swipes (owner, canvas "Home C", 15 Dec 2026). Before an AI is connected it is a
+/// preview: no copy button.
 struct AskHero: View {
     @EnvironmentObject var model: AppModel
     let assistants: [AIProvider]
@@ -115,77 +117,85 @@ struct AskHero: View {
         let shown = questions.first { $0.id == current } ?? questions[0]
         VStack(alignment: .leading, spacing: 0) {
             Text(label).sectionLabel()
-            HStack(alignment: .top, spacing: 8) {
-                ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 0) {
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(questions) { q in
+                        Text("“\(q.text)”")
+                            .promptText()
+                            .tracking(-0.5)
+                            .foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .containerRelativeFrame(.horizontal)
+                            .id(q.id)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $current)
+            .scrollIndicators(.never)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(shown.text)
+            .accessibilityHint(questions.count > 1 ? Copy.TryAsking.swipeHint : "")
+            .accessibilityAdjustableAction { direction in step(direction == .increment ? 1 : -1, in: questions) }
+            .accessibilityIdentifier("askQuestion")
+            .padding(.top, 8)
+            HStack(spacing: 12) {
+                if !assistants.isEmpty {
+                    if copied { openLinks.transition(.opacity) } else { copyButton(shown).transition(.opacity) }
+                }
+                Spacer(minLength: 0)
+                if questions.count > 1 && !(copied && assistants.count > 1) {
+                    HStack(spacing: 5) {
                         ForEach(questions) { q in
-                            Text("“\(q.text)”")
-                                .titleText()
-                                .tracking(-0.4)
-                                .foregroundStyle(Theme.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .topLeading)
-                                .containerRelativeFrame(.horizontal)
-                                .id(q.id)
+                            Circle().fill(q.id == shown.id ? Theme.ink : Theme.track).frame(width: 5, height: 5)
                         }
                     }
-                    .scrollTargetLayout()
-                }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $current)
-                .scrollIndicators(.never)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(shown.text)
-                .accessibilityHint(questions.count > 1 ? Copy.TryAsking.swipeHint : "")
-                .accessibilityAdjustableAction { direction in step(direction == .increment ? 1 : -1, in: questions) }
-                .accessibilityIdentifier("askQuestion")
-                if !assistants.isEmpty {
-                    Button {
-                        model.copyQuestion(shown)
-                        Haptics.success()
-                        copied = true
-                        Task { try? await Task.sleep(for: .seconds(Self.copiedSeconds)); copied = false }
-                    } label: {
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                            .font(.system(size: 18, weight: .regular))
-                            .foregroundStyle(Theme.ink)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(copied ? Copy.TryAsking.copied : Copy.TryAsking.copy)
-                    .accessibilityIdentifier("askCopy")
+                    .accessibilityHidden(true)
                 }
             }
-            .padding(.top, 8)
-            if copied && !assistants.isEmpty {
-                // After copying, the way to the AI (owner, 14 Dec 2026): a small link for a few seconds, nothing else on screen.
-                openLinks.padding(.top, 14).transition(.opacity)
-            } else if questions.count > 1 {
-                HStack(spacing: 5) {
-                    ForEach(questions) { q in
-                        Circle().fill(q.id == shown.id ? Theme.ink : Theme.track).frame(width: 5, height: 5)
-                    }
-                }
-                .padding(.top, 14)
-                .accessibilityHidden(true)
-            }
+            .frame(minHeight: 44)
+            .padding(.top, 16)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(.easeInOut(duration: 0.25), value: copied)
+        .animation(.easeInOut(duration: 0.2), value: copied)
         .onChange(of: current) { _, _ in copied = false }
-        // A refresh can re-pick the questions; "Copied" belongs only to the question that was copied.
+        // Home re-picks only on a new day or a new workout; then the Open links belong to a prompt no longer shown.
         .onChange(of: questions.map(\.id)) { _, _ in copied = false }
     }
 
-    /// How long "Copied · Open Claude ↗" stays after a copy.
-    static let copiedSeconds: Double = 6
+    private func copyButton(_ shown: AskQuestion) -> some View {
+        Button {
+            model.copyQuestion(shown)
+            Haptics.success()
+            copied = true
+            UIAccessibility.post(notification: .announcement, argument: Copy.TryAsking.copied)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "doc.on.doc").font(.system(size: 15, weight: .regular))
+                Text(Copy.TryAsking.copy).smallText(.semibold)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            .background(Color.white, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(Copy.TryAsking.copy)
+        .accessibilityIdentifier("askCopy")
+    }
 
-    /// "Copied · Open Claude ↗"; with two or three AIs "Copied · Open in Claude ↗ ChatGPT ↗".
+    /// "Open Claude ↗"; with two or three AIs "Open Claude ↗ ChatGPT ↗ Gemini ↗", all in the same bold text.
     private var openLinks: some View {
-        HStack(spacing: 10) {
-            Text(assistants.count == 1 ? Copy.TryAsking.copiedDot : Copy.TryAsking.copiedOpenIn)
-                .smallText().foregroundStyle(Theme.muted)
+        HStack(spacing: 14) {
+            if assistants.count > 1 {
+                Text(Copy.TryAsking.openWord).smallText(.semibold).foregroundStyle(Theme.ink).accessibilityHidden(true)
+            }
             ForEach(assistants) { ai in
                 Button { model.openAssistant(ai) } label: {
                     Text("\(assistants.count == 1 ? Copy.TryAsking.open(ai.name) : ai.name) ↗")
@@ -203,11 +213,7 @@ struct AskHero: View {
     }
 
     private var label: String {
-        switch assistants.count {
-        case 0: return Copy.TryAsking.headerNone
-        case 1: return Copy.TryAsking.header(assistants[0].name)
-        default: return Copy.TryAsking.headerMany
-        }
+        assistants.isEmpty ? Copy.TryAsking.headerNone : Copy.TryAsking.header
     }
 
     private func step(_ by: Int, in questions: [AskQuestion]) {
