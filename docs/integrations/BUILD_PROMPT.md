@@ -25,7 +25,7 @@ Do these first, in this order (owner, 15 Dec 2026). Claude and Gemini sessions r
    - "can't see open pull requests": say so and ask the owner before starting.
 3. **Is someone already on it?** The check above counts an open PR whose title starts with the part's §2 name. Also look at the open PRs yourself (`gh api "repos/vasylyk8/Health-Sync/pulls?state=open&per_page=100"`): if one already covers this part under another title, skip it, tell the owner in one line which PR has it, and offer the next ▶️ part.
 4. **Claim it first.** Your very first change is your own draft PR for the part: commit a stub `docs/integrations/plans/<slug>.md` (title and "plan in progress"), push it and open it as a draft titled with the part's name exactly as in §2, then a colon (for example "Polar: read sessions and sleep"). That title is how other sessions see the part is taken. Everything below happens in that PR.
-5. **A clash that shows up mid-build** (another part's PR changes the same core area): the part whose draft PR was opened later waits for the other to merge, then updates from `main` and continues. Tell the owner in one line.
+5. **A clash that shows up mid-build** (another part's PR changes the same core area): the part whose draft PR was opened later waits for the other to merge, then updates from `main` and continues. Otherwise don't update from `main` just to keep current: only on a real conflict, or when you need code that merged since (each update restarts about 40 minutes of Mac checks). Tell the owner in one line.
 6. **The plan fixes its own row.** If the plan finds the part's "Needs first" or "Touches" in §2 is wrong, correct it in this PR.
 
 ### Is it this item's turn?
