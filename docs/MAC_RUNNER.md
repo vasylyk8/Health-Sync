@@ -82,7 +82,11 @@ queues there for a runner (two at a time).
   build), the nightly `daily-check` matrix (six jobs), the nightly `qa-ios`, branch pushes and manual runs, the bench workflows, deploys.
 - TestFlight (below) takes a laptop runner only when one is free, with its own fallback to GitHub.
 - **Quick build** (`quick-build.yml`, started by agents with `scripts/quick-build.sh`): builds a branch and runs the tests
-  the agent names, on a free laptop runner, else GitHub's Macs at once (it never queues behind checks).
+  the agent names, on a free laptop runner, else GitHub's Macs at once (it never queues behind checks). Its job log also
+  carries the review-* screenshots the tests took and the full test output (`scripts/ci/quick-build-output.sh`), which
+  `quick-build.sh` saves in `quick-build-out/<run id>/` (`test-output.log`, `screenshots/`); `scripts/ci/review-shots.py
+  --quick <branch>` re-reads the screenshots. Check a changed screen with them before marking a PR ready: run its
+  screenshot test, e.g. `scripts/quick-build.sh <branch> HealthSyncUITests/ScreenshotUITests/testConnectionsHub`.
 - On the laptop each job first runs `scripts/ci/laptop.sh`: its runner's own build folder, a stop of that runner's
   leftover builds and simulators, and a check that the simulator opens an app. Each job shuts its simulator down at the
   end: three left booted at once on 8 GB left none able to open an app (12 Dec 2026). `daily-check` erases its simulator first (fresh Health
