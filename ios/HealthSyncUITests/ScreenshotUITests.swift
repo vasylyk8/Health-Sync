@@ -205,7 +205,9 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["askCopy"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["connectYourAI"].exists, "the black button gives way to Connections once an AI is set up")
         XCTAssertFalse(app.buttons["provider.claude"].exists, "the assistant pills are gone")
-        XCTAssertTrue(app.descendants(matching: .any)["askQuestion"].firstMatch.label.contains("today’s run"), "a run two hours ago comes first")
+        // The run ended two hours ago: "today’s run", or "yesterday’s run" when the test runs just after midnight.
+        let firstQuestion = app.descendants(matching: .any)["askQuestion"].firstMatch.label
+        XCTAssertTrue(firstQuestion.contains("today’s run") || firstQuestion.contains("yesterday’s run"), "a run two hours ago comes first: \(firstQuestion)")
         sleep(2)
         shot("review-hub-home")
         app.descendants(matching: .any)["askQuestion"].firstMatch.swipeLeft()
