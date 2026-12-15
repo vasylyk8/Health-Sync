@@ -19,6 +19,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var strava: StravaStatus? = nil
     /// Intervals.icu training plan (older servers do not report this).
     var intervals: IntervalsStatus? = nil
+    /// Lyfta strength workouts and sets (older servers do not report this).
+    var lyfta: LyftaStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
@@ -102,6 +104,32 @@ struct IntervalsConnectResult: Equatable, Sendable {
     var status: String
     var error: String?
     var intervals: IntervalsStatus?
+}
+
+/// The Lyfta connection as the server sees it (docs/integrations/plans/lyfta.md).
+/// `status`: "syncing", "ok", "needs_reconnect" or "error".
+struct LyftaStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var workouts: Int
+
+    static let notConnected = LyftaStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, workouts: 0)
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && (status == "needs_reconnect" || status == "reconnect") }
+}
+
+struct LyftaConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+struct LyftaConnectResult: Equatable, Sendable {
+    var status: String
+    var error: String?
+    var lyfta: LyftaStatus?
 }
 
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
@@ -236,6 +264,12 @@ protocol Backend: Uploader {
     func intervalsConnectResult(attempt: String) async throws -> IntervalsConnectResult
     /// Hides the plan from the AI, deletes it, and revokes KROK's access at Intervals.icu.
     func disconnectIntervals() async throws
+    /// Lyfta's OAuth authorize page for this account.
+    func startLyftaConnect() async throws -> LyftaConnectStart
+    /// How the sign-in started with `startLyftaConnect` ended.
+    func lyftaConnectResult(attempt: String) async throws -> LyftaConnectResult
+    /// Deletes imported Lyfta workouts and revokes KROK's access at Lyfta.
+    func disconnectLyfta() async throws
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -260,6 +294,9 @@ extension Backend {
     func startIntervalsConnect() async throws -> IntervalsConnectStart { throw BackendError.notConfigured }
     func intervalsConnectResult(attempt: String) async throws -> IntervalsConnectResult { throw BackendError.notConfigured }
     func disconnectIntervals() async throws { throw BackendError.notConfigured }
+    func startLyftaConnect() async throws -> LyftaConnectStart { throw BackendError.notConfigured }
+    func lyftaConnectResult(attempt: String) async throws -> LyftaConnectResult { throw BackendError.notConfigured }
+    func disconnectLyfta() async throws { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }

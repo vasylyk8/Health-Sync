@@ -66,6 +66,7 @@ struct ConnectionsView: View {
             case .service(.strava): StravaSheet().environmentObject(model)
             case .service(.finalSurge): FinalSurgeSheet().environmentObject(model)
             case .service(.intervals): IntervalsSheet().environmentObject(model)
+            case .service(.lyfta): LyftaSheet().environmentObject(model)
             }
         }
         .task {

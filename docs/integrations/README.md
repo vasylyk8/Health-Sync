@@ -63,7 +63,7 @@ Order approved by the owner on 14 Dec 2026. Items 0 and 1 come before any other 
 | 3 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | — | AI tools, sync engine | started by asking the AI (approved design); KROK's first write tool |
 | 4 | [Polar](polar.md) | In | Not started | Foundation, Connections screen | shared data model, AI tools | after the foundation |
 | 5 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | Foundation, Connections screen | — | moved up from step 3 (owner, 14 Dec 2026); after the foundation |
-| 6 | [Lyfta](lyfta.md) | In | Not started | Foundation, Connections screen | — | check Lyfta's terms first; after the foundation |
+| 6 | [Lyfta](lyfta.md) | In | Building (PR #253, 15 Dec 2026): official OAuth, behind `LYFTA_ENABLED` (off by default); [plan](plans/lyfta.md) | Foundation, Connections screen | — | official OAuth (`training:read`); no approval needed |
 | 7 | [Strava](strava.md) | Out | Live (pilot, 10-athlete cap) | — | send queue | small additions only, when needed |
 
 ### Step 3: build each approved integration as its approval arrives

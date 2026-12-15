@@ -264,4 +264,32 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-hub-connections-states")
         app.terminate()
     }
+
+    /// Lyfta connect sheet (not connected, then connected) opened from Connections.
+    func testLyftaSheet() {
+        var app = launch(["-connections", "-claudeSetUp", "-lyfta"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.lyfta"]
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssertTrue(app.buttons["lyftaConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-lyfta-setup")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp", "-lyftaConnected"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let connectedRow = app.buttons["connection.lyfta"]
+        XCTAssertTrue(connectedRow.waitForExistence(timeout: 5))
+        connectedRow.tap()
+        XCTAssertTrue(app.buttons["lyftaDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-lyfta-connected")
+        app.terminate()
+    }
 }
