@@ -165,7 +165,7 @@ export function evalCases() {
     { q: 'What was my fastest 3 km, in minutes, within my run on 2024-01-15?', expect: [(3 * PACE) / 60] },
     { q: 'By what percent did my average heart rate rise from the first half to the second half of my run on 2024-03-04? One decimal.', expect: [Math.round(((HR_SECOND - HR_FIRST) / HR_FIRST) * 1000) / 10] },
     { q: 'What was my heart rate 10 minutes into my run on 2024-01-15 (offset 600 seconds from the start)?', expect: [600 < (runKm(jan15) * PACE) / 2 ? HR_FIRST : HR_SECOND] },
-    { q: 'How many steps did I take in total in March 2024?', expect: [sum(march.map(stepsOn))] },
+    { q: 'How many steps did I take in total in March 2024, from my daily step totals?', expect: [sum(march.map(stepsOn))] },
     { q: 'What was my average resting heart rate in June 2024? Give one decimal.', expect: [Math.round((sum(juneRhr) / juneRhr.length) * 10) / 10] },
     { q: 'How many minutes did I sleep on the night ending 2024-04-10?', expect: [sleepMinutes(dayIndex('2024-04-10'))] },
     { q: 'What was my average heart rate in the hour from 14:00 to 15:00 local time (Europe/Berlin) on 2024-03-04? Use my hourly heart rate data.', expect: [hourHr(13)] },
