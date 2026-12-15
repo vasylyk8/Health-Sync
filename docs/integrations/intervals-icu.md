@@ -3,7 +3,7 @@
 # Intervals.icu
 
 - **Direction:** In + out
-- **Status:** Built behind the flag (PR #240, 15 Dec 2026): read and push, not launched; turning it on is the owner's. Launch needs: legal approval, reviewer sample plan, real-iPhone check (secrets and Require PKCE done). OAuth app approved by Intervals.icu (13 Dec 2026) ([plan](plans/intervals-icu.md))
+- **Status:** Built behind the flag (PR #240, 15 Dec 2026): read and push, not launched; turning it on is the owner's. Launch needs: reviewer sample plan; owner's real-iPhone check, done once all integrations are built (open item). Done: secrets, Require PKCE, legal wording (approved 15 Dec 2026, published at launch). OAuth app approved by Intervals.icu (13 Dec 2026) ([plan](plans/intervals-icu.md))
 - **Build order (README §2):** Step 1 (apply now) #5: chase the pending app approval; confirm `ACTIVITY:WRITE` and `WELLNESS:READ` can be added; Step 2 (build while waiting) #2: build push behind the flag; launch read and push together
 - **Existing doc (source of truth for what is built):** `docs/INTERVALS.md`
 - **Official docs (start here):** https://forum.intervals.icu/t/intervals-icu-oauth-support/2759 · terms https://www.intervals.icu/api-terms/
@@ -56,3 +56,4 @@ Every item of the shared checklist (README §3), plus: Read live for everyone; p
 - 15 Dec 2026: push plan written (`plans/intervals-icu.md`), mockup on the canvas page "Intervals.icu: send workouts"; scopes `CALENDAR:READ,ACTIVITY:WRITE` (no `WELLNESS:READ`).
 - 15 Dec 2026: owner OK'd plan and mockup; audit fixes applied (account deletion now revokes the token); server part of sending built behind the flag.
 - 15 Dec 2026: sending built on the iPhone too; second audit's findings fixed (reconnect keeps the chosen types, uncertain sends can be retried, missing calendar access offers Connect again); owner OK'd the screenshots; merged (PR #240), still behind the flag.
+- 15 Dec 2026: owner approved the legal wording (published at launch); secrets and Require PKCE were already set. Real-iPhone check left open: the owner tests once all integrations are built.
