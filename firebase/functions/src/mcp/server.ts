@@ -43,10 +43,10 @@ export interface McpDeps {
 }
 
 export const SERVER_INSTRUCTIONS = `For questions about whether the runner can reach a goal finish time in a race (for example "am I in 3:45 shape for Chicago" or "can I run sub-4"), assess_race_readiness runs that analysis on the server; prefer it to estimating readiness from the other tools, and use their results to explain its answer. If it returns unsupported_distance or no_race_goal, say so and describe the relevant recorded training without inventing a likelihood.
-This server gives read-only access to the user's own Apple Health workouts, mirrored from their iPhone by the KROK app, plus one row of daily context (sleep, resting heart rate, HRV, activity, body measurements...) per day.
+This server gives read-only access to the user's own Apple Health workouts, mirrored from their iPhone by the KROK app, plus workouts read directly from connected services (such as Concept2) and one row of daily context (sleep, resting heart rate, HRV, activity, body measurements...) per day. Every workout and daily metric says which source it came from; never add values from different sources together.
 How to use it:
-1. get_workouts lists workouts in a date range with Apple's own summary (duration, active energy, distance, average and max heart rate). Each has an id and a raw_data status.
-2. get_workout gives one workout in full: Apple's statistics and metadata, pause/lap events, which raw streams exist, and the daily context around it (e.g. last night's sleep).
+1. get_workouts lists workouts in a date range from Apple Health and any connected workout services, with summary numbers (duration, active energy, distance, average and max heart rate), source, and raw_data status. Each has an id.
+2. get_workout gives one workout in full: for Apple Health workouts, Apple's statistics, metadata, pause/lap events, and raw stream list; for connected-service workouts, that service's own summary, splits/intervals and metrics; plus any other recordings of the same session and the daily context around it (e.g. last night's sleep).
 3. For exact answers about pace, splits, heart rate zones, drift, best efforts or elevation, call the workout_* calculation tools. They run on the server over the full raw data and are exact. Do not estimate these yourself from sampled points.
 4. get_workout_series and get_workout_route return individual raw data points (heart rate, power, cadence, GPS...). They are downsampled or paged to fit, and say so; use them when the user wants to see the data itself.
 5. get_daily_context returns daily metrics for a date range. Filter with groups or metrics, or use rollup week/month for long periods.
@@ -79,14 +79,14 @@ const TOOLS: { name: string; title: string; description: string; input: z.ZodRaw
   {
     name: 'get_workouts',
     title: 'List workouts',
-    description: 'Workouts in a date range with Apple\'s summary: activity, start/end (local), duration (excluding pauses), active energy, distance, average and max heart rate, source and raw_data status. Optional activity filter, e.g. "running". Max 300.',
+    description: 'Workouts in a date range from Apple Health and connected workout services, with summary numbers (activity, start/end local, duration excluding pauses, active energy, distance, average and max heart rate), source, and raw_data status. Optional activity filter, e.g. "running" or "rowing". Max 300.',
     input: { start_date: dateField, end_date: dateField, timezone: tzField, activity: z.string().max(60).optional(), limit: z.number().int().min(1).max(300).optional() },
     run: (q, a) => getWorkouts(q, a as never),
   },
   {
     name: 'get_workout',
     title: 'Get one workout in full',
-    description: 'Everything Apple recorded for one workout: summary statistics and metadata, pause/lap/segment events, the list of raw data streams (with point counts) and the daily context of that day and the day before.',
+    description: 'Full detail for one workout from Apple Health or a connected service: summary statistics, metadata, splits/laps/intervals, any other recordings of the same session (labelled by source), raw stream list when available, and the daily context of that day and the day before.',
     input: { workout_id: workoutId, timezone: tzField },
     run: (q, a) => getWorkout(q, a as never),
   },

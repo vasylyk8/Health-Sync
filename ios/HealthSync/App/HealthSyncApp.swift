@@ -43,6 +43,11 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-intervalsReconnect") {
                 fake.intervals = IntervalsStatus(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, planned: 0)
             }
+            if uiTesting && args.contains("-concept2") { fake.concept2 = .notConnected }
+            if uiTesting && args.contains("-concept2Connected") { fake.concept2 = FakeBackend.concept2Connected }
+            if uiTesting && args.contains("-concept2Reconnect") {
+                fake.concept2 = Concept2Status(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, workouts: 0)
+            }
             if uiTesting && args.contains("-finalSurgeSyncing") {
                 fake.finalSurge = FinalSurgeStatus(offered: true, connected: true, status: "syncing", errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: true)
             }

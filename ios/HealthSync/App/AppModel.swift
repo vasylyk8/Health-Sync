@@ -925,6 +925,8 @@ final class AppModel: ObservableObject {
             return finalSurge.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .intervals:
             return intervals.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .concept2:
+            return concept2.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         }
     }
 
@@ -1211,6 +1213,49 @@ final class AppModel: ObservableObject {
             if seq == intervalsSettingsSeq { status.intervals?.send = previous }
             errorMessage = friendly(error)
             return false
+        }
+    }
+
+    // MARK: Concept2 Logbook workouts (docs/integrations/plans/concept2.md)
+
+    var concept2: Concept2Status? { status.concept2 }
+    var concept2Offered: Bool { concept2?.offered == true || concept2?.connected == true }
+
+    func connectConcept2() async {
+        reportAction("concept2_connect")
+        reportStarted("concept2")
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        do {
+            let start = try await backend.startConcept2Connect()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let answer = try await backend.concept2ConnectResult(attempt: start.attempt)
+            if let view = answer.concept2 { status.concept2 = view }
+            result = answer.status
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("concept2_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if result == "ok" { telemetry.event("concept2_connected", [:]) }
+        await refreshStatus()
+        if let message = Copy.Concept2.connectMessage(result) { errorMessage = message }
+    }
+
+    func disconnectConcept2() async {
+        reportAction("concept2_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectConcept2()
+            status.concept2 = .notConnected
+            telemetry.event("concept2_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
         }
     }
 

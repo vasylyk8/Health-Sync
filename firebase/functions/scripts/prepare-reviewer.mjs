@@ -1,5 +1,6 @@
 // Provision only after deployment/owner approval. Dry-run is the default.
 // Passwords remain in environment variables, never files, logs or listing metadata.
+import { existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
@@ -70,6 +71,43 @@ if (!currentPlan.exists || (reseed && currentPlan.get('sample') === true)) {
   batch.set(planRef, connection);
   for (const p of plans) batch.set(ref.collection('plannedWorkouts').doc(p.key), p);
   await batch.commit();
+}
+// Sample Concept2 workouts (no tokens, never synced) so reviewers can test erg results with splits and stroke rate.
+// Scoped only to Concept2; never replaces a real connection or wipes other providers.
+const c2Ref = ref.collection('integrations').doc('concept2');
+const currentC2 = await c2Ref.get();
+if (!currentC2.exists || (reseed && currentC2.get('sample') === true)) {
+  const now = Date.now();
+  const prevVersion = Number(currentC2.get('connVersion') ?? 0);
+  const connVersion = prevVersion + 1;
+  const gen = Number((await ref.get()).get('generation') ?? 1);
+  const endMs = Date.parse('2024-03-06T07:30:00Z');
+  const startMs = endMs - 20 * 60_000;
+  await c2Ref.set({
+    provider: 'concept2', connVersion, tokens: null, scope: ['results:read'], status: 'ok', errorCode: null,
+    connectedAt: now, lastSyncAt: now, lastAttemptAt: now, lastFullReconcileAt: now, initialDone: true,
+    notBefore: 0, failures: 0, leaseUntil: 0, workouts: 1, knownIds: { 'sample-row-1': endMs }, sample: true,
+  });
+  // Parquet files are written when compiled lib/ is present (production reviewer provisioning runs npm run build first).
+  if (existsSync(new URL('../lib/sources/store.js', import.meta.url))) {
+    const { FirestoreMeta, GcsBlobs } = await import('../lib/store/firestore.js');
+    const { putRecords, purgeProvider } = await import('../lib/sources/store.js');
+    const sourceDeps = { meta: new FirestoreMeta(db), data: new GcsBlobs(getStorage().bucket(`${project}-data`)), now: () => now };
+    if (prevVersion > 0) await purgeProvider(sourceDeps, uid, 'concept2', prevVersion);
+    await putRecords(sourceDeps, {
+      uid, provider: 'concept2', label: 'Concept2', connVersion, generation: gen,
+      window: { start: Date.parse('2024-01-01T00:00:00Z'), end: now },
+      workouts: [{
+        providerId: 'sample-row-1', s: startMs, e: endMs, actName: 'Rowing', sport: 'rower',
+        dur: 1200, dist: 5000, en: 280, hrAvg: 152, hrMax: 168, tz: TZ, device: 'ErgData',
+        laps: [
+          { kind: 'split', distance_m: 2500, duration_s: 605, pace_s_per_500m: 121.0, stroke_rate_spm: 24, hr_avg_bpm: 148 },
+          { kind: 'split', distance_m: 2500, duration_s: 595, pace_s_per_500m: 119.0, stroke_rate_spm: 26, hr_avg_bpm: 156 },
+        ],
+        metrics: { workout_type: 'FixedDistanceSplits', stroke_rate_spm: 25, drag_factor: 120, pace_s_per_500m: 120.0, verified: true },
+      }],
+    });
+  }
 }
 const bucket = getStorage().bucket(`${project}-incoming`);
 for (const lines of fixtures) {

@@ -62,7 +62,7 @@ Order approved by the owner on 14 Dec 2026. Items 0 and 1 come before any other 
 | 2 | [Intervals.icu](intervals-icu.md) | In + out | Built behind the flag (PR #240, 15 Dec 2026): read and push, not launched; turning it on is the owner's | Connections screen | send queue | build push behind the flag; launch read and push together |
 | 3 | [Planned workouts to the Apple Watch](apple-watch-workouts.md) | Out (to the Watch) | Not started | — | AI tools, sync engine | started by asking the AI (approved design); KROK's first write tool |
 | 4 | [Polar](polar.md) | In | Not started | Foundation, Connections screen | shared data model, AI tools | after the foundation |
-| 5 | [Concept2 Logbook](concept2.md) | In | Not started (no approval needed) | Foundation, Connections screen | — | moved up from step 3 (owner, 14 Dec 2026); after the foundation |
+| 5 | [Concept2 Logbook](concept2.md) | In | Built behind `CONCEPT2_ENABLED` (off by default); [plan](plans/concept2.md) | Foundation, Connections screen | — | moved up from step 3 (owner, 14 Dec 2026); awaiting Concept2 client credentials & real-account check |
 | 6 | [Lyfta](lyfta.md) | In | Not started | Foundation, Connections screen | — | check Lyfta's terms first; after the foundation |
 | 7 | [Strava](strava.md) | Out | Live (pilot, 10-athlete cap) | — | send queue | small additions only, when needed |
 
