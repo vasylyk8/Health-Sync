@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { READINESS_CONFIG as cfg } from '../../src/readiness/config.js';
 import {
-  addDays, addMonths, avgWeeklyKm, cleanSplits, countRunsAtLeast, cv, daysBetween, detectPriorMarathon, findDuplicateGroups, hms, longestGapDays, median, normalCdf, resolveMaxHr, runSummary, tempCelsius, weeksWithRuns, weekStart, windowStart,
+  addDays, addMonths, avgWeeklyKm, cleanSplits, countRunsAtLeast, cv, daysBetween, detectPriorMarathon, hms, longestGapDays, median, normalCdf, resolveMaxHr, runSummary, tempCelsius, weeksWithRuns, weekStart, windowStart,
 } from '../../src/readiness/features.js';
 import { toWorkoutRow } from '../../src/query/lookup.js';
 import { run, splitsOf } from '../helpers/readiness.js';
@@ -55,17 +55,6 @@ describe('run summaries', () => {
     expect(tempCelsius({ HKWeatherTemperature: '24 degC' })).toBe(24);
     expect(tempCelsius({ HKWeatherTemperature: 'warm' })).toBeNull();
     expect(tempCelsius(null)).toBeNull();
-  });
-});
-
-describe('duplicates', () => {
-  it('groups a watch and a phone recording of the same run, not back-to-back runs', () => {
-    const a = run('aaaaaaaa', '2024-06-20', 10, 300);
-    const b = { ...run('bbbbbbbb', '2024-06-20', 9.9, 303), startMs: a.startMs + 20_000, endMs: a.endMs + 15_000 };
-    const later = { ...run('cccccccc', '2024-06-20', 5, 330), startMs: a.endMs + 3_600_000, endMs: a.endMs + 3_600_000 + 1_650_000 };
-    const groups = findDuplicateGroups([later, b, a], cfg.detect.duplicateOverlapFraction);
-    expect(groups.map((g) => g.map((r) => r.id).sort())).toEqual([['aaaaaaaa', 'bbbbbbbb']]);
-    expect(findDuplicateGroups([a, later], 0.5)).toEqual([]);
   });
 });
 

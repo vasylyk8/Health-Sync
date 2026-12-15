@@ -7,7 +7,10 @@ import { deps, makeEnv, upload, type Env } from '../helpers/memory.js';
 
 const MIN = 60_000;
 const t0 = Date.UTC(2024, 5, 20, 7);
-const rec = (o: Partial<Recording> & { id: string }): Recording => ({ s: t0, e: t0 + 50 * MIN, activity: 'Running', source: 'Apple Watch', detail: 30, ...o });
+const rec = (o: Partial<Recording> & { id: string }): Recording => {
+  const source = o.source === undefined ? 'Apple Watch' : o.source;
+  return { s: t0, e: t0 + 50 * MIN, activity: 'Running', source, recorder: source ?? o.id, tier: source === 'Apple Watch' ? 0 : 2, detail: 30, ...o };
+};
 
 describe('one workout recorded by two sources', () => {
   it('keeps the Watch recording and drops the phone-app copy', () => {
@@ -26,9 +29,9 @@ describe('one workout recorded by two sources', () => {
 async function twoCopies(env: Env) {
   const base = { k: 'w', s: t0, e: t0 + 50 * MIN, act: 37, actName: 'Running', dur: 3000, en: 500, dist: 10_000, bid: 'x' };
   await upload(env, { type: 'HKWorkoutTypeIdentifier', caughtUp: true }, [
-    { ...base, id: 'watch-run-aaaaaaaa', hrAvg: 150, hrMax: 175, src: 'Apple Watch' },
+    { ...base, id: 'watch-run-aaaaaaaa', hrAvg: 150, hrMax: 175, src: 'Apple Watch', dev: 'Watch' },
     // The copy has heart rate too, so counting it would visibly double the load.
-    { ...base, id: 'strava-run-aaaaaaa', s: t0 + MIN, hrAvg: 150, src: 'Strava' },
+    { ...base, id: 'strava-run-aaaaaaa', s: t0 + MIN, hrAvg: 150, src: 'Strava', bid: 'com.strava.stravaride' },
   ]);
 }
 
@@ -43,7 +46,7 @@ describe('workout list and training load count it once', () => {
   });
   it('get_training_load adds the load once', async () => {
     const one = makeEnv(Date.UTC(2024, 5, 21, 12));
-    await upload(one, { type: 'HKWorkoutTypeIdentifier', caughtUp: true }, [{ k: 'w', id: 'watch-run-aaaaaaaa', s: t0, e: t0 + 50 * MIN, act: 37, actName: 'Running', dur: 3000, en: 500, dist: 10_000, hrAvg: 150, hrMax: 175, src: 'Apple Watch', bid: 'x' }]);
+    await upload(one, { type: 'HKWorkoutTypeIdentifier', caughtUp: true }, [{ k: 'w', id: 'watch-run-aaaaaaaa', s: t0, e: t0 + 50 * MIN, act: 37, actName: 'Running', dur: 3000, en: 500, dist: 10_000, hrAvg: 150, hrMax: 175, src: 'Apple Watch', bid: 'x', dev: 'Watch' }]);
     const both = makeEnv(Date.UTC(2024, 5, 21, 12));
     await twoCopies(both);
     const args = { end_date: '2024-06-20', days: 7, resting_hr: 55, max_hr: 190 };

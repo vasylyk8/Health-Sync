@@ -4,6 +4,7 @@ import { CATEGORY_IDS, COVERAGE, DEFAULT_CATEGORIES, PROVIDERS, RETIRED_CATEGORI
 import { generateToken, hashToken } from './auth/tokens.js';
 import { MAX_RACE_GOALS, type BlobStore, type MetaStore, type RaceGoal, type UserDoc } from './store/types.js';
 import { log } from './log.js';
+import { isExtType } from './sources/store.js';
 import { deleteProductEvents } from './analytics/events.js';
 import { analyticsContribution, holdContribution, isRecentRestore, writeContribution } from './analytics/archive.js';
 import { INSIGHTS_ASK_DAYS, INSIGHTS_CURRENT_NOTICE, INSIGHTS_MIN_GAP_MS, INSIGHTS_NOTICE_VERSIONS } from './analytics/contract.js';
@@ -218,7 +219,8 @@ export async function getStatus(db: Firestore, uid: string, opts: { insightsOffe
   const user = snap.data() as UserDoc;
   let earliest: number | null = null;
   let withData = 0;
-  for (const t of types.docs) {
+  // Home's sync state is about Apple Health: another service's area (ext.*) has its own connection status.
+  for (const t of types.docs.filter((d) => !isExtType(d.id))) {
     const cov = t.get('coverage') as { caughtUp?: boolean; earliest?: number | null } | undefined;
     if (cov?.earliest != null) withData++;
     if (cov?.caughtUp && cov.earliest != null) earliest = earliest === null ? cov.earliest : Math.min(earliest, cov.earliest);

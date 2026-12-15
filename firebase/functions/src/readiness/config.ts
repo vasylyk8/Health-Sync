@@ -36,8 +36,6 @@ const base = {
     taggedRangeM: [4_500, 23_000] as [number, number],
     /** A tagged race this close (fraction) to a standard distance uses that distance's best effort. */
     taggedNearestTolerance: 0.06,
-    /** Two workouts overlapping by more than this fraction of the shorter one are the same run. */
-    duplicateOverlapFraction: 0.5,
   },
 
   maxHr: {

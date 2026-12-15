@@ -105,30 +105,6 @@ export function runSummary(w: WorkoutRow): RunSummary {
 
 export const runKm = (r: RunSummary): number => (r.distanceM ?? 0) / 1000;
 
-/**
- * Groups of workouts that are the same run recorded twice (a watch and a phone app): each overlaps the previous one by
- * more than `fraction` of the shorter workout. Returns groups of two or more ids.
- */
-export function findDuplicateGroups(runs: RunSummary[], fraction: number): RunSummary[][] {
-  const sorted = [...runs].sort((a, b) => a.startMs - b.startMs);
-  const groups: RunSummary[][] = [];
-  let cur: RunSummary[] = [];
-  let curEnd = -Infinity;
-  for (const r of sorted) {
-    const overlaps = cur.some((o) => Math.min(o.endMs, r.endMs) - Math.max(o.startMs, r.startMs) > fraction * Math.min(o.endMs - o.startMs, r.endMs - r.startMs));
-    if (cur.length && r.startMs < curEnd && overlaps) {
-      cur.push(r);
-      curEnd = Math.max(curEnd, r.endMs);
-    } else {
-      if (cur.length > 1) groups.push(cur);
-      cur = [r];
-      curEnd = r.endMs;
-    }
-  }
-  if (cur.length > 1) groups.push(cur);
-  return groups;
-}
-
 export const inWindow = (r: RunSummary, start: string, end: string): boolean => r.date >= start && r.date <= end;
 
 /** Mean weekly km over `weeks` full weeks ending on `end`. */

@@ -6,6 +6,7 @@ import { dataPath, dropWorkoutData } from '../ingest/ingest.js';
 import { WORKOUT_TYPE } from '../ingest/batch.js';
 import type { BlobStore, MetaStore } from '../store/types.js';
 import { log } from '../log.js';
+import { isExtType } from '../sources/store.js';
 
 interface Deps {
   meta: MetaStore;
@@ -86,7 +87,9 @@ export async function compactType(deps: Deps, uid: string, type: string): Promis
           QUALIFY row_number() OVER (PARTITION BY ${ROW_KEY} ORDER BY seq DESC, batch DESC) = 1
           ORDER BY s
         ) TO ${lit(out)} (${PARQUET_OPTIONS})`);
-      const path = dataPath(uid, type, partition, `compact-${Date.now()}`);
+      // Written next to the files it replaces: another source's files sit in a folder per connection (sources/store.ts).
+      const folder = files[0]!.path.slice(0, files[0]!.path.lastIndexOf('/'));
+      const path = isExtType(type) ? `${folder}/compact-${Date.now()}.parquet` : dataPath(uid, type, partition, `compact-${Date.now()}`);
       await deps.data.write(path, await readFile(out));
       const ok = await deps.meta.swapFiles(uid, type, partition, files.map((f) => f.path), { path, bytes: (await stat(out)).size });
       if (ok) {

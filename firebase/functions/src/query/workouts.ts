@@ -1,4 +1,4 @@
-import { DUPLICATE_NOTE, detailOf, duplicateOf } from './dedupe.js';
+import { DUPLICATE_NOTE, duplicateOf, extrasOf, recordingOf } from './dedupe.js';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { join } from 'node:path';
 import { LIMITS } from '../config.js';
@@ -14,6 +14,8 @@ import { lit, withDuck } from './duck.js';
 import { dailyMaps, enabledCategories } from './health.js';
 import { findWorkout, SELECT_W, toWorkoutRow, type WorkoutRow } from './lookup.js';
 import { readinessHint } from './race.js';
+import { addSourceRows, isServiceRow, SERVICE_NOTE, sourcesComplete } from './sources.js';
+import { EXT_ID_RE } from '../sources/store.js';
 
 const MAX_LIST = 300;
 const DAY_MS = 86_400_000;
@@ -77,7 +79,10 @@ export async function loadStream(c: DuckDBConnection, dir: string, deps: QueryDe
   return { name, unit: info.unit, t, cols, info };
 }
 
-export function rawDoc(doc: WorkoutDataDoc | null): WorkoutDataDoc {
+export function rawDoc(doc: WorkoutDataDoc | null, provider: string | null = null): WorkoutDataDoc {
+  if (provider) {
+    throw new ToolError('no_data', `This workout was read directly from ${provider}, and KROK has no raw data (heart rate samples, route) from that service yet. Use get_workout for its summary, or the Apple Health copy listed by get_workouts if there is one.`);
+  }
   if (!doc || Object.keys(doc.streams).length === 0) {
     throw new ToolError('no_data', 'No raw data has been synced for this workout yet. It may still be uploading (the summary arrives first). Ask the user to open KROK and pull down to sync, then try again.');
   }
@@ -156,6 +161,8 @@ export function summaryOf(w: WorkoutRow) {
     avg_hr: round(num(x.hrAvg), 1),
     max_hr: round(num(x.hrMax), 1),
     source: w.src,
+    // Read directly from a service KROK connects to (sources/store.ts), not from Apple Health.
+    ...(typeof x.provider === 'string' ? { source_kind: 'service' as const } : {}),
   };
 }
 
@@ -167,26 +174,33 @@ export async function getWorkouts(deps: QueryDeps, args: { start_date: string; e
   const cap = Math.min(args.limit ?? MAX_LIST, MAX_LIST);
   return withDuck(async (c, dir) => {
     const [startUtc, endUtc] = await localRangeToUtc(c, r.tz, r.start, r.end);
-    const man = await loadType(c, dir, deps, WORKOUT_TYPE, roughUtcRange(r.start, r.end), 'w', { what: 'raw', budget: { bytes: 0 } });
+    const budget = { bytes: 0 };
+    const man = await loadType(c, dir, deps, WORKOUT_TYPE, roughUtcRange(r.start, r.end), 'w', { what: 'raw', budget });
+    // Workouts KROK reads directly from other services (sources/store.ts), in the same table, labelled by source.
+    const services = await addSourceRows(c, dir, deps, 'workout', roughUtcRange(r.start, r.end), 'w', budget);
     const filters = [`s >= ${startUtc} AND s < ${endUtc}`, `k = 'w'`];
     if (args.activity) filters.push(`json_extract_string(extra, '$.actName') ILIKE ${lit('%' + args.activity.replace(/[\\%_]/g, '\\$&') + '%')} ESCAPE '\\'`);
-    const out = await rows(c, `${SELECT_W(r.tz)} WHERE ${filters.join(' AND ')} ORDER BY s LIMIT ${cap + 1}`);
+    const out = await rows(c, `${SELECT_W(r.tz)} WHERE ${filters.join(' AND ')} ORDER BY s, id LIMIT ${cap + 1}`);
     const truncated = out.length > cap;
     if (truncated) out.length = cap;
-    // One read per listed workout (not one per workout the user has ever synced).
-    const docs = new Map((await Promise.all(out.map((row) => deps.meta.getWorkoutData(deps.uid, String(row.id))))).flatMap((d) => (d ? [[d.wid, d] as const] : [])));
+    // One read per listed Apple Health workout (not one per workout the user has ever synced); services have no raw data yet.
+    const docs = new Map((await Promise.all(out.filter((row) => !EXT_ID_RE.test(String(row.id))).map((row) => deps.meta.getWorkoutData(deps.uid, String(row.id))))).flatMap((d) => (d ? [[d.wid, d] as const] : [])));
     const all = out.map(toWorkoutRow);
-    const dropped = duplicateOf(all.map((w) => ({ id: w.id, s: w.s, e: w.e, activity: String(w.extra.actName ?? ''), source: w.src, detail: detailOf(w.extra) })));
-    const copies = new Map<string, { id: string; source: string | null }[]>();
+    const byId = new Map(all.map((w) => [w.id, w]));
+    const dropped = duplicateOf(all.map(recordingOf));
+    const copies = new Map<string, { id: string; source: string | null; has?: string[] }[]>();
     for (const w of all) {
       const kept = dropped.get(w.id);
-      if (kept) copies.set(kept, [...(copies.get(kept) ?? []), { id: w.id, source: w.src }]);
+      if (!kept) continue;
+      const has = extrasOf(w.extra, byId.get(kept)!.extra);
+      copies.set(kept, [...(copies.get(kept) ?? []), { id: w.id, source: w.src, ...(has.length ? { has } : {}) }]);
     }
     const list = all.filter((w) => !dropped.has(w.id)).map((w) => ({
       ...summaryOf(w), raw_data: rawStatus(docs.get(w.id) ?? null),
       ...(copies.has(w.id) ? { also_recorded_as: copies.get(w.id) } : {}),
     }));
     const notes = ['duration_min excludes pauses. distance_km and avg_hr are null when the workout recorded none.', 'raw_data: complete = all raw streams synced; partial = still uploading; none = summary only.'];
+    if (all.some((w) => isServiceRow(w.extra))) notes.push(SERVICE_NOTE);
     if (dropped.size) notes.push(DUPLICATE_NOTE);
     if (truncated) {
       // Restart on the last listed day (not after it), so that day's remaining workouts are not skipped.
@@ -195,7 +209,7 @@ export async function getWorkouts(deps: QueryDeps, args: { start_date: string; e
     const hint = await readinessHint(deps);
     if (hint) notes.push(hint);
     return {
-      ...envelope(deps, [[WORKOUT_TYPE, man]], isComplete(man, startUtc, endUtc, deps.now()), notes),
+      ...envelope(deps, [[WORKOUT_TYPE, man], ...services], isComplete(man, startUtc, endUtc, deps.now()) && sourcesComplete(services, startUtc, endUtc, deps.now()), notes),
       timezone: r.tz, count: list.length, truncated, workouts: list,
     };
   });
@@ -204,8 +218,9 @@ export async function getWorkouts(deps: QueryDeps, args: { start_date: string; e
 export async function getWorkout(deps: QueryDeps, args: { workout_id: string; timezone?: string }): Promise<ToolResult> {
   const tz = validTz(args.timezone ?? deps.tz);
   return withDuck(async (c, dir) => {
-    const { man, row, doc } = await findWorkout(c, dir, deps, args.workout_id, tz);
+    const { man, row, doc, type, provider } = await findWorkout(c, dir, deps, args.workout_id, tz);
     const x = row.extra;
+    const dup = await recordingsAround(c, dir, deps, row, tz);
     const events = eventsOf(x);
     const pauses = pausesFromEvents(events, row.e);
     // Auto-detected segments (one per ~km, often overlapping) add noise; their count stays in events.counts.
@@ -227,6 +242,28 @@ export async function getWorkout(deps: QueryDeps, args: { workout_id: string; ti
       'apple_summary comes from Apple Health as recorded by the source app or watch. Raw data is available through get_workout_series and get_workout_route; calculations through the workout_* tools.',
       'daily_context: "same_day" is the workout date; "previous_day" is the day before (e.g. last night\'s sleep is dated the morning it ends).',
     ];
+    if (dup.listedAs) notes.push(`This recording is a copy of the same session: get_workouts lists ${dup.listedAs.id} (${dup.listedAs.source ?? 'unknown source'}) instead. Never add the two together.`);
+    if (dup.others.length) notes.push('other_recordings: the same session recorded by other sources, with only the extra data they hold (strength sets, laps, the service\'s own scores), each labelled with its source. Never add their numbers to this workout\'s.');
+    const copies = { ...(dup.listedAs ? { listed_as: dup.listedAs } : {}), ...(dup.others.length ? { other_recordings: dup.others } : {}) };
+    if (provider) {
+      // Read directly from a service: its own summary, no Apple statistics, events or raw data.
+      return {
+        ...envelope(deps, [[type, man], [DAILY_TYPE, dailyMan]], complete, [
+          `This workout was read by KROK directly from ${row.src ?? provider}, not from Apple Health. service_summary holds that service's own values under its own names; KROK has no raw data (heart rate samples, route) from it yet, so the workout_* calculation tools do not apply.`,
+          notes[1]!, ...notes.slice(2),
+        ]),
+        timezone: tz,
+        workout: { ...summaryOf(row), device: row.dev },
+        service_summary: {
+          sport: x.sport ?? null,
+          laps: x.laps ?? null,
+          strength_sets: x.sets ?? null,
+          service_metrics: x.metrics ?? null,
+        },
+        ...copies,
+        daily_context: { same_day: daily[day] ?? null, previous_day: daily[dayBefore(day)] ?? null },
+      };
+    }
     if (rawStatus(doc) !== 'complete') notes.push(`Raw data for this workout is ${rawStatus(doc) === 'none' ? 'not synced yet' : 'still uploading'}. Summary values are available; raw analysis may be incomplete.`);
     return {
       ...envelope(deps, [[WORKOUT_TYPE, man], [DAILY_TYPE, dailyMan]], complete, notes),
@@ -254,9 +291,36 @@ export async function getWorkout(deps: QueryDeps, args: { workout_id: string; ti
         segments_omitted_from_list: events.length - listed.length,
       },
       raw_data: { status: rawStatus(doc), streams },
+      ...copies,
       daily_context: { same_day: daily[day] ?? null, previous_day: daily[dayBefore(day)] ?? null },
     };
   });
+}
+
+/**
+ * The same session's other recordings around one workout (Apple Health and every service), by the shared duplicate
+ * rule: the copy listed instead of this one, or the copies listed under it with the extra data they hold.
+ */
+async function recordingsAround(c: DuckDBConnection, dir: string, deps: QueryDeps, row: WorkoutRow, tz: string) {
+  const span: [number, number] = [row.s - DAY_MS, row.e + DAY_MS];
+  const budget = { bytes: 0 };
+  await loadType(c, dir, deps, WORKOUT_TYPE, span, 'nb', { what: 'raw', budget });
+  await addSourceRows(c, dir, deps, 'workout', span, 'nb', budget);
+  const near = (await rows(c, `${SELECT_W(tz, 'nb')} WHERE k = 'w' AND s < ${span[1]} AND e > ${span[0]} ORDER BY s, id`)).map(toWorkoutRow);
+  if (!near.some((w) => w.id === row.id)) near.push(row);
+  const dropped = duplicateOf(near.map(recordingOf));
+  const keptId = dropped.get(row.id);
+  const kept = keptId ? near.find((w) => w.id === keptId) ?? null : null;
+  const others = near.filter((w) => dropped.get(w.id) === row.id).map((w) => {
+    const has = extrasOf(w.extra, row.extra);
+    return {
+      id: w.id, source: w.src,
+      ...(has.includes('strength_sets') ? { strength_sets: w.extra.sets } : {}),
+      ...(has.includes('laps') ? { laps: w.extra.laps ?? eventsOf(w.extra).filter((e) => e.type === 3).map((e) => ({ offset_seconds: round((e.t - w.s) / 1000, 1), duration_seconds: round(e.dur ?? 0, 1) })) } : {}),
+      ...(has.includes('provider_metrics') ? { service_metrics: w.extra.metrics } : {}),
+    };
+  });
+  return { listedAs: kept ? { id: kept.id, source: kept.src } : null, others };
 }
 
 function dayBefore(day: string): string {
@@ -291,7 +355,7 @@ export async function getWorkoutSeries(deps: QueryDeps, args: SeriesArgs): Promi
   return withDuck(async (c, dir) => {
     const found = await findWorkout(c, dir, deps, args.workout_id, validTz(args.timezone ?? deps.tz));
     const { man, row } = found;
-    const doc = rawDoc(found.doc);
+    const doc = rawDoc(found.doc, found.provider);
     const name = resolveStreamName(doc, args.stream);
     if (name === 'route') throw new ToolError('bad_request', 'Use get_workout_route for GPS data.');
     const s = await loadStream(c, dir, deps, doc, name, { bytes: 0 });
@@ -359,7 +423,7 @@ export async function getWorkoutRoute(deps: QueryDeps, args: RouteArgs): Promise
   return withDuck(async (c, dir) => {
     const found = await findWorkout(c, dir, deps, args.workout_id, validTz(args.timezone ?? deps.tz));
     const { man, row } = found;
-    const doc = rawDoc(found.doc);
+    const doc = rawDoc(found.doc, found.provider);
     const route = await loadRoute(c, dir, deps, doc);
     const all = routeDistance(route);
     const total = all.d[all.d.length - 1] ?? 0;
@@ -415,7 +479,7 @@ export interface CalcContext {
 export async function calcContext(c: DuckDBConnection, dir: string, deps: QueryDeps, workoutId: string, timezone?: string): Promise<CalcContext> {
   const found = await findWorkout(c, dir, deps, workoutId, validTz(timezone ?? deps.tz));
   const { man, row } = found;
-  const doc = rawDoc(found.doc);
+  const doc = rawDoc(found.doc, found.provider);
   return { c, dir, row, doc, man, pauses: pausesFromEvents(eventsOf(row.extra), row.e), budget: { bytes: 0 } };
 }
 

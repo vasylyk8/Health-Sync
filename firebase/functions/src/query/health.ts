@@ -1,4 +1,5 @@
-import { detailOf, duplicateOf } from './dedupe.js';
+import { duplicateOf, recordingOf } from './dedupe.js';
+import { addSourceRows, isServiceRow, SERVICE_NOTE, sourcesComplete, sourcesOf } from './sources.js';
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { CATEGORIES, COVERAGE, DAILY_KEY_CATEGORY, DEFAULT_CATEGORIES, EVENT_TYPES, HOURLY_METRICS } from '../config.js';
 import { DAILY_TYPE, WORKOUT_TYPE } from '../ingest/batch.js';
@@ -105,6 +106,53 @@ export async function dailyMaps(c: DuckDBConnection, dir: string, deps: QueryDep
   return { byDay, mans };
 }
 
+/**
+ * Daily rows of every service KROK reads directly (sources/store.ts), one map per service. The latest version of a day
+ * wins whole (a service's sync sends complete days). Never merged into the Apple Health day.
+ */
+export async function serviceDailyMaps(c: DuckDBConnection, dir: string, deps: QueryDeps, startMs: number, endMs: number, from: string, to: string) {
+  const out: { type: string; label: string; man: TypeManifest | null; byDay: Map<string, Record<string, unknown>> }[] = [];
+  let i = 0;
+  for (const { provider, type } of await sourcesOf(deps, 'daily')) {
+    const alias = `x${i++}`;
+    const man = await loadType(c, dir, deps, type, [startMs, endMs], alias, { what: 'raw', budget: { bytes: 0 } });
+    const byDay = new Map<string, Record<string, unknown>>();
+    let label = provider;
+    for (const r of await rows(c, `SELECT id, src, extra FROM ${alias} WHERE k = 'day' AND id >= ${lit(from)} AND id <= ${lit(to)} ORDER BY id`)) {
+      byDay.set(String(r.id), (parseExtra(r.extra).m as Record<string, unknown>) ?? {});
+      if (typeof r.src === 'string' && r.src) label = r.src;
+    }
+    out.push({ type, label, man, byDay });
+  }
+  return out;
+}
+
+/** Weekly (Monday-start) or monthly averages of every numeric metric of the days that have it. */
+function rollupDays(sorted: [string, Record<string, unknown>][], rollup: 'week' | 'month', keep: (k: string) => boolean) {
+  const bucket = (date: string) => {
+    if (rollup === 'month') return date.slice(0, 7);
+    const d = new Date(date + 'T00:00:00Z');
+    return new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY_MS).toISOString().slice(0, 10);
+  };
+  const periods = new Map<string, { days: number; sums: Map<string, { sum: number; n: number }> }>();
+  for (const [date, m] of sorted) {
+    const key = bucket(date);
+    const p = periods.get(key) ?? { days: 0, sums: new Map() };
+    p.days++;
+    for (const [k, v] of Object.entries(m)) {
+      if (typeof v !== 'number' || !keep(k)) continue;
+      const cur = p.sums.get(k) ?? { sum: 0, n: 0 };
+      cur.sum += v;
+      cur.n++;
+      p.sums.set(k, cur);
+    }
+    periods.set(key, p);
+  }
+  return [...periods.entries()].map(([period, p]) => ({
+    period, days_with_data: p.days, ...Object.fromEntries([...p.sums.entries()].map(([k, x]) => [k, tidyMetric(x.sum / x.n)])),
+  }));
+}
+
 export interface DailyArgs { start_date: string; end_date: string; metrics?: string[]; groups?: string[]; rollup?: 'week' | 'month' }
 
 export async function getDailyContext(deps: QueryDeps, args: DailyArgs): Promise<ToolResult> {
@@ -126,46 +174,33 @@ export async function getDailyContext(deps: QueryDeps, args: DailyArgs): Promise
     const { byDay, mans } = await dailyMaps(c, dir, deps, cats, s, e, r.start, r.end);
     const core = mans.find(([t]) => t === DAILY_TYPE)?.[1] ?? null;
     const sorted = [...byDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
+    // Days read directly from other services: beside Apple Health, each under its own source, never merged into it.
+    const services = (await serviceDailyMaps(c, dir, deps, s, e, r.start, r.end)).filter((x) => x.byDay.size);
     const notes = [
       'Each day is a local calendar day on the user\'s phone. Sleep is dated by the morning it ends. A missing metric means it was not recorded that day, not zero.',
       `Metric groups you can ask for: ${DAILY_GROUPS.join(', ')}. Categories the user has not switched on are not available.`,
     ];
-    const complete = isComplete(core, s, e, deps.now(), true);
+    if (services.length) notes.push('days / periods come from Apple Health. other_sources holds days KROK read directly from other services, each under its own source and with that service\'s own metric names: never add or average them together with the Apple Health values, and say which source a number came from.');
+    const serviceMans = services.map((x) => [x.type, x.man] as [string, TypeManifest | null]);
+    const complete = isComplete(core, s, e, deps.now(), true) && sourcesComplete(serviceMans, s, e, deps.now());
+    const pick = (m: Record<string, unknown>) => tidyMetrics(Object.fromEntries(Object.entries(m).filter(([k]) => keep(k))));
+    const sortedOf = (m: Map<string, Record<string, unknown>>) => [...m.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
     if (!args.rollup) {
       return {
-        ...envelope(deps, mans, complete, notes),
+        ...envelope(deps, [...mans, ...serviceMans], complete, notes),
         count: sorted.length,
-        days: sorted.map(([date, m]) => ({ date, ...tidyMetrics(Object.fromEntries(Object.entries(m).filter(([k]) => keep(k)))) })),
+        days: sorted.map(([date, m]) => ({ date, ...pick(m) })),
+        ...(services.length ? { other_sources: services.map((x) => ({ source: x.label, days: sortedOf(x.byDay).map(([date, m]) => ({ date, ...pick(m) })) })) } : {}),
       };
     }
-    // Weekly (Monday-start) or monthly averages of every numeric metric.
-    const bucket = (date: string) => {
-      if (args.rollup === 'month') return date.slice(0, 7);
-      const d = new Date(date + 'T00:00:00Z');
-      return new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * DAY_MS).toISOString().slice(0, 10);
-    };
-    const periods = new Map<string, { days: number; sums: Map<string, { sum: number; n: number }> }>();
-    for (const [date, m] of sorted) {
-      const key = bucket(date);
-      const p = periods.get(key) ?? { days: 0, sums: new Map() };
-      p.days++;
-      for (const [k, v] of Object.entries(m)) {
-        if (typeof v !== 'number' || !keep(k)) continue;
-        const cur = p.sums.get(k) ?? { sum: 0, n: 0 };
-        cur.sum += v;
-        cur.n++;
-        p.sums.set(k, cur);
-      }
-      periods.set(key, p);
-    }
     notes.push(`Each ${args.rollup} shows the average of the days that have the metric (text metrics such as bedtime are left out).`);
+    const periods = rollupDays(sorted, args.rollup, keep);
     return {
-      ...envelope(deps, mans, complete, notes),
+      ...envelope(deps, [...mans, ...serviceMans], complete, notes),
       rollup: args.rollup,
-      count: periods.size,
-      periods: [...periods.entries()].map(([period, p]) => ({
-        period, days_with_data: p.days, ...Object.fromEntries([...p.sums.entries()].map(([k, x]) => [k, tidyMetric(x.sum / x.n)])),
-      })),
+      count: periods.length,
+      periods,
+      ...(services.length ? { other_sources: services.map((x) => ({ source: x.label, periods: rollupDays(sortedOf(x.byDay), args.rollup!, keep) })) } : {}),
     };
   });
 }
@@ -394,10 +429,13 @@ export async function getTrainingLoad(deps: QueryDeps, args: LoadArgs): Promise<
     const [a, b] = await localRangeToUtc(c, tz, first, end);
     // The smoothed load warms up over the 120 days before the days shown: all of them must be shared to be right.
     deps.readsFrom = a;
-    const man = await loadType(c, dir, deps, WORKOUT_TYPE, [a - DAY_MS * 2, b], 'w', { what: 'raw', budget: { bytes: 0 } });
-    const allWs = await rows(c, `SELECT id, s, e, src, strftime(${localTs('s', tz)}, '%Y-%m-%d') AS d, extra FROM w WHERE k = 'w' AND s >= ${a} AND s < ${b} ORDER BY s`);
-    // A workout recorded by two sources (Watch + phone app) adds its load once.
-    const dup = duplicateOf(allWs.map((x) => { const ex = parseExtra(x.extra); return { id: String(x.id), s: Number(x.s), e: Number(x.e), activity: String(ex.actName ?? ''), source: x.src === null ? null : String(x.src), detail: detailOf(ex) }; }));
+    const budget = { bytes: 0 };
+    const man = await loadType(c, dir, deps, WORKOUT_TYPE, [a - DAY_MS * 2, b], 'w', { what: 'raw', budget });
+    // Workouts read directly from other services count too, through the same duplicate rule.
+    const services = await addSourceRows(c, dir, deps, 'workout', [a - DAY_MS * 2, b], 'w', budget);
+    const allWs = await rows(c, `SELECT id, s, e, src, bid, dev, strftime(${localTs('s', tz)}, '%Y-%m-%d') AS d, extra FROM w WHERE k = 'w' AND s >= ${a} AND s < ${b} ORDER BY s, id`);
+    // A workout recorded by several sources (Watch + phone app + a service) adds its load once.
+    const dup = duplicateOf(allWs.map((x) => recordingOf({ id: String(x.id), s: Number(x.s), e: Number(x.e), src: x.src == null ? null : String(x.src), bid: x.bid == null ? null : String(x.bid), dev: x.dev == null ? null : String(x.dev), extra: parseExtra(x.extra) })));
     const ws = allWs.filter((x) => !dup.has(String(x.id)));
     const { byDay } = await dailyMaps(c, dir, deps, cats, a - DAY_MS, b, first, end);
     const observedRest = mean([...byDay.values()].map((m) => m.restingHr).filter((x): x is number => typeof x === 'number'));
@@ -439,11 +477,12 @@ export async function getTrainingLoad(deps: QueryDeps, args: LoadArgs): Promise<
     const weekAgo = series.at(-8);
     const hint = await readinessHint(deps);
     return {
-      ...envelope(deps, [[WORKOUT_TYPE, man]], isComplete(man, a, b, deps.now()), [
+      ...envelope(deps, [[WORKOUT_TYPE, man], ...services], isComplete(man, a, b, deps.now()) && sourcesComplete(services, a, b, deps.now()), [
         'Load per workout is a heart-rate based training impulse (TRIMP) using resting and maximum heart rate; workouts without heart rate fall back to Apple\'s effort score x duration. CTL and ATL are 42-day and 7-day smoothed load estimates; TSB = CTL - ATL. They are not measurements of actual fitness, fatigue, injury risk or readiness to exercise. No training or treatment recommendation is supplied.',
         'Apple\'s own Training Load number is not readable by apps, so this is an independent estimate.',
         'Days without recorded workouts and workouts without usable heart rate or effort are assigned zero load in this model; this does not prove inactivity. Observed workout maximum heart rate is not necessarily physiological maximum heart rate. Without supplied or observed parameters, defaults are 190 bpm maximum and 60 bpm resting heart rate. The default TRIMP coefficient is 1.92; the explicit female formula uses 1.67. Sex is not inferred.',
-        ...(dup.size ? [`${dup.size} duplicate recording(s) of the same workout (two sources) were counted once.`] : []),
+        ...(dup.size ? [`${dup.size} duplicate recording(s) of the same workout (several sources) were counted once.`] : []),
+        ...(ws.some((x) => isServiceRow(parseExtra(x.extra))) ? [SERVICE_NOTE] : []),
         ...(hint ? [hint] : []),
       ]),
       inputs: { resting_hr: round(rest, 0), resting_hr_source: args.resting_hr !== undefined ? 'given' : observedRest !== null ? 'mean recorded resting heart rate' : 'default 60 (ask the user)', trimp_coefficient: k, trimp_coefficient_source: args.sex ? 'sex-specific formula selected by user' : 'default formula coefficient (sex not inferred)', max_hr: round(maxHr, 0), max_hr_source: args.max_hr ? 'given' : observedMax >= 120 ? 'highest workout max heart rate seen' : 'default 190 (ask the user)', workouts_by_basis: basis },

@@ -99,7 +99,7 @@ async function setup(opts: { share?: boolean; lastSyncAt?: number | null; status
 async function workouts(env: Env, list: { id: string; day: string; hour?: number; act: string; min: number; km?: number; hr?: number; src?: string }[], caughtUp = true) {
   await upload(env, { type: 'HKWorkoutTypeIdentifier', caughtUp }, list.map((w) => {
     const s = Date.parse(`${w.day}T${String(w.hour ?? 7).padStart(2, '0')}:00:00Z`);
-    return { k: 'w', id: w.id, s, e: s + w.min * 60_000, act: 37, actName: w.act, dur: w.min * 60, en: 300, ...(w.km ? { dist: w.km * 1000 } : {}), ...(w.hr ? { hrAvg: w.hr, hrMax: w.hr + 15 } : {}), src: w.src ?? 'Apple Watch', bid: 'com.apple.health' };
+    return { k: 'w', id: w.id, s, e: s + w.min * 60_000, act: 37, actName: w.act, dur: w.min * 60, en: 300, ...(w.km ? { dist: w.km * 1000 } : {}), ...(w.hr ? { hrAvg: w.hr, hrMax: w.hr + 15 } : {}), ...(w.src ? { src: w.src, bid: `com.example.${w.src.toLowerCase()}` } : { src: 'Apple Watch', bid: 'com.apple.health', dev: 'Watch' }) };
   }));
 }
 const wid = (n: number) => `${n}${n}${n}${n}${n}${n}${n}${n}-1111-4111-8111-111111111111`.slice(0, 36);

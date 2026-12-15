@@ -21,29 +21,38 @@ export async function rows(c: DuckDBConnection, sql: string): Promise<Record<str
   });
 }
 
+/** Another service's area (`ext.<provider>.<kind>`, sources/store.ts): its coverage is its own, never Apple Health's. */
+const isExt = (type: string) => type.startsWith('ext.');
+
 export function envelope(deps: QueryDeps, mans: [string, TypeManifest | null][], complete: boolean, notes: string[] = []): ToolResult {
   const now = deps.now();
   const coverage = mans.map(([t, m]) => coverageInfo(m, t, now));
+  const ext = mans.map(([t]) => isExt(t));
   if (typeof deps.sharedFrom === 'number') {
     const from = new Date(deps.sharedFrom).toISOString();
     // "Fully synced" would read as "everything there is": with limited history it is only everything shared.
-    coverage.forEach((item) => { item.sharedFrom = from; item.fullHistorySynced = false; });
+    coverage.forEach((item, i) => { if (!ext[i]) { item.sharedFrom = from; item.fullHistorySynced = false; } });
     notes.push(limitedHistoryNote(deps.sharedFrom));
     if (deps.readsFrom !== undefined && deps.readsFrom < deps.sharedFrom) complete = false;
   }
   if (deps.pendingUploadsDetected) {
     complete = false;
-    coverage.forEach((item) => { item.fullHistorySynced = false; item.syncedRanges = []; });
+    coverage.forEach((item, i) => { if (!ext[i]) { item.fullHistorySynced = false; item.syncedRanges = []; } });
     notes.push('Accepted uploads are still being processed. Results may omit earlier pages; open KROK and wait for sync to finish.');
   }
   // A switched-on group the user does not record (no meals logged, no cycle tracked) is not re-sent while nothing
   // changes, so its last check ages without the data being out of date: when core types are present, only they count.
-  const core = mans.map(([t]) => categoryOfType(t) === 'core');
-  const counts = (i: number) => core[i] || !core.some(Boolean);
+  // dataAsOf and the "open KROK" advice are about the phone's Apple Health data only.
+  const core = mans.map(([t], i) => !ext[i] && categoryOfType(t) === 'core');
+  const counts = (i: number) => !ext[i] && (core[i] || !core.some(Boolean));
   const checked = mans.filter((_, i) => counts(i)).map(([, m]) => m?.coverage.checkedAt ?? null).filter((x): x is number => x !== null);
   const asOf = checked.length ? Math.min(...checked) : null;
   if (coverage.some((cv, i) => cv.stale && counts(i))) {
     notes.push('Some of this data was last synced more than a day ago. Suggest the user opens the KROK app on their iPhone to refresh.');
+  }
+  const staleServices = coverage.filter((cv, i) => ext[i] && cv.stale).map((cv) => cv.type);
+  if (staleServices.length) {
+    notes.push(`KROK last checked ${staleServices.join(', ')} more than a day ago, so their newest data may be missing. KROK checks connected services by itself; if this persists, the user can reconnect the service in the KROK app.`);
   }
   if (!complete) {
     notes.push('The requested range is not fully synced yet (see coverage). Treat results as partial and tell the user.');
