@@ -68,12 +68,18 @@ class MemoryLyftaStore implements LyftaStore {
   }
   async finishDisconnect(uid: string, disconnectVersion: number) {
     const cur = this.conns.get(uid);
-    if (cur && cur.connVersion === disconnectVersion && cur.status === 'disconnecting') this.conns.delete(uid);
+    if (cur && cur.connVersion === disconnectVersion && cur.status === 'disconnecting') {
+      this.conns.set(uid, {
+        provider: 'lyfta', connVersion: disconnectVersion, tokens: null, scope: [], status: 'disconnected',
+        errorCode: null, connectedAt: 0, lastSyncAt: null, lastAttemptAt: null, lastFullReconcileAt: null,
+        initialDone: false, notBefore: Number.MAX_SAFE_INTEGER, failures: 0, leaseUntil: 0, workouts: 0, knownIds: {},
+      });
+    }
   }
   async lease(uid: string, now: number, ms: number) {
     if (this.deleting.has(uid)) return null;
     const c = this.conns.get(uid);
-    if (!c || c.sample || !c.tokens || c.status === 'disconnecting' || c.status === 'needs_reconnect' || c.leaseUntil > now) return null;
+    if (!c || c.sample || !c.tokens || c.status === 'disconnecting' || c.status === 'disconnected' || c.status === 'needs_reconnect' || c.leaseUntil > now) return null;
     c.leaseUntil = now + ms;
     c.lastAttemptAt = now;
     return { guard: { uid, generation: this.generations.get(uid) ?? 1, connVersion: c.connVersion }, conn: { ...c } };
@@ -81,7 +87,7 @@ class MemoryLyftaStore implements LyftaStore {
   async update(g: LyftaSyncGuard, patch: Partial<LyftaConnection>) {
     if (this.deleting.has(g.uid) || (this.generations.get(g.uid) ?? 1) !== g.generation) return false;
     const c = this.conns.get(g.uid);
-    if (!c || c.connVersion !== g.connVersion || c.status === 'disconnecting') return false;
+    if (!c || c.connVersion !== g.connVersion || c.status === 'disconnecting' || c.status === 'disconnected') return false;
     this.conns.set(g.uid, { ...c, ...patch });
     return true;
   }
@@ -321,6 +327,9 @@ describe('Lyfta sync, deletions, disconnect fencing, and MCP strength sets', () 
     expect(revoked).toHaveLength(1);
     expect(await env.meta.getManifest(env.uid, extType('lyfta', 'workout'))).toBeNull();
     expect((await lyftaStatus(store, env.uid, true)).connected).toBe(false);
+    // Reconnecting after disconnect must keep connVersion monotonically increasing (1 -> 2 -> 3).
+    const reconnected = await store.connect(env.uid, { tokens: enc, scope: ['training:read'] }, env.now + 1000);
+    expect(reconnected?.guard.connVersion).toBe(3);
   });
 
   it('refreshes expiring tokens, marks needs_reconnect on 401, and discards in-flight sync on disconnect', async () => {

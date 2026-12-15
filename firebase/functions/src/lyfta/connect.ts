@@ -190,7 +190,7 @@ export async function lyftaConnectResult(
 
 export async function lyftaStatus(store: LyftaStore, uid: string, offered: boolean): Promise<LyftaStatusView> {
   const conn = await store.getConnection(uid);
-  if (!conn || conn.status === 'disconnecting') {
+  if (!conn || conn.status === 'disconnecting' || conn.status === 'disconnected') {
     return { offered, connected: false, status: null, errorCode: null, lastSyncAt: null, workouts: 0 };
   }
   return {

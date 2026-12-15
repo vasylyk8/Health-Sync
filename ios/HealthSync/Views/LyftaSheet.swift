@@ -29,6 +29,9 @@ struct LyftaSheet: View {
                         Button(Copy.Lyfta.disconnect, role: .destructive) { confirmDisconnect = true }
                             .disabled(model.busy)
                             .accessibilityIdentifier("lyftaDisconnect")
+                        if !showConnect, let error {
+                            Text(error).smallText().foregroundStyle(.red).plainFormRow()
+                        }
                     } footer: {
                         Text(Copy.Lyfta.official)
                     }
@@ -98,12 +101,12 @@ struct LyftaSheet: View {
                     Text(model.busy ? Copy.Lyfta.connecting : ly.needsReconnect ? Copy.Lyfta.reconnect : Copy.Lyfta.connect)
                     if model.busy { ProgressView().tint(Theme.buttonText) }
                 }
-                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(PrimaryButtonStyle())
+            .buttonStyle(PillButtonStyle())
             .disabled(model.busy)
-            .accessibilityIdentifier("lyftaConnect")
             .plainFormRow()
+            .listRowInsets(EdgeInsets())
+            .accessibilityIdentifier("lyftaConnect")
             if let error {
                 Text(error).smallText().foregroundStyle(.red).plainFormRow()
             }

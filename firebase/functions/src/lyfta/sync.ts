@@ -16,7 +16,7 @@ import { MAX_KNOWN_IDS, type LyftaConnection, type LyftaStore, type LyftaSyncErr
 
 const LEASE_MS = 300_000;
 const REFRESH_BUFFER_MS = 5 * 60_000;
-const ROUTINE_INTERVAL_MS = 3 * 3_600_000;
+const ROUTINE_INTERVAL_MS = 3 * 3_600_000 - 10 * 60_000;
 const RECENT_DAYS = 14;
 const RECONCILE_INTERVAL_MS = 24 * 3_600_000;
 const MAX_INITIAL_PAGES = 50;

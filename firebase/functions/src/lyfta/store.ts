@@ -8,7 +8,7 @@
 import type { Firestore } from 'firebase-admin/firestore';
 import type { LyftaErrorCode } from './client.js';
 
-export type LyftaStatus = 'syncing' | 'ok' | 'needs_reconnect' | 'error' | 'disconnecting';
+export type LyftaStatus = 'syncing' | 'ok' | 'needs_reconnect' | 'error' | 'disconnecting' | 'disconnected';
 export type LyftaSyncError = LyftaErrorCode | 'crypto' | 'internal';
 
 export interface LyftaSyncGuard {
@@ -138,6 +138,7 @@ export class FirestoreLyftaStore implements LyftaStore {
       const snap = await tx.get(this.connRef(uid));
       if (!snap.exists) return null;
       const prev = snap.data() as LyftaConnection;
+      if (prev.status === 'disconnected') return null;
       const oldVersion = prev.connVersion;
       const disconnectVersion = oldVersion + 1;
       tx.update(this.connRef(uid), {
@@ -157,7 +158,25 @@ export class FirestoreLyftaStore implements LyftaStore {
       if (!snap.exists) return;
       const cur = snap.data() as LyftaConnection;
       if (cur.connVersion === disconnectVersion && cur.status === 'disconnecting') {
-        tx.delete(this.connRef(uid));
+        // Keep only the monotonic connVersion counter so a reconnect can never reuse an old worker's guard.
+        tx.set(this.connRef(uid), {
+          provider: 'lyfta',
+          connVersion: disconnectVersion,
+          tokens: null,
+          scope: [],
+          status: 'disconnected',
+          errorCode: null,
+          connectedAt: 0,
+          lastSyncAt: null,
+          lastAttemptAt: null,
+          lastFullReconcileAt: null,
+          initialDone: false,
+          notBefore: Number.MAX_SAFE_INTEGER,
+          failures: 0,
+          leaseUntil: 0,
+          workouts: 0,
+          knownIds: {},
+        } satisfies LyftaConnection);
       }
     });
   }
@@ -168,7 +187,7 @@ export class FirestoreLyftaStore implements LyftaStore {
       const user = userSnap.data() as { generation?: number; deleting?: boolean } | undefined;
       if (!user || user.deleting || !connSnap.exists) return null;
       const conn = connSnap.data() as LyftaConnection;
-      if (conn.sample || !conn.tokens || conn.status === 'disconnecting' || conn.status === 'needs_reconnect') return null;
+      if (conn.sample || !conn.tokens || conn.status === 'disconnecting' || conn.status === 'disconnected' || conn.status === 'needs_reconnect') return null;
       if (conn.leaseUntil > now) return null;
       tx.update(this.connRef(uid), { leaseUntil: now + ms, lastAttemptAt: now });
       return { guard: { uid, generation: user.generation ?? 0, connVersion: conn.connVersion }, conn: { ...conn, leaseUntil: now + ms, lastAttemptAt: now } };
@@ -181,7 +200,7 @@ export class FirestoreLyftaStore implements LyftaStore {
       const user = userSnap.data() as { generation?: number; deleting?: boolean } | undefined;
       if (!user || user.deleting || (user.generation ?? 0) !== g.generation || !connSnap.exists) return false;
       const cur = connSnap.data() as LyftaConnection;
-      if (cur.connVersion !== g.connVersion || cur.status === 'disconnecting') return false;
+      if (cur.connVersion !== g.connVersion || cur.status === 'disconnecting' || cur.status === 'disconnected') return false;
       tx.update(this.connRef(g.uid), patch);
       return true;
     });
