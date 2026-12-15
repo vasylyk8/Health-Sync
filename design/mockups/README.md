@@ -7,6 +7,8 @@ create a new canvas: every new canvas costs ~15k tokens of setup text, and the o
 ## When
 - A real design change (new screen, new section, layout or flow change): mockup first, OK from the owner, then build.
 - Wording fixes and small tweaks: no mockup; go straight to the screenshot review (AGENTS.md, "Screen changes").
+- Screenshots of a screen that matches a mockup the owner approved go to the owner as information; the merge doesn't
+  wait. A changed screen no approved mockup covers is a design choice: wait for the owner's OK on its screenshots.
 - No artifact tools (Codex, other agents): send a short plain-words plan with box sketches in chat instead.
 
 ## Behaviour iOS doesn't offer built in

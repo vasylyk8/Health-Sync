@@ -2,7 +2,7 @@
 
 The owner starts a fresh chat with: "Read `docs/integrations/BUILD_PROMPT.md` and build <integration>." Build that one item, nothing else. Everything you need is here or linked from here; nothing depends on an earlier conversation.
 
-KROK is an iPhone app that mirrors Apple Health to a private EU server so the user's own AI assistant (Claude, ChatGPT, Gemini) can answer questions about their training. The owner is non-technical. Follow `AGENTS.md` exactly: plain-language updates, red lines, draft PRs, screen-review rules, "ship it" rules, and being honest about what was and wasn't checked.
+KROK is an iPhone app that mirrors Apple Health to a private EU server so the user's own AI assistant (Claude, ChatGPT, Gemini) can answer questions about their training. The owner is non-technical. Follow `AGENTS.md` exactly: plain-language updates, red lines, draft PRs, screen-review rules, shipping rules (no "ship it" needed), when to ask the owner and what counts as "really wrong", and being honest about what was and wasn't checked.
 
 ## Handing over to a new chat (owner's rule, 14 Dec 2026)
 Whenever the work reaches a point where a new plan is needed, tell the owner plainly and give the exact line to paste into a new chat, in its own block, for example:
@@ -42,8 +42,9 @@ Write `docs/integrations/plans/<slug>.md` and open it as a draft PR. Cover:
 - **Ship readiness:** terms and legal (privacy policy, DPIA and Health-sharing text the owner must approve), tests, the rollout flag, and the definition of done (scope file plus the §3 checklist).
 
 Then:
-1. **Outside audit of the plan.** Codex reviews PRs automatically under the "Code Review Rules" in `AGENTS.md`. Drafts aren't reviewed by themselves, so comment `@codex review`. Codex puts 👀 on the PR when it starts and posts its review (or a 👍) when done, usually within a few minutes. If there's no 👀 within 5 minutes, or no review 15 minutes after the 👀 (or the owner's plan limit is hit), run a separate Claude agent as auditor with only the PR, the docs and the AGENTS.md review rules, not your reasoning. Say which auditor was used. Fix what holds up; list what you rejected and why in the PR.
-2. **Owner summary.** Send the owner a short plain summary: what users get, what they'll see, anything only the owner can do or decide (with your recommendation). **Build only after their OK.**
+1. **Outside audit of the plan, only when it's needed** (owner, 15 Dec 2026: one Codex review per item, not two). Audit the plan for the Foundation, the first item of each new kind (first OAuth pull, first web login, first push destination, and so on), and anything that changes how data is stored, matched or deduplicated. Skip it for an item that copies a pattern KROK already has; say in the PR which pattern it copies. The finished build is always audited (step 4).
+   **The auditor route** (used here and in step 4): Codex reviews PRs under the "Code Review Rules" in `AGENTS.md`. Drafts aren't reviewed by themselves, so comment `@codex review`. Codex puts 👀 on the PR when it starts and posts its review (or a 👍) when done, usually within a few minutes. If there's no 👀 within 5 minutes, or no review 15 minutes after the 👀 (or the owner's plan limit is hit), run a separate Claude agent as auditor with only the PR, the docs and the AGENTS.md review rules, not your reasoning. Say which auditor was used. Fix what holds up; list what you rejected and why in the PR.
+2. **Owner summary.** Send the owner a short plain summary: what users get, what they'll see, anything only the owner can do or decide (with your recommendation). It is information: **carry on building** without waiting. Wait for their OK first only if the plan has a product or design choice (including a screen no approved mockup covers), real cost, legal or privacy text, provider terms (especially on AI use), an irreversible step, or departs from the approved build order or the scope file. Say plainly which of these you're waiting on.
 
 ## 3. Build (same PR)
 - Follow the §3 shared checklist; copy the items that apply into the PR description and tick them as you go.
@@ -55,11 +56,11 @@ Then:
 - Never use real provider credentials in tests or commits; never log tokens or health values.
 
 ## 4. Audit the finished PR
-Same auditor route as the plan, through the same lenses, plus "does it match the approved plan". Fix what holds up; note what you rejected. Then mark the PR ready once (each push after that restarts about 40 minutes of Mac checks).
+When the code is done, do two things at once: comment `@codex review` on the draft (same auditor route and fallback timings as step 2, through the same lenses plus "does it match the plan") and start `scripts/quick-build.sh <branch> [tests]` with the unit tests and the screenshot test of every changed screen. Fix Codex's findings that hold up and the quick build's findings in one push; note what you rejected. Mark the PR ready once, and only after a passing quick build on that final code, screenshots included. After that, push only to fix a failed check, all fixes in one push (each push restarts about 40 minutes of Mac checks).
 
 ## 5. Owner review and shipping
 - Once `ios-ci` has run, save the screenshots with `python3 scripts/ci/review-shots.py <branch>` and send the owner the changed screens only (before and after when useful). Say what screenshots can't show (motion, real Health data, the real provider page).
-- Wait for their OK on the screenshots **and** their "ship it". Then follow "Ship it" in `AGENTS.md`: green checks, merge commit, confirm the server deploy and smoke test, confirm the TestFlight upload.
+- If every changed screen matches a mockup the owner already approved, the screenshots are information: don't wait. If a changed screen has no approved mockup, it's a design choice: wait for their OK. No "ship it" is needed: follow "Shipping" in `AGENTS.md` (green checks and any needed owner OK, merge commit, confirm the server deploy and smoke test, confirm the TestFlight upload).
 - Turning the flag on in production, and anything only the owner can check (a real account of the service, their iPhone), go to the owner as a short list of exact taps. Report each check as: not tested / tested and failed / checked in CI or the simulator / checked in production.
 
 ## 6. Close out
@@ -69,6 +70,6 @@ Same auditor route as the plan, through the same lenses, plus "does it match the
 
 ## Rules
 - One integration per chat, in the owner's order. Stay within the item; mention unrelated problems instead of fixing them.
-- Don't ask the owner what you can decide. Ask only about product choices, real costs, irreversible actions, legal wording and provider terms.
+- Don't ask the owner what you can decide. Ask only what `AGENTS.md` ("Working with the owner") leaves to them: design and product choices, turning features on, legal, cost and provider-terms questions, irreversible actions, checks only they can do, and anything really wrong.
 - Never send anything to a provider, submit to an app store or AI directory, or turn on a production flag unless the owner names it.
 - A tool that changes anything outside KROK (sending a workout) is a write tool: annotations, consent text, the terms of service and the directory listings change first, with the owner's approval.

@@ -1,6 +1,6 @@
 # Integrations buildout: kickoff instructions
 
-**Status (14 Dec 2026): all four phases are done.** Applications were sent (`APPLICATIONS.md`), the owner approved the connections design (KROK mockups canvas, "connections" page) and the build order (`README.md` §2). To build an integration, use [`BUILD_PROMPT.md`](BUILD_PROMPT.md), not this file. This file stays as the record of how the buildout was set up.
+**Status (14 Dec 2026): all four phases are done.** Applications were sent (`APPLICATIONS.md`), the owner approved the connections design (KROK mockups canvas, "connections" page) and the build order (`README.md` §2). To build an integration, use [`BUILD_PROMPT.md`](BUILD_PROMPT.md), not this file. This file stays as the record of how the buildout was set up. Its sign-off rules (plan OK, "ship it", two audits) were replaced on 15 Dec 2026: `AGENTS.md` and `BUILD_PROMPT.md` win.
 
 Start a new chat with: "Read `docs/integrations/KICKOFF.md` in the Health-Sync repo and follow it." Everything the chat needs is here or linked from here, so nothing depends on an earlier conversation.
 

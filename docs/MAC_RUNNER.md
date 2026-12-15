@@ -155,8 +155,10 @@ On the laptop, logged in to your own account (it must be an administrator):
    After a macOS or Xcode update, tell an agent.
 
 ## Rules for agents
-- Push iOS work in progress to a **draft** PR; mark it ready once, when it should pass.
-- Don't push again while Mac checks run unless they already failed.
+- Push iOS work in progress to a **draft** PR; mark it ready once, and only after a passing quick build on the final
+  code, with screenshots of every changed screen.
+- After it's ready, push only to fix a failed check, with all fixes in one push. Don't push again while Mac checks run
+  unless they already failed.
 - Watch the PR's checks (PR activity events); no long timers. A job cancelled with "not acquired by Runner" is re-run
   automatically up to twice; after that, re-run it yourself.
 - If `app-version` fails, bump `MARKETING_VERSION` in the same PR. If `deploy-params` fails, add the parameter to the
