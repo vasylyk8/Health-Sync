@@ -75,8 +75,8 @@ struct Concept2Sheet: View {
 
     private var statusLine: String {
         if c2.needsReconnect { return Copy.Concept2.reconnectNeeded }
-        if c2.status == "syncing" || c2.lastSyncDate == nil { return Copy.Concept2.syncing }
         if c2.status == "error" { return Copy.Concept2.problem }
+        if c2.status == "syncing" || c2.lastSyncDate == nil { return Copy.Concept2.syncing }
         let ago = c2.lastSyncDate.map { SyncStatus.ago($0, now: Date()) } ?? ""
         return Copy.Concept2.workouts(c2.workouts) + " · " + Copy.Concept2.updated(ago)
     }

@@ -76,8 +76,7 @@ if (!currentPlan.exists || (reseed && currentPlan.get('sample') === true)) {
 const c2Ref = ref.collection('integrations').doc('concept2');
 const currentC2 = await c2Ref.get();
 if (!currentC2.exists || (reseed && currentC2.get('sample') === true)) {
-  const { FirestoreMeta } = await import('../lib/store/firestore.js');
-  const { GcsBlobs } = await import('../lib/store/gcs.js');
+  const { FirestoreMeta, GcsBlobs } = await import('../lib/store/firestore.js');
   const { putRecords, purgeProvider } = await import('../lib/sources/store.js');
   const now = Date.now();
   const prevVersion = Number(currentC2.get('connVersion') ?? 0);

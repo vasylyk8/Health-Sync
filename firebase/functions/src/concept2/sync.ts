@@ -80,7 +80,7 @@ export async function syncConcept2User(deps: C2SyncDeps, uid: string): Promise<C
   const leased = await deps.store.lease(uid, started, C2_SYNC.leaseMs);
   if (!leased) return { outcome: 'skipped', ...base };
   const { guard, conn } = leased;
-  if (conn.status === 'reconnect' || conn.status === 'disconnecting' || conn.notBefore > started || conn.sample || !conn.tokens) {
+  if (conn.status === 'reconnect' || conn.status === 'disconnecting' || conn.status === 'disconnected' || conn.notBefore > started || conn.sample || !conn.tokens) {
     await deps.store.update(guard, { leaseUntil: 0 });
     return { outcome: 'skipped', ...base };
   }
@@ -191,6 +191,7 @@ async function run(
   const removedIds: string[] = [];
   const nextKnown: Record<string, number> = { ...(conn.knownIds ?? {}) };
   let windowStart: number;
+  let unmapped = 0;
 
   if (fullReconcile) {
     windowStart = t - C2_SYNC.historyDays * DAY;
@@ -201,12 +202,13 @@ async function run(
     const seen = new Set<string>();
     for (const raw of items) {
       const w = mapConcept2Result(raw);
-      if (!w) continue;
+      if (!w) { unmapped++; continue; }
       byId.set(w.providerId, w);
       seen.add(w.providerId);
       nextKnown[w.providerId] = w.e;
     }
-    if (complete) {
+    const hadUnreadable = deps.client.skipped > skippedBefore || unmapped > 0;
+    if (complete && !hadUnreadable) {
       for (const id of Object.keys(conn.knownIds ?? {})) {
         if (!seen.has(id)) {
           removedIds.push(id);
@@ -220,23 +222,12 @@ async function run(
     const seenRecent = new Set<string>();
     for (const raw of recent.items) {
       const w = mapConcept2Result(raw);
-      if (!w) continue;
+      if (!w) { unmapped++; continue; }
       byId.set(w.providerId, w);
       seenRecent.add(w.providerId);
       nextKnown[w.providerId] = w.e;
     }
-    // Catch deletions in the 90-day window immediately when the recent listing completed cleanly.
-    if (recent.complete) {
-      // Leave a 1-day margin inside windowStart so timezone boundary workouts aren't falsely tombstoned.
-      const cutoff = windowStart + DAY;
-      for (const [id, endMs] of Object.entries(conn.knownIds ?? {})) {
-        if (endMs >= cutoff && !seenRecent.has(id)) {
-          removedIds.push(id);
-          delete nextKnown[id];
-        }
-      }
-    }
-    // Also fetch results updated since lastSyncAt - 1 day to catch edits to workouts older than 90 days.
+    // Fetch updated_after BEFORE computing deletions so a recent workout edited to an older date is never tombstoned.
     if (conn.lastSyncAt) {
       await sleep(C2_SYNC.spacingMs);
       const updated = await fetchAllPages(
@@ -247,9 +238,21 @@ async function run(
       );
       for (const raw of updated.items) {
         const w = mapConcept2Result(raw);
-        if (!w) continue;
+        if (!w) { unmapped++; continue; }
         byId.set(w.providerId, w);
         nextKnown[w.providerId] = w.e;
+      }
+    }
+    // Catch deletions in the 90-day window only when the listing completed cleanly with zero unreadable results.
+    const hadUnreadable = deps.client.skipped > skippedBefore || unmapped > 0;
+    if (recent.complete && !hadUnreadable) {
+      // Leave a 1-day margin inside windowStart so timezone boundary workouts aren't falsely tombstoned.
+      const cutoff = windowStart + DAY;
+      for (const [id, endMs] of Object.entries(conn.knownIds ?? {})) {
+        if (endMs >= cutoff && !seenRecent.has(id) && !byId.has(id)) {
+          removedIds.push(id);
+          delete nextKnown[id];
+        }
       }
     }
   }

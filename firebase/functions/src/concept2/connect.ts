@@ -211,7 +211,7 @@ export async function disconnectConcept2(
 
 export async function concept2Status(store: Concept2Store, uid: string, offered: boolean): Promise<Concept2StatusView> {
   const c = await store.getConnection(uid);
-  if (!c || c.status === 'disconnecting') {
+  if (!c || c.status === 'disconnecting' || c.status === 'disconnected') {
     return { offered, connected: false, status: null, errorCode: null, lastSyncAt: null, workouts: 0 };
   }
   return {

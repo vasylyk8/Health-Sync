@@ -92,8 +92,8 @@ class MemConcept2Store implements Concept2Store {
   async finishDisconnect(uid: string, disconnectVersion: number) {
     const c = this.conns.get(uid);
     if (c && c.status === 'disconnecting' && c.connVersion === disconnectVersion) {
-      this.conns.delete(uid);
-      this.syncMeta(uid, null);
+      this.conns.set(uid, { ...c, status: 'disconnected', tokens: null, knownIds: {}, workouts: 0, leaseUntil: 0, notBefore: Number.MAX_SAFE_INTEGER });
+      this.syncMeta(uid, disconnectVersion);
     }
   }
 
@@ -443,5 +443,111 @@ describe('Concept2 sync, deletion reconciliation, and disconnect fencing', () =>
     );
     expect(res.outcome).toBe('reconnect');
     expect((await store.getConnection(uid))?.status).toBe('reconnect');
+  });
+
+  it('preserves monotonic connVersion across disconnect + reconnect so an old in-flight sync cannot publish', async () => {
+    const env = makeEnv(NOW);
+    const { uid, meta, data } = env;
+    const store = new MemConcept2Store(meta);
+    const crypter = new FakeCrypter();
+    const sources: SourceStoreDeps = { meta, data, now: () => NOW };
+
+    const enc1 = await crypter.encrypt(uid, JSON.stringify({ accessToken: 'at1', refreshToken: 'rt1', expiresAt: NOW + DAY }));
+    const enc2 = await crypter.encrypt(uid, JSON.stringify({ accessToken: 'at2', refreshToken: 'rt2', expiresAt: NOW + DAY }));
+    await store.connect(uid, { tokens: enc1, scope: [SCOPE] }, NOW);
+
+    const fetchFn = (async () => {
+      // User disconnects AND reconnects to a new Concept2 account while old sync (connVersion 1) is in flight.
+      await disconnectConcept2({ store, sources, now: () => NOW + 100 }, uid);
+      const reconnected = await store.connect(uid, { tokens: enc2, scope: [SCOPE] }, NOW + 200);
+      expect(reconnected?.guard.connVersion).toBe(3); // 1 -> 2 (disconnect) -> 3 (reconnect), never restarts at 1!
+      return new Response(JSON.stringify({ data: [makeRowResult({ id: 999 })], meta: { pagination: { current_page: 1, total_pages: 1, total: 1 } } }), { status: 200 });
+    }) as typeof fetch;
+
+    const client = new Concept2Client(fetchFn, 'https://log.concept2.com', () => NOW);
+    const res = await syncConcept2User({ store, sources, crypter, client, clientId: 'cid', clientSecret: 'csec', now: () => NOW, sleep: async () => {} }, uid);
+    expect(res.outcome).toBe('discarded');
+    expect(await meta.getManifest(uid, extType('concept2', 'workout'))).toBeNull();
+    expect((await store.getConnection(uid))?.tokens).toBe(enc2);
+  });
+
+  it('does not tombstone a recent workout whose date was edited to more than 90 days ago', async () => {
+    const env = makeEnv(NOW);
+    const { uid, meta, data } = env;
+    const store = new MemConcept2Store(meta);
+    const crypter = new FakeCrypter();
+    let clock = NOW;
+    const sources: SourceStoreDeps = { meta, data, now: () => clock };
+
+    const enc = await crypter.encrypt(uid, JSON.stringify({ accessToken: 'at', refreshToken: 'rt', expiresAt: clock + DAY }));
+    await store.connect(uid, { tokens: enc, scope: [SCOPE] }, clock);
+
+    let phase: 'initial' | 'routine' = 'initial';
+    const recent = makeRowResult({ id: 700, date_utc: '2026-12-10 08:20:00', date: '2026-12-10 08:20:00' });
+    const movedOlder = makeRowResult({ id: 700, date_utc: '2026-07-01 08:20:00', date: '2026-07-01 08:20:00' });
+
+    const fetchFn = (async (url: string | URL) => {
+      const u = String(url);
+      if (phase === 'initial') {
+        return new Response(JSON.stringify({ data: [recent], meta: { pagination: { current_page: 1, total_pages: 1, total: 1 } } }), { status: 200 });
+      }
+      // Routine: 90-day listing omits 700, but updated_after returns 700 with its corrected older date.
+      if (u.includes('updated_after=')) {
+        return new Response(JSON.stringify({ data: [movedOlder], meta: { pagination: { current_page: 1, total_pages: 1, total: 1 } } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ data: [], meta: { pagination: { current_page: 1, total_pages: 1, total: 0 } } }), { status: 200 });
+    }) as typeof fetch;
+
+    const client = new Concept2Client(fetchFn, 'https://log.concept2.com', () => clock);
+    const deps = { store, sources, crypter, client, clientId: 'cid', clientSecret: 'csec', now: () => clock, sleep: async () => {} };
+
+    expect((await syncConcept2User(deps, uid)).outcome).toBe('ok');
+    phase = 'routine';
+    clock += 3 * 3_600_000;
+    const r2 = await syncConcept2User(deps, uid);
+    expect(r2.outcome).toBe('ok');
+    expect(r2.removed).toBe(0);
+
+    const list = await getWorkouts({ uid, tz: 'Europe/London', meta, data, now: () => clock }, { start_date: '2026-06-01', end_date: '2026-12-15', activity: 'rowing' });
+    expect((list.workouts as { id: string }[]).map((w) => w.id)).toEqual(['concept2:700']);
+  });
+
+  it('skips deletion reconciliation when a listing contains an unreadable result', async () => {
+    const env = makeEnv(NOW);
+    const { uid, meta, data } = env;
+    const store = new MemConcept2Store(meta);
+    const crypter = new FakeCrypter();
+    let clock = NOW;
+    const sources: SourceStoreDeps = { meta, data, now: () => clock };
+
+    const enc = await crypter.encrypt(uid, JSON.stringify({ accessToken: 'at', refreshToken: 'rt', expiresAt: clock + DAY }));
+    await store.connect(uid, { tokens: enc, scope: [SCOPE] }, clock);
+
+    let phase: 'initial' | 'routine' = 'initial';
+    const w1 = makeRowResult({ id: 801, date_utc: '2026-12-10 08:20:00', date: '2026-12-10 08:20:00' });
+    const w2 = makeRowResult({ id: 802, date_utc: '2026-12-11 08:20:00', date: '2026-12-11 08:20:00' });
+
+    const fetchFn = (async (url: string | URL) => {
+      if (phase === 'initial') {
+        return new Response(JSON.stringify({ data: [w1, w2], meta: { pagination: { current_page: 1, total_pages: 1, total: 2 } } }), { status: 200 });
+      }
+      if (String(url).includes('updated_after=')) {
+        return new Response(JSON.stringify({ data: [], meta: { pagination: { current_page: 1, total_pages: 1, total: 0 } } }), { status: 200 });
+      }
+      // w2 came back malformed/unreadable; must NOT tombstone w2!
+      return new Response(JSON.stringify({ data: [w1, { id: 802, type: 'rower' }], meta: { pagination: { current_page: 1, total_pages: 1, total: 2 } } }), { status: 200 });
+    }) as typeof fetch;
+
+    const client = new Concept2Client(fetchFn, 'https://log.concept2.com', () => clock);
+    const deps = { store, sources, crypter, client, clientId: 'cid', clientSecret: 'csec', now: () => clock, sleep: async () => {} };
+
+    expect((await syncConcept2User(deps, uid)).outcome).toBe('ok');
+    phase = 'routine';
+    clock += 3 * 3_600_000;
+    const r2 = await syncConcept2User(deps, uid);
+    expect(r2.outcome).toBe('ok');
+    expect(r2.removed).toBe(0);
+    const list = await getWorkouts({ uid, tz: 'Europe/London', meta, data, now: () => clock }, { start_date: '2026-12-01', end_date: '2026-12-15', activity: 'rowing' });
+    expect((list.workouts as { id: string }[]).map((w) => w.id)).toEqual(['concept2:801', 'concept2:802']);
   });
 });

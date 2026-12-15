@@ -12,7 +12,7 @@ import type { SyncGuard } from '../finalsurge/store.js';
 import type { UserDoc } from '../store/types.js';
 import type { Concept2ErrorCode } from './client.js';
 
-export type Concept2Status = 'syncing' | 'ok' | 'reconnect' | 'error' | 'disconnecting';
+export type Concept2Status = 'syncing' | 'ok' | 'reconnect' | 'error' | 'disconnecting' | 'disconnected';
 export type Concept2SyncError = Concept2ErrorCode | 'crypto' | 'internal';
 
 export interface Concept2Connection {
@@ -156,7 +156,17 @@ export class FirestoreConcept2Store implements Concept2Store {
     await this.db.runTransaction(async (tx) => {
       const snap = await tx.get(this.connRef(uid));
       const c = snap.data() as Concept2Connection | undefined;
-      if (c && c.status === 'disconnecting' && c.connVersion === disconnectVersion) tx.delete(this.connRef(uid));
+      if (c && c.status === 'disconnecting' && c.connVersion === disconnectVersion) {
+        // Keep a minimal tombstone doc so connVersion stays monotonically increasing across reconnects.
+        tx.update(this.connRef(uid), {
+          status: 'disconnected',
+          tokens: null,
+          knownIds: {},
+          workouts: 0,
+          leaseUntil: 0,
+          notBefore: Number.MAX_SAFE_INTEGER,
+        });
+      }
     });
   }
 
@@ -196,7 +206,7 @@ export class FirestoreConcept2Store implements Concept2Store {
     const out: string[] = [];
     for (const d of snap.docs) {
       const c = d.data() as Concept2Connection;
-      if (c.status === 'reconnect' || c.status === 'disconnecting' || c.sample || c.leaseUntil > now) continue;
+      if (c.status === 'reconnect' || c.status === 'disconnecting' || c.status === 'disconnected' || c.sample || c.leaseUntil > now) continue;
       const uid = d.ref.parent.parent?.id;
       if (uid) out.push(uid);
       if (out.length >= limit) break;

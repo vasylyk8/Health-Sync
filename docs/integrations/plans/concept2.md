@@ -141,4 +141,10 @@ RowErg, SkiErg and BikeErg athletes get real erg data — 500 m split paces, str
 - **Plan audit (Codex, 15 Dec 2026, PR #243):** two P1 findings, both accepted and fixed:
   1. Deletions of workouts older than 90 days were missed because `recentIds` only covered 90 days and `updated_after` omits deletions. Fixed: track `knownIds` across the 2-year window and run a paced weekly full-history reconciliation to tombstone any missing ID of any age.
   2. Changing only `status` on disconnect did not fence an in-flight sync because `FirestoreMetaStore.publish` checks `connVersion`. Fixed: atomically increment `connVersion` in `beginDisconnect` before calling `purgeProvider` on the captured old version, and add a concurrent sync/disconnect test.
+- **Finished-PR audit (Codex, 15 Dec 2026, PR #243):** five findings (3 P1, 2 P2), all accepted and fixed:
+  1. Deleting the connection doc in `finishDisconnect` let a reconnect restart `connVersion` at 1. Fixed: keep a minimal `status: 'disconnected'` tombstone doc so `connVersion` stays monotonically increasing across disconnects and reconnects.
+  2. Computing routine 90-day deletions before processing `updated_after` could tombstone a recent workout whose date was edited to >90 days ago. Fixed: run `updated_after` before computing `removedIds` and exclude IDs present in `byId`.
+  3. Unreadable/malformed items in a mixed response could still trigger deletion tombstones. Fixed: disable deletion reconciliation whenever any item was skipped or failed mapping.
+  4. `prepare-reviewer.mjs` imported `GcsBlobs` from `../lib/store/gcs.js` instead of `../lib/store/firestore.js`. Fixed.
+  5. `Concept2Sheet` checked `lastSyncDate == nil` before `status == "error"`, hiding initial sync failures behind "Importing your workouts…". Fixed.
 
