@@ -4,6 +4,8 @@
 #   bash setup.sh <TOKEN>
 # A second runner on the same Mac, so two jobs can run at once (its own folder ~/actions-runner-2, name krok-laptop-2):
 #   bash setup.sh <TOKEN> 2
+# A runner on another Mac: give it the next free number, e.g. bash setup.sh <TOKEN> 3 (name krok-laptop-3). Never run it
+# without a number on a second Mac: that would take over the first laptop's registration (krok-laptop).
 # Safe to run again (it replaces the earlier registration). Remove the second runner: bash setup.sh --remove 2
 # See docs/MAC_RUNNER.md.
 set -euo pipefail
@@ -40,7 +42,12 @@ grep -q 'brew shellenv' ~/.zprofile 2>/dev/null || echo 'eval "$(/opt/homebrew/b
 brew install xcodegen ruby@3.3
 
 say "iPhone simulators for $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$XCODE/Contents/Info.plist")"
-[[ -n "$SLOT" ]] && echo "Already installed with the first runner." || DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -downloadPlatform iOS
+# An extra runner may be on the same Mac (simulators already there) or on another Mac (none yet): check, don't assume.
+if DEVELOPER_DIR="$XCODE/Contents/Developer" xcrun simctl list runtimes 2>/dev/null | grep -q '^iOS'; then
+  echo "Already installed."
+else
+  DEVELOPER_DIR="$XCODE/Contents/Developer" xcodebuild -downloadPlatform iOS
+fi
 
 say "GitHub Actions runner $NAME"
 mkdir -p "$DIR" ~/krok-ci && cd "$DIR"
