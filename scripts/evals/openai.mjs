@@ -5,7 +5,7 @@ const client = new OpenAI();
 
 export async function askOpenAI(question, mcpUrl, options = {}) {
   const label = (options.name ?? 'health_sync').replace(/-/g, '_');
-  const model = process.env.OPENAI_EVAL_MODEL ?? 'gpt-5';
+  const model = process.env.OPENAI_EVAL_MODEL ?? 'gpt-6.2-sol';
   const response = await client.responses.create({
     model,
     tools: [{ type: 'mcp', server_label: label, server_url: mcpUrl, require_approval: 'never' }],
