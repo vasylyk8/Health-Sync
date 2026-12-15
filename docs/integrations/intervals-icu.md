@@ -3,7 +3,7 @@
 # Intervals.icu
 
 - **Direction:** In + out
-- **Status:** Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: plan written, waiting for audit and owner OK ([plan](plans/intervals-icu.md), 15 Dec 2026)
+- **Status:** Read: built, OAuth app approved by Intervals.icu (13 Dec 2026), not launched. Push: building, owner OK 15 Dec 2026 ([plan](plans/intervals-icu.md)); server done, iPhone in progress
 - **Build order (README §2):** Step 1 (apply now) #5: chase the pending app approval; confirm `ACTIVITY:WRITE` and `WELLNESS:READ` can be added; Step 2 (build while waiting) #2: build push behind the flag; launch read and push together
 - **Existing doc (source of truth for what is built):** `docs/INTERVALS.md`
 - **Official docs (start here):** https://forum.intervals.icu/t/intervals-icu-oauth-support/2759 · terms https://www.intervals.icu/api-terms/
@@ -54,3 +54,4 @@ Every item of the shared checklist (README §3), plus: Read live for everyone; p
 - 13 Dec 2026: Intervals.icu made the approved OAuth app "KROK" public at the owner's request.
 - 14 Dec 2026 (build order): owner approved the build order; this item is now Step 2 (build while waiting) #2.
 - 15 Dec 2026: push plan written (`plans/intervals-icu.md`), mockup on the canvas page "Intervals.icu: send workouts"; scopes `CALENDAR:READ,ACTIVITY:WRITE` (no `WELLNESS:READ`).
+- 15 Dec 2026: owner OK'd plan and mockup; audit fixes applied (account deletion now revokes the token); server part of sending built behind the flag.
