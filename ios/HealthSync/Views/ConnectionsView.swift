@@ -297,13 +297,10 @@ extension AIProvider {
 }
 
 extension Service {
-    /// Built services show their logo when a brand-approved asset exists; otherwise they keep the letter tile.
+    /// Built services show their logo (owner, 15 Dec 2026); the ones not built yet keep the letter, so nothing suggests a
+    /// connection that doesn't exist.
     /// A service's two rows (data in and out) share its logo.
-    var tile: ConnectionRow.Tile {
-        guard sheet != nil else { return .letter(name) }
-        let asset = "Logo-\(id.hasSuffix("_out") ? String(id.dropLast(4)) : id)"
-        return UIImage(named: asset) != nil ? .logo(asset) : .letter(name)
-    }
+    var tile: ConnectionRow.Tile { sheet == nil ? .letter(name) : .logo("Logo-\(id.hasSuffix("_out") ? String(id.dropLast(4)) : id)") }
 }
 
 /// A faint tint behind the glass cards, so the glass reads as glass on a light screen.
