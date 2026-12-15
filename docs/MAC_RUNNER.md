@@ -100,13 +100,13 @@ leftover builds only stops its own runner's. About 5–7 GB more disk. Risk: 8 G
 simulators may make both slower or stall a simulator; compare overlapping runs with single ones. Back to one:
 `bash setup.sh --remove 2`, then delete `krok-laptop-2` on GitHub's Runners page.
 
-Three jobs at once (owner, 15 Dec 2026): a third runner, `krok-laptop-3`, on the owner's other Mac, label `krok-mac` too,
-so three build sessions can each have a runner. On that Mac: the laptop setup below (Xcode, display never off, logged
-in), then `bash setup.sh <TOKEN> 3` (never without the number: that would take over `krok-laptop`'s registration).
-The job scripts treat it like `krok-laptop-2` (own build folder `DerivedData-3`, gems `bundle-3`, simulator
-"iPhone NN Pro (krok-laptop-3)"). Same security rule: jobs can read what that Mac account can, and a TestFlight build
-there holds the App Store Connect key while it runs, so the account should hold no other work keys. Remove it:
-`bash setup.sh --remove 3` on that Mac, then delete `krok-laptop-3` on GitHub's Runners page.
+Three jobs at once: tried and removed (15 Dec 2026). A third runner, `krok-laptop-3`, on the same 8 GB laptop: three
+quick builds at once (unit tests plus one screen test, ~5 min alone) all failed. One simulator never opened an app, the
+other two took ~30 min and their screen test failed with "does not have a process ID". Two at once is the most this
+laptop can do. A third runner needs another Mac (16 GB or more, not the owner's everyday MacBook): the laptop setup
+below on that Mac, then `bash setup.sh <TOKEN> 3`. The job scripts already handle any `krok-laptop-N` (own
+`DerivedData-N`, gems `bundle-N`, simulator "iPhone NN Pro (krok-laptop-N)"), and a TestFlight build there holds the
+App Store Connect key while it runs, so that account should hold no other work keys.
 
 TestFlight builds use the laptop too (owner's choice, 12 Dec 2026, after the risk below was explained) when a laptop
 runner is free. `ios-ci`'s check of `main` after a merge goes to GitHub's Macs so the laptop stays free for that merge's TestFlight
