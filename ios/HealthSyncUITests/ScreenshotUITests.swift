@@ -264,4 +264,50 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-hub-connections-states")
         app.terminate()
     }
+
+    /// Polar connection screens (docs/integrations/plans/polar.md): Connections row with logo, connect sheet,
+    /// both authorizations connected, partial state (Full history on, Live sync off), and reconnect state.
+    func testPolarScreens() {
+        var app = launch(["-connections", "-claudeSetUp", "-polar"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-connections-polar")
+        app.buttons["connection.polar"].tap()
+        XCTAssertTrue(app.buttons["polarConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-polar-connect")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp", "-polarConnected"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connection.polar"].waitForExistence(timeout: 10))
+        app.buttons["connection.polar"].tap()
+        XCTAssertTrue(app.buttons["polarDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-polar-connected")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp", "-polarPartial"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connection.polar"].waitForExistence(timeout: 10))
+        app.buttons["connection.polar"].tap()
+        XCTAssertTrue(app.buttons["polarDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-polar-partial")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp", "-polarReconnect"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connection.polar"].waitForExistence(timeout: 10))
+        app.buttons["connection.polar"].tap()
+        XCTAssertTrue(app.buttons["polarDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-polar-reconnect")
+        app.terminate()
+    }
 }

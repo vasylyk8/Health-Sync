@@ -19,6 +19,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var strava: StravaStatus? = nil
     /// Intervals.icu training plan (older servers do not report this).
     var intervals: IntervalsStatus? = nil
+    /// Polar AccessLink workouts, sleep and recovery (older servers do not report this).
+    var polar: PolarStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
@@ -82,6 +84,49 @@ struct IntervalsConnectResult: Equatable, Sendable {
     var status: String
     var error: String?
     var intervals: IntervalsStatus?
+}
+
+/// Which of Polar's two OAuth connections is being started: `v4` (Full history) or `v3` (Live sync).
+enum PolarAPI: String, Codable, Equatable, Sendable {
+    case v4
+    case v3
+}
+
+/// The Polar connection as the server sees it (docs/integrations/plans/polar.md).
+struct PolarStatus: Decodable, Equatable, Sendable {
+    struct Sub: Decodable, Equatable, Sendable {
+        var connected: Bool
+        var status: String?
+        var needsReconnect: Bool { connected && status == "reconnect" }
+    }
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var workouts: Int
+    var history: Sub
+    var live: Sub
+
+    static let notConnected = PolarStatus(
+        offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, workouts: 0,
+        history: Sub(connected: false, status: nil), live: Sub(connected: false, status: nil)
+    )
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && (status == "reconnect" || history.needsReconnect || live.needsReconnect) }
+    var isPartial: Bool { connected && (history.connected != live.connected) }
+}
+
+struct PolarConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+    var api: PolarAPI
+}
+
+struct PolarConnectResult: Equatable, Sendable {
+    var status: String
+    var error: String?
+    var polar: PolarStatus?
 }
 
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
@@ -215,6 +260,12 @@ protocol Backend: Uploader {
     func intervalsConnectResult(attempt: String) async throws -> IntervalsConnectResult
     /// Hides the plan from the AI, deletes it, and revokes KROK's access at Intervals.icu.
     func disconnectIntervals() async throws
+    /// Polar's sign-in page for Full history (v4) or Live sync (v3). Tokens stay on KROK's server.
+    func startPolarConnect(api: PolarAPI) async throws -> PolarConnectStart
+    /// How the Polar sign-in started with `startPolarConnect` ended.
+    func polarConnectResult(attempt: String) async throws -> PolarConnectResult
+    /// Deletes all Polar data from KROK and revokes KROK's access at Polar.
+    func disconnectPolar() async throws
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -235,6 +286,9 @@ extension Backend {
     func startIntervalsConnect() async throws -> IntervalsConnectStart { throw BackendError.notConfigured }
     func intervalsConnectResult(attempt: String) async throws -> IntervalsConnectResult { throw BackendError.notConfigured }
     func disconnectIntervals() async throws { throw BackendError.notConfigured }
+    func startPolarConnect(api: PolarAPI) async throws -> PolarConnectStart { throw BackendError.notConfigured }
+    func polarConnectResult(attempt: String) async throws -> PolarConnectResult { throw BackendError.notConfigured }
+    func disconnectPolar() async throws { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }

@@ -66,6 +66,7 @@ struct ConnectionsView: View {
             case .service(.strava): StravaSheet().environmentObject(model)
             case .service(.finalSurge): FinalSurgeSheet().environmentObject(model)
             case .service(.intervals): IntervalsSheet().environmentObject(model)
+            case .service(.polar): PolarSheet().environmentObject(model)
             }
         }
         .task {
@@ -127,7 +128,7 @@ struct ConnectionsView: View {
     private func line(_ service: Service, _ state: ConnectionState) -> String? {
         switch state {
         case .connected: return service.role
-        case .syncing: return service.section == .dataOut ? Copy.Connections.sending : Copy.Connections.syncing
+        case .syncing: return service.section == .dataOut ? Copy.Connections.sending : (service.id == "polar" ? Copy.Connections.syncingData : Copy.Connections.syncing)
         case .needsYou(let why): return why
         case .notConnected: return service.limitation
         default: return nil

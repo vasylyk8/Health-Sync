@@ -41,6 +41,12 @@
 - **Risk: Final Surge's terms.** Final Surge has no public API and its terms require written consent for automated access; KROK uses its web app's API without a partnership. The owner accepted this risk and is asking Final Surge for permission in parallel. The feature has a server switch (FINAL_SURGE_ENABLED) and can be turned off at once.
 - **Open:** legal basis for coach notes that may contain third-party personal data; Final Surge's answer.
 
+### Polar connection (owner approved, December 2026)
+- **What:** read-only access to the user's Polar Flow workouts (summary, laps, strength sets, training load), sleep stages and Sleep Score, Nightly Recharge (HRV RMSSD, RRI, breathing, ANS), daily steps, body/physical stats (weight, VO2 max, resting/max HR, thresholds), sleep skin temperature, Cardio Load and SleepWise via Polar AccessLink v4 (Full history) and v3 (Live sync). Never reads ECG or profile/email.
+- **Roles and transfer:** Polar Electro Oy (Kempele, Finland — EU/EEA; no non-EU transfer). KROK acts as an independent controller for the copy it stores in EU servers (`europe-west1`) on the user's explicit consent (Art. 9(2)(a)).
+- **Risk: Polar tokens leak or broad v3 scope misused.** Mitigation: dedicated Cloud KMS key (`polar-token`, purpose `krok-polar`, bound to `uid`), decrypt-only service account (`krok-polar-sync`), v4 requests only the 7 needed `:read` scopes (no `profile:read`, no `tests:read`), v3 calls only non-ECG training/sleep/recovery endpoints, webhook payloads verified with HMAC-SHA256 and matched via one-way `sha256(x_user_id)` only.
+- **Retention & deletion:** stored separately from Apple Health (`ext.polar.*`), never merged with Apple Health totals, always credited to Polar. Disconnecting immediately deletes all Polar records and triggers v3 user de-registration and v4 token revocation; account deletion does the same.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

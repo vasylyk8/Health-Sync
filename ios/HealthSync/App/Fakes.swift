@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, topUserAsk: topUserAsk, connections: connections)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, topUserAsk: topUserAsk, connections: connections)
         }
     }
 
@@ -101,6 +101,41 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { IntervalsConnectResult(status: "ok", error: nil, intervals: intervals) }
     }
     func disconnectIntervals() async throws { lock.withLock { intervals = .notConnected } }
+
+    /// Polar (UI tests: `-polar`, `-polarConnected`, `-polarPartial`, `-polarReconnect`).
+    var polar: PolarStatus?
+    static let polarConnected = PolarStatus(
+        offered: true, connected: true, status: "ok", errorCode: nil,
+        lastSyncAt: Date().timeIntervalSince1970 * 1000 - 180_000, workouts: 42,
+        history: .init(connected: true, status: "ok"), live: .init(connected: true, status: "ok")
+    )
+    static let polarPartial = PolarStatus(
+        offered: true, connected: true, status: "ok", errorCode: nil,
+        lastSyncAt: Date().timeIntervalSince1970 * 1000 - 180_000, workouts: 42,
+        history: .init(connected: true, status: "ok"), live: .init(connected: false, status: nil)
+    )
+    static let polarReconnect = PolarStatus(
+        offered: true, connected: true, status: "reconnect", errorCode: "unauthorized",
+        lastSyncAt: Date().timeIntervalSince1970 * 1000 - 86_400_000, workouts: 42,
+        history: .init(connected: true, status: "reconnect"), live: .init(connected: true, status: "ok")
+    )
+    func startPolarConnect(api: PolarAPI) async throws -> PolarConnectStart {
+        lock.withLock {
+            var cur = polar ?? .notConnected
+            cur.connected = true
+            cur.status = "ok"
+            cur.lastSyncAt = Date().timeIntervalSince1970 * 1000
+            cur.workouts = max(cur.workouts, 42)
+            if api == .v4 { cur.history = .init(connected: true, status: "ok") }
+            else { cur.live = .init(connected: true, status: "ok") }
+            polar = cur
+        }
+        return PolarConnectStart(url: URL(string: "krok-connect://polar?status=ok&api=\(api.rawValue)")!, attempt: String(repeating: "b", count: 64), api: api)
+    }
+    func polarConnectResult(attempt: String) async throws -> PolarConnectResult {
+        lock.withLock { PolarConnectResult(status: "ok", error: nil, polar: polar) }
+    }
+    func disconnectPolar() async throws { lock.withLock { polar = .notConnected } }
 
     /// Strava (UI tests: `-strava` offers it, `-stravaFull` makes the pilot full). Connecting succeeds at once.
     var strava: StravaStatus?

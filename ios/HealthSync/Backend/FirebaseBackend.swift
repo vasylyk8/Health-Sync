@@ -172,6 +172,27 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectIntervals", [:])
     }
 
+    func startPolarConnect(api: PolarAPI) async throws -> PolarConnectStart {
+        let d = try await call("startPolarConnect", ["api": api.rawValue]) as? [String: Any]
+        guard let text = d?["authorizeUrl"] as? String, let url = URL(string: text), url.scheme == "https",
+              let attempt = d?["attempt"] as? String else { throw BackendError.badResponse }
+        return PolarConnectStart(url: url, attempt: attempt, api: api)
+    }
+
+    func polarConnectResult(attempt: String) async throws -> PolarConnectResult {
+        let d = try await call("polarConnectResult", ["attempt": attempt]) as? [String: Any]
+        guard let status = d?["status"] as? String else { throw BackendError.badResponse }
+        var polar: PolarStatus?
+        if let view = d?["polar"] as? [String: Any] {
+            polar = try? JSONDecoder().decode(PolarStatus.self, from: JSONSerialization.data(withJSONObject: view))
+        }
+        return PolarConnectResult(status: status, error: d?["error"] as? String, polar: polar)
+    }
+
+    func disconnectPolar() async throws {
+        _ = try await call("disconnectPolar", [:])
+    }
+
     func stravaConnectStart() async throws -> StravaConnectStart {
         let d = try await call("stravaConnectStart", [:]) as? [String: Any]
         if d?["blocked"] as? String == "capacity_full" { return .capacityFull }

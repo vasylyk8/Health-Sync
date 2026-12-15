@@ -69,6 +69,8 @@ KROK does **not** read clinical records or documents, reproductive or sexual-hea
 
 - **Strava:** your **explicit consent** (Art. 9(2)(a)), given when you tap Connect with Strava after the screen that says what is sent and to whom. Strava is in the United States, which may not protect personal data to the same standard as the EU, so the transfer is also made on your explicit consent (Art. 49(1)(a)). Withdraw it any time by disconnecting Strava in the app.
 
+- **Polar:** your **explicit consent** (Art. 9(2)(a)), given when you connect Polar in the app. Polar Electro Oy is in Finland (EU). KROK reads your Polar workouts, sleep, Nightly Recharge, daily steps, body stats, sleep temperature, Cardio Load and SleepWise (never ECG or your email/profile), stores them encrypted in the EU separately from Apple Health, and deletes all Polar data and revokes access when you disconnect Polar or delete your account.
+
 - **"Help us build a better KROK":** your **explicit consent** (Art. 6(1)(a) and Art. 9(2)(a)), used to improve KROK and the insights it gives you. Turn it off any time in Settings and your profile is deleted at once.
 
 - **Notifications:** sync alerts and workout reminders provide the service you switched on (Art. 6(1)(b)). Occasional news about new KROK features is sent with your consent, which you give by turning on notifications (the prompt says so). One switch in Settings turns all notifications off.
@@ -85,6 +87,7 @@ We share your data only with the recipients below, and only for the reasons give
 - **The KROK team**, only if you said yes to "Help us build a better KROK", to improve KROK and the insights it gives you. Every time a team member opens an individual profile, it is logged. To analyse profiles, our team may use business AI tools. Their providers are bound by data processing agreements to use the data only for this analysis and for nothing else. Never for advertising or marketing, and never sold.
 
 - **Final Surge**, only if you connect it: KROK signs in to your own Final Surge account with the login you gave and only reads your training calendar. Final Surge's own privacy policy covers what it holds.
+- **Polar Electro Oy** (Finland, EU), only if you connect it: KROK connects read-only to your Polar Flow account via Polar AccessLink to read the workouts, sleep, recovery and activity data you authorize. Polar's own privacy notice covers what Polar holds.
 - **Strava, Inc.** (United States), only if you connect it: receives the workouts you send, as described under Optional extras. Strava decides how it uses them as an independent controller, and Strava's own privacy policy covers what it holds.
 
 - **Apple and Google (Firebase Cloud Messaging)** deliver notifications. Notification text never contains your health data.
@@ -95,6 +98,7 @@ We share your data only with the recipients below, and only for the reasons give
 We keep your health data until you delete it (**••• menu → Delete All My Data**, completed within 24 hours). If you stop using KROK, we delete it automatically **one year after your last sync**.
 
 - App diagnostics and access logs (which tool was used and when, with no health values) are kept for 90 days. One-time setup milestones are deleted with your account. Daily usage totals are counts and durations only, with no account identifiers.
+- If you connect Polar, KROK stores your encrypted Polar access tokens and a scrambled, one-way form of your Polar Live sync user ID (to receive Polar's live update notices) while connected. Disconnecting Polar deletes all imported Polar data and tokens immediately.
 - If you connect Strava, KROK keeps a record of which workouts it sent and when (no measurements), so it never sends one twice, until you delete your account. Strava's upload status for a workout is deleted within 7 days. While you're connected, KROK also keeps a scrambled, one-way form of your Strava account number, so it can tell when you remove KROK in Strava's own settings. It is deleted when you disconnect or delete your account.
 
 - If you said yes to "Help us build a better KROK", your profile is kept while that setting is on (rebuilt daily) and deleted when you turn it off or delete your account. Your consent answers are kept until your account is deleted. The log of our team's access to individual profiles (which profile and when, no health data) is kept for one year.

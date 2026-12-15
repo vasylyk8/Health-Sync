@@ -32,6 +32,10 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-intervalsReconnect") {
                 fake.intervals = IntervalsStatus(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, planned: 0)
             }
+            if uiTesting && args.contains("-polar") { fake.polar = .notConnected }
+            if uiTesting && args.contains("-polarConnected") { fake.polar = FakeBackend.polarConnected }
+            if uiTesting && args.contains("-polarPartial") { fake.polar = FakeBackend.polarPartial }
+            if uiTesting && args.contains("-polarReconnect") { fake.polar = FakeBackend.polarReconnect }
             if uiTesting && args.contains("-finalSurgeSyncing") {
                 fake.finalSurge = FinalSurgeStatus(offered: true, connected: true, status: "syncing", errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: true)
             }

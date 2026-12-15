@@ -917,6 +917,8 @@ final class AppModel: ObservableObject {
             return finalSurge.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .intervals:
             return intervals.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .polar:
+            return polar.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         }
     }
 
@@ -1120,6 +1122,64 @@ final class AppModel: ObservableObject {
             try await backend.disconnectIntervals()
             status.intervals = .notConnected
             telemetry.event("intervals_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Polar AccessLink (docs/integrations/plans/polar.md)
+
+    var polar: PolarStatus? { status.polar }
+
+    /// Runs Polar's two authorizations in a row: Full history (v4) first, then Live sync (v3).
+    /// If the user cancels step 2, Full history stays connected and Live sync can be added later.
+    func connectPolarBoth() async {
+        let first = await connectPolarStep(api: .v4, reportStart: true)
+        guard first == "ok" else { return }
+        _ = await connectPolarStep(api: .v3, reportStart: false)
+    }
+
+    /// Connects or reconnects one of Polar's two authorizations (`v4` Full history or `v3` Live sync).
+    func connectPolar(api: PolarAPI) async {
+        _ = await connectPolarStep(api: api, reportStart: true)
+    }
+
+    private func connectPolarStep(api: PolarAPI, reportStart: Bool) async -> String {
+        if reportStart {
+            reportAction("polar_connect")
+            reportStarted("polar")
+        }
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        do {
+            let start = try await backend.startPolarConnect(api: api)
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let answer = try await backend.polarConnectResult(attempt: start.attempt)
+            if let view = answer.polar { status.polar = view }
+            result = answer.status
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("polar_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return "error" }
+        }
+        if result == "ok" { telemetry.event("polar_connected", ["api": api.rawValue]) }
+        await refreshStatus()
+        if let message = Copy.Polar.connectMessage(result) { errorMessage = message }
+        return result
+    }
+
+    func disconnectPolar() async {
+        reportAction("polar_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectPolar()
+            status.polar = .notConnected
+            telemetry.event("polar_disconnected", [:])
         } catch {
             errorMessage = friendly(error)
         }

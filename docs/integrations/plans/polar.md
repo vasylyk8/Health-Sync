@@ -9,35 +9,34 @@ Scope file: [`../polar.md`](../polar.md). Build order: step 2 #4 (README §2), a
 
 ## Technical approach
 
-### Baseline and API choice: Polar AccessLink Dynamic API v4 only
-- **Official API verified** (`https://www.polar.com/polar-api-v4`, `https://www.polar.com/accesslink-api/`, `https://www.polar.com/en/legal/polar-api-agreement` updated 22 Aug 2025).
-- Polar offers two separate OAuth APIs:
-  - **AccessLink v3** (`flow.polar.com/oauth2/authorization`, single broad scope `accesslink.read_all`, user registration call, webhooks, 28–30 day rolling window, exercises only after registration; adds SleepWise and daily Cardio Load).
-  - **AccessLink Dynamic API v4** (`auth.polar.com/oauth/authorize`, fine-grained `:read` scopes, 12-hour access tokens + refresh tokens, full history by date range, no webhooks, 3,000 req/15 min and 100,000 req/24 h per client ID).
-- **Recommended approach (departure from `polar.md`):** use **v4 only** with KROK's existing 3-hour scheduled poll (`polarSchedule` + `polarSyncTask`).
-  - **One sign-in instead of two:** higher connect rate and no confusing partial-connection state.
-  - **Strict privacy scopes:** v4 lets KROK request only the `:read` scopes it uses and strictly omit `profile:read` (email/picture — KROK's App Store privacy answers declare no contact info) and `tests:read` (includes ECG, forbidden by KROK's privacy policy). v3's `accesslink.read_all` cannot exclude those.
-  - **Full history + ongoing sync in one pipeline:** v4 training sessions already include `trainingLoad` and `trainingLoadReport`, plus laps, strength sets, sleep stages/scores, Nightly Recharge, daily activity, calendar physical info and temperature.
-  - **Trade-off:** updates arrive every ~3 hours rather than instantly via webhook, and v3-only SleepWise / standalone daily Cardio Load series are omitted in v1. If Polar adds v4 webhooks or users ask for SleepWise, it can be added later.
+### Baseline and API choice: both Polar APIs (owner decision, 15 Dec 2026)
+- **Official APIs verified** (`https://www.polar.com/polar-api-v4`, `https://www.polar.com/accesslink-api/`, `https://www.polar.com/en/legal/polar-api-agreement` updated 22 Aug 2025).
+- Polar offers two separate OAuth APIs, and KROK connects both on one screen (matching `polar.md` and owner decision):
+  - **Full history — AccessLink Dynamic API v4** (`auth.polar.com/oauth/authorize` + `auth.polar.com/oauth/token`, 7 scoped `:read` permissions, 12-hour access tokens + refresh tokens, full history by date range, 3,000 req/15 min and 100,000 req/24 h per client ID).
+  - **Live sync — AccessLink API v3** (`flow.polar.com/oauth2/authorization` with `accesslink.read_all` + `polarremote.com/v2/oauth2/token` + `POST /v3/users` registration, webhooks via `POST /connect/polar/webhook` with HMAC-SHA256 `Polar-Webhook-Signature` verification, plus v3-only **Cardio Load** and **SleepWise** alertness/circadian bedtime).
+- **Single-screen, two-step connect with partial states visible:**
+  - Tapping "Connect Polar" runs **Full history (v4)** first, then immediately offers/runs **Live sync (v3)**. Each authorization is stored and shown independently on `PolarSheet` so cancelling step 2 leaves Full history working cleanly, and the user can connect or reconnect either one individually at any time.
+  - Strictly excludes ECG (`tests:read` never requested on v4; v3 Elixir ECG endpoints never called) and personal profile/email (`profile:read` never requested on v4; v3 user-info profile fields never stored).
 
 ### Reused KROK patterns (no over-engineering)
 - **OAuth connect flow** (copies `firebase/functions/src/intervals/connect.ts` & `store.ts`):
-  - `startPolarConnect` callable: checks `polarOffered`, rate-limits (`polar_connect_<uid>`, 20/h), creates single-use hashed `state` in `polarAttempts/{sha256(state)}` (10-minute expiry, Firestore TTL `deleteAt` 24 h later), returns `https://auth.polar.com/oauth/authorize?client_id=...&response_type=code&scope=...&redirect_uri=...&state=...`. (Polar v4 docs do not specify PKCE; `state` + server-side Basic-auth client secret exchange protects the flow.)
-  - `polarCallback` HTTP function behind Hosting rewrite `/connect/polar/callback`: consumes `state` once, exchanges `code` at `POST https://auth.polar.com/oauth/token` (Basic auth `client_id:client_secret`), verifies granted scopes include `training_sessions:read`, encrypts `{ accessToken, refreshToken, expiresAt }` with dedicated Cloud KMS key `krok/polar-token` and unique purpose `krok-polar` bound to `uid`, writes `users/{uid}/integrations/polar`, enqueues initial sync, redirects to `krok-connect://polar?status=ok|denied|error`.
-  - `polarConnectResult` callable: returns attempt status and `PolarStatusView` for the signed-in `uid` only.
-  - `disconnectPolar` callable: marks connection `disconnecting` (hides immediately from app/AI), calls `purgeProvider(deps, uid, 'polar', connVersion)` to delete `ext.polar.workout` and `ext.polar.daily` manifests and Parquet files for `c{<=connVersion}`, and enqueues token cleanup/revocation task (`polarSyncTask` with `action: 'revoke'`).
+  - `startPolarConnect` callable (`{ api: 'v4' | 'v3' }`): checks `polarOffered`, rate-limits (`polar_connect_<uid>`, 20/h), creates single-use hashed `state` in `polarAttempts/{sha256(state)}` (10-minute expiry, Firestore TTL `deleteAt` 24 h later), returns Polar's authorize URL for the requested API.
+  - `polarCallback` HTTP function behind Hosting rewrite `/connect/polar/callback`: consumes `state` once, exchanges `code` at the matching token endpoint (`auth.polar.com/oauth/token` for v4; `polarremote.com/v2/oauth2/token` + `POST /v3/users` registration for v3), encrypts tokens with dedicated Cloud KMS key `krok/polar-token` and unique purpose `krok-polar` bound to `uid`, updates `users/{uid}/integrations/polar` (`v4` or `v3` sub-object; for v3 also stores hashed `v3UserKey = sha256(x_user_id)` for webhook lookup), enqueues sync, redirects to `krok-connect://polar?status=ok|denied|error&api=v4|v3`.
+  - `polarWebhook` HTTP function behind Hosting rewrite `/connect/polar/webhook`: handles Polar v3 `Polar-Webhook-Event: PING` (200 OK), verifies `Polar-Webhook-Signature` (HMAC-SHA256 hex against Secret Manager `polar-webhook-secret`), hashes `user_id` to look up the user's `v3UserKey`, and enqueues an immediate `polarSyncTask`.
+  - `polarConnectResult` callable: returns attempt status and `PolarStatusView` (including `history` and `live` sub-states) for the signed-in `uid` only.
+  - `disconnectPolar` callable: marks connection `disconnecting` (hides immediately from app/AI), calls `purgeProvider(deps, uid, 'polar', connVersion)` to delete `ext.polar.workout` and `ext.polar.daily` manifests and Parquet files for `c{<=connVersion}`, and enqueues token revocation (`DELETE /v3/users/{x_user_id}` for v3 + best-effort RFC 7009 revoke for v4).
   - Account deletion (`purgeDeps.beforeDelete` in `firebase/functions/src/index.ts`): triggers Polar disconnect/revoke alongside Strava so tokens are cleaned up and `users/{uid}` + `data/{uid}/` are deleted.
-- **Scopes requested (7 scopes, read-only):**
-  `training_sessions:read sleep:read nightly_recharge:read activity:read calendar:read temperature_measurement:read sports:read`
-  - **Explicitly excluded:** `profile:read` (email/name/photo), `tests:read` (ECG), `continuous_samples:read` (v1 does not write `ext.polar.hourly`), `ppi_data:read`, `skin_contact:read`, `devices:read`, `routes:read`, `training_targets:read`, `user_subscription:read`.
+- **Scopes requested:**
+  - v4 (7 scopes, read-only): `training_sessions:read sleep:read nightly_recharge:read activity:read calendar:read temperature_measurement:read sports:read` (**never** `profile:read` or `tests:read`).
+  - v3: `accesslink.read_all` (Polar v3's only scope; KROK calls only Cardio Load, SleepWise, and—when v4 is not connected—exercises, sleep, Nightly Recharge and daily activity; never calls ECG or profile endpoints).
 - **Token refresh and encryption:**
   - Dedicated service account `krok-polar-sync` is the only identity with KMS decrypt permission on `krok/polar-token` (same isolation as `krok-intervals-sync` and `krok-strava-push`).
-  - Client secret stored in Secret Manager (`polar-client-secret`), readable only by the runtime SA (for `polarCallback`) and `krok-polar-sync` (for token refresh).
+  - Client secret(s) stored in Secret Manager (`polar-client-secret`, plus optional `polar-v3-client-secret` if separate Polar clients are used, and `polar-webhook-secret`), readable only by the runtime SA (for callbacks/webhooks) and `krok-polar-sync` (for token refresh/sync).
   - Before making v4 API calls, `polarSyncTask` checks `expiresAt` (12 h TTL, refresh when within 5 min of expiry) using `grant_type=refresh_token`, re-encrypts the new token pair, and saves it under the connection's `connVersion` guard.
 - **Sync schedule, history import, pacing and rate limits:**
-  - `polarSchedule` runs every 3 hours (`17 */3 * * *` UTC) and enqueues `polarSyncTask` for due connections (respecting `notBefore` backoff and `leaseUntil`).
-  - **Initial import:** 365 days back (paced in chunks within Polar's limits: 3,000 req/15 min, 100,000 req/24 h). Because Polar v4 requires 1-day calls when `features` are requested, initial backfill runs in **progressive batches** (most recent 30 days first so the user sees data within seconds, then remaining history in 30-day steps across chained tasks using a `backfillCursor` date on the connection doc, so no single Cloud Task times out or spikes rate limits).
-  - **Routine sync:** last 7 days (or back to `lastSyncAt` after a gap, capped at 90 days) to catch late watch syncs, edits and deletions.
+  - `polarSchedule` runs every 3 hours (`17 */3 * * *` UTC) as a safety net and for v4 polling + v3 Cardio Load / Nightly Recharge (which don't send webhooks); v3 webhooks trigger immediate syncs when new exercises, sleep or SleepWise data arrive.
+  - **Initial import:** 365 days back on v4 in **progressive 30-day batches** (most recent 30 days first so the user sees data within seconds, then remaining history via `backfillCursor` chained tasks) + last 28 days of v3 Cardio Load and SleepWise.
+  - **Routine sync:** last 7 days (or back to `lastSyncAt` after a gap, capped at 90 days) to catch late watch syncs, edits and deletions. When both v4 and v3 are connected, v4 is authoritative for workouts (preventing duplicate Polar workouts) and v3 enriches recent daily rows with Cardio Load and SleepWise.
   - **Two-step v4 listing (minimal API calls):**
     - `GET /sports/list`: once per sync run (cached in memory) to map Polar `sport.id` → Polar sport name → Apple `actName`.
     - `GET /training-sessions/list?from&to` (90-day chunks, no `features`): returns summaries and dates; for dates with sessions, fetch with `features=laps,strength-training-results,training-load-report` (1 day per call, paced at 150 ms).
