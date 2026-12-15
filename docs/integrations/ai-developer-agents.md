@@ -3,7 +3,7 @@
 # Developer agents (Codex, Claude Code, Cursor, Gemini CLI, OpenClaw, Hermes Agent)
 
 - **Direction:** AI/MCP
-- **Status:** Blocked (14 Dec 2026)
+- **Status:** Blocked: needs an owner decision after a security review (15 Dec 2026)
 - **Build order (README §2):** Step 4 (later) #27
 - **Evidence:** the owner's private integrations research (ask the owner for access), §5
 
