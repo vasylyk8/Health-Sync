@@ -89,7 +89,7 @@ private struct FeedbackCard: View {
 
     private func heading(_ s: String) -> some View {
         Text(s)
-            .headlineText()
+            .titleText()
             .foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)

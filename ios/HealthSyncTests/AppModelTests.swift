@@ -579,9 +579,80 @@ final class ConnectPermissionTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         let queued = ProductEventQueue(defaults: defaults).load()
         let actions = queued.filter { $0.name == "action_tapped" }.compactMap { $0.extra?["action"] }
-        XCTAssertEqual(actions, ["help", "setup_allow_claude"])
+        XCTAssertEqual(actions, ["help", "setup_allow_claude", "started_claude"])
         XCTAssertEqual(queued.first { $0.name == "app_backgrounded" }?.extra, ["length": "under_10s"])
         XCTAssertTrue(queued.contains { $0.name == "sync_finished" && $0.extra?["trigger"] == "pull" })
+    }
+
+    /// The end of the connecting funnel: "connected_<id>" once per connection the app sees, never for connections that
+    /// were already on when the app was updated, and again after a disconnect and a new connection.
+    func testConnectedIsCountedOncePerConnection() async throws {
+        let backend = StubBackend()
+        backend.productEventError = URLError(.notConnectedToInternet)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let defaults = UserDefaults(suiteName: "appmodel-\(UUID().uuidString)")!
+        let model = AppModel(backend: backend, source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(), defaults: defaults)
+        func connected() -> [String] {
+            ProductEventQueue(defaults: defaults).load().filter { $0.name == "action_tapped" }.compactMap { $0.extra?["action"] }.filter { $0.hasPrefix("connected_") }
+        }
+        var status = ServerStatus.empty
+        status.registered = true
+        status.setUp = ["chatgpt": true]
+        backend.serverStatus = status
+        await model.refreshStatus()
+        XCTAssertEqual(connected(), [], "already on when the app was updated: not counted")
+
+        status.setUp = ["chatgpt": true, "claude": true]
+        status.intervals = IntervalsStatus(offered: true, connected: true, status: "ok", errorCode: nil, lastSyncAt: nil, planned: 0)
+        backend.serverStatus = status
+        await model.refreshStatus()
+        await model.refreshStatus()
+        XCTAssertEqual(connected(), ["connected_claude", "connected_intervals"], "new connections, counted once")
+
+        status.setUp = ["chatgpt": true]
+        backend.serverStatus = status
+        await model.refreshStatus()
+        status.setUp = ["chatgpt": true, "claude": true]
+        backend.serverStatus = status
+        await model.refreshStatus()
+        XCTAssertEqual(connected(), ["connected_claude", "connected_intervals", "connected_claude"], "connected again after a disconnect")
+
+        // A disconnect and a new connection inside one sheet, with no refresh between them, count too.
+        model.status.intervals = .notConnected
+        model.status.intervals = IntervalsStatus(offered: true, connected: true, status: "ok", errorCode: nil, lastSyncAt: nil, planned: 0)
+        XCTAssertEqual(connected().last, "connected_intervals")
+        XCTAssertEqual(connected().count, 4)
+    }
+
+    /// Copying keeps the question on screen; it moves back only when Home picks again (app opened, check finished).
+    func testCopiedQuestionStaysUntilHomePicksAgain() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let model = AppModel(backend: StubBackend(), source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(),
+                             defaults: UserDefaults(suiteName: "appmodel-\(UUID().uuidString)")!)
+        model.askWorkoutsReader = { (kinds: [.run, .ride, .swim], last: nil) }
+        await model.refreshAskWorkouts()
+        XCTAssertGreaterThan(model.askQuestions().count, 2)
+        let first = model.askQuestions()[0]
+        model.copyQuestion(first)
+        XCTAssertEqual(model.askQuestions()[0].id, first.id, "no jump right after the tap")
+        await model.refreshAskWorkouts()
+        XCTAssertNotEqual(model.askQuestions()[0].id, first.id, "moved back at the next pick")
+    }
+
+    func testConnectionsBeforeTheFirstRefreshAreNotCounted() async throws {
+        let backend = StubBackend()
+        backend.productEventError = URLError(.notConnectedToInternet)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let defaults = UserDefaults(suiteName: "appmodel-\(UUID().uuidString)")!
+        let model = AppModel(backend: backend, source: ScriptedSource(), outbox: Outbox(root: root), scope: .empty, telemetry: NoTelemetry(), defaults: defaults)
+        model.status.setUp = ["claude": true]
+        var status = ServerStatus.empty
+        status.registered = true
+        status.setUp = ["claude": true]
+        backend.serverStatus = status
+        await model.refreshStatus()
+        let actions = ProductEventQueue(defaults: defaults).load().compactMap { $0.extra?["action"] }
+        XCTAssertFalse(actions.contains("connected_claude"), "only a server refresh does the first remembering")
     }
 
     func testSessionLengthBuckets() {

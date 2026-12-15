@@ -87,10 +87,10 @@ struct StepBar: View {
                 VStack(alignment: .leading, spacing: 6) {
                     LoadingLine(state: line.state)
                     Text(line.name)
-                        .font(.caption2.weight(line.state == .waiting ? .regular : .semibold))
+                        .captionText(line.state == .waiting ? .regular : .semibold)
                         .foregroundStyle(line.state == .waiting ? Theme.muted : Theme.ink)
                     Text(line.detail)
-                        .font(.caption2)
+                        .captionText()
                         .foregroundStyle(Theme.muted)
                         .monospacedDigit()
                 }
@@ -247,7 +247,7 @@ struct SheetHeader: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             Text(title)
-                .headlineText()
+                .titleText()
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)

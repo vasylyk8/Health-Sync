@@ -11,20 +11,28 @@ struct HomeStatusLine: View {
     let facts: [String]
     @State private var detail: (title: String, text: String)?
     @State private var showDetail = false
+    @State private var rotationStart = Date(timeIntervalSinceReferenceDate: 0)
 
     static let interval: TimeInterval = 4
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: Self.interval)) { context in
-            let status = HomeStatus.make(inputs(now: context.date))
-            let index = Int(context.date.timeIntervalSinceReferenceDate / Self.interval) % max(1, status.texts.count)
+            let status = model.pulling ? HomeStatus(tone: .neutral, texts: [Copy.StatusLine.checking], tap: nil) : HomeStatus.make(inputs(now: context.date))
+            // Counted from the last pull, so a finished check shows its result ("Up to date · checked just now") first.
+            let index = Int(context.date.timeIntervalSince(rotationStart) / Self.interval) % max(1, status.texts.count)
             let text = status.texts.isEmpty ? "" : status.texts[index]
             Button { tap(status.tap) } label: {
                 HStack(spacing: 7) {
-                    Circle().fill(color(status.tone)).frame(width: 8, height: 8)
+                    // Pull to refresh: the dot turns into the spinner, on the line it will update.
+                    if model.pulling {
+                        ProgressView().controlSize(.mini).tint(Theme.muted).frame(width: 8, height: 8)
+                            .accessibilityIdentifier("homeStatusSpinner")
+                    } else {
+                        Circle().fill(color(status.tone)).frame(width: 8, height: 8)
+                    }
                     ZStack(alignment: .leading) {
                         Text(text)
-                            .font(.footnote.weight(.medium))
+                            .captionText()
                             .foregroundStyle(status.tone == .problem ? Color(red: 0.76, green: 0.25, blue: 0.05) : Theme.muted)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
@@ -43,6 +51,7 @@ struct HomeStatusLine: View {
             .accessibilityLabel(status.texts.joined(separator: ". "))
             .accessibilityIdentifier("homeStatus")
         }
+        .onChange(of: model.pulling) { _, pulling in if !pulling { rotationStart = Date() } }
         .popover(isPresented: $showDetail) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(detail?.title ?? "").bodyText(.semibold)
@@ -105,19 +114,15 @@ struct AskHero: View {
         let questions = model.askQuestions()
         let shown = questions.first { $0.id == current } ?? questions[0]
         VStack(alignment: .leading, spacing: 0) {
-            Text(label)
-                .font(.footnote.weight(.semibold))
-                .tracking(0.3)
-                .foregroundStyle(Theme.muted)
-                .accessibilityAddTraits(.isHeader)
+            Text(label).sectionLabel()
             HStack(alignment: .top, spacing: 8) {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 0) {
                         ForEach(questions) { q in
                             Text("“\(q.text)”")
-                                .font(.title.weight(.semibold))
+                                .titleText()
                                 .tracking(-0.4)
-                                .foregroundStyle(assistants.isEmpty ? Theme.ink : Color.black)
+                                .foregroundStyle(Theme.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(maxWidth: .infinity, alignment: .topLeading)
                                 .containerRelativeFrame(.horizontal)
@@ -139,7 +144,7 @@ struct AskHero: View {
                         model.copyQuestion(shown)
                         Haptics.success()
                         copied = true
-                        Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+                        Task { try? await Task.sleep(for: .seconds(Self.copiedSeconds)); copied = false }
                     } label: {
                         Image(systemName: copied ? "checkmark" : "doc.on.doc")
                             .font(.system(size: 18, weight: .regular))
@@ -153,7 +158,10 @@ struct AskHero: View {
                 }
             }
             .padding(.top, 8)
-            if questions.count > 1 {
+            if copied && !assistants.isEmpty {
+                // After copying, the way to the AI (owner, 14 Dec 2026): a small link for a few seconds, nothing else on screen.
+                openLinks.padding(.top, 14).transition(.opacity)
+            } else if questions.count > 1 {
                 HStack(spacing: 5) {
                     ForEach(questions) { q in
                         Circle().fill(q.id == shown.id ? Theme.ink : Theme.track).frame(width: 5, height: 5)
@@ -164,7 +172,32 @@ struct AskHero: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.easeInOut(duration: 0.25), value: copied)
         .onChange(of: current) { _, _ in copied = false }
+    }
+
+    /// How long "Copied · Open Claude ↗" stays after a copy.
+    static let copiedSeconds: Double = 6
+
+    /// "Copied · Open Claude ↗"; with two or three AIs "Copied · Open in Claude ↗ ChatGPT ↗".
+    private var openLinks: some View {
+        HStack(spacing: 10) {
+            Text(assistants.count == 1 ? Copy.TryAsking.copiedDot : Copy.TryAsking.copiedOpenIn)
+                .smallText().foregroundStyle(Theme.muted)
+            ForEach(assistants) { ai in
+                Button { model.openAssistant(ai) } label: {
+                    Text("\(assistants.count == 1 ? Copy.TryAsking.open(ai.name) : ai.name) ↗")
+                        .smallText(.semibold).foregroundStyle(Theme.ink)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Copy.TryAsking.open(ai.name))
+                .accessibilityIdentifier("openAI.\(ai.id)")
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 
     private var label: String {
@@ -182,43 +215,20 @@ struct AskHero: View {
     }
 }
 
-/// The main button. No AI: "Connect your AI". One: "Open Claude ↗". Two or three: one button each, side by side, in the
-/// AI list's fixed order; each opens that AI in one tap. Adding or removing an AI lives in Connections.
-struct AIButtons: View {
+/// Home's one button before any AI is set up: "Connect your AI" opens Connections (AI assistants are its first group).
+/// Once the first AI is set up, Home shows ConnectionsButton instead, for good (owner, 14 Dec 2026).
+struct ConnectYourAIButton: View {
     @EnvironmentObject var model: AppModel
-    let assistants: [AIProvider]
 
     var body: some View {
-        if assistants.isEmpty {
-            Button {
-                model.reportAction("your_ai_open")
-                model.showYourAI = true
-            } label: {
-                Text(Copy.Connections.connectYourAI).blackButtonLabel()
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityIdentifier("connectYourAI")
-        } else {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { buttons }
-                VStack(spacing: 10) { buttons }
-            }
+        Button {
+            model.reportAction("connect_your_ai")
+            model.showConnections = true
+        } label: {
+            Text(Copy.Connections.connectYourAI).blackButtonLabel()
         }
-    }
-
-    @ViewBuilder private var buttons: some View {
-        ForEach(assistants) { ai in
-            Button { model.openAssistant(ai) } label: {
-                HStack(spacing: 6) {
-                    Text(assistants.count == 1 ? Copy.TryAsking.open(ai.name) : ai.name).lineLimit(1)
-                    Image(systemName: "arrow.up.right").font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
-                }
-                .blackButtonLabel()
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel(Copy.TryAsking.open(ai.name))
-            .accessibilityIdentifier("openAI.\(ai.id)")
-        }
+        .buttonStyle(PressStyle())
+        .accessibilityIdentifier("connectYourAI")
     }
 }
 
@@ -233,31 +243,27 @@ private extension View {
     }
 }
 
-/// The secondary button under the AI: "Connections" with small logos. What is on and "N on"; nothing connected yet: faded
-/// logos of what can be added and "Add"; something needs the person: an orange dot and "1 needs you".
+/// Home's button once an AI is set up: "Connections" with small logos of what is on (Apple Health, the AIs, the services)
+/// and "N on"; something needs the person: an orange dot and "1 needs you".
 struct ConnectionsButton: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
         let needs = model.connectionsNeedYou
-        let on = model.servicesOn
-        let addable = ServiceCatalog.all.filter { $0.sheet != nil && model.connectionState($0) == .notConnected }
-        let right = needs || !on.isEmpty || addable.isEmpty ? model.connectionsSummary : Copy.Connections.add
+        let right = model.connectionsSummary
         Button {
             model.reportAction("connections_open")
             model.showConnections = true
         } label: {
             HStack(spacing: 8) {
-                Text(Copy.Connections.title).bodyText(.medium).foregroundStyle(Color.black)
+                Text(Copy.Connections.title).bodyText().foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 if needs {
                     Circle().fill(Color.orange).frame(width: 8, height: 8)
-                } else if on.isEmpty {
-                    HStack(spacing: 4) { ForEach(addable.prefix(3)) { ServiceTile(tile: .letter($0.name), size: 22) } }.opacity(0.45)
                 } else {
                     HStack(spacing: 4) {
                         ServiceTile(tile: .health, size: 22)
-                        ForEach(on.prefix(3)) { ServiceTile(tile: .letter($0.name), size: 22) }
+                        ForEach(Array(tiles.prefix(3).enumerated()), id: \.offset) { ServiceTile(tile: .letter($0.element), size: 22) }
                     }
                 }
                 Text("\(right) ›").smallText().foregroundStyle(Theme.muted).lineLimit(1).fixedSize()
@@ -271,6 +277,9 @@ struct ConnectionsButton: View {
         .accessibilityLabel("\(Copy.Connections.title), \(right)")
         .accessibilityIdentifier("connectionsButton")
     }
+
+    /// The AIs set up, then the services on (names; each tile shows the first letter until real logos go in).
+    private var tiles: [String] { model.assistantsSetUp.map(\.name) + model.servicesOn.map(\.name) }
 }
 
 /// A slight press for the big Home buttons, like the pills.
@@ -281,5 +290,41 @@ private struct PressStyle: ButtonStyle {
             .brightness(configuration.isPressed ? -0.04 : 0)
             .motion(Motion.press, value: configuration.isPressed)
             .onChange(of: configuration.isPressed) { _, pressed in if pressed { Haptics.soft() } }
+    }
+}
+
+/// Pull to refresh on Home. The classic Home keeps the system spinner. The new Home shows no spinner under the status line
+/// (owner, 14 Dec 2026): pulling past a short distance starts the check, and the status line's dot turns into the spinner
+/// ("Checking for new data…") until it finishes. The pull is read from the scroll view itself (iOS 18 and later); on
+/// iOS 17 the new Home keeps the system spinner too.
+struct HomePullToRefresh: ViewModifier {
+    @EnvironmentObject var model: AppModel
+    let statusLineSpinner: Bool
+    @State private var armed = true
+
+    /// How far the page has to be pulled down to start a check.
+    static let threshold: CGFloat = 70
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *), statusLineSpinner {
+            content
+                .onScrollGeometryChange(for: CGFloat.self) { geo in
+                    -(geo.contentOffset.y + geo.contentInsets.top)
+                } action: { _, pulled in
+                    pulledTo(pulled)
+                }
+        } else {
+            content.refreshable { await model.pullToRefresh() }
+        }
+    }
+
+    private func pulledTo(_ pulled: CGFloat) {
+        if armed, pulled > Self.threshold, !model.pulling {
+            armed = false
+            Haptics.soft()
+            Task { await model.pullToRefresh() }
+        } else if pulled < 4 {
+            armed = true
+        }
     }
 }

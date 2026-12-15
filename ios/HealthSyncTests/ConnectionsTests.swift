@@ -43,6 +43,18 @@ final class ConnectionsTests: XCTestCase {
         XCTAssertEqual(ServiceCatalog.summary([.notYet, .notConnected]), "1 on")
         XCTAssertEqual(ServiceCatalog.summary([.connected, .syncing, .notYet]), "3 on")
         XCTAssertEqual(ServiceCatalog.summary([.connected, .needsYou("x")]), "1 needs you")
+        // The AIs set up count too (Apple Health + Claude + one service).
+        XCTAssertEqual(ServiceCatalog.summary([.connected, .notYet], assistants: 1), "3 on")
+    }
+
+    /// Each Connections group: on first, then connectable now, then not in KROK yet; catalog order within each.
+    func testGroupOrder() {
+        let finalSurge = ServiceCatalog.service("final_surge")!, oura = ServiceCatalog.service("oura")!
+        let states: [String: ConnectionState] = ["intervals": .connected, "final_surge": .notConnected, "garmin": .requested]
+        let ordered = ServiceCatalog.ordered([garmin, oura, finalSurge, intervals], state: { states[$0.id] ?? .notYet })
+        XCTAssertEqual(ordered.map(\.id), ["intervals", "final_surge", "garmin", "oura"])
+        let needs = ServiceCatalog.ordered([garmin, intervals], state: { $0.id == "intervals" ? .needsYou("x") : .notYet })
+        XCTAssertEqual(needs.first?.id, "intervals", "something that needs the person is on, so it leads")
     }
 
     func testCatalog() {

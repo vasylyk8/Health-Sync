@@ -16,7 +16,7 @@ struct IntervalsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    if icu.connected { statusRow } else { Text(Copy.Intervals.intro).font(.subheadline).foregroundStyle(.secondary).plainFormRow() }
+                    if icu.connected { statusRow } else { Text(Copy.Intervals.intro).smallText().foregroundStyle(Theme.muted).plainFormRow() }
                 }
                 if showConnect { connectSection }
                 if icu.connected {
@@ -60,8 +60,8 @@ struct IntervalsSheet: View {
                 .foregroundStyle(icu.needsReconnect ? Color.orange : (icu.status == "error" ? Color.secondary : Self.ok))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(icu.needsReconnect ? Copy.Intervals.name : Copy.Intervals.connected).font(.headline)
-                Text(statusLine).font(.subheadline).foregroundStyle(.secondary)
+                Text(icu.needsReconnect ? Copy.Intervals.name : Copy.Intervals.connected).bodyText(.semibold)
+                Text(statusLine).smallText().foregroundStyle(Theme.muted)
             }
         }
         .accessibilityElement(children: .combine)
@@ -103,7 +103,7 @@ struct IntervalsSheet: View {
         } footer: {
             if let error {
                 Text(error)
-                    .font(.footnote)
+                    .captionText()
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("intervalsError")
             }
@@ -115,7 +115,7 @@ struct IntervalsSheet: View {
             Text("•").accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(.subheadline)
+        .smallText()
     }
 
     private func connect() {

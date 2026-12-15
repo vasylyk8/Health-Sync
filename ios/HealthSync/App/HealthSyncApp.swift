@@ -73,6 +73,7 @@ struct HealthSyncApp: App {
         if uiTesting {
             let recentRun = args.contains("-recentRun")
             model.askWorkoutsReader = { ([.run], recentRun ? TryAskingSignals.LastWorkout(kind: .run, end: Date().addingTimeInterval(-7200)) : nil) }
+            if args.contains("-slowPull") { model.pullMinWait = 5 }
         }
         AppDelegate.onPushToken = { [weak model] token in model?.pushTokenReceived(token) }
         AppDelegate.onNotificationOpened = { [weak model] type in model?.notificationOpened(type) }

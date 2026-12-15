@@ -123,9 +123,12 @@ export const ACTIONS = [
   'insights_on', 'insights_off', 'notifications_on', 'notifications_off', 'crash_reports_on', 'crash_reports_off', 'open_ios_settings',
   // Training-plan apps
   'final_surge_connect', 'final_surge_disconnect', 'intervals_connect', 'intervals_disconnect',
-  // Home and the Connections screen (docs/integrations/connections-hub.md)
-  'connections_open', 'your_ai_open', 'try_asking_copy', 'sync_state', ...perAssistant('open_ai'), ...TRY_ASKING.map((q) => `ask_${q}`),
-  ...BUILT_SERVICES.map((s) => `connection_${s}`), ...SERVICES.map((s) => `request_${s}`),
+  // Home and the Connections screen (docs/integrations/connections-hub.md). your_ai_open: app versions before 14 Dec 2026.
+  'connect_your_ai', 'connections_open', 'your_ai_open', 'try_asking_copy', 'sync_state', ...perAssistant('open_ai'),
+  ...TRY_ASKING.map((q) => `ask_${q}`), ...BUILT_SERVICES.map((s) => `connection_${s}`), ...SERVICES.map((s) => `request_${s}`),
+  // The connecting funnel, the same for every built service and every AI: tapped (connection_<id> / assistant_<id>),
+  // started_<id> (sign-in page opened, login sent, or Allow tapped), connected_<id> (the app first saw it connected).
+  ...[...BUILT_SERVICES, ...ASSISTANTS].flatMap((id) => [`started_${id}`, `connected_${id}`]),
 ] as const;
 /** How long the app was open before going to the background. */
 export const SESSION_LENGTHS = ['under_10s', '10s_1m', '1m_5m', '5m_plus'] as const;

@@ -9,7 +9,7 @@ struct NotificationsPromptView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(Copy.Notifications.title)
-                .headlineText()
+                .titleText()
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 28)

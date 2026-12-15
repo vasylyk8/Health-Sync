@@ -173,6 +173,6 @@ private struct LabelStyle: ViewModifier {
     let compact: Bool
 
     func body(content: Content) -> some View {
-        if compact { content.bodyText(.semibold) } else { content.headlineText() }
+        if compact { content.bodyText(.semibold) } else { content.titleText() }
     }
 }

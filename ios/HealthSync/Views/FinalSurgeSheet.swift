@@ -22,7 +22,7 @@ struct FinalSurgeSheet: View {
             Form {
                 // Plain text (no box): what this is, or how the plan is doing once connected.
                 Section {
-                    if fs.connected { statusRow } else { Text(Copy.FinalSurge.intro).font(.subheadline).foregroundStyle(.secondary).plainFormRow() }
+                    if fs.connected { statusRow } else { Text(Copy.FinalSurge.intro).smallText().foregroundStyle(Theme.muted).plainFormRow() }
                 }
                 if showLogin { loginSection }
                 if fs.connected {
@@ -64,8 +64,8 @@ struct FinalSurgeSheet: View {
                 .foregroundStyle(fs.needsReconnect ? Color.orange : (fs.status == "error" ? Color.secondary : Self.switchOn))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(fs.needsReconnect ? Copy.FinalSurge.name : Copy.FinalSurge.connected).font(.headline)
-                Text(statusLine).font(.subheadline).foregroundStyle(.secondary)
+                Text(fs.needsReconnect ? Copy.FinalSurge.name : Copy.FinalSurge.connected).bodyText(.semibold)
+                Text(statusLine).smallText().foregroundStyle(Theme.muted)
             }
         }
         .accessibilityElement(children: .combine)
@@ -100,7 +100,7 @@ struct FinalSurgeSheet: View {
                 .accessibilityIdentifier("finalSurgePassword")
             if let error {
                 Text(error)
-                    .font(.footnote)
+                    .captionText()
                     .foregroundStyle(.red)
                     .accessibilityIdentifier("finalSurgeError")
             }

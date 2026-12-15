@@ -39,10 +39,10 @@ struct StravaSheet: View {
             Form {
                 if !sv.connected || sv.needsReconnect {
                     Section {
-                        Text(Copy.Strava.intro).font(.subheadline).foregroundStyle(.secondary).plainFormRow()
+                        Text(Copy.Strava.intro).smallText().foregroundStyle(Theme.muted).plainFormRow()
                         if sv.needsReconnect {
                             Label(Copy.Strava.reconnectNeeded, systemImage: "exclamationmark.triangle.fill")
-                                .font(.subheadline)
+                                .smallText()
                                 .foregroundStyle(.orange)
                                 .plainFormRow()
                                 .accessibilityIdentifier("stravaReconnect")
@@ -118,7 +118,7 @@ struct StravaSheet: View {
     @ViewBuilder private var errorRow: some View {
         if let error {
             Text(error)
-                .font(.footnote)
+                .captionText()
                 .foregroundStyle(.red)
                 .plainFormRow()
                 .accessibilityIdentifier("stravaError")
@@ -136,7 +136,7 @@ struct StravaSheet: View {
                         Text("•").accessibilityHidden(true)
                         Text(line).accessibilityIdentifier("stravaConsent\(i)")
                     }
-                    .font(.subheadline)
+                    .smallText()
                 }
             }
             .plainFormRow()
@@ -177,7 +177,7 @@ struct StravaSheet: View {
     private var connectedRow: some View {
         VStack(alignment: .leading) {
             Label(Copy.Strava.connected, systemImage: "checkmark.circle.fill")
-                .font(.headline)
+                .bodyText(.semibold)
                 .labelStyle(GreenIconLabel())
         }
         .accessibilityElement(children: .combine)
@@ -189,7 +189,7 @@ struct StravaSheet: View {
         Section {
             ForEach(model.stravaPendingTypes, id: \.self) { type in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(Copy.Strava.askType(type)).font(.subheadline.weight(.semibold))
+                    Text(Copy.Strava.askType(type)).smallText(.semibold)
                     HStack {
                         Button(Copy.Strava.yes) {
                             // Unsaved choices keep the newly answered type too.
@@ -235,19 +235,19 @@ struct StravaSheet: View {
                 if model.stravaTypesLoading {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text(Copy.Strava.loadingTypes).font(.footnote).foregroundStyle(.secondary)
+                        Text(Copy.Strava.loadingTypes).captionText().foregroundStyle(Theme.muted)
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("stravaTypesLoading")
                 } else {
-                    Text(Copy.Strava.noTypes).font(.footnote).foregroundStyle(.secondary)
+                    Text(Copy.Strava.noTypes).captionText().foregroundStyle(Theme.muted)
                 }
             }
             ForEach(model.stravaUserTypes, id: \.self) { type in
                 Toggle(type, isOn: Binding(get: { settings.types.contains(type) }, set: { on in
                     edit { $0.types = on ? Array(Set($0.types).union([type])).sorted() : $0.types.filter { $0 != type } }
                 }))
-                .font(.subheadline)
+                .smallText()
                 .accessibilityIdentifier("stravaType.\(type)")
             }
         }
@@ -280,11 +280,11 @@ struct StravaRecentView: View {
                     if model.stravaRecentLoading {
                         HStack(spacing: 10) {
                             ProgressView()
-                            Text(Copy.Strava.recentLoading).font(.footnote).foregroundStyle(.secondary)
+                            Text(Copy.Strava.recentLoading).captionText().foregroundStyle(Theme.muted)
                         }
                         .accessibilityIdentifier("stravaRecentLoading")
                     } else {
-                        Text(Copy.Strava.recentEmpty(days: model.stravaRecentDays)).font(.footnote).foregroundStyle(.secondary)
+                        Text(Copy.Strava.recentEmpty(days: model.stravaRecentDays)).captionText().foregroundStyle(Theme.muted)
                             .accessibilityIdentifier("stravaRecentEmpty")
                     }
                 }
@@ -321,7 +321,7 @@ struct StravaRecentView: View {
         .overlay(alignment: .bottom) {
             if let notice = model.stravaNotice {
                 Text(notice)
-                    .font(.subheadline.weight(.medium))
+                    .smallText(.semibold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18).padding(.vertical, 11)
                     .background(Capsule().fill(Color(white: 0.11)))
@@ -354,12 +354,12 @@ struct StravaRecentRowView: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.workout.actName).font(.subheadline.weight(.semibold))
+                Text(row.workout.actName).smallText(.semibold)
                 Text(Self.subtitle(row))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .captionText().foregroundStyle(Theme.muted)
                     .accessibilityIdentifier("stravaDetail.\(row.id)")
                 if case .cantSync(let reason) = status {
-                    Text(Copy.Strava.cantSyncReason(reason)).font(.footnote).foregroundStyle(.secondary)
+                    Text(Copy.Strava.cantSyncReason(reason)).captionText().foregroundStyle(Theme.muted)
                 }
             }
             Spacer(minLength: 8)
@@ -381,23 +381,23 @@ struct StravaRecentRowView: View {
                 ProgressView().controlSize(.small)
                 Text(Copy.Strava.syncingNow)
             }
-            .font(.footnote).foregroundStyle(.secondary)
+            .captionText().foregroundStyle(Theme.muted)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("stravaSyncing.\(row.id)")
         case .synced:
             Label(Copy.Strava.synced, systemImage: "checkmark.circle.fill")
                 .labelStyle(GreenIconLabel())
-                .font(.footnote.weight(.semibold))
+                .captionText(.semibold)
                 .accessibilityIdentifier("stravaSynced.\(row.id)")
         case .already:
-            Text(Copy.Strava.already).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            Text(Copy.Strava.already).captionText(.semibold).foregroundStyle(Theme.muted)
                 .accessibilityIdentifier("stravaAlready.\(row.id)")
         case .failed:
-            Text(Copy.Strava.failed).font(.footnote.weight(.semibold)).foregroundStyle(.red)
+            Text(Copy.Strava.failed).captionText(.semibold).foregroundStyle(.red)
         case .check:
-            Text(Copy.Strava.check).font(.footnote.weight(.semibold)).foregroundStyle(.orange)
+            Text(Copy.Strava.check).captionText(.semibold).foregroundStyle(.orange)
         case .cantSync:
-            Text(Copy.Strava.cantSync).font(.footnote).foregroundStyle(.secondary)
+            Text(Copy.Strava.cantSync).captionText().foregroundStyle(Theme.muted)
                 .accessibilityIdentifier("stravaCantSync.\(row.id)")
         }
     }

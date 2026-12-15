@@ -48,6 +48,17 @@ describe('names the iPhone app sends', () => {
     for (const s of BUILT_SERVICES) expect(ACTIONS).toContain(`connection_${s}`);
   });
 
+  it('every built service and AI has the same connecting funnel', () => {
+    for (const id of [...BUILT_SERVICES, ...ASSISTANT_IDS]) {
+      expect(ACTIONS).toContain(`started_${id}`);
+      expect(ACTIONS).toContain(`connected_${id}`);
+    }
+    expect(source).toContain('reportAction("started_" + id)');
+    expect(source).toContain('reportAction("connected_" + id)');
+    for (const id of BUILT_SERVICES) expect(source).toContain(`reportStarted("${id}")`);
+    expect(source).toContain('reportStarted(p.id)');
+  });
+
   it('Try asking question ids match shared/try-asking.json', () => {
     const lib = JSON.parse(readFileSync(join(__dirname, '../../../../shared/try-asking.json'), 'utf8')) as { moments: { recentWorkout: { id: string } }; questions: { id: string }[] };
     expect(new Set([lib.moments.recentWorkout.id, ...lib.questions.map((q) => q.id)])).toEqual(new Set(TRY_ASKING));

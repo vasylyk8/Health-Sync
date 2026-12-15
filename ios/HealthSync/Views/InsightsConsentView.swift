@@ -10,7 +10,7 @@ struct InsightsConsentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(Copy.Insights.title)
-                .headlineText()
+                .titleText()
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)

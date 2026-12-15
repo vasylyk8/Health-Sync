@@ -191,22 +191,41 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
 
         app = launch(["-connections", "-claudeSetUp", "-chatgptSetUp", "-stravaConnected"])
-        XCTAssertTrue(app.buttons["openAI.claude"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["openAI.chatgpt"].exists, "two AIs: one button each")
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["openAI.claude"].exists, "no AI buttons on Home")
         sleep(2)
         shot("review-hub-home-two-ais")
+        app.buttons["askCopy"].tap()
+        XCTAssertTrue(app.buttons["openAI.chatgpt"].waitForExistence(timeout: 5), "two AIs: a link to each after copying")
+        shot("review-hub-home-two-ais-copied")
         app.terminate()
 
-        app = launch(["-connections", "-claudeSetUp", "-stravaConnected", "-intervalsConnected", "-finalSurge", "-recentRun"])
-        XCTAssertTrue(app.buttons["openAI.claude"].waitForExistence(timeout: 10))
+        app = launch(["-connections", "-claudeSetUp", "-stravaConnected", "-intervalsConnected", "-finalSurge", "-recentRun", "-slowPull"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["askCopy"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["provider.claude"].exists, "the assistant pills give way to the AI button")
-        XCTAssertTrue(app.descendants(matching: .any)["askQuestion"].firstMatch.label.contains("today’s run"), "a run two hours ago comes first")
+        XCTAssertFalse(app.buttons["connectYourAI"].exists, "the black button gives way to Connections once an AI is set up")
+        XCTAssertFalse(app.buttons["provider.claude"].exists, "the assistant pills are gone")
+        // The run ended two hours ago: "today’s run", or "yesterday’s run" when the test runs just after midnight.
+        let firstQuestion = app.descendants(matching: .any)["askQuestion"].firstMatch.label
+        XCTAssertTrue(firstQuestion.contains("today’s run") || firstQuestion.contains("yesterday’s run"), "a run two hours ago comes first: \(firstQuestion)")
         sleep(2)
         shot("review-hub-home")
         app.descendants(matching: .any)["askQuestion"].firstMatch.swipeLeft()
         sleep(1)
         shot("review-hub-home-next-question")
+        let copiedText = app.descendants(matching: .any)["askQuestion"].firstMatch.label
+        app.buttons["askCopy"].tap()
+        XCTAssertTrue(app.buttons["openAI.claude"].waitForExistence(timeout: 5), "Open Claude shows after copying")
+        XCTAssertEqual(app.descendants(matching: .any)["askQuestion"].firstMatch.label, copiedText, "the copied question stays on screen")
+        shot("review-hub-home-copied")
+
+        // Pull down: the status line's dot turns into the spinner ("Checking for new data…"); nothing appears under it.
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 260)), withVelocity: .fast, thenHoldForDuration: 0)
+        let status = app.buttons["homeStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 2))
+        XCTAssertTrue(status.label.contains("Checking for new data"), "the status line shows the check: \(status.label)")
+        shot("review-hub-home-pull")
 
         app.buttons["connectionsButton"].tap()
         XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))

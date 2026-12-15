@@ -9,7 +9,7 @@ struct HistoryAccessView: View {
         let date = Copy.History.date(model.progress.limitedFrom ?? Date())
         VStack(alignment: .leading, spacing: 0) {
             Text(Copy.History.title)
-                .headlineText()
+                .titleText()
                 .foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 28)
