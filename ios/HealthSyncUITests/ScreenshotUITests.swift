@@ -200,6 +200,14 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-hub-home-two-ais-copied")
         app.terminate()
 
+        app = launch(["-connections", "-claudeSetUp", "-chatgptSetUp", "-geminiSetUp", "-stravaConnected"])
+        XCTAssertTrue(app.buttons["askCopy"].waitForExistence(timeout: 10))
+        app.buttons["askCopy"].tap()
+        XCTAssertTrue(app.buttons["openAI.gemini"].waitForExistence(timeout: 5), "three AIs: a link to each after copying")
+        XCTAssertTrue(app.buttons["openAI.claude"].isHittable && app.buttons["openAI.chatgpt"].isHittable && app.buttons["openAI.gemini"].isHittable, "all three fit on one line")
+        shot("review-hub-home-three-ais-copied")
+        app.terminate()
+
         app = launch(["-connections", "-claudeSetUp", "-stravaConnected", "-intervalsConnected", "-finalSurge", "-recentRun", "-slowPull"])
         XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["askCopy"].waitForExistence(timeout: 10))
@@ -225,9 +233,8 @@ final class ScreenshotUITests: XCTestCase {
         let status = app.buttons["homeStatus"]
         XCTAssertTrue(status.waitForExistence(timeout: 2))
         XCTAssertTrue(status.label.contains("Checking for new data"), "the status line shows the check: \(status.label)")
-        if app.descendants(matching: .any)["askQuestion"].firstMatch.label != copiedText {
-            XCTAssertFalse(app.buttons["openAI.claude"].exists, "a re-picked question is not shown as copied")
-        }
+        XCTAssertEqual(app.descendants(matching: .any)["askQuestion"].firstMatch.label, copiedText, "a refresh keeps the copied prompt")
+        XCTAssertTrue(app.buttons["openAI.claude"].exists, "Open Claude stays until the person swipes")
         shot("review-hub-home-pull")
 
         app.buttons["connectionsButton"].tap()

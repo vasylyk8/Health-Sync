@@ -364,13 +364,12 @@ enum Copy {
 
     /// Home's question (the questions themselves are in shared/try-asking.json).
     enum TryAsking {
-        static func header(_ ai: String) -> String { "TRY ASKING \(ai.uppercased())" }
-        static let headerMany = "TRY ASKING"
+        static let header = "TRY ASKING"
         static let headerNone = "SOON YOU CAN ASK YOUR AI"
-        static let copy = "Copy question"
+        static let copy = "Copy prompt"
+        /// Said by VoiceOver only; on screen the copy button turns into the Open links.
         static let copied = "Copied"
-        static let copiedDot = "Copied ·"
-        static let copiedOpenIn = "Copied · Open in"
+        static let openWord = "Open"
         static let swipeHint = "Swipe left or right for another question"
         static func open(_ ai: String) -> String { "Open \(ai)" }
     }

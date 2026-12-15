@@ -88,7 +88,7 @@ struct ConnectionsView: View {
                 model.reportAction("assistant_\(provider.id)")
                 open = .assistant(provider)
             } label: {
-                ConnectionRow(tile: .letter(provider.name), name: provider.name, line: setUp ? Copy.Connections.assistantRole : nil,
+                ConnectionRow(tile: provider.tile, name: provider.name, line: setUp ? Copy.Connections.assistantRole : nil,
                               control: setUp ? .text(Copy.Connections.on, dot: true) : .button(Copy.Connections.connect),
                               spoken: setUp ? "\(Copy.Connections.on), \(Copy.Connections.assistantRole)" : "\(Copy.Connections.spokenNotConnected), \(Copy.Connections.connect)")
             }
@@ -109,14 +109,14 @@ struct ConnectionsView: View {
                           spoken: requested ? Copy.Connections.spokenRequested : Copy.Connections.spokenNotYet)
                 .accessibilityIdentifier("connection.\(service.id)")
         case .notAvailable(let reason):
-            ConnectionRow(tile: .letter(service.name), name: service.name, line: reason, control: .none, spoken: reason)
+            ConnectionRow(tile: service.tile, name: service.name, line: reason, control: .none, spoken: reason)
                 .accessibilityIdentifier("connection.\(service.id)")
         default:
             Button {
                 model.reportAction(service.openAction)
                 if let sheet = service.sheet { open = .service(sheet) }
             } label: {
-                ConnectionRow(tile: .letter(service.name), name: service.name, line: line(service, state), control: control(state),
+                ConnectionRow(tile: service.tile, name: service.name, line: line(service, state), control: control(state),
                               spoken: spoken(service, state))
             }
             .buttonStyle(.plain)
@@ -157,7 +157,8 @@ struct ConnectionsView: View {
 
 /// One row: tile, name, an optional one-line grey note, and one control on the right (under the name with the largest text).
 struct ConnectionRow: View {
-    enum Tile { case health, letter(String) }
+    /// Apple Health's heart; a company's logo (AIs and services KROK connects to today); the first letter (not yet built).
+    enum Tile { case health, logo(String), letter(String) }
     enum Control {
         /// A glass "Connect" capsule (the whole row is the button).
         case button(String)
@@ -271,6 +272,8 @@ struct ServiceTile: View {
             switch tile {
             case .health:
                 Image(systemName: "heart.fill").font(.system(size: size * 0.5)).foregroundStyle(Color(red: 1, green: 0.22, blue: 0.37))
+            case .logo(let asset):
+                Image(asset).resizable().scaledToFit().frame(width: size * 0.62, height: size * 0.62)
             case .letter(let name):
                 Text(String(name.prefix(1)).uppercased())
                     .font(.system(size: size * 0.42, weight: .semibold))
@@ -280,6 +283,16 @@ struct ServiceTile: View {
         .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
+}
+
+extension AIProvider {
+    var tile: ConnectionRow.Tile { .logo("Logo-\(id)") }
+}
+
+extension Service {
+    /// Built services show their logo (owner, 15 Dec 2026); the ones not built yet keep the letter, so nothing suggests a
+    /// connection that doesn't exist.
+    var tile: ConnectionRow.Tile { sheet == nil ? .letter(name) : .logo("Logo-\(id)") }
 }
 
 /// A faint tint behind the glass cards, so the glass reads as glass on a light screen.
