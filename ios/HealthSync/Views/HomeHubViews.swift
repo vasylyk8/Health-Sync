@@ -112,6 +112,8 @@ struct AskHero: View {
     // Kept on the model, not in the view: Home redraws during a check (pull to refresh, coming back to the app), and the
     // prompt on screen and its Open links must survive that.
     private var current: Binding<String?> { $model.askShown }
+    /// Each prompt's height, so the paging row is as tall as the prompt on screen and "Copy prompt" sits right under it.
+    @State private var heights: [String: CGFloat] = [:]
 
     var body: some View {
         let questions = model.askQuestions()
@@ -128,12 +130,16 @@ struct AskHero: View {
                             .foregroundStyle(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
+                            .background(GeometryReader { g in Color.clear.preference(key: PromptHeights.self, value: [q.id: g.size.height]) })
                             .containerRelativeFrame(.horizontal)
                             .id(q.id)
                     }
                 }
                 .scrollTargetLayout()
             }
+            .frame(height: heights[shown.id], alignment: .top)
+            .onPreferenceChange(PromptHeights.self) { heights = $0 }
+            .animation(.easeInOut(duration: 0.2), value: shown.id)
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: current)
             .scrollIndicators(.never)
@@ -191,13 +197,19 @@ struct AskHero: View {
         .accessibilityIdentifier("askCopy")
     }
 
+    /// The order approved on the canvas ("Home C"): Claude, ChatGPT, Gemini.
+    private var linkOrder: [AIProvider] {
+        let order = ["claude", "chatgpt", "gemini"]
+        return assistants.sorted { (order.firstIndex(of: $0.id) ?? 9) < (order.firstIndex(of: $1.id) ?? 9) }
+    }
+
     /// "Open Claude ↗"; with two or three AIs "Open Claude ↗ ChatGPT ↗ Gemini ↗", all in the same bold text.
     private var openLinks: some View {
         HStack(spacing: 14) {
             if assistants.count > 1 {
                 Text(Copy.TryAsking.openWord).smallText(.semibold).foregroundStyle(Theme.ink).accessibilityHidden(true)
             }
-            ForEach(assistants) { ai in
+            ForEach(linkOrder) { ai in
                 Button { model.openAssistant(ai) } label: {
                     Text("\(assistants.count == 1 ? Copy.TryAsking.open(ai.name) : ai.name) ↗")
                         .smallText(.semibold).foregroundStyle(Theme.ink)
@@ -222,6 +234,11 @@ struct AskHero: View {
         let next = min(max(i + by, 0), questions.count - 1)
         withAnimation { model.askShown = questions[next].id }
     }
+}
+
+private struct PromptHeights: PreferenceKey {
+    static let defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) { value.merge(nextValue()) { $1 } }
 }
 
 /// Home's one button before any AI is set up: "Connect your AI" opens Connections (AI assistants are its first group).
