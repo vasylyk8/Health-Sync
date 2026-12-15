@@ -53,7 +53,7 @@ and keeps gems and build products in `~/krok-ci` between runs.
 (`ios-ci` `test` and `release-collector`, `daily-check` `check`) goes where its workflow's
 `runner` job says (`scripts/ci/pick-mac.py`): the laptop when `KROK_MAC_RUNNER=on`, the change is from this repository
 (never a fork) and a laptop runner is online (`RUNNER_STATUS_TOKEN`). A busy laptop is still used at first: the job
-queues there for a runner (two at a time).
+queues there for a runner (as many at a time as runners are online).
 - **No waiting for a Mac** (owner, 12 Dec 2026: waiting was the biggest hold-up): a `watchdog` job on GitHub's free Linux
   machines runs next to each pull request's `ios-ci` and `daily-check` (`scripts/ci/mac-watchdog.py`) and checks every
   minute until a Mac job has started. On the laptop, nothing started after 5 minutes: it stops the run, to move it to
@@ -99,6 +99,14 @@ krok-laptop-2) and its own simulator (`pick-simulator.sh` makes "iPhone NN Pro (
 leftover builds only stops its own runner's. About 5–7 GB more disk. Risk: 8 GB of memory for two builds and two
 simulators may make both slower or stall a simulator; compare overlapping runs with single ones. Back to one:
 `bash setup.sh --remove 2`, then delete `krok-laptop-2` on GitHub's Runners page.
+
+Three jobs at once (owner, 15 Dec 2026): a third runner, `krok-laptop-3`, on the owner's other Mac, label `krok-mac` too,
+so three build sessions can each have a runner. On that Mac: the laptop setup below (Xcode, display never off, logged
+in), then `bash setup.sh <TOKEN> 3` (never without the number: that would take over `krok-laptop`'s registration).
+The job scripts treat it like `krok-laptop-2` (own build folder `DerivedData-3`, gems `bundle-3`, simulator
+"iPhone NN Pro (krok-laptop-3)"). Same security rule: jobs can read what that Mac account can, and a TestFlight build
+there holds the App Store Connect key while it runs, so the account should hold no other work keys. Remove it:
+`bash setup.sh --remove 3` on that Mac, then delete `krok-laptop-3` on GitHub's Runners page.
 
 TestFlight builds use the laptop too (owner's choice, 12 Dec 2026, after the risk below was explained) when a laptop
 runner is free. `ios-ci`'s check of `main` after a merge goes to GitHub's Macs so the laptop stays free for that merge's TestFlight
