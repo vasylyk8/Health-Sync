@@ -225,6 +225,9 @@ final class ScreenshotUITests: XCTestCase {
         let status = app.buttons["homeStatus"]
         XCTAssertTrue(status.waitForExistence(timeout: 2))
         XCTAssertTrue(status.label.contains("Checking for new data"), "the status line shows the check: \(status.label)")
+        if app.descendants(matching: .any)["askQuestion"].firstMatch.label != copiedText {
+            XCTAssertFalse(app.buttons["openAI.claude"].exists, "a re-picked question is not shown as copied")
+        }
         shot("review-hub-home-pull")
 
         app.buttons["connectionsButton"].tap()
