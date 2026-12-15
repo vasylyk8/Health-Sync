@@ -47,7 +47,7 @@ import { revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
 import { PolarClient } from './polar/client.js';
 import { FirestorePolarStore } from './polar/store.js';
 import { disconnectPolar as disconnectPL, handlePolarWebhook, polarCallback as handlePolarCallback, polarConnectResult as plConnectResult, polarOfferedTo, polarStatus, startPolarConnect as startPL } from './polar/connect.js';
-import { revokePolarUser, syncPolarUser } from './polar/sync.js';
+import { revokePolarTokens, revokePolarUser, syncPolarUser } from './polar/sync.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
@@ -213,8 +213,16 @@ async function polarConfig(job: string) {
   return { v4ClientId, v4ClientSecret, v3ClientId, v3ClientSecret, redirectUri: POLAR_REDIRECT_URI.value() };
 }
 const POLAR_QUEUE = `locations/${REGION}/functions/polarSyncTask`;
-const enqueuePolar = (uid: string, delaySeconds = 0, id?: string) =>
-  getFunctions().taskQueue(POLAR_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
+const enqueuePolar = (
+  uid: string,
+  delaySeconds = 0,
+  id?: string,
+  revokeTokens?: { v4Token: string | null; v3Token: string | null },
+) =>
+  getFunctions().taskQueue(POLAR_QUEUE).enqueue(
+    revokeTokens ? { uid, revokeTokens } : { uid },
+    { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) },
+  );
 let cachedStrava: FirestoreStravaStore | undefined;
 const stravaStore = () => (cachedStrava ??= new FirestoreStravaStore(deps().db));
 const stravaUnavailable = () => new AccountError('unavailable', 'Strava is not available right now.');
@@ -255,7 +263,12 @@ async function integrationsBeforeDelete(uid: string): Promise<void> {
   await disconnectSV(store, uid, enqueueStravaRevoke);
   await store.deleteStates(uid);
   const d = deps();
-  await disconnectPL({ store: polarStore(), sources: { meta: d.meta, data: d.data }, enqueueRevoke: (u) => enqueuePolar(u) }, uid);
+  await disconnectPL({
+    store: polarStore(),
+    sources: { meta: d.meta, data: d.data },
+    enqueueRevoke: (u, tokens) => enqueuePolar(u, 0, undefined, tokens),
+    throwOnQueueError: true,
+  }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete: integrationsBeforeDelete }; };
 
@@ -607,7 +620,8 @@ export const polarWebhook = onRequest({ memory: '256MiB', invoker: 'public', tim
 export const polarSyncTask = onTaskDispatched(
   { serviceAccount: POLAR_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '512MiB', timeoutSeconds: 540 },
   async (req) => {
-    const uid = (req.data as { uid?: unknown }).uid;
+    const payload = req.data as { uid?: unknown; revokeTokens?: { v4Token?: string | null; v3Token?: string | null } };
+    const uid = payload.uid;
     if (typeof uid !== 'string' || !uid) return;
     const d = deps();
     const cfg = await polarConfig('polarSyncTask');
@@ -619,6 +633,10 @@ export const polarSyncTask = onTaskDispatched(
       config: cfg,
       enqueueBackfill: (u: string) => enqueuePolar(u, 30),
     };
+    if (payload.revokeTokens && (payload.revokeTokens.v4Token || payload.revokeTokens.v3Token)) {
+      await revokePolarTokens(syncDeps, uid, payload.revokeTokens);
+      return;
+    }
     const conn = await syncDeps.store.getConnection(uid);
     if (conn?.status === 'disconnecting') {
       if ((await revokePolarUser(syncDeps, uid)) === 'retry') throw new Error('Polar revoke will be retried.');

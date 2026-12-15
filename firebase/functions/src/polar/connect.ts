@@ -250,7 +250,14 @@ export async function polarConnectResult(
 }
 
 export async function disconnectPolar(
-  deps: { store: PolarStore; sources: Pick<SourceStoreDeps, 'meta' | 'data'>; enqueueRevoke: (uid: string) => Promise<void>; now?: () => number },
+  deps: {
+    store: PolarStore;
+    sources: Pick<SourceStoreDeps, 'meta' | 'data'>;
+    enqueueRevoke: (uid: string, tokens?: { v4Token: string | null; v3Token: string | null }) => Promise<void>;
+    now?: () => number;
+    /** Account deletion passes true so a queueing failure retries before the connection doc is deleted. */
+    throwOnQueueError?: boolean;
+  },
   uid: string,
 ): Promise<{ ok: true }> {
   const res = await deps.store.beginDisconnect(uid, (deps.now ?? Date.now)());
@@ -258,9 +265,12 @@ export async function disconnectPolar(
     // Delete all stored Polar workouts and daily rows for this connection version immediately.
     await purgeProvider(deps.sources, uid, 'polar', res.connVersion);
     log.info('polar disconnected', { uid });
-    await deps.enqueueRevoke(uid).catch((err: { code?: string }) =>
-      log.warn('polar problem', { uid, job: 'disconnectPolar', check: 'enqueue_failed', code: err.code ?? 'internal' }),
-    );
+    try {
+      await deps.enqueueRevoke(uid, { v4Token: res.v4Token, v3Token: res.v3Token });
+    } catch (err) {
+      if (deps.throwOnQueueError) throw err;
+      log.warn('polar problem', { uid, job: 'disconnectPolar', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' });
+    }
   }
   return { ok: true };
 }

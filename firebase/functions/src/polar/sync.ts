@@ -11,7 +11,6 @@
  * - Writes exclusively through sources/store.ts (ext.polar.workout, ext.polar.daily).
  */
 import type { Crypter } from '../finalsurge/crypto.js';
-import type { SyncGuard } from '../finalsurge/store.js';
 import { backoffMs } from '../finalsurge/sync.js';
 import { withDuck } from '../query/duck.js';
 import { loadType } from '../query/context.js';
@@ -19,7 +18,7 @@ import { extType, purgeProvider, putRecords, type SourceStoreDeps, type SourceWo
 import { PolarClient, PolarError } from './client.js';
 import type { PolarConfig } from './connect.js';
 import { mapV3Exercise, mapV4Session, mergePolarDays } from './map.js';
-import type { PolarConnection, PolarStore, PolarSyncError } from './store.js';
+import type { PolarConnection, PolarGuard, PolarStore, PolarSyncError } from './store.js';
 import { log } from '../log.js';
 
 export const POLAR_SYNC = {
@@ -147,7 +146,7 @@ export async function syncPolarUser(deps: PolarSyncDeps, uid: string): Promise<P
 
 async function runSync(
   deps: PolarSyncDeps,
-  guard: SyncGuard,
+  guard: PolarGuard,
   conn: PolarConnection,
   v4Active: boolean,
   v3Active: boolean,
@@ -198,7 +197,9 @@ async function runSync(
           expiresAt: now() + refreshed.expiresIn * 1000,
         }));
         nextV4.token = enc;
-        await deps.store.update(guard, { v4: nextV4 });
+        if (!(await deps.store.update(guard, { v4: nextV4 }))) {
+          return { outcome: 'discarded', workouts: 0, days: 0, removedWorkouts: 0, removedDays: 0 };
+        }
       }
 
       // Determine window: progressive 30-day backfill vs routine 7-day window.
@@ -301,8 +302,11 @@ async function runSync(
     }
   }
 
-  // 2. Polar v3 (Live sync: Cardio Load + SleepWise; fallback workouts/sleep/recharge/activity if v4 isn't active)
-  if (v3Active && nextV3?.token) {
+  // 2. Polar v3 (Live sync: Cardio Load + SleepWise; fallback workouts/sleep/recharge/activity if v4 isn't active).
+  // Skip v3 during older v4 backfill chunks (windowEndDay < tomorrow): v3 only serves the last 28 days, and writing
+  // v3-only dates outside the v4 window would overwrite already-imported v4 metrics on those recent days.
+  const fetchV3 = v3Active && !!nextV3?.token && (!v4Succeeded || windowEndDay === tomorrow);
+  if (fetchV3 && nextV3?.token) {
     try {
       const tok = JSON.parse(await deps.crypter.decrypt(guard.uid, nextV3.token)) as V3TokenPayload;
       await sleep(POLAR_SYNC.spacingMs);
@@ -347,23 +351,34 @@ async function runSync(
   }
 
   // 3. Merge daily rows & compute deletions for the fetched window.
-  const days = mergePolarDays({
+  // When v4 succeeded, restrict merged days strictly to [windowStartDay, windowEndDay) so v3-only dates
+  // outside the v4 window never replace complete v4 days stored earlier.
+  const mergedDays = mergePolarDays({
     v4Sleeps, v4Recharge, v4Activities, v4Calendar, v4Temps,
     v3Sleeps, v3Recharge, v3Activities, v3CardioLoad, v3Alertness, v3Bedtime,
   });
+  const days = v4Succeeded
+    ? mergedDays.filter((d) => d.day >= windowStartDay && d.day < windowEndDay)
+    : mergedDays;
   const workouts = [...workoutsById.values()];
   const startMs = Date.parse(`${windowStartDay}T00:00:00Z`);
   const endMs = Date.parse(`${windowEndDay}T00:00:00Z`);
 
-  // Reconcile deletions when we completed a full listing of the window (v4 succeeded, or v3-only succeeded).
+  // Reconcile deletions and distinct added counts when we completed a full listing of the window.
   let removedIds: string[] = [];
   let removedDays: string[] = [];
+  let addedWorkouts = workouts.length;
+  let addedDays = days.length;
   if (v4Succeeded || v3Succeeded) {
     const existing = await listStoredInWindow(deps.sources, guard.uid, startMs, endMs, windowStartDay, windowEndDay);
+    const existingWorkoutSet = new Set(existing.workoutIds);
+    const existingDaySet = new Set(existing.days);
     const liveWorkoutIds = new Set(workouts.map((w) => w.providerId));
     const liveDays = new Set(days.map((d) => d.day));
     removedIds = existing.workoutIds.filter((id) => !liveWorkoutIds.has(id));
     removedDays = existing.days.filter((d) => !liveDays.has(d));
+    addedWorkouts = workouts.filter((w) => !existingWorkoutSet.has(w.providerId)).length;
+    addedDays = days.filter((d) => !existingDaySet.has(d.day)).length;
   }
 
   const res = await putRecords(deps.sources, {
@@ -396,8 +411,8 @@ async function runSync(
     lastSyncAt: now(),
     lastAttemptAt: t,
     notBefore: 0,
-    workouts: Math.max(0, conn.workouts + workouts.length - removedIds.length),
-    days: Math.max(0, conn.days + days.length - removedDays.length),
+    workouts: Math.max(0, conn.workouts + addedWorkouts - removedIds.length),
+    days: Math.max(0, conn.days + addedDays - removedDays.length),
   });
   if (!updated) return { outcome: 'discarded', workouts: 0, days: 0, removedWorkouts: 0, removedDays: 0 };
 
@@ -407,6 +422,29 @@ async function runSync(
     );
   }
   return { outcome: 'ok', workouts: workouts.length, days: days.length, removedWorkouts: removedIds.length, removedDays: removedDays.length };
+}
+
+/**
+ * Revokes encrypted Polar v3/v4 tokens directly (used on account deletion when user.deleting is already true
+ * and the connection doc may be deleted before the task runs).
+ */
+export async function revokePolarTokens(
+  deps: Pick<PolarSyncDeps, 'crypter' | 'client' | 'config'>,
+  uid: string,
+  tokens: { v4Token?: string | null; v3Token?: string | null },
+): Promise<void> {
+  if (tokens.v3Token) {
+    const tok = JSON.parse(await deps.crypter.decrypt(uid, tokens.v3Token)) as V3TokenPayload;
+    await deps.client.deregisterV3User(tok.accessToken, tok.xUserId);
+  }
+  if (tokens.v4Token) {
+    const tok = JSON.parse(await deps.crypter.decrypt(uid, tokens.v4Token)) as V4TokenPayload;
+    await deps.client.revokeV4Token({
+      clientId: deps.config.v4ClientId,
+      clientSecret: deps.config.v4ClientSecret,
+      token: tok.refreshToken,
+    });
+  }
 }
 
 /**
@@ -423,18 +461,7 @@ export async function revokePolarUser(deps: PolarSyncDeps, uid: string): Promise
     return 'skipped';
   }
   try {
-    if (conn.v3?.token) {
-      const tok = JSON.parse(await deps.crypter.decrypt(uid, conn.v3.token)) as V3TokenPayload;
-      await deps.client.deregisterV3User(tok.accessToken, tok.xUserId);
-    }
-    if (conn.v4?.token) {
-      const tok = JSON.parse(await deps.crypter.decrypt(uid, conn.v4.token)) as V4TokenPayload;
-      await deps.client.revokeV4Token({
-        clientId: deps.config.v4ClientId,
-        clientSecret: deps.config.v4ClientSecret,
-        token: tok.refreshToken,
-      });
-    }
+    await revokePolarTokens(deps, uid, { v4Token: conn.v4?.token, v3Token: conn.v3?.token });
     await purgeProvider(deps.sources, uid, 'polar', guard.connVersion);
     await deps.store.finishDisconnect(uid, guard.connVersion);
     return 'done';

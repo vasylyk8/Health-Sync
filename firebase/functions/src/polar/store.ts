@@ -40,6 +40,8 @@ export interface PolarV3Auth {
 export interface PolarConnection {
   provider: 'polar';
   connVersion: number;
+  /** Bumped on every connectV4 / connectV3 call so an in-flight sync cannot overwrite newly added credentials. */
+  authVersion: number;
   v4: PolarV4Auth | null;
   v3: PolarV3Auth | null;
   /** Top-level sha256(x_user_id) for fast Firestore webhook lookup without storing raw Polar user IDs. */
@@ -56,6 +58,16 @@ export interface PolarConnection {
   days: number;
   revokeAttempts?: number;
   sample?: boolean;
+}
+
+export interface PolarGuard extends SyncGuard {
+  authVersion: number;
+}
+
+export interface PolarDisconnectResult {
+  connVersion: number;
+  v4Token: string | null;
+  v3Token: string | null;
 }
 
 export type PolarAttemptStatus = 'pending' | 'used' | 'ok' | 'denied' | 'error';
@@ -78,12 +90,12 @@ export interface PolarStore {
   takeAttempt(stateHash: string, now: number): Promise<PolarConnectAttempt | null>;
   finishAttempt(stateHash: string, status: PolarAttemptStatus, error: string | null): Promise<void>;
   getAttempt(stateHash: string): Promise<PolarConnectAttempt | null>;
-  connectV4(uid: string, init: { token: string; scope: string[] }, now: number): Promise<{ guard: SyncGuard } | null>;
-  connectV3(uid: string, init: { token: string; userKey: string }, now: number): Promise<{ guard: SyncGuard } | null>;
-  beginDisconnect(uid: string, now: number): Promise<{ connVersion: number } | null>;
+  connectV4(uid: string, init: { token: string; scope: string[] }, now: number): Promise<{ guard: PolarGuard } | null>;
+  connectV3(uid: string, init: { token: string; userKey: string }, now: number): Promise<{ guard: PolarGuard } | null>;
+  beginDisconnect(uid: string, now: number): Promise<PolarDisconnectResult | null>;
   finishDisconnect(uid: string, connVersion: number): Promise<void>;
-  lease(uid: string, now: number, ms: number): Promise<{ guard: SyncGuard; conn: PolarConnection } | null>;
-  update(g: SyncGuard, patch: Partial<PolarConnection>): Promise<boolean>;
+  lease(uid: string, now: number, ms: number): Promise<{ guard: PolarGuard; conn: PolarConnection } | null>;
+  update(g: PolarGuard, patch: Partial<PolarConnection>): Promise<boolean>;
   dueConnections(now: number, limit: number): Promise<string[]>;
   findUidByV3UserKey(userKey: string): Promise<string | null>;
 }
@@ -123,7 +135,7 @@ export class FirestorePolarStore implements PolarStore {
     return snap.exists ? (snap.data() as PolarConnectAttempt) : null;
   }
 
-  async connectV4(uid: string, init: { token: string; scope: string[] }, now: number): Promise<{ guard: SyncGuard } | null> {
+  async connectV4(uid: string, init: { token: string; scope: string[] }, now: number): Promise<{ guard: PolarGuard } | null> {
     return this.db.runTransaction(async (tx) => {
       const [user, oldSnap] = await Promise.all([tx.get(this.userRef(uid)), tx.get(this.connRef(uid))]);
       const u = user.data() as UserDoc | undefined;
@@ -131,6 +143,7 @@ export class FirestorePolarStore implements PolarStore {
       const old = oldSnap.exists ? (oldSnap.data() as PolarConnection) : null;
       const fresh = !old || old.status === 'disconnecting' || old.sample === true;
       const connVersion = fresh ? (old?.connVersion ?? 0) + 1 : old.connVersion;
+      const authVersion = (old?.authVersion ?? 0) + 1;
       const v4: PolarV4Auth = {
         token: init.token,
         scope: init.scope,
@@ -143,6 +156,7 @@ export class FirestorePolarStore implements PolarStore {
       const conn: PolarConnection = {
         provider: 'polar',
         connVersion,
+        authVersion,
         v4,
         v3: fresh ? null : old.v3,
         v3UserKey: fresh ? null : old.v3UserKey,
@@ -158,11 +172,11 @@ export class FirestorePolarStore implements PolarStore {
         days: fresh ? 0 : old.days,
       };
       tx.set(this.connRef(uid), conn);
-      return { guard: { uid, generation: u.generation, connVersion } };
+      return { guard: { uid, generation: u.generation, connVersion, authVersion } };
     });
   }
 
-  async connectV3(uid: string, init: { token: string; userKey: string }, now: number): Promise<{ guard: SyncGuard } | null> {
+  async connectV3(uid: string, init: { token: string; userKey: string }, now: number): Promise<{ guard: PolarGuard } | null> {
     return this.db.runTransaction(async (tx) => {
       const [user, oldSnap] = await Promise.all([tx.get(this.userRef(uid)), tx.get(this.connRef(uid))]);
       const u = user.data() as UserDoc | undefined;
@@ -170,6 +184,7 @@ export class FirestorePolarStore implements PolarStore {
       const old = oldSnap.exists ? (oldSnap.data() as PolarConnection) : null;
       const fresh = !old || old.status === 'disconnecting' || old.sample === true;
       const connVersion = fresh ? (old?.connVersion ?? 0) + 1 : old.connVersion;
+      const authVersion = (old?.authVersion ?? 0) + 1;
       const v3: PolarV3Auth = {
         token: init.token,
         status: 'ok',
@@ -179,6 +194,7 @@ export class FirestorePolarStore implements PolarStore {
       const conn: PolarConnection = {
         provider: 'polar',
         connVersion,
+        authVersion,
         v4: fresh ? null : old.v4,
         v3,
         v3UserKey: init.userKey,
@@ -194,18 +210,19 @@ export class FirestorePolarStore implements PolarStore {
         days: fresh ? 0 : old.days,
       };
       tx.set(this.connRef(uid), conn);
-      return { guard: { uid, generation: u.generation, connVersion } };
+      return { guard: { uid, generation: u.generation, connVersion, authVersion } };
     });
   }
 
-  async beginDisconnect(uid: string, now: number): Promise<{ connVersion: number } | null> {
+  async beginDisconnect(uid: string, now: number): Promise<PolarDisconnectResult | null> {
     return this.db.runTransaction(async (tx) => {
       const snap = await tx.get(this.connRef(uid));
       if (!snap.exists) return null;
       const c = snap.data() as PolarConnection;
-      if (c.status === 'disconnecting') return { connVersion: c.connVersion };
-      tx.update(this.connRef(uid), { status: 'disconnecting', v3UserKey: null, leaseUntil: 0, notBefore: now, revokeAttempts: 0 });
-      return { connVersion: c.connVersion };
+      const out: PolarDisconnectResult = { connVersion: c.connVersion, v4Token: c.v4?.token ?? null, v3Token: c.v3?.token ?? null };
+      if (c.status === 'disconnecting') return out;
+      tx.update(this.connRef(uid), { status: 'disconnecting', v3UserKey: null, leaseUntil: 0, notBefore: now, revokeAttempts: 0, authVersion: (c.authVersion ?? 0) + 1 });
+      return out;
     });
   }
 
@@ -219,7 +236,7 @@ export class FirestorePolarStore implements PolarStore {
     });
   }
 
-  async lease(uid: string, now: number, ms: number): Promise<{ guard: SyncGuard; conn: PolarConnection } | null> {
+  async lease(uid: string, now: number, ms: number): Promise<{ guard: PolarGuard; conn: PolarConnection } | null> {
     return this.db.runTransaction(async (tx) => {
       const [user, snap] = await Promise.all([tx.get(this.userRef(uid)), tx.get(this.connRef(uid))]);
       const u = user.data() as UserDoc | undefined;
@@ -227,17 +244,18 @@ export class FirestorePolarStore implements PolarStore {
       const conn = snap.data() as PolarConnection;
       if (conn.leaseUntil > now) return null;
       tx.update(this.connRef(uid), { leaseUntil: now + ms });
-      return { guard: { uid, generation: u.generation, connVersion: conn.connVersion }, conn: { ...conn, leaseUntil: now + ms } };
+      const authVersion = conn.authVersion ?? 0;
+      return { guard: { uid, generation: u.generation, connVersion: conn.connVersion, authVersion }, conn: { ...conn, authVersion, leaseUntil: now + ms } };
     });
   }
 
-  async update(g: SyncGuard, patch: Partial<PolarConnection>): Promise<boolean> {
+  async update(g: PolarGuard, patch: Partial<PolarConnection>): Promise<boolean> {
     return this.db.runTransaction(async (tx) => {
       const [user, snap] = await Promise.all([tx.get(this.userRef(g.uid)), tx.get(this.connRef(g.uid))]);
       const u = user.data() as UserDoc | undefined;
       if (!u || u.deleting || u.generation !== g.generation || !snap.exists) return false;
       const c = snap.data() as PolarConnection;
-      if (c.connVersion !== g.connVersion) return false;
+      if (c.connVersion !== g.connVersion || (c.authVersion ?? 0) !== g.authVersion) return false;
       tx.update(this.connRef(g.uid), patch);
       return true;
     });
@@ -252,8 +270,11 @@ export class FirestorePolarStore implements PolarStore {
     const out: string[] = [];
     for (const d of q.docs) {
       const c = d.data() as PolarConnection;
-      if (c.sample) continue;
-      if (c.status !== 'ok' && c.status !== 'syncing' && c.status !== 'error') continue;
+      if (c.sample || c.status === 'disconnecting') continue;
+      // Keep scheduling when at least one authorization is still healthy, even if the other needs reconnect.
+      const hasHealthyAuth = (!!c.v4 && c.v4.status !== 'reconnect' && !!c.v4.token)
+        || (!!c.v3 && c.v3.status !== 'reconnect' && !!c.v3.token);
+      if (!hasHealthyAuth) continue;
       const uid = d.ref.parent.parent?.id;
       if (uid) out.push(uid);
     }

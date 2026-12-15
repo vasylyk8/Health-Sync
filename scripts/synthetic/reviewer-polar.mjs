@@ -9,6 +9,7 @@ export function reviewerPolar(now = Date.now()) {
     provider: 'polar',
     sample: true,
     connVersion: 1,
+    authVersion: 1,
     v4: {
       token: null,
       scope: ['training_sessions:read', 'sleep:read', 'nightly_recharge:read', 'activity:read', 'calendar:read', 'temperature_measurement:read', 'sports:read'],

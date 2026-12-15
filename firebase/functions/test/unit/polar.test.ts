@@ -1,7 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { Crypter } from '../../src/finalsurge/crypto.js';
-import type { SyncGuard } from '../../src/finalsurge/store.js';
 import { PolarClient, PolarError } from '../../src/polar/client.js';
 import {
   disconnectPolar,
@@ -16,8 +15,8 @@ import {
   verifyPolarWebhookSignature,
 } from '../../src/polar/connect.js';
 import { mapSportToApple, mapV3Exercise, mapV4Session, mergePolarDays, selectPolarDaySteps } from '../../src/polar/map.js';
-import type { PolarAttemptStatus, PolarConnectAttempt, PolarConnection, PolarStore } from '../../src/polar/store.js';
-import { revokePolarUser, syncPolarUser } from '../../src/polar/sync.js';
+import type { PolarAttemptStatus, PolarConnectAttempt, PolarConnection, PolarGuard, PolarStore } from '../../src/polar/store.js';
+import { revokePolarTokens, revokePolarUser, syncPolarUser } from '../../src/polar/sync.js';
 import { getDailyContext } from '../../src/query/health.js';
 import { getWorkout, getWorkouts } from '../../src/query/workouts.js';
 import { extType, putRecords } from '../../src/sources/store.js';
@@ -54,8 +53,9 @@ class MemPolarStore implements PolarStore {
     const old = this.conns.get(uid);
     const fresh = !old || old.status === 'disconnecting' || old.sample === true;
     const connVersion = fresh ? (old?.connVersion ?? 0) + 1 : old.connVersion;
+    const authVersion = (old?.authVersion ?? 0) + 1;
     this.conns.set(uid, {
-      provider: 'polar', connVersion,
+      provider: 'polar', connVersion, authVersion,
       v4: { token: init.token, scope: init.scope, status: 'ok', errorCode: null, connectedAt: now, initialDone: fresh ? false : (old.v4?.initialDone ?? false), backfillCursor: fresh ? null : (old.v4?.backfillCursor ?? null) },
       v3: fresh ? null : old.v3,
       v3UserKey: fresh ? null : old.v3UserKey,
@@ -63,15 +63,16 @@ class MemPolarStore implements PolarStore {
       lastSyncAt: fresh ? null : old.lastSyncAt, lastAttemptAt: null, notBefore: 0, failures: 0, leaseUntil: 0,
       workouts: fresh ? 0 : old.workouts, days: fresh ? 0 : old.days,
     });
-    return { guard: { uid, generation: 1, connVersion } };
+    return { guard: { uid, generation: 1, connVersion, authVersion } };
   }
 
   async connectV3(uid: string, init: { token: string; userKey: string }, now: number) {
     const old = this.conns.get(uid);
     const fresh = !old || old.status === 'disconnecting' || old.sample === true;
     const connVersion = fresh ? (old?.connVersion ?? 0) + 1 : old.connVersion;
+    const authVersion = (old?.authVersion ?? 0) + 1;
     this.conns.set(uid, {
-      provider: 'polar', connVersion,
+      provider: 'polar', connVersion, authVersion,
       v4: fresh ? null : old.v4,
       v3: { token: init.token, status: 'ok', errorCode: null, connectedAt: now },
       v3UserKey: init.userKey,
@@ -79,19 +80,22 @@ class MemPolarStore implements PolarStore {
       lastSyncAt: fresh ? null : old.lastSyncAt, lastAttemptAt: null, notBefore: 0, failures: 0, leaseUntil: 0,
       workouts: fresh ? 0 : old.workouts, days: fresh ? 0 : old.days,
     });
-    return { guard: { uid, generation: 1, connVersion } };
+    return { guard: { uid, generation: 1, connVersion, authVersion } };
   }
 
   async beginDisconnect(uid: string, now: number) {
     const c = this.conns.get(uid);
     if (!c) return null;
-    if (c.status === 'disconnecting') return { connVersion: c.connVersion };
+    if (c.status === 'disconnecting') {
+      return { connVersion: c.connVersion, v4Token: c.v4?.token ?? null, v3Token: c.v3?.token ?? null };
+    }
     c.status = 'disconnecting';
+    c.authVersion = (c.authVersion ?? 0) + 1;
     c.v3UserKey = null;
     c.leaseUntil = 0;
     c.notBefore = now;
     c.revokeAttempts = 0;
-    return { connVersion: c.connVersion };
+    return { connVersion: c.connVersion, v4Token: c.v4?.token ?? null, v3Token: c.v3?.token ?? null };
   }
 
   async finishDisconnect(uid: string, connVersion: number) {
@@ -103,19 +107,24 @@ class MemPolarStore implements PolarStore {
     const c = this.conns.get(uid);
     if (!c || c.leaseUntil > now) return null;
     c.leaseUntil = now + ms;
-    return { guard: { uid, generation: 1, connVersion: c.connVersion }, conn: { ...c } };
+    return { guard: { uid, generation: 1, connVersion: c.connVersion, authVersion: c.authVersion ?? 0 }, conn: { ...c } };
   }
 
-  async update(g: SyncGuard, patch: Partial<PolarConnection>) {
+  async update(g: PolarGuard, patch: Partial<PolarConnection>) {
     const c = this.conns.get(g.uid);
-    if (!c || c.connVersion !== g.connVersion) return false;
+    if (!c || c.connVersion !== g.connVersion || (c.authVersion ?? 0) !== g.authVersion) return false;
     Object.assign(c, patch);
     return true;
   }
 
   async dueConnections(now: number, limit: number) {
     return [...this.conns.entries()]
-      .filter(([, c]) => !c.sample && c.status !== 'disconnecting' && c.status !== 'reconnect' && c.notBefore <= now)
+      .filter(([, c]) => {
+        if (c.sample || c.status === 'disconnecting' || c.notBefore > now) return false;
+        const v4Healthy = Boolean(c.v4 && c.v4.status !== 'reconnect');
+        const v3Healthy = Boolean(c.v3 && c.v3.status !== 'reconnect');
+        return v4Healthy || v3Healthy;
+      })
       .slice(0, limit)
       .map(([uid]) => uid);
   }
@@ -467,5 +476,173 @@ describe('Polar sync, deletion reconciliation (workouts + days) and revoke', () 
     await expect(client.listSports('tok')).rejects.toMatchObject({ name: 'PolarError', code: 'forbidden' });
     const c429 = new PolarClient(async () => jsonRes({}, 429, { 'Retry-After': '120' }));
     await expect(c429.listSports('tok')).rejects.toBeInstanceOf(PolarError);
+  });
+
+  it('preserves earlier v4 daily metrics when v3 returns out-of-window dates and keeps workout/day counts stable on repeat syncs', async () => {
+    const store = new MemPolarStore();
+    const nowMs = Date.parse('2026-12-15T12:00:00Z');
+    const env = makeEnv(nowMs);
+    const { meta, data, uid } = env;
+    meta.connections.set(`${uid}/polar`, 1);
+
+    // Pre-seed an earlier day (2026-12-01, outside the 7-day routine window) with full v4 sleep + RMSSD
+    await putRecords({ meta, data, now: () => nowMs - 86_400_000 }, {
+      uid, provider: 'polar', label: 'Polar', connVersion: 1, generation: 1,
+      days: [{ day: '2026-12-01', m: { sleepAsleepMin: 460, hrvRmssd: 72, polar_sleep_score: 88 } }],
+    });
+
+    await store.connectV4(uid, {
+      token: await fakeCrypter.encrypt(uid, JSON.stringify({ accessToken: 'v4-acc', refreshToken: 'ref', expiresAt: nowMs + 3_600_000 })),
+      scope: [...POLAR_V4_SCOPES],
+    }, nowMs);
+    await store.connectV3(uid, {
+      token: await fakeCrypter.encrypt(uid, JSON.stringify({ accessToken: 'v3-acc', xUserId: '777' })),
+      userKey: polarUserKey('777'),
+    }, nowMs);
+    store.conns.get(uid)!.v4!.initialDone = true;
+
+    const client = new PolarClient(async (input) => {
+      const url = String(input);
+      if (url.includes('/v4/data/sports/list')) return jsonRes({ sports: [{ id: { id: '1' }, name: 'RUNNING' }] });
+      if (url.includes('/v4/data/training-sessions/list')) {
+        return jsonRes({
+          trainingSessions: [{
+            identifier: { id: 'w1' }, startTime: '2026-12-12T08:00:00Z', stopTime: '2026-12-12T08:30:00Z',
+            durationMillis: 1_800_000, distanceMeters: 5000, calories: 350, hrAvg: 148, hrMax: 165, sport: { id: '1' },
+          }],
+        });
+      }
+      if (url.includes('/v4/data/sleeps')) return jsonRes({ nightSleeps: [{ sleepDate: '2026-12-12', sleepEvaluation: { asleepDuration: 'PT7H' } }] });
+      if (url.includes('/v4/data/nightly-recharge-results')) return jsonRes({ nightlyRechargeResults: { nightlyRechargeResults: [] } });
+      if (url.includes('/v4/data/activity/list')) return jsonRes({ activities: { activityDays: [] } });
+      if (url.includes('/v4/data/calendar/list')) return jsonRes({ data: { entries: [] } });
+      if (url.includes('/v4/data/temperature-measurements')) return jsonRes({ temperatureMeasurementPeriod: [] });
+      // v3 returns an older date (2026-12-01) outside the 7-day v4 window, plus an in-window date (2026-12-12)
+      if (url.includes('/v3/users/cardio-load')) {
+        return jsonRes([
+          { date: '2026-12-01', cardio_load: 50, cardio_load_status: 'MAINTAINING' },
+          { date: '2026-12-12', cardio_load: 64, cardio_load_status: 'PRODUCTIVE' },
+        ]);
+      }
+      if (url.includes('/v3/users/sleepwise/')) return jsonRes([]);
+      return jsonRes({}, 404);
+    });
+
+    const cfg = { v4ClientId: 'cid4', v4ClientSecret: 'sec4', v3ClientId: 'cid3', v3ClientSecret: 'sec3' };
+    const syncDeps = { store, sources: { meta, data, now: () => nowMs }, crypter: fakeCrypter, client, config: cfg, now: () => nowMs, sleep: async () => {} };
+
+    await syncPolarUser(syncDeps, uid);
+    // Earlier v4 day 2026-12-01 MUST keep its v4 sleep & RMSSD (never overwritten by v3-only cardio_load)
+    const dc = await getDailyContext({ meta, data, uid, tz: 'UTC', now: () => nowMs }, { start_date: '2026-12-01', end_date: '2026-12-15' });
+    const polarDays = (dc.other_sources as { source: string; days: Record<string, unknown>[] }[])[0]!.days;
+    const dec1 = polarDays.find((d) => d.date === '2026-12-01');
+    expect(dec1).toMatchObject({ date: '2026-12-01', sleepAsleepMin: 460, hrvRmssd: 72, polar_sleep_score: 88 });
+
+    // Repeating routine sync with the same workout & day must NOT inflate conn.workouts / conn.days
+    const c1 = store.conns.get(uid)!;
+    expect(c1.workouts).toBe(1);
+    expect(c1.days).toBe(1);
+    await syncPolarUser({ ...syncDeps, sources: { meta, data, now: () => nowMs + 60_000 }, now: () => nowMs + 60_000 }, uid);
+    const c2 = store.conns.get(uid)!;
+    expect(c2.workouts).toBe(1);
+    expect(c2.days).toBe(1);
+  });
+
+  it('fences in-flight v4 sync when v3 connects mid-sync via authVersion', async () => {
+    const store = new MemPolarStore();
+    const nowMs = Date.parse('2026-12-15T12:00:00Z');
+    const env = makeEnv(nowMs);
+    const { meta, data, uid } = env;
+    meta.connections.set(`${uid}/polar`, 1);
+
+    await store.connectV4(uid, {
+      token: await fakeCrypter.encrypt(uid, JSON.stringify({ accessToken: 'v4-acc', refreshToken: 'ref', expiresAt: nowMs + 3_600_000 })),
+      scope: [...POLAR_V4_SCOPES],
+    }, nowMs);
+    store.conns.get(uid)!.v4!.initialDone = true;
+
+    const client = new PolarClient(async (input) => {
+      const url = String(input);
+      if (url.includes('/v4/data/sports/list')) {
+        // Simulate v3 connecting while v4 sync is in flight
+        await store.connectV3(uid, {
+          token: await fakeCrypter.encrypt(uid, JSON.stringify({ accessToken: 'v3-new', xUserId: '888' })),
+          userKey: polarUserKey('888'),
+        }, nowMs + 100);
+        return jsonRes({ sports: [] });
+      }
+      if (url.includes('/v4/data/training-sessions/list')) return jsonRes({ trainingSessions: [] });
+      if (url.includes('/v4/data/sleeps')) return jsonRes({ nightSleeps: [] });
+      if (url.includes('/v4/data/nightly-recharge-results')) return jsonRes({ nightlyRechargeResults: { nightlyRechargeResults: [] } });
+      if (url.includes('/v4/data/activity/list')) return jsonRes({ activities: { activityDays: [] } });
+      if (url.includes('/v4/data/calendar/list')) return jsonRes({ data: { entries: [] } });
+      if (url.includes('/v4/data/temperature-measurements')) return jsonRes({ temperatureMeasurementPeriod: [] });
+      return jsonRes({}, 404);
+    });
+
+    const cfg = { v4ClientId: 'cid4', v4ClientSecret: 'sec4', v3ClientId: 'cid3', v3ClientSecret: 'sec3' };
+    const r = await syncPolarUser({ store, sources: { meta, data, now: () => nowMs }, crypter: fakeCrypter, client, config: cfg, now: () => nowMs, sleep: async () => {} }, uid);
+    expect(r.outcome).toBe('discarded');
+    // Newly connected v3 must remain intact
+    expect(store.conns.get(uid)?.v3).not.toBeNull();
+    expect(store.conns.get(uid)?.v3UserKey).toBe(polarUserKey('888'));
+  });
+
+  it('keeps scheduling partial-reconnect connections and revokes tokens directly on account deletion', async () => {
+    const store = new MemPolarStore();
+    const nowMs = Date.parse('2026-12-15T12:00:00Z');
+    const env = makeEnv(nowMs);
+    const { meta, data, uid } = env;
+
+    await store.connectV4(uid, {
+      token: await fakeCrypter.encrypt(uid, JSON.stringify({ accessToken: 'v4-acc', refreshToken: 'ref-del', expiresAt: nowMs + 3_600_000 })),
+      scope: [...POLAR_V4_SCOPES],
+    }, nowMs);
+    await store.connectV3(uid, {
+      token: await fakeCrypter.encrypt(uid, JSON.stringify({ accessToken: 'v3-acc', xUserId: '999' })),
+      userKey: polarUserKey('999'),
+    }, nowMs);
+
+    // One half needs reconnect while the other is healthy -> still scheduled
+    const conn = store.conns.get(uid)!;
+    conn.status = 'reconnect';
+    conn.v3!.status = 'reconnect';
+    conn.v4!.status = 'ok';
+    expect(await store.dueConnections(nowMs, 10)).toEqual([uid]);
+
+    // Both halves need reconnect -> no longer scheduled
+    conn.v4!.status = 'reconnect';
+    expect(await store.dueConnections(nowMs, 10)).toEqual([]);
+
+    // Account deletion captures encrypted tokens and revokes them directly even after connection doc is deleted
+    let capturedTokens: { v4Token: string | null; v3Token: string | null } | undefined;
+    await disconnectPolar({
+      store,
+      sources: { meta, data },
+      enqueueRevoke: async (_u, tokens) => { capturedTokens = tokens; },
+      throwOnQueueError: true,
+    }, uid);
+    expect(capturedTokens?.v4Token).toBeTruthy();
+    expect(capturedTokens?.v3Token).toBeTruthy();
+
+    // Simulate purgeUserData deleting the connection doc before the task runs
+    store.conns.delete(uid);
+
+    let deregistered = false;
+    let revokedV4 = false;
+    const client = new PolarClient(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/v3/users/999') && init?.method === 'DELETE') { deregistered = true; return jsonRes(null, 204); }
+      if (url.includes('/oauth/revoke')) { revokedV4 = true; return jsonRes({}, 200); }
+      return jsonRes({}, 404);
+    });
+
+    await revokePolarTokens(
+      { crypter: fakeCrypter, client, config: { v4ClientId: 'cid4', v4ClientSecret: 'sec4', v3ClientId: 'cid3', v3ClientSecret: 'sec3' } },
+      uid,
+      capturedTokens!,
+    );
+    expect(deregistered).toBe(true);
+    expect(revokedV4).toBe(true);
   });
 });

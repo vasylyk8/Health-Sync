@@ -164,11 +164,18 @@ Polar is one of the top-requested wearables (strong in Europe and endurance spor
 4. **Create the free Polar AccessLink client at `admin.polaraccesslink.com`** when ready to test on a real Polar account, and add `POLAR_CLIENT_ID` / `POLAR_CLIENT_SECRET` to GitHub secrets (we can build and merge everything behind `POLAR_ENABLED=false` now).
 
 ## Audit
-Plan audited by Codex (automatic review, 15 Dec 2026). Two P2 findings, both accepted and fixed:
-1. **Deleted daily metrics:** `sources/store.ts` only tombstoned workouts (`removedIds`). Extended the plan to rebuild each fetched day's complete metric map and add `removedDays` tombstones to `sources/store.ts` so days whose metrics all disappear are removed as well.
-2. **Multi-device Polar steps:** Polar's `/activity/list` returns `activitiesPerDevice`, so summing across devices would double-count steps. Added a single-device selection rule (per-minute deduplication within each device, then pick the one device with the most active step minutes) and test coverage for overlapping devices.
+- **Plan audit** by Codex (automatic review, 15 Dec 2026): two P2 findings, both accepted and fixed:
+  1. **Deleted daily metrics:** `sources/store.ts` only tombstoned workouts (`removedIds`). Extended `sources/store.ts` with `removedDays` tombstones so days whose metrics all disappear are removed as well.
+  2. **Multi-device Polar steps:** Polar's `/activity/list` returns `activitiesPerDevice`, so summing across devices would double-count steps. Added single-device selection (per-minute deduplication within each device, then pick the one device with the most active step minutes) with unit test coverage.
+- **Build audit** by Codex (automatic review, 15 Dec 2026): five findings (2 P1, 3 P2), all five accepted and fixed:
+  1. **P1 – v3-only out-of-window days overwriting earlier v4 days:** Restricted merged days to `[windowStartDay, windowEndDay)` when v4 succeeds and skipped v3 during older v4 backfill chunks so v3 never overwrites earlier complete v4 days.
+  2. **P1 – Concurrent v4/v3 connect clobbered by in-flight sync:** Added `authVersion` to `PolarConnection`/`PolarGuard` (incremented on `connectV4`, `connectV3`, and `beginDisconnect`) so stale sync writes are discarded without overwriting newly connected credentials.
+  3. **P2 – Account deletion skipped Polar revoke because `user.deleting` blocked `lease()`:** Passed encrypted `revokeTokens` from `beginDisconnect` into `polarSyncTask` on account deletion (with `throwOnQueueError: true`), revoking directly via `revokePolarTokens`.
+  4. **P2 – Partial reconnect stopped syncing the healthy half:** Updated `dueConnections` to keep scheduling connections where either `v4` or `v3` is still healthy.
+  5. **P2 – Routine sync inflated `conn.workouts`/`conn.days`:** Computed distinct `addedWorkouts`/`addedDays` against existing records in the synced window.
 Nothing rejected.
 
 ## Log
-- 15 Dec 2026: Polar API v4 docs and Polar API Limited License Agreement (22 Aug 2025) read in full; plan written.
-- 15 Dec 2026: Plan audited by Codex (2 P2 findings, both accepted and fixed). Waiting for owner OK on v4-only scope, Polar terms/legal text, and neutral tile before building.
+- 15 Dec 2026: Polar API v4 + v3 docs and Polar API Limited License Agreement (22 Aug 2025) read in full; plan written and audited by Codex (2 P2 findings, both fixed).
+- 15 Dec 2026: Owner chose two Polar sign-ins (Full history v4 + Live sync v3), actual Polar logo, and approved the Polar terms/legal text. Built server + iOS + docs + tests.
+- 15 Dec 2026: Codex build audit found 5 issues (2 P1, 3 P2); all 5 fixed with regression tests.
