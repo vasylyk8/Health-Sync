@@ -27,6 +27,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -213,6 +214,8 @@ def main() -> None:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # piping into head ends quietly
     if len(sys.argv) == 3 and sys.argv[1] == "--part":
         sys.exit(check_part(sys.argv[2]))
     main()
