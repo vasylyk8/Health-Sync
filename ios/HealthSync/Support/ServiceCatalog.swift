@@ -6,7 +6,7 @@ import Foundation
 struct Service: Identifiable, Equatable, Sendable {
     enum Section: Equatable, Sendable { case dataIn, dataOut }
     /// The sheet a built service opens. nil: not in KROK yet (the row offers "Request").
-    enum Sheet: Equatable, Sendable { case strava, finalSurge, intervals, lyfta }
+    enum Sheet: Equatable, Sendable { case strava, finalSurge, intervals, concept2, lyfta }
 
     let id: String
     let name: String
@@ -25,7 +25,7 @@ struct Service: Identifiable, Equatable, Sendable {
 /// What one service's row shows, worked out from what the server last said about it.
 enum ConnectionState: Equatable, Sendable {
     case connected
-    /// Connected and busy: importing a plan (Final Surge, Intervals.icu) or sending workouts (Strava).
+    /// Connected and busy: importing a plan (Final Surge, Intervals.icu), importing workouts (Concept2) or sending workouts (Strava).
     case syncing
     /// Connected but the person has to do something: sign in again, or answer Strava's question.
     case needsYou(String)
@@ -69,7 +69,7 @@ enum ServiceCatalog {
         Service(id: "suunto", name: "Suunto", section: .dataIn),
         Service(id: "hevy", name: "Hevy", section: .dataIn),
         Service(id: "ultrahuman", name: "Ultrahuman", section: .dataIn),
-        Service(id: "concept2", name: "Concept2", section: .dataIn),
+        Service(id: "concept2", name: "Concept2", section: .dataIn, sheet: .concept2, role: Copy.Connections.bringsErgs, limitation: Copy.Connections.concept2Limit),
         Service(id: "final_surge", name: "Final Surge", section: .dataIn, sheet: .finalSurge, role: Copy.Connections.bringsPlan, limitation: Copy.Connections.bringsPlan),
         Service(id: "intervals", name: "Intervals.icu", section: .dataIn, sheet: .intervals, role: Copy.Connections.bringsPlan, limitation: Copy.Connections.bringsPlan),
         Service(id: "trainingpeaks", name: "TrainingPeaks", section: .dataIn),

@@ -73,6 +73,17 @@ try {
     outcomes.push({ check: name, status: 'passed' });
     console.log('PASS: synthetic production dataset query ' + name);
   }
+  const c2Doc = await db.doc(`users/${uid}/integrations/concept2`).get();
+  if (c2Doc.exists && c2Doc.get('sample') === true) {
+    current = 'concept2_sample';
+    const c2List = await workouts.getWorkouts(q, { start_date: '2024-03-05', end_date: '2024-03-07', activity: 'rowing' });
+    assert(c2List.workouts.some((w) => w.id === 'concept2:sample-row-1' && w.source === 'Concept2'));
+    const c2Detail = await workouts.getWorkout(q, { workout_id: 'concept2:sample-row-1' });
+    assert.equal(c2Detail.service_summary?.laps?.length, 2);
+    assert.equal(c2Detail.service_summary?.service_metrics?.stroke_rate_spm, 25);
+    outcomes.push({ check: 'concept2_sample', status: 'passed' });
+    console.log('PASS: synthetic production dataset query concept2_sample');
+  }
 } catch {
   outcomes.push({ check: current, status: 'failed' });
   console.error('FAIL: synthetic dataset ' + current + ' (values withheld)');

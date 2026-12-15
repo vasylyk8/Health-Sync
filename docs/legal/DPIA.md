@@ -41,6 +41,12 @@
 - **Risk: Final Surge's terms.** Final Surge has no public API and its terms require written consent for automated access; KROK uses its web app's API without a partnership. The owner accepted this risk and is asking Final Surge for permission in parallel. The feature has a server switch (FINAL_SURGE_ENABLED) and can be turned off at once.
 - **Open:** legal basis for coach notes that may contain third-party personal data; Final Surge's answer.
 
+### Concept2 Logbook connection (owner approved, 15 Dec 2026)
+- **What:** read-only OAuth access (`results:read` only; no profile or contact details) to the user's Concept2 Online Logbook workout results (dates, machine types, distance, work/rest time, split/interval summaries, stroke rate, drag factor, calories, heart rate and HR zones). Stored in the user's private EU provider store (`ext.concept2.workout`).
+- **Roles and basis:** Concept2, Inc. (United States) is an independent controller of the user's Logbook; KROK reads data on the user's explicit OAuth authorization and processes imported workout data in the EU under explicit consent (Art. 9(2)(a)). No workout data is sent to Concept2.
+- **Risk: OAuth tokens leak.** Mitigation: `results:read` scope only, dedicated Cloud KMS key (`concept2-token`, purpose `krok-concept2`, bound to uid), decrypt-only sync identity (`krok-concept2-sync`), tokens cleared and all imported workouts purged immediately on disconnect or account deletion (fenced by atomic `connVersion` increment).
+- **Risk: double-counting with Apple Health / ErgData.** Mitigation: stored in a separate provider area (`ext.concept2.workout`), deduplicated at read time (Apple Watch > Concept2 > ErgData Apple Health copy), every value source-labelled.
+- **Retention:** kept until disconnect, deletion at Concept2 (reconciled within 3 h for recent 90 days and weekly for full 2-year history), account deletion, or 1-year inactivity auto-deletion.
 ### Lyfta connection (December 2026)
 - **What:** completed strength workouts from Lyfta (dates, titles, exercises, sets, reps, weights, RIR/RPE, personal records, volume, and body weight if logged) via official OAuth 2.0 + PKCE (`training:read` only). Read-only; no password, profile, email, or free-text notes stored.
 - **Provider:** Lindberg Development AS (Norway, EEA). Lyfta's developer documentation explicitly invites AI agents with `training:read`.

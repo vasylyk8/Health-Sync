@@ -12,7 +12,7 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 |---|---|---|---|---|
 | 1 | Garmin (sent 14 Dec 2026) | [Starter request form](https://www.garmin.com/en-US/forms/StarterGarminConnectDeveloperAccess/) | Fill the form with §1 | None |
 | 2 | WHOOP (sent 14 Dec 2026, member support ticket; support pointed to App Approval and the Developer Dashboard) | [developer-dashboard.whoop.com/support](https://developer-dashboard.whoop.com/support); if it won't let you in without a device, [WHOOP partnerships](https://www.whoop.com/us/en/whoop-partnerships/) | Send §2 | None to ask; a WHOOP device and membership before building |
-| 3 | Oura (sent 14 Dec 2026; member support replied without confirming the agreement: ask for partnerships, see §3) | email api-support@ouraring.com | Send §3 | None |
+| 3 | Oura (sent 14 Dec 2026; member support can't arrange the agreement and points to Contact Us on the Oura Developer Portal, 15 Dec 2026: see §3) | email api-support@ouraring.com | Send §3 | None |
 | 4 | Suunto (sent 14 Dec 2026) | [Become a Suunto Partner form](https://survey.alchemer.eu/s3/90553908/PARTNER-Become-a-Suunto-Partner) | Fill the form with §4 | None |
 | 5 | Intervals.icu (approved 13 Dec 2026: nothing to send) | email support@intervals.icu | Send §5 | None |
 | 6 | Hevy (sent 14 Dec 2026) | email pavel@hevyapp.com, then [developers.hevy.com/apps](https://developers.hevy.com/apps) | Send §6 first; create the OAuth app after a yes | Hevy Pro on KROK's Hevy account (needed to create an app) |
@@ -27,7 +27,7 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 | 15 | ROUVY (sent 14 Dec 2026) | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
 | 16 | COROS (sent 14 Dec 2026) | [COROS API application form](https://coros-teams.feishu.cn/share/base/form/shrcnLqSduZsaNhbvDJTO2x0Vlf) and email api@coros.com | Fill the form and send §16 | None |
 | 17 | Komoot (sent 14 Dec 2026; declined 14 Dec 2026) | [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829) | Send §17 | None |
-| 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message. Replies: AI Endurance declined for now; Nolio wants the app partner program form, see §18.9) | see §18 | One message each | Some need a free account |
+| 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message. Replies: AI Endurance declined for now; Nolio wants the app partner program form, see §18.9; Train xHale will set up access once it has the redirect URL, see §18.15) | see §18 | One message each | Some need a free account |
 
 ChatGPT and Claude directory submissions are not in this list: they go out only when the owner names them (AGENTS.md red line).
 
@@ -120,6 +120,19 @@ Written to get a yes: they lead with what the provider's members gain and how ca
 **Follow-up (14 Dec 2026), after member support's first answer.** Reply in the same ticket:
 
 > Thanks for your reply. The API docs cover the technical side; our question is about the API and MCP Agreement itself. Section 2(d) asks for a separate written agreement before an app passes Oura data to a third party, and section 3(d) covers AI use. Could you route this ticket to the Oura partnerships or developer-relations team who handle those agreements? We'd like to set one up before we build.
+
+**Next step (15 Dec 2026), after member support's second answer.** Member support can't arrange the agreement and points to the Oura Developer Portal. Sign in at [developer.ouraring.com](https://developer.ouraring.com) with KROK's Oura account, open **Contact Us**, and send:
+
+> Hello Oura developer team,
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada). Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask about their own training; KROK gives the assistant exact numbers, each credited to where it came from. Data is stored in the EU under GDPR, tokens are encrypted, and KROK never trains models, sells data or shows ads.
+>
+> We'd like to offer an Oura connection through Oura's own OAuth page. Oura Member Care pointed us here for the API and MCP Agreement: section 2(d) asks for a separate written agreement before an app passes Oura data to a third party, and section 3(d) covers AI use. We'd like to put that agreement in place before we build. Our commitments: member-initiated, read-only access; no training, fine-tuning or evaluation of any model on Oura data; no charge to members for Oura data; no location data; deletion on disconnect. We're happy to follow Oura's branding guidelines and to discuss routing part of the flow through your MCP server.
+>
+> Who should we talk to, and what would you need from us?
+>
+> Thank you,
+> KROK (2ndOp Inc) · support@2ndopinions.ai
 
 ## 4. Suunto
 
@@ -604,3 +617,14 @@ Step 4 ("later"): send these after rows 1–17, or wait for user demand. Each me
 >
 > Thanks,
 > KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+**Reply (15 Dec 2026):** Train xHale can set up access and asks which OAuth redirect URL to whitelist. Reply in the same thread:
+
+> Thank you! Please whitelist this redirect URL: https://krok-1d60a.web.app/connect/xhale/callback
+>
+> Could you also point us to your API docs for uploading FIT files (and how you handle duplicates), and tell us how we'll receive the client ID and secret?
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai
+
+Keep the client ID and secret in the password manager; never paste them into the repo or chat.

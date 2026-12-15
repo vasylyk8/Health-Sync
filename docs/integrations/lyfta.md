@@ -3,7 +3,7 @@
 # Lyfta
 
 - **Direction:** In
-- **Status:** Building (PR #253, 15 Dec 2026): official OAuth 2.0 + PKCE (`training:read`), behind `LYFTA_ENABLED` (off by default); [plan](plans/lyfta.md)
+- **Status:** Built behind `LYFTA_ENABLED` (off by default, PR #253, 15 Dec 2026): official OAuth 2.0 + PKCE (`training:read`), awaiting OAuth client registration and real-account check; [plan](plans/lyfta.md)
 - **Build order (README §2):** Step 2 (build while waiting) #6: after the foundation
 - **Official docs (verified 15 Dec 2026):** https://my.lyfta.app/developers, https://my.lyfta.app/openapi.json, https://api.lyftadev.com/v2/.well-known/oauth-authorization-server, https://www.lyfta.app/terms
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.15
@@ -52,3 +52,4 @@ Every item of the shared checklist (README §3), plus: Real-user verification wi
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (build order): owner approved the build order; this item is now Step 2 (build while waiting) #6.
 - 15 Dec 2026: verified official Lyfta developer docs and OAuth 2.0 + PKCE (`training:read`); owner approved using one-tap OAuth sign-in; plan written (`plans/lyfta.md`) and built in PR #253 behind `LYFTA_ENABLED` (off by default).
+- 15 Dec 2026 (ship): Codex audit findings fixed; owner approved screenshots and Privacy Policy / DPIA wording; merged behind `LYFTA_ENABLED` (off by default).

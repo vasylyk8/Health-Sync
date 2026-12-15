@@ -180,6 +180,54 @@ fi
 # Sign-in attempts expire after 10 minutes; Firestore's TTL removes them a day later.
 gcloud firestore fields ttls update deleteAt --collection-group=intervalsAttempts --enable-ttl --async --quiet >/dev/null 2>&1 || echo "::warning::could not set the TTL on intervalsAttempts"
 
+step "Concept2 Logbook: token key, sync identity, client secret (docs/integrations/plans/concept2.md)"
+# Runtime account may only encrypt Concept2 tokens; only krok-concept2-sync (which runs nothing but concept2SyncTask)
+# may decrypt them. Failures warn and leave the feature unavailable, never break the deploy.
+C2_KEY=concept2-token
+gcloud kms keys describe "$C2_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$C2_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $C2_KEY"
+C2_SA_NAME=krok-concept2-sync
+C2_SA="$C2_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$C2_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$C2_SA_NAME" --display-name="KROK Concept2 sync (only identity that can decrypt Concept2 tokens)" --quiet || \
+  echo "::warning::could not create $C2_SA"
+c2_key_grant() { # member role
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$C2_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $C2_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $C2_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $C2_KEY to $1"; return 0
+}
+c2_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+c2_key_grant "serviceAccount:$C2_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$C2_SA" "$role"; done
+gcloud storage buckets add-iam-policy-binding "gs://$DATA" --member="serviceAccount:$C2_SA" --role=roles/storage.objectAdmin --quiet >/dev/null 2>&1 \
+  && echo "granted objectAdmin on $DATA to $C2_SA" || echo "::warning::could not let $C2_SA write $DATA"
+for member in "serviceAccount:$C2_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$C2_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $C2_SA to $member" || echo "::warning::could not let $member act as $C2_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$C2_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$C2_SA" > /tmp/concept2-sa
+else
+  echo "::warning::Concept2 sync identity is not ready; Concept2 syncs will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/concept2-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$C2_KEY" > /tmp/concept2-key
+if [[ -n "${CONCEPT2_CLIENT_SECRET:-}" ]]; then
+  gcloud secrets describe concept2-client-secret >/dev/null 2>&1 || \
+    gcloud secrets create concept2-client-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create concept2-client-secret"
+  if [[ "$(gcloud secrets versions access latest --secret=concept2-client-secret 2>/dev/null || true)" != "$CONCEPT2_CLIENT_SECRET" ]]; then
+    printf '%s' "$CONCEPT2_CLIENT_SECRET" | gcloud secrets versions add concept2-client-secret --data-file=- --quiet >/dev/null && echo "stored a new Concept2 client secret version" \
+      || echo "::warning::could not store the Concept2 client secret"
+  fi
+  for member in "serviceAccount:$RUNTIME" "serviceAccount:$C2_SA"; do
+    gcloud secrets add-iam-policy-binding concept2-client-secret --member="$member" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 \
+      || echo "::warning::could not let $member read the Concept2 client secret"
+  done
+fi
+gcloud firestore fields ttls update deleteAt --collection-group=concept2Attempts --enable-ttl --async --quiet >/dev/null 2>&1 || echo "::warning::could not set the TTL on concept2Attempts"
 step "Lyfta: token key, sync identity and optional client secret (docs/integrations/plans/lyfta.md)"
 # Same model as Intervals.icu: the runtime account may only encrypt tokens; only krok-lyfta-sync (lyftaSyncTask)
 # may decrypt them and write ext.lyfta.workout Parquet files into the data bucket.
