@@ -37,7 +37,7 @@ The owner is sent every changed iPhone screen before it merges:
 - Open every PR as a draft (drafts run no Mac checks) and keep pushing there until the work is done. Mark it ready once, and only after a passing quick build on the final code, with screenshots of every changed screen. After that, push again only to fix a failed check, with all fixes in one push: each push restarts about 40 minutes of Mac checks and cancels the running ones. Merge as soon as checks are green and any needed owner OK is in.
 - Codex review of a build: comment `@codex review` on the draft when you start the quick build, then fix Codex's findings and the quick build's in one push before marking it ready (route and fallback auditor: `docs/integrations/BUILD_PROMPT.md` §2).
 - Server: `cd firebase/functions && npm ci && npm run lint && npm run typecheck && npm test`. Run the relevant tests before pushing; CI runs the rest. Ask the server a question locally: `npx tsx scripts/local-probe.ts` (see `docs/SYNTHETIC_TESTING.md`).
-- Known random UI-test failures (re-run once, don't investigate first): `testConnectClaudeShowsSetUpCheckmark`, `testLaunchPerformance`, `testChatGPTConsentCanBeCancelled`, `testHomeAccessibilityAndCapture`, `testWelcomeAccessibilityAndCapture`, and the `qa-ios` small-device light-mode run.
+- Known random UI-test failures (re-run once, don't investigate first): `testLaunchPerformance`, and any screen test failing with a simulator launch or quit error ("Failed to launch", "Failed to terminate", "does not have a process ID") while both laptop runners are busy: two simulators on the 8 GB laptop (15 Dec 2026). Any other repeat failure is a real bug: fix it.
 - `workflow_dispatch` only works for workflows that exist on `main`.
 
 ## Red lines
