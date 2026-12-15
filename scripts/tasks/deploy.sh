@@ -15,8 +15,9 @@ npm ci --no-audit --no-fund
 # STRAVA_ENABLED: the Strava push (docs/STRAVA.md) is offered to everyone (owner decision, Dec 2026; Strava's athlete cap
 # still limits connections); set false to hide it again. STRAVA_TESTERS see it while it is off.
 # STRAVA_CLIENT_ID comes from the repository secret of the same name; the client secret goes to Secret Manager (provision.sh).
-# CONNECTIONS_ENABLED: the Connections screen and new home (docs/integrations/connections-hub.md) stay off for everyone until the
-# owner says so; CONNECTIONS_TESTERS see them before. Screens only: no connection or sync depends on it.
+# CONNECTIONS_ENABLED: the Connections screen and new home (docs/integrations/connections-hub.md) are on for everyone (owner,
+# 15 Dec 2026); set false to show the classic home again. CONNECTIONS_TESTERS see them while it is off. Screens only: no
+# connection or sync depends on it.
 # INSIGHTS_ENABLED: "Help us build a better KROK" is offered to everyone (owner, 8 Dec 2026, after the lawyer's approval and the
 # App Store release with the screen). INSIGHTS_TESTERS: accounts that see it while it is switched off.
 cat > .env.$P <<ENV
@@ -39,7 +40,7 @@ INTERVALS_KMS_KEY=$(cat /tmp/intervals-key 2>/dev/null || true)
 INTERVALS_SA=$(cat /tmp/intervals-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
 INTERVALS_CLIENT_ID=${INTERVALS_CLIENT_ID:-}
 INTERVALS_REDIRECT_URI=https://$P.web.app/connect/intervals/callback
-CONNECTIONS_ENABLED=${CONNECTIONS_ENABLED:-false}
+CONNECTIONS_ENABLED=${CONNECTIONS_ENABLED:-true}
 CONNECTIONS_TESTERS=${CONNECTIONS_TESTERS:-be6b008f}
 STRAVA_ENABLED=${STRAVA_ENABLED:-true}
 STRAVA_TESTERS=${STRAVA_TESTERS:-be6b008f}
