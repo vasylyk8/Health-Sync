@@ -2,7 +2,7 @@
 
 Build order: step 2 #2 (README §2). Scope file: `../intervals-icu.md`. Existing read side: `docs/INTERVALS.md`.
 Prerequisites: foundation (step 2 #0) done, PR #239; Connections screen (step 2 #1) live. Intervals.icu approved KROK's OAuth app on 13 Dec 2026.
-Status: building (owner OK'd the plan and mockup 15 Dec 2026; outside audit findings applied, see Log). Mockup: KROK mockups canvas, page "Intervals.icu: send workouts".
+Status: built, merged 15 Dec 2026 (PR #240), behind the flag (owner OK'd the plan and mockup 15 Dec 2026; outside audit findings applied, see Log). Mockup: KROK mockups canvas, page "Intervals.icu: send workouts".
 
 ## What users get
 - **Send workouts to Intervals.icu.** New Apple Health workouts (any app, Apple Watch first) go to the person's Intervals.icu automatically, as full files with route, heart rate, power and cadence, so Intervals.icu's fitness chart, zones and coach view are complete. Today an Apple Watch user's workouts reach Intervals.icu only through Strava, which shows there as a bare placeholder. Laps: the file carries one lap for the whole session, as Strava's does today (Intervals.icu finds intervals itself); sending the Watch's recorded laps is a follow-up for both destinations, not part of this build.
