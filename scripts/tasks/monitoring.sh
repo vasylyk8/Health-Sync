@@ -89,7 +89,8 @@ gcloud logging metrics describe hs_finalsurge_problem >/dev/null 2>&1 || gcloud 
   --description="Final Surge sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="finalsurge problem"'
 log_policy "Final Surge sync needs attention" hs_finalsurge_problem 2
 # Intervals.icu (official API, docs/INTERVALS.md): "changed" (answers no longer as expected), "crypto" (token key or sync
-# identity broken), a failed queueing, a missing client secret or a revoke given up on.
+# identity broken), a failed queueing, a missing client secret or a revoke given up on; sending: a file KROK's copy
+# disagrees with, a send without an answer, or the app's daily allowance running low.
 gcloud logging metrics describe hs_intervals_problem >/dev/null 2>&1 || gcloud logging metrics create hs_intervals_problem \
   --description="Intervals.icu sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="intervals problem"'
 log_policy "Intervals.icu sync needs attention" hs_intervals_problem 2

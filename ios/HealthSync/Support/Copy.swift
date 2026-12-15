@@ -195,29 +195,61 @@ enum Copy {
         static func updated(_ ago: String) -> String { "updated \(ago)" }
         static let done = "Done"
     }
-    /// Intervals.icu training plan (sheet from the Home chip). Official connection: sign-in on Intervals.icu's own page.
+    /// Intervals.icu: the coach's plan in, workouts out (sheet from the Home chip and both Connections rows). Official
+    /// OAuth: sign-in on Intervals.icu's own page. Never says or implies Intervals.icu endorses KROK (API terms cl. 13).
     enum Intervals {
         static let name = "Intervals.icu"
         static let connectRow = "Connect Intervals.icu"
         static let reconnectRow = "Intervals.icu: connect again"
-        static let title = "Training plan"
-        static let intro = "See your coach’s plan from Intervals.icu in KROK, so your AI can compare it with what you did."
+        static let title = "Intervals.icu"
+        static let intro = "Bring your coach’s plan from Intervals.icu into KROK, and send your workouts to Intervals.icu automatically."
+        static let consentTitle = "Before you connect"
         static let pointSignIn = "You sign in on Intervals.icu’s own page. KROK never sees your password."
-        static let pointRead = "KROK only reads your calendar: planned workouts and races. It never changes anything."
-        static let pointStored = "Stored encrypted in the EU, deleted when you disconnect."
+        static let pointRead = "KROK reads your calendar (planned workouts and races) so your AI can compare plan and actual."
+        static let pointSend = "New workouts go to Intervals.icu Ltd in the UK, with their route, heart rate and stats."
+        static let pointStored = "Stored encrypted in the EU, deleted when you disconnect. Workouts already sent stay on Intervals.icu."
+        static let consentFooter = "By connecting, you agree that KROK sends this health and location data to Intervals.icu."
         static let connect = "Connect Intervals.icu"
         static let reconnect = "Connect again"
         static let connecting = "Connecting…"
-        static let official = "Official Intervals.icu connection. KROK can only read your calendar; you can also remove it in Intervals.icu under Settings."
+        static let official = "Connected through Intervals.icu’s official sign-in. KROK reads your calendar and adds your workouts; you can also remove it in Intervals.icu under Settings."
+
+        /// The footer says only what the person allowed on Intervals.icu's page.
+        static func connectedFooter(readsPlan: Bool, sends: Bool) -> String {
+            let what = switch (readsPlan, sends) {
+            case (true, true): "KROK reads your calendar and adds your workouts"
+            case (true, false): "KROK reads your calendar"
+            default: "KROK adds your workouts"
+            }
+            return "Connected through Intervals.icu’s official sign-in. \(what); you can also remove it in Intervals.icu under Settings."
+        }
         static let disconnect = "Disconnect Intervals.icu"
         static let disconnectConfirm = "Disconnect"
-        static let disconnectMessage = "Deletes your Intervals.icu plan from KROK and ends KROK’s access. Nothing changes in Intervals.icu."
-        static let reconnectNeeded = "Intervals.icu ended KROK’s access. Connect again to keep your plan up to date."
+        static let disconnectMessage = "Deletes your Intervals.icu plan from KROK and ends KROK’s access. Workouts already sent stay on Intervals.icu."
+        static let reconnectNeeded = "Intervals.icu ended KROK’s access. Connect again to keep your plan and workouts in sync."
         static let connected = "Connected"
         static let syncing = "Reading your plan…"
         static let problem = "Couldn’t reach Intervals.icu. KROK will try again."
         static func planned(_ n: Int) -> String { n == 1 ? "1 planned workout" : "\(n) planned workouts" }
         static func updated(_ ago: String) -> String { "updated \(ago)" }
+        /// Shown when the person unticked one half on Intervals.icu's page.
+        static let sendOff = "Sending is off: you didn’t allow it on Intervals.icu."
+        static let planOff = "Your plan isn’t read: you didn’t allow it on Intervals.icu."
+        static let skipLine = "Workouts Intervals.icu already has (from your watch, Strava or another app) are skipped."
+        static let alreadyThere = "Already on Intervals.icu"
+        static let skipped = "Skipped"
+        static let check = "Check Intervals.icu"
+        static let syncAgainMessage = "If you deleted this workout on Intervals.icu, you can sync it again. If it’s still there, nothing changes."
+        static let checkAgainMessage = "KROK couldn’t confirm Intervals.icu got this workout. Syncing again checks Intervals.icu first, so it’s never added twice."
+        static let failedAgainMessage = "Intervals.icu didn’t accept this workout. You can try sending it again."
+
+        static func againMessage(_ status: StravaRowStatus) -> String {
+            switch status {
+            case .check: checkAgainMessage
+            case .failed: failedAgainMessage
+            default: syncAgainMessage
+            }
+        }
         static let done = "Done"
 
         /// How the sign-in page ended, in plain words (nil for success and for a cancel).
@@ -351,6 +383,7 @@ enum Copy {
             case .failed: return failed
             case .check: return check
             case .cantSync: return cantSync
+            case .alreadyThere: return Intervals.skipped
             }
         }
 
@@ -390,6 +423,8 @@ enum Copy {
         static let bringsPolar = "Workouts, sleep and recovery"
         static let polarLimitation = "Two quick sign-ins"
         static let sendsWorkouts = "Sends your finished workouts"
+        /// Intervals.icu (data out): Apple Health has no sets or reps, so a strength workout goes as time and heart rate only.
+        static let noStrengthSets = "Strength sets aren’t sent"
         static let signInAgain = "Sign in again"
         static let questionWaiting = "A question is waiting"
         static let assistantRole = "Can read your data when you ask"

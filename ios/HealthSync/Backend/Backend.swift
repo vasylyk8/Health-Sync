@@ -67,10 +67,30 @@ struct IntervalsStatus: Decodable, Equatable, Sendable {
     var errorCode: String?
     var lastSyncAt: Double?
     var planned: Int
+    /// What the person allowed at sign-in (nil: an older server, which only read the plan).
+    var canReadPlan: Bool? = nil
+    var canSend: Bool? = nil
+    var connectedAt: Double? = nil
+    /// Sent with each workout, so one meant for an earlier connection is refused.
+    var connVersion: Int? = nil
+    /// Which new workouts are sent ("all" or "types"), as Strava's.
+    var send: SendSettings? = nil
+    /// KROK's own record of the latest workouts sent (state: claimed, processed, duplicate, already_there, failed, delivery_unknown).
+    var recent: [StravaStatus.Delivery]? = nil
+    var recentDays: Int? = nil
+    var recentMax: Int? = nil
+
+    struct SendSettings: Codable, Equatable, Sendable {
+        var mode: String
+        var types: [String]
+        static let defaults = SendSettings(mode: "all", types: [])
+    }
 
     static let notConnected = IntervalsStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, planned: 0)
     var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
     var needsReconnect: Bool { connected && status == "reconnect" }
+    var readsPlan: Bool { canReadPlan ?? true }
+    var sends: Bool { canSend ?? false }
 }
 
 /// What `startIntervalsConnect` answers: Intervals.icu's sign-in page and the id to ask about the result afterwards.
@@ -202,7 +222,8 @@ enum StravaUploadAnswer: Equatable, Sendable {
         case "already": return .already(d["state"] as? String ?? "posted")
         case "skipped": return .skipped(d["why"] as? String ?? "unknown")
         case "retry": return .retry(d["why"] as? String ?? "busy", afterMs: (d["afterMs"] as? NSNumber)?.intValue ?? 300_000)
-        case "reconnect": return .reconnect
+        // Intervals.icu: the person didn't allow sending at sign-in; connecting again fixes it.
+        case "reconnect", "not_allowed": return .reconnect
         case "disconnected": return .disconnected
         default: throw BackendError.badResponse
         }
@@ -275,6 +296,10 @@ protocol Backend: Uploader {
     /// Hands one workout's FIT file (gzip, base64) to the server, which checks it and sends it to Strava.
     /// `manual`: the person picked it under "Past workouts" (may be from before connecting, up to a year old).
     func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
+    /// The same for Intervals.icu (the server checks Intervals.icu doesn't already have the session before sending).
+    func intervalsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
+    /// Which new workouts go to Intervals.icu.
+    func setIntervalsSettings(_ settings: IntervalsStatus.SendSettings) async throws
 }
 
 extension Backend {
@@ -293,6 +318,8 @@ extension Backend {
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }
     func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
+    func intervalsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
+    func setIntervalsSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
     func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {}
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {}
     func sendFeedback(kind: String, text: String, appVersion: String) async throws -> String { throw BackendError.notConfigured }

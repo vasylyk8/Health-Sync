@@ -21,6 +21,7 @@ struct HealthSyncApp: App {
         let telemetry: Telemetry
         let stravaHealth: StravaHealth
         let stravaStore: StravaPushStore
+        let intervalsStore: StravaPushStore
         if uiTesting || args.contains("-healthBench") || !FirebaseBackend.configure() {
             let fake = FakeBackend(appleLinked: uiTesting && args.contains("-appleLinked"), autoSetUp: !(uiTesting && args.contains("-noAutoSetUp")))
             // UI-test screenshots of Settings with "Help us build a better KROK" offered.
@@ -29,6 +30,16 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-strava") { fake.strava = .notConnected }
             if uiTesting && args.contains("-intervals") { fake.intervals = .notConnected }
             if uiTesting && args.contains("-intervalsConnected") { fake.intervals = FakeBackend.intervalsConnected }
+            if uiTesting && args.contains("-intervalsSendOff") {
+                var s = FakeBackend.intervalsConnected
+                s.canSend = false
+                fake.intervals = s
+            }
+            if uiTesting && args.contains("-intervalsPlanOff") {
+                var s = FakeBackend.intervalsConnected
+                s.canReadPlan = false
+                fake.intervals = s
+            }
             if uiTesting && args.contains("-intervalsReconnect") {
                 fake.intervals = IntervalsStatus(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, planned: 0)
             }
@@ -53,12 +64,14 @@ struct HealthSyncApp: App {
             telemetry = NoTelemetry()
             stravaHealth = FakeStravaHealth()
             stravaStore = MemoryStravaPushStore()
+            intervalsStore = MemoryStravaPushStore()
         } else {
             backend = FirebaseBackend()
             source = HealthKitSource(scope: scope)
             telemetry = FirebaseTelemetry()
             stravaHealth = HealthKitStravaHealth()
             stravaStore = FileStravaPushStore()
+            intervalsStore = FileStravaPushStore(folder: "intervals")
         }
         let defaults = uiTesting ? UserDefaults(suiteName: "uitest-\(UUID().uuidString)")! : .standard
         #if DEBUG
@@ -71,7 +84,7 @@ struct HealthSyncApp: App {
         }
         let outboxRoot = uiTesting ? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) : Outbox.defaultRoot()
         let model = AppModel(backend: backend, source: source, outbox: Outbox(root: outboxRoot), scope: scope, telemetry: telemetry, defaults: defaults,
-                             stravaHealth: stravaHealth, stravaStore: stravaStore)
+                             stravaHealth: stravaHealth, stravaStore: stravaStore, intervalsStore: intervalsStore)
         model.workoutRemindersEnabled = backend is FirebaseBackend
         // UI tests: a runner, with a run that ended two hours ago when asked (Home's "right now" question).
         if uiTesting {

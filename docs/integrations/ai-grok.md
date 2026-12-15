@@ -3,7 +3,7 @@
 # Grok (incl. Grok Bot)
 
 - **Direction:** AI/MCP
-- **Status:** Blocked (14 Dec 2026)
+- **Status:** Blocked: same as Perplexity (redirect not allowed) (15 Dec 2026)
 - **Build order (README §2):** Step 4 (later) #6: only if users ask
 - **Evidence:** the owner's private integrations research (ask the owner for access), §5
 

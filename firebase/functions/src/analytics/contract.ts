@@ -111,7 +111,7 @@ export const TRY_ASKING = [
   'run_volume', 'ride_trend', 'swim_trend', 'sleep_trend', 'hrv_trend', 'sleep_workouts', 'week_vs_usual', 'activity_month',
 ] as const;
 /** Services KROK can connect today (each opens its own sheet from the Connections screen). */
-export const BUILT_SERVICES = ['strava', 'final_surge', 'intervals', 'polar'] as const;
+export const BUILT_SERVICES = ['strava', 'final_surge', 'intervals', 'intervals_out', 'polar'] as const;
 export const ACTIONS = [
   // Home
   'message_us', 'settings', 'help', 'privacy', 'sign_in_menu', 'log_out_menu', 'delete_menu', 'medal',

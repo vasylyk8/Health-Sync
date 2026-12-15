@@ -42,8 +42,9 @@ import { connectFinalSurge as connectFS, disconnectFinalSurge as disconnectFS, f
 import { syncUser } from './finalsurge/sync.js';
 import { IntervalsClient } from './intervals/client.js';
 import { FirestoreIntervalsStore } from './intervals/store.js';
-import { disconnectIntervals as disconnectICU, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, startIntervalsConnect as startICU } from './intervals/connect.js';
-import { revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
+import { disconnectIntervals as disconnectICU, intervalsBeforeDelete, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, setIntervalsSettings as setICUSettings, startIntervalsConnect as startICU } from './intervals/connect.js';
+import { relayIntervalsUpload } from './intervals/upload.js';
+import { revokeIntervalsToken, revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
 import { PolarClient } from './polar/client.js';
 import { FirestorePolarStore } from './polar/store.js';
 import { disconnectPolar as disconnectPL, handlePolarWebhook, polarCallback as handlePolarCallback, polarConnectResult as plConnectResult, polarOfferedTo, polarStatus, startPolarConnect as startPL } from './polar/connect.js';
@@ -256,12 +257,13 @@ const enqueueStravaPoll = async (uid: string, workoutId: string, connGen: number
   catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') throw err; }
 };
 const enqueueStravaRevoke = (uid: string, tokens: string) => getFunctions().taskQueue(STRAVA_REVOKE_QUEUE).enqueue({ uid, tokens });
-/** Account deletion: queue revokes at Strava and Polar, drop pending connects (the rest goes with users/{uid}). */
-async function integrationsBeforeDelete(uid: string): Promise<void> {
+/** Account deletion: every provider that holds a token of the person revokes it before their data goes. */
+async function beforeDelete(uid: string): Promise<void> {
   const store = stravaStore();
   // Throws when the revoke cannot be queued: the purge task retries, and the connection is kept until it can be.
   await disconnectSV(store, uid, enqueueStravaRevoke);
   await store.deleteStates(uid);
+  await intervalsBeforeDelete({ store: icuStore(), enqueueRevokeToken: (u, token) => getFunctions().taskQueue(INTERVALS_QUEUE).enqueue({ uid: u, token }) }, uid);
   const d = deps();
   await disconnectPL({
     store: polarStore(),
@@ -270,7 +272,7 @@ async function integrationsBeforeDelete(uid: string): Promise<void> {
     throwOnQueueError: true,
   }, uid);
 }
-const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete: integrationsBeforeDelete }; };
+const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
 
 const FINAL_SURGE_QUEUE = `locations/${REGION}/functions/finalSurgeSyncTask`;
 const enqueueFinalSurge = (uid: string, delaySeconds = 0, id?: string) =>
@@ -506,6 +508,17 @@ export const intervalsConnectResult = onCall(callableOpts, wrap((req) => { const
 
 export const disconnectIntervals = onCall(callableOpts, wrap((req) => disconnectICU({ store: icuStore(), enqueueRevoke: (u) => enqueueIntervals(u) }, uidOf(req))));
 
+export const setIntervalsSettings = onCall(callableOpts, wrap((req) => setICUSettings(icuStore(), uidOf(req), req.data)));
+
+/** Sends one workout (a FIT file the phone built) to the person's Intervals.icu. Runs as the only identity that can decrypt its token. */
+export const intervalsUpload = onCall({ ...callableOpts, serviceAccount: INTERVALS_SA, memory: '1GiB', timeoutSeconds: 60, maxInstances: 10 }, wrap(async (req) => {
+  const d = deps();
+  return relayIntervalsUpload({
+    store: icuStore(), crypter: icuCrypter(), client: new IntervalsClient(), now: Date.now,
+    lookup: new SyncedWorkoutLookup((u) => ({ uid: u, meta: d.meta, data: d.data, now: Date.now, tz: 'UTC' })),
+  }, uidOf(req), req.data);
+}));
+
 /** Intervals.icu sends the browser here after the athlete approves or declines (hosting: /connect/intervals/callback). */
 export const intervalsCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -530,6 +543,12 @@ export const intervalsSyncTask = onTaskDispatched(
     const uid = (req.data as { uid?: unknown }).uid;
     if (typeof uid !== 'string' || !uid) return;
     const d = { store: icuStore(), crypter: new KmsCrypter(INTERVALS_KMS_KEY.value(), kmsToken, fetch, 'krok-intervals'), client: new IntervalsClient() };
+    const token = (req.data as { token?: unknown }).token;
+    if (typeof token === 'string') {
+      // Account deletion: the connection is already gone; revoke the token it handed over.
+      if ((await revokeIntervalsToken(d, uid, token, req.retryCount >= 2)) === 'retry') throw new Error('Intervals.icu revoke will be retried.');
+      return;
+    }
     const conn = await d.store.getConnection(uid);
     if (conn?.status === 'disconnecting') {
       if ((await revokeIntervalsUser(d, uid)) === 'retry') throw new Error('Intervals.icu revoke will be retried.');
