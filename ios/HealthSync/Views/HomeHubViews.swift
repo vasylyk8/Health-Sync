@@ -174,6 +174,8 @@ struct AskHero: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(.easeInOut(duration: 0.25), value: copied)
         .onChange(of: current) { _, _ in copied = false }
+        // A refresh can re-pick the questions; "Copied" belongs only to the question that was copied.
+        .onChange(of: questions.map(\.id)) { _, _ in copied = false }
     }
 
     /// How long "Copied · Open Claude ↗" stays after a copy.
