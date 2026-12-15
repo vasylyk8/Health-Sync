@@ -32,8 +32,8 @@ Reuse KROK's existing Parquet store (same row shape, same writer, same read code
 
 | Kind | Type (manifest `users/{uid}/types/{type}`) | Files | Row id |
 |---|---|---|---|
-| Workouts | `ext.<provider>.workout` | `data/{uid}/ext.<provider>.workout/{yyyy-mm}/{batch}.parquet` | `<provider>:<provider's id>` |
-| Daily rows | `ext.<provider>.daily` | `data/{uid}/ext.<provider>.daily/{yyyy-mm}/…` | `<provider>:<YYYY-MM-DD>` |
+| Workouts | `ext.<provider>.workout` | `data/{uid}/ext.<provider>.workout/c{connVersion}/{yyyy-mm}/{batch}.parquet` | `<provider>:<provider's id>` |
+| Daily rows | `ext.<provider>.daily` | `data/{uid}/ext.<provider>.daily/c{connVersion}/{yyyy-mm}/…` | `<provider>:<YYYY-MM-DD>` |
 | Hourly series, raw streams | `ext.<provider>.hourly`; `data/{uid}/ext.<provider>.wstream/…` and index `users/{uid}/extWorkouts/{id}` | layout fixed now, built by the first provider that brings them (Polar) | |
 
 Why this is safe, rule by rule:
@@ -46,7 +46,8 @@ Why this is safe, rule by rule:
 
 New server module `src/sources/store.ts` (the only writer, used by every provider's sync):
 - `putRecords({uid, provider, connVersion, kind, rows, removedIds, window})`: writes one Parquet file per month, tombstones for `removedIds` (gone at the provider), then publishes in one Firestore transaction that checks the account's `generation` and `deleting` (as today) **and** that `users/{uid}/integrations/{provider}.connVersion` still matches. A disconnect, reconnect or account deletion that started meanwhile wins; the file written for a discarded publish is deleted. `window` (the time range the sync listed in full) becomes the type's coverage; `checkedAt` = the sync time, so tools can say when this source was last checked.
-- `purgeProvider(uid, provider)`: deletes `data/{uid}/ext.<provider>.*`, the provider's manifests and stream index docs. Called by disconnect (each provider's build wires it after revoking its token). Account deletion already deletes all of `data/{uid}/` and `users/{uid}/…`, so it is covered without change.
+- Each manifest records the `connVersion` its files belong to, and files sit in a folder per connection (`c{connVersion}`). The first publish of a newer connection replaces a manifest left by an older one.
+- `purgeProvider(uid, provider, connVersion)`: deletes only what belongs to that connection or older ones: the `c{n}` folders with n ≤ `connVersion`, and, in a transaction, each manifest (and stream index doc) whose `connVersion` ≤ the given one. A reconnect that published meanwhile under a newer `connVersion` is untouched (same fencing as Intervals.icu's `finishDisconnect`; found by the Codex audit). Called by disconnect (each provider's build wires it after revoking its token). Account deletion already deletes all of `data/{uid}/` and `users/{uid}/…`, so it is covered without change.
 - Provider workout row: the same summary keys and units as an Apple Health workout (`dur` seconds, `dist` metres, `en` kcal, `hrAvg`/`hrMax` bpm, `actName` = closest Apple activity name, for matching and the activity filter) plus `provider`, `providerId`, `sport` (the provider's own name), and when the provider has them `laps`, `sets` (strength: exercise, set type, reps, weight kg, duration s, distance m, RPE) and `metrics` (the provider's own scores, its own names and units). Each provider's build writes its field-by-field mapping into `docs/DATA_CONTRACT.md`.
 - Provider daily row: KROK's metric name only when meaning and unit are identical (`restingHr`, `sleepAsleepMin`, `steps`…; RMSSD always `hrvRmssd`, never `hrv`, which is SDNN; a night dated by the morning it ends); everything else under `<provider>_<name>` with the unit in the name.
 
@@ -104,7 +105,7 @@ Training load, plan-versus-actual and workout counts are right today for people 
 ## Ship readiness
 - **Terms and legal:** none. No new provider, no new data, nothing leaves KROK. Privacy policy, DPIA and Health-sharing text unchanged (each provider build updates them).
 - **Feature flag:** none. With no provider data the store is unused; the duplicate fix is a correction that should apply to everyone at once. Each provider build adds its own flag.
-- **Tests:** unit tests for the duplicate rule with two and three overlapping sources (Watch + phone app; Watch + direct provider + that provider's Apple Health copy; strength on the Watch + sets from an app; one recording over two, both ways; one recorder's doubles kept; Pixel Watch and ScanWatch not ranked as Apple Watch; "Strength" vs "Traditional Strength Training"; "Other" at 79% and 80%); the store (own type, connVersion mismatch discards and deletes its file, purge removes only that provider, reconcile, compaction, category switch-off and legacy cleanup leave provider rows alone); tools (`get_workouts`, `get_workout`, `get_training_load`, `get_daily_context` with and without provider rows; unchanged answers with none); emulator test for the publish transaction. `local-probe` before and after on the synthetic data.
+- **Tests:** unit tests for the duplicate rule with two and three overlapping sources (Watch + phone app; Watch + direct provider + that provider's Apple Health copy; strength on the Watch + sets from an app; one recording over two, both ways; one recorder's doubles kept; Pixel Watch and ScanWatch not ranked as Apple Watch; "Strength" vs "Traditional Strength Training"; "Other" at 79% and 80%); the store (own type, connVersion mismatch discards and deletes its file, purge removes only that provider, a reconnect that publishes while the old connection's purge runs keeps its data, reconcile, compaction, category switch-off and legacy cleanup leave provider rows alone); tools (`get_workouts`, `get_workout`, `get_training_load`, `get_daily_context` with and without provider rows; unchanged answers with none); emulator test for the publish transaction. `local-probe` before and after on the synthetic data.
 - **Docs:** `docs/DATA_CONTRACT.md` gets the provider storage area and the new duplicate section; README §2 row and §2a updated.
 - **Reviewer account and synthetic monitor:** unchanged (no provider data). Synthetic checks run as today; the duplicate fix must not change their known answers (checked with `local-probe`).
 - **Definition of done:** the four §2a items built and tested, server checks green, merged, deploy and smoke test green, `local-probe` and `mcp-probe` answers unchanged for an account without duplicates.
@@ -124,7 +125,7 @@ Not applicable: credentials and KMS, OAuth, sync, feature flag, alerts, iPhone s
 2. Nothing else: the ranking (Apple Watch, then the direct service, then other Apple Health copies) is the rule you approved in README §2a.
 
 ## Audit
-(pending)
+Plan audited by Codex (automatic review, 15 Dec 2026). One finding, accepted and fixed: a reconnect during a disconnect could publish and then lose its data to the old connection's purge. Storage and purge are now fenced by `connVersion` (see §1) and the interleaving is in the planned tests.
 
 ## Log
 - 15 Dec 2026: plan written.
