@@ -147,3 +147,13 @@ Withings scale and ScanWatch/Sleep Analyzer users get detailed body composition 
 - [ ] Privacy policy & DPIA updated in `docs/legal/` (owner approval).
 - [ ] Scope file `docs/integrations/withings.md` and `docs/integrations/README.md` §2 updated.
 - [ ] Real-account production verification steps given to owner.
+
+## Audit
+- **Finished-PR audit (Codex, 15 Dec 2026, PR #257):** seven P1 findings, all accepted and fixed:
+  1. `getMeasures` started at the exact sync timestamp while `getActivity`/`getSleepSummary` fetched the whole boundary calendar day, risking partial-day replacement of morning weigh-ins. Fixed: start `getMeasures` 24 h before `dailyStartYmd` 00:00Z and filter emitted days to `day >= dailyStartYmd`.
+  2. Weekly full workout reconciliation compared all `knownWorkoutIds` against the rolling 730-day listing, which would tombstone workouts older than 730 days. Fixed: bound full-reconcile deletion detection to `endMs >= workoutStartMs + DAY`.
+  3. Truncated daily pagination (`complete: false`) was ignored when publishing replacement daily rows. Fixed: increased `maxPages` to 50 and reject/fail before publishing if any daily endpoint is truncated (`daily_truncated`).
+  4. Withings workout category IDs from 11 onward were off by one. Fixed: rebuilt `WORKOUT_CATEGORIES` against Withings' exact IDs (11 Bodyboard, 12 Tennis, 16 Lift Weights, 18 Elliptical, 19 Pilates, 20 Basketball, etc.) and added Apple Watch dedupe regression tests.
+  5. Withings `elevation` is floors climbed, not vertical metres. Fixed: mapped daily `elevation` to `flightsClimbed` and workout `elevation` to `metrics.floors_climbed`.
+  6. Zero-valued daily activity counters (`steps: 0`, `distance: 0`, `calories: 0`, `active: 0`) were dropped by `pos()`, skewing `rollupDays` averages. Fixed: use `nonNeg()` for daily activity counters/durations while keeping `pos()` for physiological readings.
+  7. `revokeWithingsUser` skipped Withings revocation and finalized disconnect when `clientSecret` was temporarily unavailable from Secret Manager. Fixed: throw a retryable error when `conn.tokens` is present and client credentials are missing, matching `revokeWithingsToken`.

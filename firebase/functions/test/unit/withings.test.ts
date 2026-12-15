@@ -323,11 +323,33 @@ describe('Withings mappers', () => {
     expect(w!.hrMax).toBe(174);
     expect(w!.tz).toBe('Europe/Paris');
     expect(w!.metrics?.steps).toBe(7200);
+    expect(w!.metrics?.floors_climbed).toBe(84);
     expect(w!.metrics?.hr_zone_2_s).toBe(1500);
 
-    expect(mapWithingsCategory(6)).toEqual({ actName: 'Cycling', sport: 'cycling' });
+    expect(mapWithingsCategory(6)).toEqual({ actName: 'Cycling', sport: 'bicycling' });
+    expect(mapWithingsCategory(16)).toEqual({ actName: 'Traditional Strength Training', sport: 'lift_weights' });
+    expect(mapWithingsCategory(18)).toEqual({ actName: 'Elliptical', sport: 'elliptical' });
+    expect(mapWithingsCategory(19)).toEqual({ actName: 'Pilates', sport: 'pilates' });
+    expect(mapWithingsCategory(20)).toEqual({ actName: 'Basketball', sport: 'basketball' });
+    expect(mapWithingsCategory(28)).toEqual({ actName: 'Yoga', sport: 'yoga' });
     expect(mapWithingsCategory(187)).toEqual({ actName: 'Rowing', sport: 'rowing' });
     expect(mapWithingsCategory(999)).toEqual({ actName: 'Other', sport: 'category_999' });
+  });
+
+  it('preserves zero-valued daily activity counters and maps elevation as flightsClimbed', () => {
+    const days = buildWithingsDays({
+      measures: [],
+      activities: [sampleActivity({ steps: 0, distance: 0, calories: 0, totalcalories: 1650, elevation: 0, active: 0, hr_average: 0 })],
+      sleeps: [],
+    });
+    expect(days).toHaveLength(1);
+    expect(days[0]!.m.steps).toBe(0);
+    expect(days[0]!.m.walkRunDistanceM).toBe(0);
+    expect(days[0]!.m.activeKcal).toBe(0);
+    expect(days[0]!.m.flightsClimbed).toBe(0);
+    expect(days[0]!.m.exerciseMin).toBe(0);
+    // Physiological HR = 0 is invalid and still dropped
+    expect(days[0]!.m.hrAvg).toBeUndefined();
   });
 });
 
@@ -452,7 +474,7 @@ describe('Withings OAuth, disconnect, and beforeDelete', () => {
     expect(delOutcome).toBe('done');
     expect(revoked).toEqual(['98765']);
 
-    // Disconnect bumps connVersion, purges data, queues revoke, and finalizes tombstone
+    // Disconnect bumps connVersion, purges data, queues revoke, and retries if clientSecret is temporarily missing
     const revokeQueued: string[] = [];
     await disconnectWithings({
       store,
@@ -463,14 +485,27 @@ describe('Withings OAuth, disconnect, and beforeDelete', () => {
     expect(revokeQueued).toEqual(['u1']);
     expect((await withingsStatus(store, 'u1', true)).connected).toBe(false);
 
-    const revRes = await revokeWithingsUser({
+    const retryMissingSecret = await revokeWithingsUser({
       store,
       sources: { meta: env.meta, data: env.data, now: () => NOW + MIN },
       crypter,
       client,
       clientId: 'cid',
-      clientSecret: 'sec',
+      clientSecret: '',
       now: () => NOW + MIN,
+    }, 'u1');
+    expect(retryMissingSecret).toBe('retry');
+    expect(store.conns.get('u1')?.status).toBe('disconnecting');
+    expect(store.conns.get('u1')?.tokens).not.toBeNull();
+
+    const revRes = await revokeWithingsUser({
+      store,
+      sources: { meta: env.meta, data: env.data, now: () => NOW + 2 * MIN },
+      crypter,
+      client,
+      clientId: 'cid',
+      clientSecret: 'sec',
+      now: () => NOW + 2 * MIN,
     }, 'u1');
     expect(revRes).toBe('done');
     expect(store.conns.get('u1')?.status).toBe('disconnected');
@@ -586,6 +621,80 @@ describe('Withings sync and MCP integration', () => {
     }, 'u1');
     expect(out.outcome).toBe('reconnect');
     expect(store.conns.get('u1')?.status).toBe('reconnect');
+  });
+
+  it('fetches 24h measure buffer before dailyStartYmd and rejects truncated daily listings', async () => {
+    const env = makeEnv();
+    const store = new MemWithingsStore(env.meta);
+    const crypter = new FakeCrypter();
+    const sources: SourceStoreDeps = { meta: env.meta, data: env.data, now: () => NOW };
+    const initTokens = await crypter.encrypt('u1', JSON.stringify({
+      accessToken: 'at', refreshToken: 'rt', expiresAt: NOW + 3_600_000, userid: '777',
+    }));
+    const { guard } = (await store.connect('u1', { tokens: initTokens, scope: SCOPE.split(',') }, NOW))!;
+    await store.update(guard, { initialDone: true, lastSyncAt: NOW - 3 * 3_600_000, lastFullReconcileAt: NOW - DAY });
+
+    let measStartSec = 0;
+    const truncatedClient = new WithingsClient(async (_url, init) => {
+      const body = new URLSearchParams(String(init?.body ?? ''));
+      const action = body.get('action');
+      if (action === 'getmeas') {
+        measStartSec = Number(body.get('startdate'));
+        // Always says more: 1 with advancing offset so fetchPaged hits maxPages and returns complete: false
+        const off = Number(body.get('offset') ?? 0) + 1;
+        return jsonRes({ status: 0, body: { measuregrps: [], more: 1, offset: off } });
+      }
+      if (action === 'getactivity') return jsonRes({ status: 0, body: { activities: [], more: 0, offset: 0 } });
+      if (action === 'getsummary') return jsonRes({ status: 0, body: { series: [], more: 0, offset: 0 } });
+      return jsonRes({ status: 0, body: { series: [], more: 0, offset: 0 } });
+    }, undefined, () => NOW);
+
+    const out = await syncWithingsUser({
+      store, sources, crypter, client: truncatedClient, clientId: 'cid', clientSecret: 'sec', now: () => NOW, sleep: async () => {},
+    }, 'u1');
+    expect(out.outcome).toBe('error');
+    expect(out.code).toBe('changed');
+    // Measure startdate is 24h before dailyStartYmd 00:00Z (not noon of dailyStartYmd)
+    const dailyStartYmd = new Date(NOW - WT_SYNC.routineDailyDays * DAY).toISOString().slice(0, 10);
+    expect(measStartSec).toBe(Math.floor((Date.parse(`${dailyStartYmd}T00:00:00Z`) - DAY) / 1000));
+    expect(await env.meta.getManifest('u1', extType('withings', 'daily'))).toBeNull();
+  });
+
+  it('never tombstones workouts older than the 730-day window during weekly full reconciliation', async () => {
+    const env = makeEnv();
+    const store = new MemWithingsStore(env.meta);
+    const crypter = new FakeCrypter();
+    const sources: SourceStoreDeps = { meta: env.meta, data: env.data, now: () => NOW };
+    const initTokens = await crypter.encrypt('u1', JSON.stringify({
+      accessToken: 'at', refreshToken: 'rt', expiresAt: NOW + 3_600_000, userid: '777',
+    }));
+    const { guard } = (await store.connect('u1', { tokens: initTokens, scope: SCOPE.split(',') }, NOW))!;
+    await store.update(guard, {
+      initialDone: true,
+      lastSyncAt: NOW - 8 * DAY,
+      lastFullReconcileAt: NOW - 8 * DAY,
+      knownWorkoutIds: {
+        'old-beyond-730d': NOW - 800 * DAY,
+        'deleted-in-window': NOW - 100 * DAY,
+      },
+      workouts: 2,
+    });
+
+    const client = new WithingsClient(async (_url, init) => {
+      const body = new URLSearchParams(String(init?.body ?? ''));
+      const action = body.get('action');
+      if (action === 'getmeas') return jsonRes({ status: 0, body: { measuregrps: [], more: 0, offset: 0 } });
+      if (action === 'getactivity') return jsonRes({ status: 0, body: { activities: [], more: 0, offset: 0 } });
+      if (action === 'getsummary') return jsonRes({ status: 0, body: { series: [], more: 0, offset: 0 } });
+      return jsonRes({ status: 0, body: { series: [], more: 0, offset: 0 } });
+    }, undefined, () => NOW);
+
+    const out = await syncWithingsUser({
+      store, sources, crypter, client, clientId: 'cid', clientSecret: 'sec', now: () => NOW, sleep: async () => {},
+    }, 'u1');
+    expect(out.outcome).toBe('ok');
+    expect(out.removed).toBe(1); // Only deleted-in-window tombstoned; old-beyond-730d kept!
+    expect(Object.keys(store.conns.get('u1')?.knownWorkoutIds ?? {})).toEqual(['old-beyond-730d']);
   });
 
   it('does not tombstone a recent workout edited to an older date during routine sync', async () => {

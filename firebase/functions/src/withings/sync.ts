@@ -33,7 +33,7 @@ export const WT_SYNC = {
   routineDailyDays: 14,
   routineWorkoutDays: 90,
   fullReconcileDays: 7,
-  maxPages: 20,
+  maxPages: 50,
   maxKnownIds: 5_000,
   spacingMs: 250,
   leaseMs: 9 * 60_000,
@@ -207,11 +207,14 @@ async function run(
   const endYmd = isoDayUtc(t + DAY); // +1 day handles timezones ahead of UTC.
   const dailyStartYmd = isoDayUtc(dailyStartMs);
   const workoutStartYmd = isoDayUtc(workoutStartMs);
+  // Start getMeasures 24h before dailyStartYmd 00:00Z so morning readings in every timezone (UTC-12..UTC+14)
+  // are included for dailyStartYmd, preventing partial-day replacement of previously stored body composition.
+  const measureStartMs = Date.parse(`${dailyStartYmd}T00:00:00Z`) - DAY;
 
   // 1. Fetch body composition / temperature / SpO2 / VO2max measures.
   const measures = await fetchPaged(
     (offset) => deps.client.getMeasures(grant.accessToken, {
-      startdate: Math.floor(dailyStartMs / 1000),
+      startdate: Math.floor(measureStartMs / 1000),
       enddate: Math.floor((t + DAY) / 1000),
       offset,
     }),
@@ -241,13 +244,19 @@ async function run(
   );
   await sleep(WT_SYNC.spacingMs);
 
+  // Never replace complete days with partial data when any daily endpoint was truncated by maxPages.
+  if (!measures.complete || !activities.complete || !sleeps.complete) {
+    throw new WithingsError('changed', 'Withings daily listing was truncated before completion.', undefined, 'daily_truncated');
+  }
+
+  // Filter out any pre-window buffer day so every published day has complete measures, activity, and sleep.
   const days = buildWithingsDays({
     measures: measures.items,
     activities: activities.items,
     sleeps: sleeps.items,
-  });
+  }).filter((d) => d.day >= dailyStartYmd);
 
-  // 4. Fetch workouts + reconcile deletions.
+  // 4. Fetch workouts + reconcile deletions (always bounded to the fetched workout window + 1-day tz margin).
   const workoutSkippedBefore = deps.client.skipped;
   const byId = new Map<string, SourceWorkout>();
   const removedIds: string[] = [];
@@ -277,8 +286,10 @@ async function run(
     addWorkouts(all.items, seen);
     const hadUnreadable = deps.client.skipped > workoutSkippedBefore || unmapped > 0;
     if (all.complete && !hadUnreadable) {
-      for (const id of Object.keys(conn.knownWorkoutIds ?? {})) {
-        if (!seen.has(id)) {
+      // Only infer deletion for workouts inside the fetched 730-day window (+1 day tz margin), never older ones.
+      const cutoff = workoutStartMs + DAY;
+      for (const [id, endMs] of Object.entries(conn.knownWorkoutIds ?? {})) {
+        if (endMs >= cutoff && !seen.has(id)) {
           removedIds.push(id);
           delete nextKnown[id];
         }
@@ -406,7 +417,10 @@ export async function revokeWithingsUser(deps: WtSyncDeps, uid: string): Promise
     return 'skipped';
   }
   try {
-    if (conn.tokens && deps.clientId && deps.clientSecret) {
+    if (conn.tokens) {
+      if (!deps.clientId || !deps.clientSecret) {
+        throw new WithingsError('unavailable', 'Withings client credentials are not configured.', undefined, 'client_secret');
+      }
       const grant = parseTokens(await deps.crypter.decrypt(uid, conn.tokens));
       await deps.client.revokeUser({ clientId: deps.clientId, clientSecret: deps.clientSecret, userid: grant.userid });
     }

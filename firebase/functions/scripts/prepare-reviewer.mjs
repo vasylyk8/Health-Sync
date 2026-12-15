@@ -146,7 +146,7 @@ if (!currentWt.exists || (reseed && currentWt.get('sample') === true)) {
       workouts: [{
         providerId: 'sample-walk-1', s: startMs, e: endMs, actName: 'Walking', sport: 'walking',
         dur: 2100, dist: 3100, en: 165, hrAvg: 104, hrMax: 118, tz: TZ,
-        metrics: { steps: 3900, elevation_m: 32 },
+        metrics: { steps: 3900, floors_climbed: 8 },
       }],
     });
   }

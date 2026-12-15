@@ -104,16 +104,16 @@ export function buildWithingsDays(input: {
     }
   }
 
-  // 2. Daily activity summaries.
+  // 2. Daily activity summaries (zero is a valid counter/duration; physiological HR stays positive-only).
   for (const a of input.activities) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(a.date)) continue;
     const m: Record<string, number> = {};
-    if (pos(a.steps) !== null) m.steps = Math.round(a.steps!);
-    if (pos(a.distance) !== null) m.walkRunDistanceM = round(a.distance!, 1);
-    if (pos(a.calories) !== null) m.activeKcal = round(a.calories!, 1);
-    if (pos(a.totalcalories) !== null) m.withings_total_kcal = round(a.totalcalories!, 1);
-    if (pos(a.elevation) !== null) m.withings_elevation_m = round(a.elevation!, 1);
-    if (pos(a.active) !== null) m.exerciseMin = round(a.active! / 60, 1);
+    if (nonNeg(a.steps) !== null) m.steps = Math.round(a.steps!);
+    if (nonNeg(a.distance) !== null) m.walkRunDistanceM = round(a.distance!, 1);
+    if (nonNeg(a.calories) !== null) m.activeKcal = round(a.calories!, 1);
+    if (nonNeg(a.totalcalories) !== null) m.withings_total_kcal = round(a.totalcalories!, 1);
+    if (nonNeg(a.elevation) !== null) m.flightsClimbed = round(a.elevation!, 1);
+    if (nonNeg(a.active) !== null) m.exerciseMin = round(a.active! / 60, 1);
     if (pos(a.hr_average) !== null) m.hrAvg = round(a.hr_average!, 1);
     if (pos(a.hr_min) !== null) m.hrMin = round(a.hr_min!, 1);
     if (pos(a.hr_max) !== null) m.hrMax = round(a.hr_max!, 1);
@@ -165,41 +165,43 @@ export function buildWithingsDays(input: {
     .map(([day, m]) => ({ day, m }));
 }
 
+/** Official Withings Measure v2 - Getworkouts category IDs mapped to closest Apple Health activity name + Withings sport. */
 const WORKOUT_CATEGORIES: Record<number, { actName: string; sport: string }> = {
   1:   { actName: 'Walking', sport: 'walking' },
   2:   { actName: 'Running', sport: 'running' },
   3:   { actName: 'Hiking', sport: 'hiking' },
   4:   { actName: 'Skating Sports', sport: 'skating' },
   5:   { actName: 'Cycling', sport: 'bmx' },
-  6:   { actName: 'Cycling', sport: 'cycling' },
+  6:   { actName: 'Cycling', sport: 'bicycling' },
   7:   { actName: 'Swimming', sport: 'swimming' },
   8:   { actName: 'Surfing Sports', sport: 'surfing' },
   9:   { actName: 'Water Sports', sport: 'kitesurfing' },
   10:  { actName: 'Water Sports', sport: 'windsurfing' },
-  11:  { actName: 'Tennis', sport: 'tennis' },
-  12:  { actName: 'Table Tennis', sport: 'table_tennis' },
-  13:  { actName: 'Squash', sport: 'squash' },
-  14:  { actName: 'Badminton', sport: 'badminton' },
-  15:  { actName: 'Traditional Strength Training', sport: 'lift_weights' },
-  16:  { actName: 'Functional Strength Training', sport: 'calisthenics' },
-  17:  { actName: 'Elliptical', sport: 'elliptical' },
-  18:  { actName: 'Pilates', sport: 'pilates' },
-  19:  { actName: 'Basketball', sport: 'basketball' },
-  20:  { actName: 'Soccer', sport: 'soccer' },
-  21:  { actName: 'American Football', sport: 'football' },
-  22:  { actName: 'Rugby', sport: 'rugby' },
-  23:  { actName: 'Volleyball', sport: 'volleyball' },
-  24:  { actName: 'Water Polo', sport: 'waterpolo' },
-  25:  { actName: 'Equestrian Sports', sport: 'horse_riding' },
-  26:  { actName: 'Golf', sport: 'golf' },
-  27:  { actName: 'Yoga', sport: 'yoga' },
-  28:  { actName: 'Dance', sport: 'dancing' },
-  29:  { actName: 'Boxing', sport: 'boxing' },
-  30:  { actName: 'Fencing', sport: 'fencing' },
-  31:  { actName: 'Wrestling', sport: 'wrestling' },
-  32:  { actName: 'Martial Arts', sport: 'martial_arts' },
-  33:  { actName: 'Downhill Skiing', sport: 'skiing' },
-  34:  { actName: 'Snowboarding', sport: 'snowboarding' },
+  11:  { actName: 'Surfing Sports', sport: 'bodyboard' },
+  12:  { actName: 'Tennis', sport: 'tennis' },
+  13:  { actName: 'Table Tennis', sport: 'table_tennis' },
+  14:  { actName: 'Squash', sport: 'squash' },
+  15:  { actName: 'Badminton', sport: 'badminton' },
+  16:  { actName: 'Traditional Strength Training', sport: 'lift_weights' },
+  17:  { actName: 'Functional Strength Training', sport: 'calisthenics' },
+  18:  { actName: 'Elliptical', sport: 'elliptical' },
+  19:  { actName: 'Pilates', sport: 'pilates' },
+  20:  { actName: 'Basketball', sport: 'basketball' },
+  21:  { actName: 'Soccer', sport: 'soccer' },
+  22:  { actName: 'American Football', sport: 'football' },
+  23:  { actName: 'Rugby', sport: 'rugby' },
+  24:  { actName: 'Volleyball', sport: 'volleyball' },
+  25:  { actName: 'Water Polo', sport: 'waterpolo' },
+  26:  { actName: 'Equestrian Sports', sport: 'horse_riding' },
+  27:  { actName: 'Golf', sport: 'golf' },
+  28:  { actName: 'Yoga', sport: 'yoga' },
+  29:  { actName: 'Dance', sport: 'dancing' },
+  30:  { actName: 'Boxing', sport: 'boxing' },
+  31:  { actName: 'Fencing', sport: 'fencing' },
+  32:  { actName: 'Wrestling', sport: 'wrestling' },
+  33:  { actName: 'Martial Arts', sport: 'martial_arts' },
+  34:  { actName: 'Downhill Skiing', sport: 'skiing' },
+  35:  { actName: 'Snowboarding', sport: 'snowboarding' },
   36:  { actName: 'Other', sport: 'other' },
   128: { actName: 'Other', sport: 'no_activity' },
   187: { actName: 'Rowing', sport: 'rowing' },
@@ -240,7 +242,7 @@ export function mapWithingsWorkout(w: WithingsWorkout): SourceWorkout | null {
 
   const metrics: Record<string, number | string | boolean | null> = {};
   if (pos(d.steps) !== null) metrics.steps = Math.round(d.steps!);
-  if (pos(d.elevation) !== null) metrics.elevation_m = round(d.elevation!, 1);
+  if (pos(d.elevation) !== null) metrics.floors_climbed = round(d.elevation!, 1);
   if (pos(d.hr_min) !== null) metrics.hr_min_bpm = round(d.hr_min!, 1);
   if (pos(d.hr_zone_0) !== null) metrics.hr_zone_0_s = Math.round(d.hr_zone_0!);
   if (pos(d.hr_zone_1) !== null) metrics.hr_zone_1_s = Math.round(d.hr_zone_1!);
