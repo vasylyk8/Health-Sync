@@ -48,7 +48,7 @@ Scope file: [`../polar.md`](../polar.md). Build order: step 2 #4 (README §2), a
     - `GET /temperature-measurements?from&to` (90-day chunks): returns sleep skin/body temperature periods.
 - **Edits, deletions, revoked access:**
   - **Edits:** Polar session ID is the row ID (`polar:<id>`), and local date `YYYY-MM-DD` is the daily row ID; `putRecords` writes newer `seq` so edits replace earlier versions (even if a workout moved to another month, handled by `query/sources.ts`).
-  - **Deletions:** During a complete routine window listing (no skipped/failed calls), workouts previously stored for Polar in that window that are no longer returned by Polar are passed in `removedIds` to tombstone them.
+  - **Deletions:** During a complete routine window listing (no skipped/failed calls), workouts previously stored for Polar in that window that are no longer returned by Polar are passed in `removedIds` to tombstone them. For daily metrics, each successfully fetched day's complete metric map is rebuilt from all daily endpoints (so removing one metric replaces the day without it), and `sources/store.ts` is extended with `removedDays` tombstones so any previously stored day in the window whose metrics all disappeared is removed as well.
   - **Revoked access / missing Polar consents:** HTTP 401 (`unauthorized`) or 403 (`forbidden`, including when a user withdraws mandatory Polar consents at `account.polar.com`) sets `status: 'reconnect'` and stops polling until the user signs in again. HTTP 429 backs off (`Retry-After` or 1 h).
   - **Disconnect revocation:** Polar v4 docs do not publish a token revocation endpoint; on disconnect KROK immediately purges all Polar data and deletes the encrypted tokens after a best-effort RFC 7009 revoke attempt (`POST https://auth.polar.com/oauth/revoke`), and the Polar sheet notes users can also remove KROK at `account.polar.com`.
 
@@ -88,7 +88,7 @@ Scope file: [`../polar.md`](../polar.md). Build order: step 2 #4 (README §2), a
 | `/nightly-recharge-results` `meanNightlyRecoveryRri` | `polar_nightly_rri_ms` | ms |
 | `/nightly-recharge-results` `meanNightlyRecoveryRespirationInterval` | `respiratoryRate` | breaths/min (60,000 ÷ interval ms, only when > 0) |
 | `/nightly-recharge-results` `ansStatus`, `ansRate`, `recoveryIndicator`, `recoveryIndicatorSubLevel` | `polar_ans_status`, `polar_ans_rate`, `polar_recovery_indicator`, `polar_recovery_sub_level` | Polar's own scores |
-| `/activity/list` `stepSamples.steps` | `steps` | sum of step samples for the day (never added to Apple Health) |
+| `/activity/list` `activitiesPerDevice[].activitySamples[].stepSamples` | `steps` | single-device selection (never sum across devices): deduplicate overlapping time buckets within each device by taking max per minute, then pick the one device with the most active step minutes (tie-break: highest total steps, then lexicographically smallest `deviceId`); never added to Apple Health |
 | `/calendar/list` `weight.value` / `physicalInformation.weight` | `bodyMassKg` | kg (latest entry of the day) |
 | `/calendar/list` `physicalInformation.restingHeartRate` | `restingHr` | bpm |
 | `/calendar/list` `physicalInformation.vo2Max` | `vo2max` | mL/kg/min |
@@ -164,5 +164,12 @@ Polar is one of the top-requested wearables (strong in Europe and endurance spor
 3. **Approve the Polar API Limited License Agreement summary and Privacy Policy / DPIA additions** (Polar Electro Oy is in Finland/EU, so no non-EU data transfer).
 4. **Create the free Polar AccessLink client at `admin.polaraccesslink.com`** when ready to test on a real Polar account, and add `POLAR_CLIENT_ID` / `POLAR_CLIENT_SECRET` to GitHub secrets (we can build and merge everything behind `POLAR_ENABLED=false` now).
 
+## Audit
+Plan audited by Codex (automatic review, 15 Dec 2026). Two P2 findings, both accepted and fixed:
+1. **Deleted daily metrics:** `sources/store.ts` only tombstoned workouts (`removedIds`). Extended the plan to rebuild each fetched day's complete metric map and add `removedDays` tombstones to `sources/store.ts` so days whose metrics all disappear are removed as well.
+2. **Multi-device Polar steps:** Polar's `/activity/list` returns `activitiesPerDevice`, so summing across devices would double-count steps. Added a single-device selection rule (per-minute deduplication within each device, then pick the one device with the most active step minutes) and test coverage for overlapping devices.
+Nothing rejected.
+
 ## Log
 - 15 Dec 2026: Polar API v4 docs and Polar API Limited License Agreement (22 Aug 2025) read in full; plan written.
+- 15 Dec 2026: Plan audited by Codex (2 P2 findings, both accepted and fixed). Waiting for owner OK on v4-only scope, Polar terms/legal text, and neutral tile before building.
