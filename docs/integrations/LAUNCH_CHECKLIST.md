@@ -120,5 +120,6 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `XHALE_CLIENT_ID` and `XHALE_CLIENT_SECRET`.
 - [ ] Re-run the **deploy** workflow once so the server provisions `xhale-token` KMS key, `krok-xhale-push` SA, and `xhale-client-secret`.
 - [ ] Review and approve the draft Train xHale wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish the policy.
+- [ ] Update `NSHealthShareUsageDescription` in `ios/project.yml` to name Train xHale (shared checklist §3) when preparing the release build before enabling `XHALE_ENABLED=true`.
 - [ ] On a real iPhone (TestFlight, with your test account in `XHALE_TESTERS`): open **Connections → Train xHale → Connect Train xHale**, verify OAuth consent and callback, complete a workout, confirm the FIT workout arrives once in Train xHale without duplicates, and confirm disconnect revokes access.
 - [ ] Switch `XHALE_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.

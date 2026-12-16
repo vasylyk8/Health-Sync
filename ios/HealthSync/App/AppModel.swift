@@ -555,7 +555,7 @@ final class AppModel: ObservableObject {
             }
         }
         observeOtherData()
-        if stravaStore.load().config != nil || intervalsStore.load().config != nil { observeStravaRoutes() }
+        if stravaStore.load().config != nil || intervalsStore.load().config != nil || xhaleStore.load().config != nil { observeStravaRoutes() }
         // Apple Health can be read again once the phone is unlocked: catch up on a workout that ended while it was locked.
         NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { _ in
             Task {

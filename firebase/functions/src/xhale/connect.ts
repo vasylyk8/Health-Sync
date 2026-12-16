@@ -3,6 +3,7 @@
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AccountError, featureOfferedTo } from '../account.js';
+import { isReviewerUid } from '../config.js';
 import type { Crypter } from '../finalsurge/crypto.js';
 import { parseSendSettings } from '../intervals/upload.js';
 import { log } from '../log.js';
@@ -14,7 +15,10 @@ const ATTEMPT_TTL_MS = 10 * 60_000;
 const ATTEMPT_EXPIRE_MS = 24 * 60 * 60_000;
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-export const xhaleOfferedTo = featureOfferedTo;
+export function xhaleOfferedTo(uid: string, enabled: boolean, testers: string): boolean {
+  if (uid.startsWith('synthetic-') || isReviewerUid(uid)) return false;
+  return featureOfferedTo(uid, enabled, testers);
+}
 
 export interface XhaleStatusPayload {
   offered: boolean;
@@ -22,9 +26,9 @@ export interface XhaleStatusPayload {
   status: 'ok' | 'reconnect' | null;
   errorCode: string | null;
   connectedAt: number | null;
-  connVersion: number | null;
+  connVersion: number;
   send: SendSettings;
-  recent: { workoutId: string; state: DeliveryState; reason: 'rejected' | 'timeout' | null; handedAt: number | null }[];
+  recent: { workoutId: string; state: DeliveryState; reason: 'rejected' | 'timeout' | null; updatedAt: number }[];
   recentDays: number;
   recentMax: number;
 }
@@ -32,35 +36,37 @@ export interface XhaleStatusPayload {
 export async function xhaleStatus(store: XhaleStore, uid: string, offered: boolean): Promise<XhaleStatusPayload> {
   const conn = await store.get(uid);
   const connected = conn !== null && conn.status !== 'disconnecting';
-  if (!offered && !connected) {
+  if (!connected) {
     return {
-      offered: false,
+      offered,
       connected: false,
       status: null,
       errorCode: null,
       connectedAt: null,
-      connVersion: null,
+      connVersion: 0,
       send: DEFAULT_SEND,
       recent: [],
       recentDays: RECENT_DAYS,
       recentMax: RECENT_MAX,
     };
   }
-  const recent = connected ? await store.recentDeliveries(uid, RECENT_MAX) : [];
-  return {
-    offered: offered || connected,
-    connected,
-    status: connected ? (conn.status === 'reconnect' ? 'reconnect' : 'ok') : null,
-    errorCode: connected ? conn.errorCode : null,
-    connectedAt: connected ? conn.connectedAt : null,
-    connVersion: connected ? conn.connVersion : null,
-    send: connected ? conn.send : DEFAULT_SEND,
-    recent: recent.map((d) => ({
+  const recent = (await store.recentDeliveries(uid, RECENT_MAX))
+    .filter((d) => d.state !== 'claimed')
+    .map((d) => ({
       workoutId: d.workoutId,
       state: d.state,
       reason: d.reason ?? null,
-      handedAt: d.handedAt ?? null,
-    })),
+      updatedAt: d.updatedAt,
+    }));
+  return {
+    offered: offered || connected,
+    connected: true,
+    status: conn.status === 'reconnect' ? 'reconnect' : 'ok',
+    errorCode: conn.errorCode,
+    connectedAt: conn.connectedAt,
+    connVersion: conn.connVersion,
+    send: conn.send ?? DEFAULT_SEND,
+    recent,
     recentDays: RECENT_DAYS,
     recentMax: RECENT_MAX,
   };

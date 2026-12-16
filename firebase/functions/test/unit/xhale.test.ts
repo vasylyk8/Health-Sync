@@ -20,6 +20,8 @@ import {
   runXhaleRevoke,
   setXhaleSendSettings,
   startXhaleConnect,
+  xhaleOfferedTo,
+  xhaleStatus,
   type XhaleConnectDeps,
 } from '../../src/xhale/connect.js';
 import {
@@ -409,6 +411,48 @@ describe('Train xHale OAuth connect & revoke', () => {
       clientSecret: async () => 'csec',
       sleep: async () => undefined,
     }, 'u1', enqueuedRevokes[0]!.tokens);
+  });
+
+  it('never offers Train xHale to synthetic or reviewer accounts and matches iOS status JSON', async () => {
+    expect(xhaleOfferedTo('synthetic-monitor', true, '')).toBe(false);
+    expect(xhaleOfferedTo('krok-reviewer-directory', true, '')).toBe(false);
+    expect(xhaleOfferedTo('real-user-1', true, '')).toBe(true);
+
+    const store = makeMemoryXhaleStore();
+    await expect(xhaleStatus(store, 'u1', false)).resolves.toMatchObject({
+      offered: false,
+      connected: false,
+      connVersion: 0,
+      recent: [],
+    });
+
+    const conn = await store.saveConnected('u1', 'enc:u1:tok', START_MS);
+    const guard = { uid: 'u1', connVersion: conn.connVersion };
+    await store.claimDelivery(guard, {
+      workoutId: WORKOUT_ID,
+      connVersion: conn.connVersion,
+      state: 'claimed',
+      reason: null,
+      claimedAt: START_MS,
+      handedAt: null,
+      updatedAt: START_MS,
+    }, new Set(), 60_000);
+    await store.updateDelivery(guard, WORKOUT_ID, { state: 'processed', handedAt: START_MS + 1000, updatedAt: START_MS + 2000 });
+    await store.claimDelivery(guard, {
+      workoutId: 'W-CLAIMED',
+      connVersion: conn.connVersion,
+      state: 'claimed',
+      reason: null,
+      claimedAt: START_MS + 3000,
+      handedAt: null,
+      updatedAt: START_MS + 3000,
+    }, new Set(), 60_000);
+
+    const status = await xhaleStatus(store, 'u1', true);
+    expect(status.connVersion).toBe(1);
+    expect(status.recent).toEqual([
+      { workoutId: WORKOUT_ID, state: 'processed', reason: null, updatedAt: START_MS + 2000 },
+    ]);
   });
 });
 
