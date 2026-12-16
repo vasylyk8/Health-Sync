@@ -3,7 +3,7 @@
 See [integrations](README.md) for the rules every integration follows.
 
 ## What the user gets
-- Turn **Map My Tracks** on once in **Connections** (behind `MMT_ENABLED=false` while partner credentials and branding review are finalized). Completed Apple Watch workouts sync to their Map My Tracks feed automatically as private FIT files (`status=private`) so they show up alongside cycling, walking, running, and outdoor training.
+- Turn **Map My Tracks** on once in **Connections** (behind `MMT_ENABLED=false` while partner credentials and branding review are finalized). Completed Apple Health workouts sync to their Map My Tracks feed automatically as private FIT files (`status=private`) so they show up alongside cycling, walking, running, and outdoor training.
 - KROK only sends workouts — it never reads Map My Tracks data or exposes it to AI assistants.
 
 ## Access and terms

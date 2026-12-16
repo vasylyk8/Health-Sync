@@ -5,7 +5,7 @@
 - **Flag:** `MMT_ENABLED` (off by default, `'false'`), `MMT_TESTERS` (`be6b008f`)
 
 ## Summary
-Push completed Apple Watch workouts as FIT files from Cloud Storage (`workouts/{uid}/{id}/source.fit`) to Map My Tracks (API v3) when connected, reusing KROK's shared push queue behind `MMT_ENABLED=false`.
+Push completed Apple Health workouts as FIT files (encoded on-device on the iPhone and validated by `mmtUpload` via `SyncedWorkoutLookup`) to Map My Tracks (API v3) when connected, reusing KROK's shared push queue behind `MMT_ENABLED=false`.
 
 ## Provider API (verified from `github.com/MapMyTracks/api-v3`)
 - **Authorize:** `GET https://www.mapmytracks.com/api3/oauth/authorize` with `client_id`, `redirect_uri`, `response_type=code`, `state` (one-time random token stored SHA-256 hashed with TTL in `mmtAttempts`). Note: verify the live `redirect_uri` query parameter spelling (`redirect_uri` vs `redirect_url`) when testing live credentials (`LAUNCH_CHECKLIST.md`).

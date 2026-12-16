@@ -75,6 +75,7 @@ function makeMemoryMmtStore(initial?: { uid?: string; conn?: MmtConnection }): M
       if (!cur || cur.connVersion !== guard.connVersion || cur.status === 'disconnecting' || !cur.tokens) {
         return { state: 'gone' };
       }
+      if (cur.status === 'reconnect') return { state: 'reconnect' };
       if (cur.tokens !== expectedTokens) return { state: 'refreshed', tokens: cur.tokens };
       if ((cur.refreshLeaseUntil ?? 0) > now) return { state: 'busy' };
       conns.set(guard.uid, { ...cur, refreshLeaseUntil: now + leaseMs, updatedAt: now });
@@ -90,7 +91,7 @@ function makeMemoryMmtStore(initial?: { uid?: string; conn?: MmtConnection }): M
       const cur = conns.get(uid);
       if (!cur) return null;
       const connVersion = cur.connVersion + 1;
-      conns.set(uid, { ...cur, status: 'disconnecting', connVersion, updatedAt: now });
+      conns.set(uid, { ...cur, status: 'disconnecting', tokens: null, refreshLeaseUntil: 0, connVersion, updatedAt: now });
       return { connVersion, tokens: cur.tokens };
     },
     async finishDisconnect(uid, connVersion) {
@@ -253,6 +254,8 @@ describe('Map My Tracks HTTP client', () => {
         const name = fd.get('activity_name');
         if (name === 'DUP') return new Response(JSON.stringify({ function: 'uploadActivity', status: 'Activity already exists', activity_id: 9 }), { status: 200 });
         if (name === 'ERR403_PARAM') return new Response(JSON.stringify({ function: 'uploadActivity', error: 'INVALID_PARAMENTER', message: 'Bad activity_type' }), { status: 403 });
+        if (name === 'ERR403_TOKEN') return new Response(JSON.stringify({ function: 'uploadActivity', error: 'INVALID_TOKEN' }), { status: 403 });
+        if (name === 'ERR403_FORBIDDEN_JSON') return new Response(JSON.stringify({ function: 'uploadActivity', error: 'FORBIDDEN' }), { status: 403 });
         if (name === 'ERR403_AUTH') return new Response('Forbidden', { status: 403 });
         if (name === 'MISSING_ID') return new Response(JSON.stringify({ function: 'uploadActivity' }), { status: 200 });
         return new Response(JSON.stringify({ function: 'uploadActivity', activity_id: 12345 }), { status: 200 });
@@ -281,6 +284,8 @@ describe('Map My Tracks HTTP client', () => {
     await expect(client.uploadActivity('acc-live', fitBytes, { activityType: 'cycling', activityName: 'Ride' })).resolves.toEqual({ kind: 'processed', remoteId: '12345' });
     await expect(client.uploadActivity('acc-live', fitBytes, { activityType: 'cycling', activityName: 'DUP' })).resolves.toEqual({ kind: 'duplicate', remoteId: '9' });
     await expect(client.uploadActivity('acc-live', fitBytes, { activityType: 'cycling', activityName: 'ERR403_PARAM' })).rejects.toMatchObject({ code: 'rejected' });
+    await expect(client.uploadActivity('acc-live', fitBytes, { activityType: 'cycling', activityName: 'ERR403_TOKEN' })).rejects.toMatchObject({ code: 'unauthorized', detail: 'INVALID_TOKEN' });
+    await expect(client.uploadActivity('acc-live', fitBytes, { activityType: 'cycling', activityName: 'ERR403_FORBIDDEN_JSON' })).rejects.toMatchObject({ code: 'forbidden', detail: 'FORBIDDEN' });
     await expect(client.uploadActivity('acc-live', fitBytes, { activityType: 'cycling', activityName: 'ERR403_AUTH' })).rejects.toMatchObject({ code: 'forbidden' });
     await expect(client.uploadActivity('acc-live', fitBytes, { activityType: 'cycling', activityName: 'MISSING_ID' })).rejects.toMatchObject({ code: 'changed' });
   });
@@ -373,7 +378,7 @@ describe('Map My Tracks OAuth connect, status & revoke', () => {
 });
 
 describe('Map My Tracks workout upload relay', () => {
-  function setupUpload(opts?: { conn?: Partial<MmtConnection>; client?: Partial<MmtClient>; facts?: WorkoutFacts | null }) {
+  function setupUpload(opts?: { conn?: Partial<MmtConnection>; client?: Partial<MmtClient>; facts?: WorkoutFacts | null; neighbours?: WorkoutFacts[] }) {
     let now = END_MS + 60_000;
     const encrypted = `enc:u1:${JSON.stringify({ accessToken: 'acc-live', refreshToken: 'ref-live', expiresAtMs: now + 3_600_000 })}`;
     const store = makeMemoryMmtStore({
@@ -405,21 +410,26 @@ describe('Map My Tracks workout upload relay', () => {
       client,
       clientId: 'cid',
       clientSecret: async () => 'csec',
-      lookup: { find: vi.fn(async () => (defaultFacts ? { docId: 'd1', target: defaultFacts } : null)) },
+      lookup: { find: vi.fn(async () => (defaultFacts ? { docId: 'd1', target: defaultFacts, neighbours: opts?.neighbours ?? [] } : null)) },
       now: () => now,
       sleep: async () => undefined,
     };
     return { deps, store, client, setNow: (t: number) => { now = t; } };
   }
 
-  it('skips workouts sourced from Map My Tracks bundles and respects manual/auto rules', () => {
+  it('skips workouts sourced from Map My Tracks bundles or overlapping copies and respects manual/auto rules', () => {
     const conn = { connectedAt: END_MS - 10_000 };
     expect(decideMmt(makeFacts({ bid: 'com.mapmytracks.outfront' }), conn, DEFAULT_SEND, { manual: true, now: END_MS + 1000 })).toEqual({ send: false, why: 'mmt_origin' });
+    expect(decideMmt(makeFacts(), conn, DEFAULT_SEND, {
+      manual: false,
+      now: END_MS + 1000,
+      neighbours: [makeFacts({ id: 'MMT-COPY', bid: 'com.mapmytracks.outfront' })],
+    })).toEqual({ send: false, why: 'overlaps_mmt_copy' });
     expect(decideMmt(makeFacts({ e: END_MS - 20_000 }), conn, DEFAULT_SEND, { manual: false, now: END_MS + 1000 })).toEqual({ send: false, why: 'before_connect' });
     expect(decideMmt(makeFacts({ e: END_MS - 20_000 }), conn, DEFAULT_SEND, { manual: true, now: END_MS + 1000 })).toEqual({ send: true, indoor: false });
   });
 
-  it('serializes single-use refresh under lease, retries 401 once, maps 403 param->failed vs auth->reconnect, and never auto-resends delivery_unknown', async () => {
+  it('serializes single-use refresh under lease, retries 401 once, maps 403 param->failed vs auth->reconnect, and handles gone/reconnect states', async () => {
     const fitGzip = makeFitGzip();
     const expiredTokens = `enc:u1:${JSON.stringify({ accessToken: 'acc-old', refreshToken: 'ref-old', expiresAtMs: START_MS })}`;
     const refreshMock = vi.fn(async () => ({ accessToken: 'acc-fresh', refreshToken: 'ref-fresh', expiresAtMs: END_MS + 3_600_000 }));
@@ -452,6 +462,9 @@ describe('Map My Tracks workout upload relay', () => {
     expect(await relayMmtUpload(authErr.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'reconnect' });
     expect(await authErr.store.get('u1')).toMatchObject({ status: 'reconnect', errorCode: 'forbidden' });
 
+    const overlapCtx = setupUpload({ neighbours: [makeFacts({ id: 'MMT-DUP', bid: 'uk.co.tinderhouse.mmt' })] });
+    expect(await relayMmtUpload(overlapCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'skipped', why: 'overlaps_mmt_copy' });
+
     const unk = setupUpload({ client: { uploadActivity: vi.fn(async () => { throw new MmtError('unavailable', 'http_500', 500); }) } });
     expect(await relayMmtUpload(unk.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'sent', state: 'delivery_unknown' });
     expect(await relayMmtUpload(unk.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'already', state: 'delivery_unknown' });
@@ -460,5 +473,9 @@ describe('Map My Tracks workout upload relay', () => {
     vi.spyOn(goneCtx.store, 'claimRefresh').mockResolvedValueOnce({ state: 'gone' });
     expect(await relayMmtUpload(goneCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'disconnected' });
     expect(await goneCtx.store.get('u1')).toMatchObject({ status: 'ok' });
+
+    const reconnectCtx = setupUpload({ conn: { tokens: expiredTokens } });
+    vi.spyOn(reconnectCtx.store, 'claimRefresh').mockResolvedValueOnce({ state: 'reconnect' });
+    expect(await relayMmtUpload(reconnectCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'reconnect' });
   });
 });

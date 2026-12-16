@@ -27,6 +27,7 @@ export type SkipWhy =
   | 'too_old'
   | 'strava_origin'
   | 'mmt_origin'
+  | 'overlaps_mmt_copy'
   | 'manual_entry'
   | 'unknown_source'
   | 'unsupported_type'
@@ -34,13 +35,26 @@ export type SkipWhy =
 
 export type MmtDecision = { send: true; indoor: boolean } | { send: false; why: Exclude<SkipWhy, 'unsupported_type' | 'file_rejected'> };
 
+const OVERLAP = 0.5;
+const isMmtOrigin = (bid: string | null | undefined) => {
+  const b = (bid ?? '').toLowerCase();
+  return b.includes('mapmytracks') || b.includes('tinderhouse');
+};
+const overlaps = (a: WorkoutFacts, b: WorkoutFacts) => {
+  const shortest = Math.min(a.e - a.s, b.e - b.s);
+  return shortest > 0 && Math.min(a.e, b.e) - Math.max(a.s, b.s) > OVERLAP * shortest;
+};
 const truthy = (v: unknown) => v === true || v === 1 || v === '1' || v === 'true';
 
-export function decideMmt(target: WorkoutFacts, conn: Pick<MmtConnection, 'connectedAt'>, send: SendSettings, by: { manual: boolean; now: number }): MmtDecision {
+export function decideMmt(
+  target: WorkoutFacts,
+  conn: Pick<MmtConnection, 'connectedAt'>,
+  send: SendSettings,
+  by: { manual: boolean; now: number; neighbours?: WorkoutFacts[] },
+): MmtDecision {
   const source = classifySource(target.bid, target.metadata);
   if (source === 'stravaOrigin') return { send: false, why: 'strava_origin' };
-  const bid = (target.bid ?? '').toLowerCase();
-  if (bid.includes('mapmytracks') || bid.includes('tinderhouse')) return { send: false, why: 'mmt_origin' };
+  if (isMmtOrigin(target.bid)) return { send: false, why: 'mmt_origin' };
   if (source === 'manualEntry') return { send: false, why: 'manual_entry' };
   if (by.manual) {
     if (target.e <= by.now - RECENT_DAYS * DAY) return { send: false, why: 'too_old' };
@@ -49,6 +63,9 @@ export function decideMmt(target: WorkoutFacts, conn: Pick<MmtConnection, 'conne
     if (send.mode === 'types' && !send.types.includes(target.actName)) return { send: false, why: 'type_not_selected' };
   }
   if (source === 'unknown') return { send: false, why: 'unknown_source' };
+  if (by.neighbours?.some((n) => isMmtOrigin(n.bid) && overlaps(target, n))) {
+    return { send: false, why: 'overlaps_mmt_copy' };
+  }
   return { send: true, indoor: truthy(target.metadata.HKIndoorWorkout) };
 }
 
@@ -97,7 +114,7 @@ export async function relayMmtUpload(deps: MmtUploadDeps, uid: string, value: un
   const found = await deps.lookup.find(uid, req.workoutId, req.startHint);
   if (!found) return { result: 'retry', why: 'not_synced_yet', afterMs: 5 * 60_000 };
   const target = found.target;
-  const decision = decideMmt(target, conn, conn.send ?? DEFAULT_SEND, { manual: req.manual, now: deps.now() });
+  const decision = decideMmt(target, conn, conn.send ?? DEFAULT_SEND, { manual: req.manual, now: deps.now(), neighbours: found.neighbours });
   if (!decision.send) {
     log.info('mmt upload skipped', { uid, why: decision.why });
     return { result: 'skipped', why: decision.why };
@@ -218,6 +235,7 @@ async function refreshSerialized(
   for (let attempt = 0; attempt < 10; attempt++) {
     const claim = await deps.store.claimRefresh(guard, currentCiphertext, deps.now(), REFRESH_LEASE_MS);
     if (claim.state === 'gone') throw new ConnectionGoneError();
+    if (claim.state === 'reconnect') throw new MmtError('unauthorized', 'already_reconnect');
     if (claim.state === 'refreshed') {
       const tokens = JSON.parse(await deps.crypter.decrypt(uid, claim.tokens)) as MmtTokenSet;
       if (deps.now() < tokens.expiresAtMs - REFRESH_MARGIN_MS) {
@@ -246,6 +264,17 @@ async function refreshSerialized(
           const latest = await deps.store.current(uid).catch(() => null);
           if (!latest || latest.conn.status === 'disconnecting' || latest.guard.connVersion !== guard.connVersion) {
             throw new ConnectionGoneError();
+          }
+          if (latest.conn.status === 'reconnect') {
+            throw new MmtError('unauthorized', 'already_reconnect');
+          }
+          if (latest.conn.tokens && latest.conn.tokens !== currentCiphertext) {
+            const latestTokens = JSON.parse(await deps.crypter.decrypt(uid, latest.conn.tokens)) as MmtTokenSet;
+            if (deps.now() < latestTokens.expiresAtMs - REFRESH_MARGIN_MS) {
+              return { encrypted: latest.conn.tokens, tokens: latestTokens };
+            }
+            currentCiphertext = latest.conn.tokens;
+            continue;
           }
         }
         return { encrypted, tokens: next };

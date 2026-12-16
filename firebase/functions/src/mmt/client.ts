@@ -305,8 +305,14 @@ export function createMmtClient(fetchImpl: typeof fetch = fetch, defaultNow: () 
       }
       if (res.status === 401) throw new MmtError('unauthorized', 'http_401', 401);
       if (res.status === 403) {
-        // Map My Tracks v3 returns HTTP 403 for parameter/file errors ({"function":"uploadActivity","error":"INVALID_PARAMENTER",...})
         const errCode = typeof json?.error === 'string' ? json.error.trim() : '';
+        if (/^(INVALID_TOKEN|UNAUTHORIZED|EXPIRED_TOKEN)/i.test(errCode)) {
+          throw new MmtError('unauthorized', errCode, 403);
+        }
+        if (/^(FORBIDDEN|ACCESS_DENIED|REVOKED)/i.test(errCode)) {
+          throw new MmtError('forbidden', errCode, 403);
+        }
+        // Map My Tracks v3 returns HTTP 403 for parameter/file errors ({"function":"uploadActivity","error":"INVALID_PARAMENTER",...})
         const isUploadValidation = json?.function === 'uploadActivity' || /^(INVALID_|FILE_|UNSUPPORTED_|MISSING_)/i.test(errCode);
         if (isUploadValidation) {
           throw new MmtError('rejected', errCode || 'upload_403', 403);

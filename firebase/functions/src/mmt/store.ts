@@ -51,6 +51,7 @@ export interface MmtDelivery {
 export type ClaimRefreshResult =
   | { state: 'claimed' }
   | { state: 'refreshed'; tokens: string }
+  | { state: 'reconnect' }
   | { state: 'busy' }
   | { state: 'gone' };
 
@@ -140,6 +141,9 @@ export function createFirestoreMmtStore(db: Firestore): MmtStore {
         if (cur.connVersion !== guard.connVersion || cur.status === 'disconnecting' || !cur.tokens) {
           return { state: 'gone' as const };
         }
+        if (cur.status === 'reconnect') {
+          return { state: 'reconnect' as const };
+        }
         if (cur.tokens !== expectedTokens) {
           return { state: 'refreshed' as const, tokens: cur.tokens };
         }
@@ -170,7 +174,7 @@ export function createFirestoreMmtStore(db: Firestore): MmtStore {
         if (!snap.exists) return null;
         const cur = snap.data() as MmtConnection;
         const connVersion = cur.connVersion + 1;
-        tx.update(ref, { status: 'disconnecting', connVersion, updatedAt: now });
+        tx.update(ref, { status: 'disconnecting', tokens: null, refreshLeaseUntil: 0, connVersion, updatedAt: now });
         return { connVersion, tokens: cur.tokens };
       });
     },

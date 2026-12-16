@@ -39,7 +39,7 @@ struct MapMyTracksSheet: View {
                         }
                         .accessibilityIdentifier("mmtSendMode")
                         if mmt.send.mode == "types" {
-                            ForEach(["Cycling", "Running", "Walking", "Hiking", "Swimming", "Rowing", "Strength Training"], id: \.self) { sport in
+                            ForEach(["Cycling", "Running", "Walking", "Hiking", "Swimming", "Rowing", "Traditional Strength Training", "Functional Strength Training"], id: \.self) { sport in
                                 Toggle(sport, isOn: Binding(
                                     get: { mmt.send.types.contains(sport) },
                                     set: { on in
@@ -65,7 +65,15 @@ struct MapMyTracksSheet: View {
                             .disabled(model.busy)
                             .accessibilityIdentifier("mmtDisconnect")
                     } footer: {
-                        Text(Copy.MapMyTracks.official)
+                        VStack(alignment: .leading, spacing: 6) {
+                            if let error, !showConnect {
+                                Text(error)
+                                    .captionText()
+                                    .foregroundStyle(.red)
+                                    .accessibilityIdentifier("mmtError")
+                            }
+                            Text(Copy.MapMyTracks.official)
+                        }
                     }
                 }
             }
