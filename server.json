@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.vasylyk8/krok",
+  "title": "KROK — Apple Health & Training MCP",
+  "description": "Read-only Apple Health and training analytics for AI assistants. EU-hosted, OAuth 2.0.",
+  "version": "1.0.0",
+  "websiteUrl": "https://krok-1d60a.web.app/setup",
+  "repository": {
+    "url": "https://github.com/vasylyk8/Health-Sync",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://krok-1d60a.web.app/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "1024x1024"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://krok-1d60a.firebaseapp.com/mcp"
+    }
+  ]
+}

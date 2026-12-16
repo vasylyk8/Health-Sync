@@ -113,3 +113,11 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Review and approve the draft Nolio wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish the policy.
 - [ ] On a real iPhone (TestFlight, with your test account in `NOLIO_TESTERS`): open **Connections → Nolio → Connect Nolio**, verify both `real:read` and `real:write` scopes, complete a workout, confirm the FIT workout imports into Nolio without duplicates, and confirm disconnect revokes access.
 - [ ] Switch `NOLIO_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
+## MCP registries (PR #278, not submitted)
+- [ ] **Only when you decide to publish:** review [`docs/submission/MCP_REGISTRIES_DRAFT.md`](../submission/MCP_REGISTRIES_DRAFT.md) and root [`server.json`](../../server.json) (`io.github.vasylyk8/krok`).
+- [ ] **Official MCP Registry:** install `mcp-publisher` (`brew install mcp-publisher`), run `mcp-publisher validate`, `mcp-publisher login github`, and `mcp-publisher publish` from the repo root, then verify via `curl -s "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.vasylyk8/krok&version=latest"`.
+- [ ] **Glama:** wait ~1 hour after Official MCP Registry publication for Glama's automatic import of `https://krok-1d60a.firebaseapp.com/mcp`, then sign in to Glama with GitHub and claim ownership (root [`glama.json`](../../glama.json) is already in place). Decide separately whether to allowlist Glama's OAuth callback URL in `firebase/functions/src/auth/oauth.ts` if you want Glama's hourly health check to authenticate as a test user.
+- [ ] **PulseMCP:** confirm automatic indexing at `https://www.pulsemcp.com/servers?q=krok` once Official MCP Registry is live (manual submissions at `pulsemcp.com/submit` have been paused since Sep 2026).
+- [ ] **Smithery:** skipped (MCP Proxy, API, CLI, and accounts shut down 31 Oct 2026 per `smithery.ai/future`; no self-serve submission).
+
