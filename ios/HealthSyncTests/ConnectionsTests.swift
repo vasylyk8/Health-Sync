@@ -49,6 +49,9 @@ final class ConnectionsTests: XCTestCase {
     }
 
     /// Every AI and every built service has its logo in the app; services not built yet keep the letter.
+    /// Built services that keep the letter until their brand's logo rules are checked (docs/integrations/LAUNCH_CHECKLIST.md).
+    private let logoAwaitingBrandCheck: Set<String> = ["google_health"]
+
     func testLogos() {
         for p in AIProvider.all {
             guard case .logo(let asset) = p.tile else { return XCTFail("\(p.id) has no logo tile") }
@@ -60,7 +63,11 @@ final class ConnectionsTests: XCTestCase {
                 XCTAssertNotNil(s.sheet, "\(s.id): only built services show a logo")
                 XCTAssertNotNil(UIImage(named: asset), asset)
             case .letter:
-                XCTAssertNil(s.sheet, "\(s.id) is built and needs a logo")
+                if logoAwaitingBrandCheck.contains(s.id) {
+                    XCTAssertNotNil(s.sheet, "\(s.id): only built services wait for a logo")
+                } else {
+                    XCTAssertNil(s.sheet, "\(s.id) is built and needs a logo")
+                }
             case .health:
                 XCTFail("\(s.id)")
             }

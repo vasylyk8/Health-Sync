@@ -57,6 +57,6 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `GOOGLE_HEALTH_CLIENT_ID` and `GOOGLE_HEALTH_CLIENT_SECRET`; re-run the **deploy** workflow once.
 - [ ] Ask a session to add your tester label to `GOOGLE_HEALTH_TESTERS`, then on your iPhone (TestFlight): **Connections → Google Health → Connect Google Health**, approve at Google, and check that workouts, sleep, resting heart rate, HRV, SpO2, weight and steps arrive (a session checks the server side, including the filter syntax and page sizes on live data). Untick one box once to check the "only some of your data" line. Disconnect and check everything is gone.
 - [ ] **Blocking: submit KROK for Google's OAuth verification** (only when you name it): the review must accept that KROK passes the user's Google Health data to the AI assistant the user connects (Limited Use, "user-facing features"). Keep `GOOGLE_HEALTH_ENABLED` off until it passes.
-- [ ] Optional: add the Google Health logo to the Connections row after checking Google's brand rules (the row shows a "G" until then).
+- [ ] Optional: add the Google Health logo to the Connections row after checking Google's brand rules (the row shows a "G" until then; when the logo is added, take `google_health` out of `logoAwaitingBrandCheck` in `ios/HealthSyncTests/ConnectionsTests.swift`).
 - [ ] Switch `GOOGLE_HEALTH_ENABLED=true` in `scripts/tasks/deploy.sh` only after verification has passed.
 
