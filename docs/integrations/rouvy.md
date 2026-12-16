@@ -3,7 +3,7 @@
 # ROUVY
 
 - **Direction:** In
-- **Status:** Blocked: private commercial partner API with no public docs; awaiting ROUVY reply (16 Dec 2026)
+- **Status:** Applied: awaiting ROUVY reply (blocked: private commercial partner API, no public docs — 16 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #17: ask for partner API access; Step 3 (build once approved) #13
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.14
 
