@@ -25,7 +25,7 @@ Do these first, in this order (owner, 15 Dec 2026). Claude and Gemini sessions r
    - "can't see open pull requests": say so and ask the owner before starting.
 3. **Is someone already on it?** The check above counts an open PR whose title starts with the part's §2 name. Also look at the open PRs yourself (`gh api "repos/vasylyk8/Health-Sync/pulls?state=open&per_page=100"`): if one already covers this part under another title, skip it, tell the owner in one line which PR has it, and offer the next ▶️ part.
 4. **Claim it first.** Your very first change is your own draft PR for the part: commit a stub `docs/integrations/plans/<slug>.md` (title and "plan in progress"), push it and open it as a draft titled with the part's name exactly as in §2, then a colon (for example "Polar: read sessions and sleep"). That title is how other sessions see the part is taken. Everything below happens in that PR.
-5. **A clash that shows up mid-build** (another part's PR changes the same core area): the part whose draft PR was opened later waits for the other to merge, then updates from `main` and continues. Tell the owner in one line.
+5. **A clash that shows up mid-build** (another part's PR changes the same core area): the part whose draft PR was opened later waits for the other to merge, then updates from `main` and continues. Otherwise don't update from `main` just to keep current: only on a real conflict, or when you need code that merged since (each update restarts about 40 minutes of Mac checks). Tell the owner in one line.
 6. **The plan fixes its own row.** If the plan finds the part's "Needs first" or "Touches" in §2 is wrong, correct it in this PR.
 
 ### Is it this item's turn?
@@ -86,6 +86,7 @@ Some sessions can't see the KROK mockups canvas, the owner's private research re
 - Can't see open pull requests: say so and ask the owner before starting (step 0).
 - **Never start a part that needs a new screen design** (a new screen, layout or flow beyond a row on the approved Connections pattern): stop and tell the owner in one line. Without the canvas you can't check it against the approved mockups.
 - Leave the PR as a draft when the code is done. **A Claude session runs the quick build** (and screenshots) before the PR is marked ready: tell the owner in one line and give the exact line to paste into a Claude chat: "Read AGENTS.md, then docs/integrations/BUILD_PROMPT.md and finish <part> (PR <number>): quick build, then mark it ready."
+- **Once checks are green, merge at once** (merge commit) unless an owner OK is still missing. Don't update from `main` while you wait: only on a real conflict (step 0 item 5). Polar sat green for 4 hours on 15 Dec 2026 while three updates from `main` each restarted the Mac checks.
 - Everything else in this file and `AGENTS.md` applies as written.
 
 ## Rules
