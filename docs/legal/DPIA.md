@@ -128,6 +128,12 @@
 - **Risk: duplicate uploads.** Mitigation: atomic delivery claim per workout, Train xHale server-side identical-file duplicate detection (`HTTP 200`), and `delivery_unknown` is never automatically re-sent.
 - **Open:** owner approval of Privacy Policy and DPIA wording, Train xHale OAuth client credentials (`support@trainxhale.com`), and branding review before turning `XHALE_ENABLED` on.
 
+### Map My Tracks push connection (draft — awaiting owner approval before launch)
+- **What:** Send-only OAuth 2.0 (API v3) private FIT upload (`POST /api3/uploadActivity`, `status=private`) of completed Apple Health workouts to the user's Map My Tracks account (**Tinderhouse Ltd**, Canterbury, England & Wales, United Kingdom — covered by the EU–UK adequacy decision under GDPR Art. 45). KROK never reads Map My Tracks data or shares it with AI assistants.
+- **Risk: holding single-use refresh tokens (`zero grace`).** Mitigation: dedicated Cloud KMS key (`mmt-token`, purpose `krok-mmt`, bound to `uid`), isolated push service account (`krok-mmt-push`) as the only identity that can decrypt tokens (granted `CryptoKeyEncrypterDecrypter` to re-encrypt rotated tokens while the shared runtime is encrypt-only), OAuth client secret in Secret Manager (`mmt-client-secret`), 90 s Firestore transaction refresh lock (`refreshLeaseUntil`) plus fenced compare-and-set updates preventing concurrent double-refresh invalidation, and automatic revocation on disconnect or account deletion (`beforeDelete` + `mmtRevokeTask`).
+- **Risk: duplicate uploads without a remote listing API.** Mitigation: per-workout atomic delivery claims (`users/{uid}/mmtDeliveries/{workoutId}`), skipping workouts sourced from `mapmytracks`/`tinderhouse` bundles, handling server duplicate responses, and never auto-resending `delivery_unknown`.
+- **Open:** owner request for API v3 credentials (`support@mapmytracks.com`), live OAuth `redirect_uri` vs `redirect_url` check, branding review, `NSHealthShareUsageDescription` release prompt update, and approval of draft Privacy Policy and DPIA wording before turning `MMT_ENABLED` on.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

@@ -137,3 +137,14 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] **Optional brand asset check:** add `Logo-garmin.imageset` after checking Garmin's trademark guidelines and remove `"garmin"` from `logoAwaitingBrandCheck` in `ios/HealthSyncTests/ConnectionsTests.swift`.
 - [ ] **On a real iPhone (TestFlight, with your test account in `GARMIN_EXPORT_TESTERS`):** request/download an export from `garmin.com/account/datamanagement`, open **Connections → Garmin Connect → Import Garmin export ZIP**, verify workout/day counts + excluded-file skipping + re-import replacement + **Remove Garmin data** immediate purge.
 - [ ] **Switch `GARMIN_EXPORT_ENABLED=true`** in `scripts/tasks/deploy.sh` when ready to offer export-ZIP import to all users (live Garmin Health/Activity API still waits on partner approval in `docs/integrations/garmin.md`).
+
+## Map My Tracks (PR #282, flag `MMT_ENABLED=false`)
+- [ ] Request API v3 OAuth 2.0 client credentials from Tinderhouse Ltd (`support@mapmytracks.com` or `mapmytracks.com/contact`, draft message in `docs/integrations/APPLICATIONS.md` §18.11) with redirect URI `https://krok-1d60a.web.app/connect/mapmytracks/callback`. Keep `MMT_ENABLED=false` until approved.
+- [ ] Confirm on Map My Tracks' live OAuth endpoint whether `/api3/oauth/authorize` expects `redirect_uri` or `redirect_url` once credentials arrive.
+- [ ] Verify KROK's Map My Tracks icon asset (`Logo-map_my_tracks.imageset`) and the `"Compatible with Map My Tracks."` wording against Map My Tracks' brand rules before enabling publicly.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `MMT_CLIENT_ID` and `MMT_CLIENT_SECRET`.
+- [ ] Re-run the **deploy** workflow once so the server provisions `mmt-token` KMS key, `krok-mmt-push` SA, and `mmt-client-secret`.
+- [ ] Review and approve the draft Map My Tracks wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish the policy.
+- [ ] Update `NSHealthShareUsageDescription` in `ios/project.yml` to name Map My Tracks (shared checklist §3) when preparing the release build before enabling `MMT_ENABLED=true`.
+- [ ] On a real iPhone (TestFlight, with your test account in `MMT_TESTERS`): open **Connections → Map My Tracks → Connect Map My Tracks**, sign in, complete a workout, confirm the private FIT workout appears on Map My Tracks without duplicates across token refresh, and confirm disconnect revokes access.
+- [ ] Switch `MMT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.

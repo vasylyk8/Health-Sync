@@ -190,6 +190,10 @@ struct PushDestination: Sendable {
     static func xhale(_ backend: Backend) -> PushDestination {
         PushDestination(key: "xhale", asksNewTypes: false) { try await backend.xhaleUpload(workoutId: $0, connVersion: $1, startHint: $2, fitGzip: $3, manual: $4, again: $5) }
     }
+
+    static func mmt(_ backend: Backend) -> PushDestination {
+        PushDestination(key: "mmt", asksNewTypes: false) { try await backend.mmtUpload(workoutId: $0, connVersion: $1, startHint: $2, fitGzip: $3, manual: $4, again: $5) }
+    }
 }
 
 /// Persisted state of the push. Kept on the phone only, excluded from backups.
