@@ -54,4 +54,10 @@ for (const [uid, e] of first) {
   buckets[b][e.answer === "yes" ? 0 : 1]++;
 }
 table("First answer, by time since sign-up", Object.entries(buckets).map(([k, r]) => [k.padEnd(12), String(r[0]).padStart(3), String(r[1]).padStart(3)]), ["after       ", "yes", "not"]);
+const vt = new Map();
+for (const [uid, e] of first) {
+  const h = (e.at - since(byId.get(uid).get("analytics"))) / H; const k = (e.appVersion ?? "?") + (h < 1 ? "  new (answered within 1h of sign-up)" : "  later");
+  const r = vt.get(k) ?? [0, 0]; r[e.answer === "yes" ? 0 : 1]++; vt.set(k, r);
+}
+table("First answer by app version and timing", [...vt].sort().map(([k, r]) => [k.padEnd(42), String(r[0]).padStart(3), String(r[1]).padStart(3)]), ["version / timing                          ", "yes", "not"]);
 '
