@@ -285,6 +285,10 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("setIntervalsSettings", ["mode": settings.mode, "types": settings.types])
     }
 
+    func setIntervalsWellness(_ settings: IntervalsStatus.WellnessSettings) async throws {
+        _ = try await call("setIntervalsWellness", ["restingHr": settings.restingHr, "hrv": settings.hrv, "spo2": settings.spo2])
+    }
+
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {
         guard let data else { throw BackendError.badResponse }
         return try JSONDecoder().decode(FinalSurgeStatus.self, from: JSONSerialization.data(withJSONObject: data))

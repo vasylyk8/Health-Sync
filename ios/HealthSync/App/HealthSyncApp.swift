@@ -30,6 +30,13 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-strava") { fake.strava = .notConnected }
             if uiTesting && args.contains("-intervals") { fake.intervals = .notConnected }
             if uiTesting && args.contains("-intervalsConnected") { fake.intervals = FakeBackend.intervalsConnected }
+            if uiTesting && args.contains("-intervalsWellness") {
+                var s = FakeBackend.intervalsConnected
+                s.wellnessOffered = true
+                s.canSendWellness = true
+                s.wellness = .defaults
+                fake.intervals = s
+            }
             if uiTesting && args.contains("-lyfta") { fake.lyfta = .notConnected }
             if uiTesting && args.contains("-lyftaConnected") { fake.lyfta = FakeBackend.lyftaConnected }
             if uiTesting && args.contains("-intervalsSendOff") {

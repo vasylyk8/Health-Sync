@@ -235,6 +235,12 @@ enum Copy {
         /// Shown when the person unticked one half on Intervals.icu's page.
         static let sendOff = "Sending is off: you didn’t allow it on Intervals.icu."
         static let planOff = "Your plan isn’t read: you didn’t allow it on Intervals.icu."
+        static let wellnessTitle = "Daily wellness"
+        static let wellnessOff = "Daily wellness is off: you didn’t allow wellness access on Intervals.icu."
+        static let wellnessRestingHr = "Resting heart rate"
+        static let wellnessHrv = "HRV (SDNN)"
+        static let wellnessSpo2 = "Blood oxygen (SpO2)"
+        static let wellnessFooter = "Sent once a day from Apple Health to Intervals.icu. All metrics start off until you turn them on."
         static let skipLine = "Workouts Intervals.icu already has (from your watch, Strava or another app) are skipped."
         static let alreadyThere = "Already on Intervals.icu"
         static let skipped = "Skipped"

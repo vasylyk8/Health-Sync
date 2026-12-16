@@ -11,6 +11,8 @@ struct IntervalsSheet: View {
     @State private var confirmDisconnect = false
     /// Unsaved "Automatically sync" choice (nil: nothing changed yet).
     @State private var draft: IntervalsStatus.SendSettings?
+    /// Unsaved "Daily wellness" choice (nil: nothing changed yet).
+    @State private var wellnessDraft: IntervalsStatus.WellnessSettings?
     @State private var confirmDiscard = false
     @State private var saving = false
     private static let ok = Color.green
@@ -18,7 +20,10 @@ struct IntervalsSheet: View {
     private var icu: IntervalsStatus { model.intervals ?? .notConnected }
     private var showConnect: Bool { !icu.connected || icu.needsReconnect }
     private var settings: IntervalsStatus.SendSettings { draft ?? model.intervalsSend }
-    private var changed: Bool { icu.connected && draft != nil && draft != model.intervalsSend }
+    private var wellnessSettings: IntervalsStatus.WellnessSettings { wellnessDraft ?? model.intervalsWellness }
+    private var changed: Bool {
+        icu.connected && ((draft != nil && draft != model.intervalsSend) || (wellnessDraft != nil && wellnessDraft != model.intervalsWellness))
+    }
     /// The person's own workout types, plus chosen ones Apple Health no longer has.
     private var types: [String] { model.stravaUserTypes + settings.types.filter { !model.stravaUserTypes.contains($0) }.sorted() }
 
@@ -28,13 +33,27 @@ struct IntervalsSheet: View {
         draft = next == model.intervalsSend ? nil : next
     }
 
+    private func editWellness(_ change: (inout IntervalsStatus.WellnessSettings) -> Void) {
+        var next = wellnessSettings
+        change(&next)
+        wellnessDraft = next == model.intervalsWellness ? nil : next
+    }
+
     private func save() {
-        guard let next = draft else { return dismiss() }
+        guard changed else { return dismiss() }
+        let nextSend = draft
+        let nextWellness = wellnessDraft
         saving = true
         Task {
-            let ok = await model.setIntervalsSend(next)
+            var ok = true
+            if let nextSend { ok = await model.setIntervalsSend(nextSend) && ok }
+            if ok, let nextWellness { ok = await model.setIntervalsWellness(nextWellness) && ok }
             saving = false
-            if ok { draft = nil; dismiss() }
+            if ok {
+                draft = nil
+                wellnessDraft = nil
+                dismiss()
+            }
         }
     }
 
@@ -68,6 +87,13 @@ struct IntervalsSheet: View {
                         }
                     } else {
                         sendOffSection
+                    }
+                    if icu.offersWellness {
+                        if icu.sendsWellness {
+                            wellnessSection
+                        } else {
+                            wellnessOffSection
+                        }
                     }
                 }
                 if icu.connected {
@@ -109,7 +135,7 @@ struct IntervalsSheet: View {
             }
         }
         .confirmationDialog(Copy.Strava.discardTitle, isPresented: $confirmDiscard, titleVisibility: .visible) {
-            Button(Copy.Strava.discard, role: .destructive) { draft = nil; dismiss() }
+            Button(Copy.Strava.discard, role: .destructive) { draft = nil; wellnessDraft = nil; dismiss() }
             Button(Copy.Strava.keepEditing, role: .cancel) {}
         }
         // Errors show inside this sheet (the app-wide alert sits underneath it).
@@ -268,6 +294,34 @@ struct IntervalsSheet: View {
             connectButton
         } header: {
             Text(Copy.Strava.sendTitle)
+        }
+    }
+
+    private var wellnessSection: some View {
+        Section {
+            Toggle(Copy.Intervals.wellnessRestingHr, isOn: Binding(get: { wellnessSettings.restingHr }, set: { on in editWellness { $0.restingHr = on } }))
+                .smallText()
+                .accessibilityIdentifier("intervalsWellnessRestingHr")
+            Toggle(Copy.Intervals.wellnessHrv, isOn: Binding(get: { wellnessSettings.hrv }, set: { on in editWellness { $0.hrv = on } }))
+                .smallText()
+                .accessibilityIdentifier("intervalsWellnessHrv")
+            Toggle(Copy.Intervals.wellnessSpo2, isOn: Binding(get: { wellnessSettings.spo2 }, set: { on in editWellness { $0.spo2 = on } }))
+                .smallText()
+                .accessibilityIdentifier("intervalsWellnessSpo2")
+        } header: {
+            Text(Copy.Intervals.wellnessTitle)
+        } footer: {
+            Text(Copy.Intervals.wellnessFooter)
+        }
+    }
+
+    private var wellnessOffSection: some View {
+        Section {
+            Text(Copy.Intervals.wellnessOff).smallText().foregroundStyle(Theme.muted).plainFormRow()
+                .accessibilityIdentifier("intervalsWellnessOff")
+            connectButton
+        } header: {
+            Text(Copy.Intervals.wellnessTitle)
         }
     }
 }

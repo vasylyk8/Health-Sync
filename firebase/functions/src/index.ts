@@ -42,9 +42,12 @@ import { connectFinalSurge as connectFS, disconnectFinalSurge as disconnectFS, f
 import { syncUser } from './finalsurge/sync.js';
 import { IntervalsClient } from './intervals/client.js';
 import { FirestoreIntervalsStore } from './intervals/store.js';
-import { disconnectIntervals as disconnectICU, intervalsBeforeDelete, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, setIntervalsSettings as setICUSettings, startIntervalsConnect as startICU } from './intervals/connect.js';
+import { disconnectIntervals as disconnectICU, intervalsBeforeDelete, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, setIntervalsSettings as setICUSettings, setIntervalsWellness as setICUWellness, startIntervalsConnect as startICU } from './intervals/connect.js';
 import { relayIntervalsUpload } from './intervals/upload.js';
+import { syncIntervalsWellness, type DailyMetricRow } from './intervals/wellness.js';
 import { revokeIntervalsToken, revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
+import { dailyMaps } from './query/health.js';
+import { withDuck } from './query/duck.js';
 import { PolarClient } from './polar/client.js';
 import { FirestorePolarStore } from './polar/store.js';
 import { disconnectPolar as disconnectPL, handlePolarWebhook, polarCallback as handlePolarCallback, polarConnectResult as plConnectResult, polarOfferedTo, polarStatus, startPolarConnect as startPL } from './polar/connect.js';
@@ -114,6 +117,10 @@ const INTERVALS_SA = defineString('INTERVALS_SA');
 const INTERVALS_CLIENT_ID = defineString('INTERVALS_CLIENT_ID', { default: '' });
 const INTERVALS_REDIRECT_URI = defineString('INTERVALS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/intervals/callback' });
 const intervalsOffered = (uid: string) => intervalsOfferedTo(uid, INTERVALS_ENABLED.value(), INTERVALS_TESTERS.value());
+/** Daily wellness export to coach platforms (docs/integrations/plans/wellness-to-coach-platforms.md). Off by default. */
+const WELLNESS_EXPORT_ENABLED = defineBoolean('WELLNESS_EXPORT_ENABLED', { default: false });
+const WELLNESS_EXPORT_TESTERS = defineString('WELLNESS_EXPORT_TESTERS', { default: '' });
+const wellnessExportOffered = (uid: string) => intervalsOfferedTo(uid, WELLNESS_EXPORT_ENABLED.value(), WELLNESS_EXPORT_TESTERS.value());
 /**
  * Polar AccessLink data-in (docs/integrations/plans/polar.md), both v4 (Full history) and v3 (Live sync).
  * Off for everyone until POLAR_ENABLED; listed test accounts see it before. POLAR_KMS_KEY encrypts tokens;
@@ -507,7 +514,7 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
-    intervalsStatus(icuStore(), uid, intervalsOffered(uid)),
+    intervalsStatus(icuStore(), uid, intervalsOffered(uid), wellnessExportOffered(uid)),
     polarStatus(polarStore(), uid, polarOffered(uid)),
     concept2Status(c2Store(), uid, concept2Offered(uid)),
     lyftaStatus(lyftaStore(), uid, lyftaOffered(uid)),
@@ -623,14 +630,19 @@ export const finalSurgeSchedule = onSchedule({ schedule: '41 */3 * * *', timeZon
 export const startIntervalsConnect = onCall(callableOpts, wrap((req) => {
   const uid = uidOf(req);
   return startICU({ store: icuStore(), config: { clientId: INTERVALS_CLIENT_ID.value(), clientSecret: '', redirectUri: INTERVALS_REDIRECT_URI.value() }, hit: (k, l, w) => deps().tokens.hit(k, l, w) },
-    uid, intervalsOffered(uid));
+    uid, intervalsOffered(uid), wellnessExportOffered(uid));
 }));
 
-export const intervalsConnectResult = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return icuConnectResult(icuStore(), uid, req.data, intervalsOffered(uid)); }));
+export const intervalsConnectResult = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return icuConnectResult(icuStore(), uid, req.data, intervalsOffered(uid), wellnessExportOffered(uid)); }));
 
 export const disconnectIntervals = onCall(callableOpts, wrap((req) => disconnectICU({ store: icuStore(), enqueueRevoke: (u) => enqueueIntervals(u) }, uidOf(req))));
 
 export const setIntervalsSettings = onCall(callableOpts, wrap((req) => setICUSettings(icuStore(), uidOf(req), req.data)));
+
+export const setIntervalsWellness = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return setICUWellness({ store: icuStore(), enqueueSync: (u) => enqueueIntervals(u) }, uid, req.data, wellnessExportOffered(uid));
+}));
 
 /** Sends one workout (a FIT file the phone built) to the person's Intervals.icu. Runs as the only identity that can decrypt its token. */
 export const intervalsUpload = onCall({ ...callableOpts, serviceAccount: INTERVALS_SA, memory: '1GiB', timeoutSeconds: 60, maxInstances: 10 }, wrap(async (req) => {
@@ -660,7 +672,7 @@ export const intervalsCallback = onRequest({ memory: '256MiB', invoker: 'public'
 
 /** The only function that can decrypt an Intervals.icu token (it runs as INTERVALS_SA): syncs one account, or revokes after a disconnect. */
 export const intervalsSyncTask = onTaskDispatched(
-  { serviceAccount: INTERVALS_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '256MiB', timeoutSeconds: 540 },
+  { serviceAccount: INTERVALS_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '1GiB', timeoutSeconds: 540 },
   async (req) => {
     const uid = (req.data as { uid?: unknown }).uid;
     if (typeof uid !== 'string' || !uid) return;
@@ -677,6 +689,26 @@ export const intervalsSyncTask = onTaskDispatched(
       return;
     }
     await syncIntervalsUser(d, uid);
+    if (wellnessExportOffered(uid)) {
+      const appDeps = deps();
+      await syncIntervalsWellness({
+        ...d,
+        readRecentDaily: async (u, fromDay, toDay): Promise<DailyMetricRow[]> => {
+          const startMs = Date.parse(`${fromDay}T00:00:00Z`) - 86_400_000;
+          const endMs = Date.parse(`${toDay}T00:00:00Z`) + 2 * 86_400_000;
+          return withDuck(async (c, dir) => {
+            const { byDay } = await dailyMaps(c, dir, { uid: u, meta: appDeps.meta, data: appDeps.data, now: Date.now, tz: 'UTC' }, new Set(['core']), startMs, endMs, fromDay, toDay);
+            const out: DailyMetricRow[] = [];
+            for (const [day, raw] of byDay) {
+              const m: Record<string, number> = {};
+              for (const [k, v] of Object.entries(raw)) if (typeof v === 'number' && Number.isFinite(v)) m[k] = v;
+              out.push({ day, m });
+            }
+            return out.sort((a, b) => a.day.localeCompare(b.day));
+          }, { memoryLimit: '384MB' });
+        },
+      }, uid, true);
+    }
   },
 );
 
