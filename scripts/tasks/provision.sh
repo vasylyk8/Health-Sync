@@ -725,6 +725,54 @@ else
   echo "Nolio client secret not set (repository secret NOLIO_CLIENT_SECRET); Nolio stays unavailable"
 fi
 
+step "Train xHale: token key, push identity and client secret (docs/integrations/plans/xhale.md)"
+XHALE_KEY=xhale-token
+gcloud kms keys describe "$XHALE_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$XHALE_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $XHALE_KEY"
+XHALE_SA_NAME=krok-xhale-push
+XHALE_SA="$XHALE_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$XHALE_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$XHALE_SA_NAME" --display-name="KROK Train xHale push (only identity that can decrypt Train xHale tokens)" --quiet || \
+  echo "::warning::could not create $XHALE_SA"
+xhale_key_grant() {
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$XHALE_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $XHALE_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $XHALE_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $XHALE_KEY to $1"; return 0
+}
+xhale_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+xhale_key_grant "serviceAccount:$XHALE_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$XHALE_SA" "$role"; done
+gcloud storage buckets add-iam-policy-binding "gs://$DATA" --member="serviceAccount:$XHALE_SA" --role=roles/storage.objectViewer --quiet >/dev/null 2>&1 \
+  && echo "granted objectViewer on $DATA to $XHALE_SA" || echo "::warning::could not let $XHALE_SA read $DATA"
+for member in "serviceAccount:$XHALE_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$XHALE_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $XHALE_SA to $member" || echo "::warning::could not let $member act as $XHALE_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$XHALE_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$XHALE_SA" > /tmp/xhale-sa
+else
+  echo "::warning::Train xHale push identity is not ready; Train xHale uploads will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/xhale-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$XHALE_KEY" > /tmp/xhale-key
+if [[ -n "${XHALE_CLIENT_SECRET:-}" ]]; then
+  gcloud secrets describe xhale-client-secret >/dev/null 2>&1 || \
+    gcloud secrets create xhale-client-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create xhale-client-secret"
+  current=$(gcloud secrets versions access latest --secret=xhale-client-secret 2>/dev/null || true)
+  if [[ "$current" != "$XHALE_CLIENT_SECRET" ]]; then
+    printf '%s' "$XHALE_CLIENT_SECRET" | gcloud secrets versions add xhale-client-secret --data-file=- --quiet >/dev/null && echo "stored a new Train xHale client secret version" || echo "::warning::could not store the Train xHale client secret"
+  fi
+  unset current
+  for member in "serviceAccount:$RUNTIME" "serviceAccount:$XHALE_SA"; do
+    gcloud secrets add-iam-policy-binding xhale-client-secret --member="$member" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 || echo "::warning::could not let $member read xhale-client-secret"
+  done
+else
+  echo "Train xHale client secret not set (repository secret XHALE_CLIENT_SECRET); Train xHale stays unavailable"
+fi
+
 step "Anonymous sign-in"
 cfg=$(api PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=signIn.anonymous.enabled" '{"signIn":{"anonymous":{"enabled":true}}}')
 if ! echo "$cfg" | grep -q '"anonymous"'; then

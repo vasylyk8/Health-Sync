@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, xert: xert, rwgps: rwgps, nolio: nolio, topUserAsk: topUserAsk, connections: connections, export: export)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, xert: xert, rwgps: rwgps, nolio: nolio, xhale: xhale, topUserAsk: topUserAsk, connections: connections, export: export)
         }
     }
 
@@ -306,6 +306,26 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { nolio?.send = settings }
     }
     func nolioUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        .sent("processed")
+    }
+
+    /// Train xHale (UI tests: `-xhale` offers it, `-xhaleConnected` starts connected). Signing in succeeds at once.
+    var xhale: TrainXhaleStatus?
+    static let xhaleConnected = TrainXhaleStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                                 connectedAt: Date().timeIntervalSince1970 * 1000, connVersion: 1,
+                                                 send: .defaults, recent: [], recentDays: 365, recentMax: 200)
+    func xhaleConnectStart() async throws -> TrainXhaleConnectStart {
+        lock.withLock { xhale = Self.xhaleConnected }
+        return TrainXhaleConnectStart(url: URL(string: "krok-connect://train_xhale?status=ok")!, attempt: String(repeating: "h", count: 32))
+    }
+    func xhaleConnectResult(attempt: String) async throws -> TrainXhaleConnectResult {
+        TrainXhaleConnectResult(outcome: "ok")
+    }
+    func disconnectXhale() async throws { lock.withLock { xhale = .notConnected } }
+    func setXhaleSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        lock.withLock { xhale?.send = settings }
+    }
+    func xhaleUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
         .sent("processed")
     }
 

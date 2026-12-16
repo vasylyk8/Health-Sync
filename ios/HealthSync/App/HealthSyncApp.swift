@@ -25,6 +25,7 @@ struct HealthSyncApp: App {
         let xertStore: StravaPushStore
         let rwgpsStore: StravaPushStore
         let nolioStore: StravaPushStore
+        let xhaleStore: StravaPushStore
         if uiTesting || args.contains("-healthBench") || !FirebaseBackend.configure() {
             let fake = FakeBackend(appleLinked: uiTesting && args.contains("-appleLinked"), autoSetUp: !(uiTesting && args.contains("-noAutoSetUp")))
             // UI-test screenshots of Settings with "Help us build a better KROK" offered.
@@ -93,6 +94,11 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-nolioReconnect") {
                 fake.nolio = NolioStatus(offered: true, connected: true, status: "reconnect", errorCode: "forbidden", connectedAt: Date().timeIntervalSince1970 * 1000, connVersion: 1, send: .defaults, recent: [], recentDays: 365, recentMax: 200)
             }
+            if uiTesting && args.contains("-xhale") { fake.xhale = .notConnected }
+            if uiTesting && args.contains("-xhaleConnected") { fake.xhale = FakeBackend.xhaleConnected }
+            if uiTesting && args.contains("-xhaleReconnect") {
+                fake.xhale = TrainXhaleStatus(offered: true, connected: true, status: "reconnect", errorCode: "forbidden", connectedAt: Date().timeIntervalSince1970 * 1000, connVersion: 1, send: .defaults, recent: [], recentDays: 365, recentMax: 200)
+            }
             if uiTesting && args.contains("-finalSurgeSyncing") {
                 fake.finalSurge = FinalSurgeStatus(offered: true, connected: true, status: "syncing", errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: true)
             }
@@ -115,6 +121,7 @@ struct HealthSyncApp: App {
             xertStore = MemoryStravaPushStore()
             rwgpsStore = MemoryStravaPushStore()
             nolioStore = MemoryStravaPushStore()
+            xhaleStore = MemoryStravaPushStore()
         } else {
             backend = FirebaseBackend()
             source = HealthKitSource(scope: scope)
@@ -125,6 +132,7 @@ struct HealthSyncApp: App {
             xertStore = FileStravaPushStore(folder: "xert")
             rwgpsStore = FileStravaPushStore(folder: "rwgps")
             nolioStore = FileStravaPushStore(folder: "nolio")
+            xhaleStore = FileStravaPushStore(folder: "xhale")
         }
         let defaults = uiTesting ? UserDefaults(suiteName: "uitest-\(UUID().uuidString)")! : .standard
         #if DEBUG
@@ -137,7 +145,7 @@ struct HealthSyncApp: App {
         }
         let outboxRoot = uiTesting ? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) : Outbox.defaultRoot()
         let model = AppModel(backend: backend, source: source, outbox: Outbox(root: outboxRoot), scope: scope, telemetry: telemetry, defaults: defaults,
-                             stravaHealth: stravaHealth, stravaStore: stravaStore, intervalsStore: intervalsStore, xertStore: xertStore, rwgpsStore: rwgpsStore, nolioStore: nolioStore)
+                             stravaHealth: stravaHealth, stravaStore: stravaStore, intervalsStore: intervalsStore, xertStore: xertStore, rwgpsStore: rwgpsStore, nolioStore: nolioStore, xhaleStore: xhaleStore)
         model.workoutRemindersEnabled = backend is FirebaseBackend
         // UI tests: a runner, with a run that ended two hours ago when asked (Home's "right now" question).
         if uiTesting {

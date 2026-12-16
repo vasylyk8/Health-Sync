@@ -129,6 +129,7 @@
       { "source": "/connect/xert/callback", "function": { "functionId": "xertCallback", "region": "europe-west1" } },
       { "source": "/connect/rwgps/callback", "function": { "functionId": "rwgpsCallback", "region": "europe-west1" } },
       { "source": "/connect/nolio/callback", "function": { "functionId": "nolioCallback", "region": "europe-west1" } },
+      { "source": "/connect/xhale/callback", "function": { "functionId": "xhaleCallback", "region": "europe-west1" } },
       { "source": "/strava/callback", "function": { "functionId": "stravaCallback", "region": "europe-west1" } },
       { "source": "/strava/webhook", "function": { "functionId": "stravaWebhook", "region": "europe-west1" } },
       { "source": "/go/**", "function": { "functionId": "authorization", "region": "europe-west1" } },

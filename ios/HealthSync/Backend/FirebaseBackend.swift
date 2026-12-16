@@ -446,6 +446,35 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         try StravaUploadAnswer.parse(await call("nolioUpload", ["workoutId": workoutId, "connVersion": connVersion, "startHint": startHint, "fitGzip": fitGzip, "manual": manual, "again": again]))
     }
 
+    func xhaleConnectStart() async throws -> TrainXhaleConnectStart {
+        guard let data = try await call("xhaleConnectStart", [:]) as? [String: Any],
+              let urlStr = data["url"] as? String, let url = URL(string: urlStr), url.scheme == "https",
+              let attempt = data["attempt"] as? String else {
+            throw BackendError.badResponse
+        }
+        return TrainXhaleConnectStart(url: url, attempt: attempt)
+    }
+
+    func xhaleConnectResult(attempt: String) async throws -> TrainXhaleConnectResult {
+        guard let data = try await call("xhaleConnectResult", ["attempt": attempt]) as? [String: Any],
+              let outcome = data["outcome"] as? String else {
+            throw BackendError.badResponse
+        }
+        return TrainXhaleConnectResult(outcome: outcome)
+    }
+
+    func disconnectXhale() async throws {
+        _ = try await call("disconnectXhale", [:])
+    }
+
+    func setXhaleSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        _ = try await call("setXhaleSettings", ["mode": settings.mode, "types": settings.types])
+    }
+
+    func xhaleUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        try StravaUploadAnswer.parse(await call("xhaleUpload", ["workoutId": workoutId, "connVersion": connVersion, "startHint": startHint, "fitGzip": fitGzip, "manual": manual, "again": again]))
+    }
+
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {
         guard let data else { throw BackendError.badResponse }
         return try JSONDecoder().decode(FinalSurgeStatus.self, from: JSONSerialization.data(withJSONObject: data))
