@@ -15,6 +15,8 @@ const internal = (id, a) => /^(krok-reviewer-|synthetic-)/.test(id) || a?.intern
 const since = (a) => !a || a.restoredAt !== undefined ? NaN : Math.min(...[a.appleLinkedAt, a.assistantConnectedAt, a.activatedAt].filter((x) => typeof x === "number"));
 const users = (await db.collection("users").select("analytics", "deleting", "insights", "createdAt").get()).docs
   .filter((d) => !d.get("deleting") && !internal(d.id, d.get("analytics")) && Number.isFinite(since(d.get("analytics"))));
+// Sign-up time for the timing tables: when the account was created (the card can be answered before Apple sign-in is recorded).
+const born = (d) => (typeof d.get("createdAt") === "number" ? d.get("createdAt") : since(d.get("analytics")));
 const byId = new Map(users.map((d) => [d.id, d]));
 const ev = (await db.collection("productEvents").where("name", "in", ["screen_viewed", "insights_answered"]).select("uid", "name", "at", "screen", "answer", "appVersion", "channel").get()).docs
   .map((d) => d.data()).filter((e) => byId.has(e.uid) && (e.name === "insights_answered" || e.screen === "insights"));
@@ -50,13 +52,14 @@ const first = new Map();
 for (const e of ev.filter((e) => e.name === "insights_answered" && (e.answer === "yes" || e.answer === "not_now"))) if (!first.has(e.uid) || e.at < first.get(e.uid).at) first.set(e.uid, e);
 const buckets = { "under 1h": [0, 0], "1-24h": [0, 0], "1-7 days": [0, 0], "over 7 days": [0, 0] };
 for (const [uid, e] of first) {
-  const h = (e.at - since(byId.get(uid).get("analytics"))) / H; const b = h < 1 ? "under 1h" : h < 24 ? "1-24h" : h < 168 ? "1-7 days" : "over 7 days";
+  const h = (e.at - born(byId.get(uid))) / H; const b = h < 1 ? "under 1h" : h < 24 ? "1-24h" : h < 168 ? "1-7 days" : "over 7 days";
   buckets[b][e.answer === "yes" ? 0 : 1]++;
 }
+// Answers are events (kept 90 days); someone who says "not now" and later "yes" appears twice. The timing tables use each first answer.
 table("First answer, by time since sign-up", Object.entries(buckets).map(([k, r]) => [k.padEnd(12), String(r[0]).padStart(3), String(r[1]).padStart(3)]), ["after       ", "yes", "not"]);
 const vt = new Map();
 for (const [uid, e] of first) {
-  const h = (e.at - since(byId.get(uid).get("analytics"))) / H; const k = (e.appVersion ?? "?") + (h < 1 ? "  new (answered within 1h of sign-up)" : "  later");
+  const h = (e.at - born(byId.get(uid))) / H; const k = (e.appVersion ?? "?") + (h < 1 ? "  new (answered within 1h of sign-up)" : "  later");
   const r = vt.get(k) ?? [0, 0]; r[e.answer === "yes" ? 0 : 1]++; vt.set(k, r);
 }
 table("First answer by app version and timing", [...vt].sort().map(([k, r]) => [k.padEnd(42), String(r[0]).padStart(3), String(r[1]).padStart(3)]), ["version / timing                          ", "yes", "not"]);
