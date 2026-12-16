@@ -3,7 +3,7 @@
 # Airthings
 
 - **Direction:** In
-- **Status:** Not started (14 Dec 2026)
+- **Status:** Blocked: Airthings' terms limit the consumer API to personal use (16 Dec 2026); [plan](plans/airthings.md)
 - **Build order (README §2):** Step 4 (later) #3
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.17
 
@@ -23,10 +23,11 @@ User creates an API client (Client Credentials flow) in the Airthings dashboard 
 Polling. Per-device history may be available (reported Dec 2026); otherwise a CSV export import with device and time zone.
 
 ## Access and owner tasks
-Self-serve.
+Self-serve for personal use only. A third-party service like KROK needs Airthings' written OK (see Risks and terms and the plan).
 
 ## Risks and terms
-Not health data; needs a new data category and consent wording.
+- **Blocking (16 Dec 2026):** the Consumer API documentation (consumer-api-doc.airthings.com) says consumers get "the limited read-only consumer version of the api, for personal use only", with one API client per consumer. Airthings' standard Terms of Use (airthings.com/terms-of-use, updated 7 Jul 2026) say the Products and Services are "intended only to be used by Customers and Partners (if authorized by the Customer)" and "You agree not to allow any unauthorized third-party access to the Products or Services". KROK holding a user's client ID and secret and reading on its server would be third-party access. The business integration API (developer-business.airthings.com) is only for paid Airthings for Business accounts and "solely for your internal business purposes".
+- Not health data; would need a new data category and consent wording.
 
 ## Duplicates and precedence
 None.
@@ -41,8 +42,9 @@ Connect sheet with two fields.
 Every item of the shared checklist (README §3), plus: Real-user verification.
 
 ## Open decisions
-- None recorded yet. Add any product choice the owner must make before building.
+- Owner: send Airthings the question in the plan (`plans/airthings.md`) if Airthings is still wanted. Build only after a written yes.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 16 Dec 2026: read Airthings' consumer API docs and terms in the owner's overnight queue: the consumer API is for personal use only and the terms forbid unauthorized third-party access, so not built; drafted the question to Airthings in `plans/airthings.md`.
