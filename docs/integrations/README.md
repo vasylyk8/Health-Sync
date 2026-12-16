@@ -45,7 +45,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 14 | [Ultrahuman](ultrahuman.md) | OAuth app created; wait for Ultrahuman's written OK for AI use | OAuth app created; AI approval requested |
 | 15 | [Runalyze](runalyze.md) | ask for partner (multi-user) access, read and write | Applied |
 | 16 | [Concept2 Logbook](concept2.md) | none: read-only apps need no approval; register a client at build time | Not started (no approval needed) |
-| 17 | [ROUVY](rouvy.md) | wait for ROUVY's answer | Applied: awaiting ROUVY reply (blocked: private partner API, no public docs) |
+| 17 | [ROUVY](rouvy.md) | email the proposal to api@rouvy.com (`APPLICATIONS.md` §15) | Applied: support redirected to api@rouvy.com (blocked: private partner API, no public docs) |
 | 18 | [COROS](coros.md) | ask for Open Platform access (workout upload) | Applied |
 | 19 | [Komoot](komoot.md) | none (Komoot declined) | Declined by Komoot |
 | 20 | Step-4 workout destinations | ask each for upload API access (a session finds the contact and drafts one email per service) | Not started |
@@ -83,7 +83,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 10 | [Amazfit (Zepp)](amazfit.md) | In | Applied | Foundation, Connections screen | shared data model |  |
 | 11 | [Wahoo](wahoo.md) | In | Built behind `WAHOO_ENABLED` (off by default); [plan](plans/wahoo.md) | Foundation, Connections screen | — | Production app approved; awaiting Wahoo secrets, webhook config & real-account check |
 | 12 | [Runalyze](runalyze.md) | In + out | Applied | Foundation, Connections screen | send queue |  |
-| 13 | [ROUVY](rouvy.md) | In | Applied: awaiting ROUVY reply (blocked: private partner API, no public docs) | Foundation, Connections screen | shared data model |  |
+| 13 | [ROUVY](rouvy.md) | In | Applied: proposal to api@rouvy.com (blocked: private partner API, no public docs) | Foundation, Connections screen | shared data model |  |
 | 14 | [COROS](coros.md) | Out | Applied | Connections screen | send queue |  |
 | 15 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | Works as a custom connector. Directory package prepared, not submitted | — | AI sign-in | not a build: update the setup sheet once the listing is live |
 | 16 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | Works as a custom connector. Submission draft prepared | — | AI sign-in | not a build: update the setup sheet once the listing is live |
@@ -114,7 +114,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 20 | [MapMyFitness](mapmyfitness.md) | Out | Not started | Connections screen | send queue |  |
 | 21 | [SportTracks](sporttracks.md) | Out | Applied | Connections screen | send queue |  |
 | 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Applied | Connections screen | send queue |  |
-| 23 | [Train xHale](xhale.md) | Out | Built behind `XHALE_ENABLED=false` (PR #276, 16 Dec 2026); [plan](plans/xhale.md) | Connections screen | — | Official OAuth 2.0 (`write upload`) + `POST /api/uploads/` FIT upload (server-side 200 duplicate detection); awaiting OAuth keys & real-account check |
+| 23 | [Train xHale](xhale.md) | Out | Built behind `XHALE_ENABLED=false` (PR #276, 16 Dec 2026); [plan](plans/xhale.md) | Connections screen | — | Official OAuth 2.0 (`write upload`) + `POST /api/uploads/` FIT upload (server-side 200 duplicate detection); OAuth keys issued 16 Dec (owner adds GitHub secrets); real-account check next |
 | 24 | [Manus](ai-manus.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
 | 25 | [Muse](ai-muse.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
 | 26 | [Notion Custom Agents](ai-notion-agents.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
