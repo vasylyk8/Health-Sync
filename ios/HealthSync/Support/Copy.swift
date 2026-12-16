@@ -403,6 +403,41 @@ enum Copy {
             }
         }
     }
+    enum Wahoo {
+        static let name = "Wahoo"
+        static let title = "Wahoo"
+        static let intro = "Connect Wahoo so your AI can see your rides, power, Normalized Power, TSS, cadence and power zones."
+        static let pointSignIn = "Opens Wahoo’s own sign-in page. KROK never sees your password."
+        static let pointRead = "Read-only access to your Wahoo workouts and power zones. KROK never changes anything in Wahoo."
+        static let pointCloudOnly = "Reads Wahoo Cloud summaries and zones only — no GPS tracks and no direct KICKR or sensor connection."
+        static let connect = "Connect Wahoo"
+        static let reconnect = "Connect again"
+        static let connecting = "Connecting…"
+        static let official = "Official Wahoo Cloud connection. KROK is not affiliated with Wahoo."
+        static let disconnect = "Disconnect Wahoo"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "Ends KROK’s access at Wahoo and deletes all imported Wahoo data from KROK immediately. Nothing changes in your Wahoo account."
+        static let reconnectNeeded = "Wahoo ended KROK’s access. Connect again to keep your rides up to date."
+        static let connected = "Connected"
+        static let syncing = "Importing your rides…"
+        static let problem = "Couldn’t reach Wahoo. KROK will try again."
+        static func summary(workouts: Int, days: Int) -> String {
+            let w = workouts == 1 ? "1 workout" : "\(workouts) workouts"
+            if days == 0 { return w }
+            return "\(w), power zones"
+        }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
+        static let done = "Done"
+
+        static func connectMessage(_ result: String) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "denied": return "You didn’t allow KROK on Wahoo, so nothing was connected."
+            case "expired", "pending": return "That took too long. Please try connecting again."
+            default: return "Couldn’t connect to Wahoo. Please try again."
+            }
+        }
+    }
     enum Strava {
         static let name = "Strava"
         /// Spoken on Home; the link itself just says "Strava".
@@ -529,6 +564,8 @@ enum Copy {
         static let lyftaLimit = "Reads completed workouts and sets"
         static let bringsWithings = "Brings in body, sleep & workouts"
         static let withingsLimit = "Only measurements assigned to your profile"
+        static let bringsWahoo = "Brings in rides, power & zones"
+        static let wahooLimit = "Cloud workouts and zones only — no direct sensors"
         static let sendsWorkouts = "Sends your finished workouts"
         /// Intervals.icu (data out): Apple Health has no sets or reps, so a strength workout goes as time and heart rate only.
         static let noStrengthSets = "Strength sets aren’t sent"

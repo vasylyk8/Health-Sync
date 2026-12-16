@@ -94,6 +94,16 @@ try {
     outcomes.push({ check: 'withings_sample', status: 'passed' });
     console.log('PASS: synthetic production dataset query withings_sample');
   }
+  const whDoc = await db.doc(`users/${uid}/integrations/wahoo`).get();
+  if (whDoc.exists && whDoc.get('sample') === true) {
+    current = 'wahoo_sample';
+    const whDaily = await health.getDailyContext(q, { start_date: '2024-03-07', end_date: '2024-03-09' });
+    assert(whDaily.other_sources?.some((s) => s.source === 'Wahoo' && s.days?.some((d) => d.date === '2024-03-08' && d.wahoo_ftp_w === 265)));
+    const whList = await workouts.getWorkouts(q, { start_date: '2024-03-07', end_date: '2024-03-09', activity: 'cycling' });
+    assert(whList.workouts.some((w) => w.id === 'wahoo:sample-ride-1' && w.source === 'Wahoo'));
+    outcomes.push({ check: 'wahoo_sample', status: 'passed' });
+    console.log('PASS: synthetic production dataset query wahoo_sample');
+  }
 } catch {
   outcomes.push({ check: current, status: 'failed' });
   console.error('FAIL: synthetic dataset ' + current + ' (values withheld)');

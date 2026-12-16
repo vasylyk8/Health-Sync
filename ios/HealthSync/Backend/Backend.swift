@@ -27,6 +27,7 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var lyfta: LyftaStatus? = nil
     /// Withings body composition, sleep, activity and workouts (older servers do not report this).
     var withings: WithingsStatus? = nil
+    var wahoo: WahooStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
@@ -236,6 +237,34 @@ struct WithingsConnectResult: Equatable, Sendable {
     var withings: WithingsStatus?
 }
 
+/// The Wahoo connection as the server sees it (docs/integrations/plans/wahoo.md). `status`: "syncing", "ok", "reconnect" or "error".
+struct WahooStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var workouts: Int
+    var days: Int
+
+    static let notConnected = WahooStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, workouts: 0, days: 0)
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+/// What `startWahooConnect` answers: Wahoo's sign-in page and the id to ask about the result afterwards.
+struct WahooConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+/// How a sign-in on Wahoo ended: `status` "ok", "denied", "error", "pending", "used" or "expired".
+struct WahooConnectResult: Equatable, Sendable {
+    var status: String
+    var error: String?
+    var wahoo: WahooStatus?
+}
+
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
 struct StravaStatus: Decodable, Equatable, Sendable {
     struct Settings: Codable, Equatable, Sendable {
@@ -392,6 +421,12 @@ protocol Backend: Uploader {
     func withingsConnectResult(attempt: String) async throws -> WithingsConnectResult
     /// Revokes KROK's access at Withings and deletes all imported Withings data from KROK.
     func disconnectWithings() async throws
+    /// Wahoo's sign-in page for this account. The server keeps the tokens; the phone never sees them.
+    func startWahooConnect() async throws -> WahooConnectStart
+    /// How the sign-in started with `startWahooConnect` ended.
+    func wahooConnectResult(attempt: String) async throws -> WahooConnectResult
+    /// Revokes KROK's access at Wahoo and deletes all imported Wahoo data from KROK.
+    func disconnectWahoo() async throws
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -428,6 +463,9 @@ extension Backend {
     func startWithingsConnect() async throws -> WithingsConnectStart { throw BackendError.notConfigured }
     func withingsConnectResult(attempt: String) async throws -> WithingsConnectResult { throw BackendError.notConfigured }
     func disconnectWithings() async throws { throw BackendError.notConfigured }
+    func startWahooConnect() async throws -> WahooConnectStart { throw BackendError.notConfigured }
+    func wahooConnectResult(attempt: String) async throws -> WahooConnectResult { throw BackendError.notConfigured }
+    func disconnectWahoo() async throws { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }

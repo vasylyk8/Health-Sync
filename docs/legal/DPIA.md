@@ -66,6 +66,12 @@
 - **Risk: double-counting with Apple Health.** Mitigation: stored in a separate provider area (`ext.withings.daily`, `ext.withings.workout`); daily rows returned under `other_sources` (never merged/averaged with Apple Health); workouts deduplicated at read time (Apple Watch > Withings direct > Withings Apple Health copy), every value source-labelled.
 - **Retention:** kept until disconnect, workout deletion at Withings (reconciled within 3 h for recent 90 days and weekly for full 2-year history), account deletion, or 1-year inactivity auto-deletion.
 
+### Wahoo connection (draft — awaiting owner approval before launch)
+- **What:** read-only OAuth 2.0 access (`user_read workouts_read power_zones_read offline_data`; no `email` scope) to the user's Wahoo Cloud workout summaries and power zones. FIT files and GPS coordinates are never downloaded or stored (per Wahoo API Agreement); third-party workouts (`fitness_app_id >= 1000`) are skipped. Stored in the user's private EU provider store (`ext.wahoo.workout`, `ext.wahoo.daily`).
+- **Roles and basis:** Wahoo Fitness, LLC (United States) is an independent controller of the user's Wahoo account; KROK reads data on the user's explicit OAuth authorization (Production app approved 14 Dec 2026) and processes imported data in the EU under explicit consent (Art. 9(2)(a)). No data is written back to Wahoo.
+- **Risk: OAuth tokens leak or unauthorized webhook spoofing.** Mitigation: dedicated Cloud KMS key (`wahoo-token`, purpose `krok-wahoo`, bound to uid), decrypt-only sync identity (`krok-wahoo-sync`), webhook token verified with `timingSafeEqual` against Secret Manager, permissions revoked (`DELETE /v1/permissions`) and all imported data purged immediately on disconnect or account deletion (fenced by atomic `connVersion` increment).
+- **Retention:** kept until disconnect, workout deletion at Wahoo (reconciled within 3 h for recent 90 days and weekly for full 2-year history), account deletion, or 1-year inactivity auto-deletion.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

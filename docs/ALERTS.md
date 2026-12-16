@@ -20,6 +20,7 @@ the owner through "A KROK check failed" instead (`.github/workflows/check-alerts
 | Concept2 sync needs attention | More than 2 Concept2 problems in 10 minutes (API changed, token key or sync identity broke, or queueing failed) | `docs/integrations/plans/concept2.md` |
 | Lyfta sync needs attention | More than 2 Lyfta problems in 10 minutes (API changed, token key broke, or repeated sync failure) | `docs/integrations/plans/lyfta.md` |
 | Withings sync needs attention | More than 2 Withings problems in 10 minutes (API changed, token key or sync identity broke, or queueing/revoke failed) | `docs/integrations/plans/withings.md` |
+| Wahoo sync needs attention | More than 2 Wahoo problems in 10 minutes (API changed, token key or sync identity broke, or queueing/revoke failed) | `docs/integrations/plans/wahoo.md` |
 | Strava push needs attention | More than 2 Strava problems in 10 minutes (only while people use the Strava pilot) | `docs/STRAVA.md` |
 | Polar sync needs attention | More than 2 Polar problems in 10 minutes (API changed, token key/identity broken, secret missing, or queueing failed) | `docs/integrations/plans/polar.md` |
 | A KROK check failed | A server deploy from `main` failed (a failed iPhone check, `ios-ci`, is not emailed: the agent that merged re-runs or fixes it); the post-deploy sign-in check (`reviewer-provision`) failed; or a scheduled check failed: hourly connector check, nightly daily-metrics check, weekly AI-answer evals, weekly usage cross-check. The email names the check and links the run. | Open the run, fix or re-run |

@@ -196,6 +196,51 @@ if (!currentWt.exists || (reseed && currentWt.get('sample') === true)) {
     });
   }
 }
+// Sample Wahoo ride and power zone records (no tokens, never synced) for reviewer testing.
+// Scoped only to Wahoo; never replaces a real connection or wipes other providers.
+const whRef = ref.collection('integrations').doc('wahoo');
+const currentWh = await whRef.get();
+if (!currentWh.exists || (reseed && currentWh.get('sample') === true)) {
+  const now = Date.now();
+  const prevVersion = Number(currentWh.get('connVersion') ?? 0);
+  const connVersion = prevVersion + 1;
+  const gen = Number((await ref.get()).get('generation') ?? 1);
+  const startMs = Date.parse('2024-03-08T07:30:00Z');
+  const endMs = startMs + 65 * 60_000;
+  await whRef.set({
+    provider: 'wahoo', connVersion, providerUserId: null, tokens: null,
+    scope: ['user_read', 'workouts_read', 'power_zones_read', 'offline_data'],
+    status: 'ok', errorCode: null, connectedAt: now, lastSyncAt: now, lastAttemptAt: now, lastFullReconcileAt: now,
+    initialDone: true, notBefore: 0, failures: 0, leaseUntil: 0, workouts: 1, days: 1,
+    knownWorkoutIds: { 'sample-ride-1': endMs }, sample: true,
+  });
+  if (existsSync(new URL('../lib/sources/store.js', import.meta.url))) {
+    const { FirestoreMeta, GcsBlobs } = await import('../lib/store/firestore.js');
+    const { putRecords, purgeProvider } = await import('../lib/sources/store.js');
+    const sourceDeps = { meta: new FirestoreMeta(db), data: new GcsBlobs(getStorage().bucket(`${project}-data`)), now: () => now };
+    if (prevVersion > 0) await purgeProvider(sourceDeps, uid, 'wahoo', prevVersion);
+    await putRecords(sourceDeps, {
+      uid, provider: 'wahoo', label: 'Wahoo', connVersion, generation: gen,
+      window: { start: Date.parse('2024-01-01T00:00:00Z'), end: now },
+      days: [{
+        day: '2024-03-08',
+        m: {
+          wahoo_ftp_w: 265, wahoo_critical_power_w: 258, wahoo_power_zone_count: 7,
+          wahoo_power_zone_1_w: 145, wahoo_power_zone_2_w: 199, wahoo_power_zone_3_w: 238,
+          wahoo_power_zone_4_w: 278, wahoo_power_zone_5_w: 318, wahoo_power_zone_6_w: 397,
+        },
+      }],
+      workouts: [{
+        providerId: 'sample-ride-1', s: startMs, e: endMs, actName: 'Cycling', sport: 'biking_road',
+        dur: 3900, dist: 34200, en: 840, hrAvg: 148, tz: TZ,
+        metrics: {
+          wahoo_ascent_m: 410, wahoo_cadence_avg_rpm: 88, wahoo_power_avg_w: 215,
+          wahoo_power_np_w: 232, wahoo_power_tss: 82.4, wahoo_speed_avg_mps: 8.77, wahoo_work_kj: 838.5,
+        },
+      }],
+    });
+  }
+}
 const bucket = getStorage().bucket(`${project}-incoming`);
 for (const lines of fixtures) {
   const gz = gzipSync(lines.map((line) => JSON.stringify(line)).join('\n'));
