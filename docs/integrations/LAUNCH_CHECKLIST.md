@@ -104,3 +104,7 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Ask a session to add your tester label to `AIRTHINGS_TESTERS`. On your iPhone (TestFlight): **Connections → Airthings**, create the API client in your Airthings dashboard, paste Client ID and Secret, and check that your rooms show with radon, CO2, temperature and humidity (a session checks the server side against the live API: field names, units, paging). Enter a wrong secret once to see the error. Disconnect and check the readings are gone.
 - [ ] Optional: add the Airthings logo after checking their brand rules (the row shows a letter until then; then take `airthings` out of `logoAwaitingBrandCheck` in `ios/HealthSyncTests/ConnectionsTests.swift`).
 - [ ] Switch `AIRTHINGS_ENABLED=true` in `scripts/tasks/deploy.sh` only after Airthings' OK.
+
+## ROUVY (blocked — awaiting partner API docs & approval)
+- [ ] **Blocking:** wait for ROUVY's response to `APPLICATIONS.md` §15 (help desk request sent 14 Dec 2026). ROUVY has no public API or public developer documentation, and its Terms of Use (§29.h) prohibit automated scraping of private web routes.
+- [ ] Once ROUVY responds, obtain official partner API docs, OAuth client credentials (`https://krok-1d60a.web.app/connect/rouvy/callback`), and written permission for riders to use their imported ROUVY rides and FTP with their AI assistant before starting the build.

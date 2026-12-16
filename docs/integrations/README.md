@@ -83,7 +83,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 10 | [Amazfit (Zepp)](amazfit.md) | In | Applied | Foundation, Connections screen | shared data model |  |
 | 11 | [Wahoo](wahoo.md) | In | Built behind `WAHOO_ENABLED` (off by default); [plan](plans/wahoo.md) | Foundation, Connections screen | — | Production app approved; awaiting Wahoo secrets, webhook config & real-account check |
 | 12 | [Runalyze](runalyze.md) | In + out | Applied | Foundation, Connections screen | send queue |  |
-| 13 | [ROUVY](rouvy.md) | In | Applied | Foundation, Connections screen | shared data model |  |
+| 13 | [ROUVY](rouvy.md) | In | Blocked: no public API docs (private partner API; awaiting ROUVY reply) | Foundation, Connections screen | shared data model |  |
 | 14 | [COROS](coros.md) | Out | Applied | Connections screen | send queue |  |
 | 15 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | Works as a custom connector. Directory package prepared, not submitted | — | AI sign-in | not a build: update the setup sheet once the listing is live |
 | 16 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | Works as a custom connector. Submission draft prepared | — | AI sign-in | not a build: update the setup sheet once the listing is live |
