@@ -3,7 +3,7 @@
 # File export, cloud drives and iOS Calendar
 
 - **Direction:** Out
-- **Status:** Not started (14 Dec 2026)
+- **Status:** Built behind `EXPORT_ENABLED=false` (PR #267, 16 Dec 2026); [plan](plans/export-files-cloud-calendar.md)
 - **Build order (README §2):** Step 4 (later) #8
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.7
 
@@ -41,8 +41,9 @@ Export menu; settings for automatic saving.
 Every item of the shared checklist (README §3), plus: Owner decision on which parts to build.
 
 ## Open decisions
-- Automatic Dropbox/Google Drive/OneDrive saving, or share sheet only?
+- Resolved (15 Dec 2026): built share-sheet export (FIT/GPX/CSV with home-location trimming) and write-only iOS Calendar only. Automatic Dropbox/Google Drive/OneDrive sync skipped for now.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 16 Dec 2026: built behind `EXPORT_ENABLED=false` (PR #267): on-device FIT/GPX/CSV export with start/end home-location trimming (Off / 200 m / 500 m / 1 km, default 500 m) via the native iOS share sheet, plus write-only iOS Calendar export (`NSCalendarsWriteOnlyAccessUsageDescription`). No iCloud Drive sync. Automatic cloud-drive sync skipped per owner decision.

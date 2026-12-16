@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, wahoo: wahoo, topUserAsk: topUserAsk, connections: connections)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, wahoo: wahoo, topUserAsk: topUserAsk, connections: connections, export: export)
         }
     }
 
@@ -87,6 +87,8 @@ final class FakeBackend: Backend, @unchecked Sendable {
 
     /// The Connections screen and new home (UI tests: `-connections` switches them on).
     var connections: ConnectionsStatus?
+    /// On-device workout export (UI tests: `-exportOffered` switches it on).
+    var export: ExportStatus?
 
     /// Intervals.icu (UI tests: `-intervals` offers it, `-intervalsConnected` starts connected). Signing in succeeds at once.
     var intervals: IntervalsStatus?

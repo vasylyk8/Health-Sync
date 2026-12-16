@@ -104,6 +104,10 @@ const PUSH_ENABLED = defineBoolean('PUSH_ENABLED', { default: false });
 const CONNECTIONS_ENABLED = defineBoolean('CONNECTIONS_ENABLED', { default: false });
 const CONNECTIONS_TESTERS = defineString('CONNECTIONS_TESTERS', { default: '' });
 const connectionsOffered = (uid: string) => account.featureOfferedTo(uid, CONNECTIONS_ENABLED.value(), CONNECTIONS_TESTERS.value());
+/** On-device workout file export (FIT/GPX/CSV) and write-only iOS Calendar (docs/integrations/plans/export-files-cloud-calendar.md). */
+const EXPORT_ENABLED = defineBoolean('EXPORT_ENABLED', { default: false });
+const EXPORT_TESTERS = defineString('EXPORT_TESTERS', { default: '' });
+const exportOffered = (uid: string) => account.featureOfferedTo(uid, EXPORT_ENABLED.value(), EXPORT_TESTERS.value());
 /**
  * Planned workouts to the Apple Watch (docs/integrations/plans/apple-watch-workouts.md): the assistant's tools that put a
  * planned workout on the user's Watch. Off for everyone until WATCH_WORKOUTS_ENABLED (the owner turns it on together with
@@ -647,7 +651,7 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */

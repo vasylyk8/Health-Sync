@@ -84,6 +84,12 @@
 - **Roles and basis:** Intervals.icu acts as an independent controller for the user's account; KROK transmits only the metrics the user explicitly toggled on, under explicit consent (Art. 9(2)(a)).
 - **Risk: unintended transmission or overwriting existing coach/user wellness entries.** Mitigation: feature-flagged off (`WELLNESS_EXPORT_ENABLED=false`), all per-metric switches off by default, omits disabled/missing fields (never sends `null`), uses Apple Health `daily` rows only (never `ext.*` sources), and hashes each sent payload (`wellnessSent`) to avoid redundant writes.
 
+### On-device workout file export and write-only iOS Calendar (draft — awaiting owner approval before launch)
+- **What:** User-initiated on-device export of a single Apple Health workout as FIT, GPX, or CSV via the native iOS share sheet, or as a summary event added to the user's default iOS Calendar.
+- **Data flow & minimization:** Files are built locally on the iPhone in temporary storage and shared only to the destination chosen by the user in `UIActivityViewController`. Nothing is sent to KROK's servers or saved to iCloud Drive (App Review 5.1.3). Calendar export requests iOS 17+ write-only access (`requestWriteOnlyAccessToEvents`), never reads existing calendar events, and writes only title, start/end time, duration, and distance (no GPS coordinates).
+- **Risk: revealing home/work address in exported GPS routes.** Mitigation: start/end route trimming is built in and defaults to 500 m (configurable: Off, 200 m, 500 m, 1 km).
+- **Open:** owner approval of Privacy Policy and DPIA wording before turning `EXPORT_ENABLED` on.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

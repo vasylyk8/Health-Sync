@@ -99,7 +99,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 5 | [Perplexity](ai-perplexity.md) | AI/MCP | Blocked (redirect not allowed) | — | AI sign-in | only if users ask |
 | 6 | [Grok (incl. Grok Bot)](ai-grok.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in | only if users ask |
 | 7 | [MCP registries (Official MCP Registry, Glama, PulseMCP, Smithery)](ai-mcp-registries.md) | AI/MCP | Not listed (not checked) | — | AI sign-in |  |
-| 8 | [File export, cloud drives and iOS Calendar](export-files-cloud-calendar.md) | Out | Not started | — | — |  |
+| 8 | [File export, cloud drives and iOS Calendar](export-files-cloud-calendar.md) | Out | Built behind `EXPORT_ENABLED=false` (PR #267, 16 Dec 2026); [plan](plans/export-files-cloud-calendar.md) | — | — | Share-sheet FIT/GPX/CSV (with home-location trim) + write-only iOS Calendar; automatic cloud sync skipped for now |
 | 9 | [Smashrun](smashrun.md) | Out | Applied | Connections screen | send queue |  |
 | 10 | [TrainAsONE](trainasone.md) | Out | Applied | Connections screen | send queue |  |
 | 11 | [AI Endurance](ai-endurance.md) | Out | Declined for now | Connections screen | send queue | building its own Apple Health integration |
