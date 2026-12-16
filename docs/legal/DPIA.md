@@ -122,6 +122,12 @@
 - **Risk: duplicate uploads.** Mitigation: atomic delivery claim per workout, pre-upload overlap check against `/api/v2/real/trainings/` and `/api/v2/real/competitions/`, and `delivery_unknown` is never automatically re-sent.
 - **Open:** owner approval of Privacy Policy and DPIA wording, Nolio Partner App / Connector exception (§3.3), and branding review before turning `NOLIO_ENABLED` on.
 
+### Train xHale push connection (draft — awaiting owner approval before launch)
+- **What:** Send-only OAuth 2.0 (`write upload`) FIT upload (`POST /api/uploads/`) of completed Apple Health workouts to the user's Train xHale account (Train Xhale Limited, England & Wales, United Kingdom — EU–UK adequacy decision under GDPR Art. 45). KROK never reads Train xHale data or shares it with AI assistants.
+- **Risk: holding OAuth tokens with refresh tokens.** Mitigation: dedicated Cloud KMS key (`xhale-token`, purpose `krok-xhale`, bound to `uid`), dedicated push service account (`krok-xhale-push`) as the only identity that can decrypt tokens (granted `CryptoKeyEncrypterDecrypter` so it can also re-encrypt refreshed tokens while the shared runtime is encrypt-only), OAuth client secret in Secret Manager (`xhale-client-secret`), transaction refresh lock (`refreshLeaseUntil`) serializing refreshes per user, revoked on disconnect or account deletion (`beforeDelete` + Cloud Task retries).
+- **Risk: duplicate uploads.** Mitigation: atomic delivery claim per workout, Train xHale server-side identical-file duplicate detection (`HTTP 200`), and `delivery_unknown` is never automatically re-sent.
+- **Open:** owner approval of Privacy Policy and DPIA wording, Train xHale OAuth client credentials (`support@trainxhale.com`), and branding review before turning `XHALE_ENABLED` on.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

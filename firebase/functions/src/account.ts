@@ -23,9 +23,12 @@ export function parseProvider(value: unknown): Provider {
   return value as Provider;
 }
 
+/** Older iPhones report Ukraine's capital as "Europe/Kiev"; it is the same zone as "Europe/Kyiv", so it is counted as one. */
+export const canonicalTz = (zone: string) => (zone === 'Europe/Kiev' ? 'Europe/Kyiv' : zone);
+
 /** Creates the user document on first launch (idempotent) and records the phone's timezone. */
 export async function registerDevice(db: Firestore, uid: string, tz: unknown): Promise<{ generation: number }> {
-  const zone = typeof tz === 'string' && tz.length <= 64 ? tz : null;
+  const zone = typeof tz === 'string' && tz.length <= 64 ? canonicalTz(tz) : null;
   const ref = db.collection('users').doc(uid);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);

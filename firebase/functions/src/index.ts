@@ -93,6 +93,10 @@ import { createNolioClient } from './nolio/client.js';
 import { createFirestoreNolioStore } from './nolio/store.js';
 import { disconnectNolio as disconnectNL, getNolioConnectResult, handleNolioCallback, nolioOfferedTo, nolioStatus, runNolioRevoke, setNolioSendSettings, startNolioConnect, type NolioConnectDeps } from './nolio/connect.js';
 import { relayNolioUpload } from './nolio/upload.js';
+import { createXhaleClient } from './xhale/client.js';
+import { createFirestoreXhaleStore } from './xhale/store.js';
+import { disconnectXhale as disconnectXH, getXhaleConnectResult, handleXhaleCallback, runXhaleRevoke, setXhaleSendSettings, startXhaleConnect, xhaleOfferedTo, xhaleStatus, type XhaleConnectDeps } from './xhale/connect.js';
+import { relayXhaleUpload } from './xhale/upload.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
@@ -272,6 +276,14 @@ const NOLIO_SA = defineString('NOLIO_SA');
 const NOLIO_CLIENT_ID = defineString('NOLIO_CLIENT_ID', { default: '' });
 const NOLIO_REDIRECT_URI = defineString('NOLIO_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/nolio/callback' });
 const nolioOffered = (uid: string) => nolioOfferedTo(uid, NOLIO_ENABLED.value(), NOLIO_TESTERS.value());
+/** Train xHale push destination (docs/integrations/plans/xhale.md), official OAuth 2.0. */
+const XHALE_ENABLED = defineBoolean('XHALE_ENABLED', { default: false });
+const XHALE_TESTERS = defineString('XHALE_TESTERS', { default: '' });
+const XHALE_KMS_KEY = defineString('XHALE_KMS_KEY', { default: '' });
+const XHALE_SA = defineString('XHALE_SA');
+const XHALE_CLIENT_ID = defineString('XHALE_CLIENT_ID', { default: '' });
+const XHALE_REDIRECT_URI = defineString('XHALE_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/xhale/callback' });
+const xhaleOffered = (uid: string) => xhaleOfferedTo(uid, XHALE_ENABLED.value(), XHALE_TESTERS.value());
 /**
  * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
  * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
@@ -584,6 +596,7 @@ async function beforeDelete(uid: string): Promise<void> {
   await disconnectXT({ store: xertStore(), enqueueRevoke: enqueueXertRevoke, now: Date.now }, uid);
   await disconnectRG({ store: rwgpsStore(), enqueueRevoke: enqueueRwgpsRevoke, now: Date.now }, uid);
   await disconnectNL({ store: nolioStore(), enqueueRevoke: enqueueNolioRevoke, now: Date.now }, uid);
+  await disconnectXH({ store: xhaleStore(), enqueueRevoke: enqueueXhaleRevoke, now: Date.now }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
 
@@ -686,6 +699,44 @@ async function nolioClientSecret(job: string): Promise<string> {
 const NOLIO_REVOKE_QUEUE = `locations/${REGION}/functions/nolioRevokeTask`;
 const enqueueNolioRevoke = async (uid: string, encryptedTokens: string) => {
   await getFunctions().taskQueue(NOLIO_REVOKE_QUEUE).enqueue({ uid, encryptedTokens });
+};
+
+let cachedXhale: ReturnType<typeof createFirestoreXhaleStore> | undefined;
+const xhaleStore = () => (cachedXhale ??= createFirestoreXhaleStore(deps().db));
+const xhaleUnavailable = () => new AccountError('unavailable', 'Train xHale is not available right now.');
+const xhaleCrypter = () => {
+  try { return new KmsCrypter(XHALE_KMS_KEY.value(), kmsToken, fetch, 'krok-xhale'); }
+  catch { throw xhaleUnavailable(); }
+};
+let cachedXhaleSecret: { value: string; at: number } | undefined;
+async function xhaleClientSecret(job: string): Promise<string> {
+  if (cachedXhaleSecret && Date.now() - cachedXhaleSecret.at < 5 * 60_000) return cachedXhaleSecret.value;
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || '';
+  let res: Response;
+  try {
+    res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${project}/secrets/xhale-client-secret/versions/latest:access`, {
+      headers: { Authorization: `Bearer ${await kmsToken()}` },
+    });
+  } catch {
+    log.warn('xhale problem', { job, check: 'missing_secret', code: 'network' });
+    throw xhaleUnavailable();
+  }
+  if (!res.ok) {
+    log.warn('xhale problem', { job, check: 'missing_secret', code: `http_${res.status}` });
+    throw xhaleUnavailable();
+  }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  if (!value) {
+    log.warn('xhale problem', { job, check: 'missing_secret', code: 'empty' });
+    throw xhaleUnavailable();
+  }
+  cachedXhaleSecret = { value, at: Date.now() };
+  return value;
+}
+const XHALE_REVOKE_QUEUE = `locations/${REGION}/functions/xhaleRevokeTask`;
+const enqueueXhaleRevoke = async (uid: string, encryptedTokens: string) => {
+  await getFunctions().taskQueue(XHALE_REVOKE_QUEUE).enqueue({ uid, encryptedTokens });
 };
 
 const FINAL_SURGE_QUEUE = `locations/${REGION}/functions/finalSurgeSyncTask`;
@@ -817,7 +868,7 @@ export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(w
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, garmin, xert, rwgps, nolio, topUser, watch] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, garmin, xert, rwgps, nolio, xhale, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -833,10 +884,11 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     xertStatus(xertStore(), uid, xertOffered(uid)),
     rwgpsStatus(rwgpsStore(), uid, rwgpsOffered(uid)),
     nolioStatus(nolioStore(), uid, nolioOffered(uid)),
+    xhaleStatus(xhaleStore(), uid, xhaleOffered(uid)),
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, garmin, xert, rwgps, nolio, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, garmin, xert, rwgps, nolio, xhale, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -2147,6 +2199,77 @@ export const nolioRevokeTask = onTaskDispatched(
       clientId: NOLIO_CLIENT_ID.value(),
       clientSecret: () => nolioClientSecret('nolioRevokeTask'),
       now: Date.now,
+    }, data.uid, data.encryptedTokens);
+  },
+);
+
+// ---- Train xHale push destination (docs/integrations/plans/xhale.md) -------------------------------------------
+
+const xhaleConnectDeps = (): XhaleConnectDeps => ({
+  store: xhaleStore(),
+  client: createXhaleClient(),
+  crypter: xhaleCrypter(),
+  clientId: XHALE_CLIENT_ID.value(),
+  clientSecret: () => xhaleClientSecret('xhaleConnect'),
+  redirectUri: XHALE_REDIRECT_URI.value(),
+  enqueueRevoke: enqueueXhaleRevoke,
+  now: Date.now,
+});
+
+export const xhaleConnectStart = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startXhaleConnect(xhaleConnectDeps(), uid, xhaleOffered(uid));
+}));
+
+export const xhaleConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return getXhaleConnectResult(xhaleStore(), uid, (req.data as { attempt?: unknown })?.attempt);
+}));
+
+export const setXhaleSettings = onCall(callableOpts, wrap((req) => setXhaleSendSettings(xhaleStore(), uidOf(req), req.data, Date.now())));
+
+export const disconnectXhale = onCall(callableOpts, wrap((req) => disconnectXH({ store: xhaleStore(), enqueueRevoke: enqueueXhaleRevoke, now: Date.now }, uidOf(req))));
+
+/** Train xHale sends the browser here after the user approves or declines (hosting: /connect/xhale/callback). */
+export const xhaleCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let outcome = 'error';
+  try {
+    const r = await handleXhaleCallback(xhaleConnectDeps(), req.query as { state?: string; code?: string; error?: string });
+    outcome = r.outcome;
+  } catch (err) {
+    log.warn('xhale problem', { job: 'xhaleCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, `krok-connect://train_xhale?status=${encodeURIComponent(outcome)}`);
+});
+
+/** Sends one workout (FIT file built on the phone) to Train xHale. Runs as XHALE_SA, the only identity that can decrypt Train xHale tokens. */
+export const xhaleUpload = onCall({ ...callableOpts, serviceAccount: XHALE_SA, memory: '1GiB', timeoutSeconds: 60, maxInstances: 10 }, wrap(async (req) => {
+  const d = deps();
+  return relayXhaleUpload({
+    store: xhaleStore(),
+    crypter: xhaleCrypter(),
+    client: createXhaleClient(),
+    clientId: XHALE_CLIENT_ID.value(),
+    clientSecret: () => xhaleClientSecret('xhaleUpload'),
+    lookup: new SyncedWorkoutLookup((u) => ({ uid: u, meta: d.meta, data: d.data, now: Date.now, tz: 'UTC' })),
+    now: Date.now,
+  }, uidOf(req), req.data);
+}));
+
+/** Revokes a disconnected user's Train xHale access token. Runs as XHALE_SA. */
+export const xhaleRevokeTask = onTaskDispatched(
+  { serviceAccount: XHALE_SA, retryConfig: { maxAttempts: 5, minBackoffSeconds: 60 }, rateLimits: { maxConcurrentDispatches: 4 }, memory: '256MiB', timeoutSeconds: 30 },
+  async (req) => {
+    const data = (req.data ?? {}) as { uid?: unknown; encryptedTokens?: unknown };
+    if (typeof data.uid !== 'string' || !data.uid || typeof data.encryptedTokens !== 'string') return;
+    await runXhaleRevoke({
+      client: createXhaleClient(),
+      crypter: xhaleCrypter(),
+      clientId: XHALE_CLIENT_ID.value(),
+      clientSecret: () => xhaleClientSecret('xhaleRevokeTask'),
     }, data.uid, data.encryptedTokens);
   },
 );

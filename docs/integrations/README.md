@@ -114,7 +114,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 20 | [MapMyFitness](mapmyfitness.md) | Out | Not started | Connections screen | send queue |  |
 | 21 | [SportTracks](sporttracks.md) | Out | Applied | Connections screen | send queue |  |
 | 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Applied | Connections screen | send queue |  |
-| 23 | [Train xHale](xhale.md) | Out | Accepted: send redirect URL, then keys arrive | Connections screen | send queue |  |
+| 23 | [Train xHale](xhale.md) | Out | Built behind `XHALE_ENABLED=false` (PR #276, 16 Dec 2026); [plan](plans/xhale.md) | Connections screen | — | Official OAuth 2.0 (`write upload`) + `POST /api/uploads/` FIT upload (server-side 200 duplicate detection); awaiting OAuth keys & real-account check |
 | 24 | [Manus](ai-manus.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
 | 25 | [Muse](ai-muse.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
 | 26 | [Notion Custom Agents](ai-notion-agents.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |

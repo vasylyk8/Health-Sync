@@ -81,8 +81,11 @@ final class AppModel: ObservableObject {
     private let nolioStore: StravaPushStore
     /// The same queue for Nolio (docs/integrations/plans/nolio.md).
     private(set) var nolioPush: StravaPush?
+    private let xhaleStore: StravaPushStore
+    /// The same queue for Train xHale (docs/integrations/plans/xhale.md).
+    private(set) var xhalePush: StravaPush?
     /// Every destination's queue, in the order they run (the server checks each one against KROK's synced copy).
-    private var pushes: [StravaPush] { [stravaPush, intervalsPush, xertPush, rwgpsPush, nolioPush].compactMap { $0 } }
+    private var pushes: [StravaPush] { [stravaPush, intervalsPush, xertPush, rwgpsPush, nolioPush, xhalePush].compactMap { $0 } }
     /// Data categories switched on (core is always on).
     @Published private(set) var enabledCategories: Set<String> = ["core"]
     private var started = false
@@ -161,7 +164,7 @@ final class AppModel: ObservableObject {
     private var goals: RaceGoalStore { RaceGoalStore(defaults: defaults) }
 
     init(backend: Backend, source: HealthSource, outbox: Outbox, scope: SyncScope, telemetry: Telemetry, defaults: UserDefaults = .standard,
-         stravaHealth: StravaHealth? = nil, stravaStore: StravaPushStore? = nil, intervalsStore: StravaPushStore? = nil, xertStore: StravaPushStore? = nil, rwgpsStore: StravaPushStore? = nil, nolioStore: StravaPushStore? = nil) {
+         stravaHealth: StravaHealth? = nil, stravaStore: StravaPushStore? = nil, intervalsStore: StravaPushStore? = nil, xertStore: StravaPushStore? = nil, rwgpsStore: StravaPushStore? = nil, nolioStore: StravaPushStore? = nil, xhaleStore: StravaPushStore? = nil) {
         self.backend = backend
         self.stravaHealth = stravaHealth ?? NoStravaHealth()
         self.stravaStore = stravaStore ?? MemoryStravaPushStore()
@@ -169,6 +172,7 @@ final class AppModel: ObservableObject {
         self.xertStore = xertStore ?? MemoryStravaPushStore()
         self.rwgpsStore = rwgpsStore ?? MemoryStravaPushStore()
         self.nolioStore = nolioStore ?? MemoryStravaPushStore()
+        self.xhaleStore = xhaleStore ?? MemoryStravaPushStore()
         self.source = source
         self.outbox = outbox
         self.scope = scope
@@ -218,6 +222,7 @@ final class AppModel: ObservableObject {
         xertPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.xertStore, destination: .xert(backend))
         rwgpsPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.rwgpsStore, destination: .rideWithGPS(backend))
         nolioPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.nolioStore, destination: .nolio(backend))
+        xhalePush = StravaPush(health: self.stravaHealth, backend: backend, store: self.xhaleStore, destination: .xhale(backend))
     }
 
     /// The first sync only makes progress while the phone is unlocked (HealthKit data is unreadable
@@ -550,7 +555,7 @@ final class AppModel: ObservableObject {
             }
         }
         observeOtherData()
-        if stravaStore.load().config != nil || intervalsStore.load().config != nil { observeStravaRoutes() }
+        if stravaStore.load().config != nil || intervalsStore.load().config != nil || xhaleStore.load().config != nil { observeStravaRoutes() }
         // Apple Health can be read again once the phone is unlocked: catch up on a workout that ended while it was locked.
         NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { _ in
             Task {
@@ -778,6 +783,7 @@ final class AppModel: ObservableObject {
         await applyXertStatus()
         await applyRwgpsStatus()
         await applyNolioStatus()
+        await applyXhaleStatus()
         noteConnections(seed: true)
         // The workout reminder runs in background wake-ups without the model: it reads which assistant to name from here.
         let names = providers.filter { s.setUp[$0.id] == true }.map(\.name)
@@ -1000,6 +1006,8 @@ final class AppModel: ObservableObject {
             return rwgps.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .nolio:
             return nolio.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .trainXhale:
+            return xhale.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         }
     }
 
@@ -1864,6 +1872,76 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Train xHale (docs/integrations/plans/xhale.md)
+
+    var xhale: TrainXhaleStatus? { status.xhale }
+    var xhaleOffered: Bool { xhale?.offered == true || xhale?.connected == true }
+
+    private func applyXhaleStatus() async {
+        guard let push = xhalePush else { return }
+        var config: StravaPushConfig?
+        if let s = status.xhale, s.connected, let at = s.connectedAt {
+            config = StravaPushConfig(connGen: s.connVersion, connectedAtMs: Int64(at), mode: s.send.mode, types: s.send.types,
+                                      insightsOn: false, needsReconnect: s.needsReconnect, recentDays: s.recentDays, recentMax: s.recentMax)
+        }
+        await push.update(config: config)
+        if config != nil { observeStravaRoutes() }
+    }
+
+    func connectXhale() async {
+        reportAction("train_xhale_connect")
+        reportStarted("train_xhale")
+        busy = true
+        defer { busy = false }
+        var outcome = "error"
+        do {
+            let start = try await backend.xhaleConnectStart()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let res = try await backend.xhaleConnectResult(attempt: start.attempt)
+            outcome = res.outcome
+        } catch is CancellationError {
+            outcome = "cancelled"
+        } catch {
+            telemetry.nonFatal("train_xhale_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if outcome == "ok" { telemetry.event("train_xhale_connected", [:]) }
+        await refreshStatus()
+        switch outcome {
+        case "ok": break
+        case "cancelled": errorMessage = Copy.TrainXhale.denied
+        case "missing_scope": errorMessage = Copy.TrainXhale.missingScope
+        case "expired": errorMessage = Copy.TrainXhale.expired
+        default: errorMessage = Copy.TrainXhale.failed
+        }
+    }
+
+    func setXhaleSettings(_ settings: IntervalsStatus.SendSettings) async {
+        do {
+            try await backend.setXhaleSettings(settings)
+            status.xhale?.send = settings
+            await applyXhaleStatus()
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    func disconnectXhale() async {
+        reportAction("train_xhale_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectXhale()
+            status.xhale = .notConnected
+            await applyXhaleStatus()
+            telemetry.event("train_xhale_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
     /// The server's own words for "Too many attempts" and "not available yet" (nil for anything else).
     nonisolated static func serverMessage(for error: Error) -> String? {
         let ns = error as NSError
@@ -1935,12 +2013,14 @@ final class AppModel: ObservableObject {
         let xt = xertPush
         let rg = rwgpsPush
         let nl = nolioPush
+        let xh = xhalePush
         Task {
             await push?.update(config: nil)
             await icu?.update(config: nil)
             await xt?.update(config: nil)
             await rg?.update(config: nil)
             await nl?.update(config: nil)
+            await xh?.update(config: nil)
         }
     }
 
