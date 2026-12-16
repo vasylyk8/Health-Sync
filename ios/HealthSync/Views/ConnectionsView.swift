@@ -72,6 +72,7 @@ struct ConnectionsView: View {
             case .service(.withings): WithingsSheet().environmentObject(model)
             case .service(.googleHealth): GoogleHealthSheet().environmentObject(model)
             case .service(.wahoo): WahooSheet().environmentObject(model)
+            case .service(.xert): XertSheet().environmentObject(model)
             }
         }
         .task {

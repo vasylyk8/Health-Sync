@@ -74,3 +74,11 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] On a real iPhone (TestFlight, with your test account in `WELLNESS_EXPORT_TESTERS`): open **Connections → Intervals.icu**, reconnect so `WELLNESS:WRITE` is granted, confirm **Resting heart rate**, **HRV (SDNN)**, and **Blood oxygen (SpO2)** all start **off**.
 - [ ] Turn on one or more metrics, tap **Save**, and confirm the values appear on your Intervals.icu calendar under the matching date (`restingHR`, `hrvSDNN`, `spO2`) without overwriting other fields.
 - [ ] Switch `WELLNESS_EXPORT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
+## Xert (PR #270, flag `XERT_ENABLED=false`)
+- [ ] Sign in to Xert (`https://www.xertonline.com`) → **Integrations → Partner Apps → Register an app** with redirect URI `https://krok-1d60a.web.app/connect/xert/callback`, scope `activities:write`, and wait for Xert Partner App approval.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `XERT_CLIENT_ID` and `XERT_CLIENT_SECRET`.
+- [ ] Re-run the **deploy** workflow once so the server provisions `xert-token` KMS key, `krok-xert-push` SA, and `xert-client-secret`.
+- [ ] Review and approve the draft Xert wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`.
+- [ ] On a real iPhone (TestFlight, with your test account in `XERT_TESTERS`): open **Connections → Xert → Connect Xert**, sign in with a real Xert account (with active subscription/trial), complete a workout, confirm the FIT file appears on Xert without duplicates, and confirm disconnect revokes access.
+- [ ] Switch `XERT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.

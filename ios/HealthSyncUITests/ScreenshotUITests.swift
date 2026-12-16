@@ -429,4 +429,25 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-intervals-wellness")
         app.terminate()
     }
+
+    /// Xert push sheet: setup and connected states.
+    func testXertSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-xert"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.xert"]
+        if !row.exists { app.swipeUp() }
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["xertConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-xert-setup")
+        app.buttons["xertConnect"].tap()
+        XCTAssertTrue(app.buttons["xertDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-xert-connected")
+        app.terminate()
+    }
 }

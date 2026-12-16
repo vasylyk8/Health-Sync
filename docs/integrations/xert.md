@@ -3,7 +3,7 @@
 # Xert
 
 - **Direction:** Out
-- **Status:** Not started (14 Dec 2026)
+- **Status:** Built behind `XERT_ENABLED=false` (PR #270, 16 Dec 2026); [plan](plans/xert.md)
 - **Build order (README §2):** Step 4 (later) #12
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.7
 
@@ -17,32 +17,33 @@ None.
 Completed workouts as FIT, through the same pipeline as Strava (delivery states, per-type choice, no automatic re-send of unknown results).
 
 ## Sign-in and consent
-Observed sign-in host: `xertonline.com`. Prefer the provider's OAuth; never collect passwords in KROK.
+Official Xert OAuth 2.0 Authorization Code flow (`https://www.xertonline.com/oauth/authorize`, `POST /oauth/token`, `POST /oauth/revoke`, scope `activities:write`). Never collects passwords.
 
 ## Provider API (verify on the official developer docs before building)
-Check Xert's developer docs for an upload API and duplicate handling.
+Verified on `https://www.xertonline.com/API.html` (v2.1): multipart FIT upload `POST /oauth/v2/upload` with `external_id` idempotency, polled via `GET /oauth/v2/upload/{path}` until `completed`, `duplicate`, or `failed`.
 
 ## Access and owner tasks
-Unknown. Ask in step 1 (a build session drafts the email; the owner sends it).
+Register KROK under **Integrations > Partner Apps** on `xertonline.com`, add `XERT_CLIENT_ID` and `XERT_CLIENT_SECRET` to GitHub secrets, review legal wording, and verify a real-account upload (see `LAUNCH_CHECKLIST.md`).
 
 ## Risks and terms
-Small audience. Non-EU services: the transfer must be covered in the privacy policy.
+Small audience. Non-EU service (Canada): covered in draft Privacy Policy & DPIA. Xert terms bar using Xert data for AI — KROK is strictly push-only and never reads Xert data.
 
 ## Duplicates and precedence
-Never send a workout the destination already has.
+Idempotent `external_id = "krok-<workoutId>"` plus Xert's native `duplicate` status.
 
 ## AI tools
 None.
 
 ## iPhone screens (mockup first)
-Connect sheet and push section (shared design for all push destinations).
+Connect sheet and push section (`XertSheet.swift`, `Logo-xert.imageset`).
 
 ## Definition of done
 Every item of the shared checklist (README §3), plus: Real-account upload verified.
 
 ## Open decisions
-- None recorded yet. Add any product choice the owner must make before building.
+- None.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 16 Dec 2026: built behind `XERT_ENABLED=false` (PR #270) using Xert v2.1 official OAuth (`activities:write`) and `POST /oauth/v2/upload` with `external_id` idempotency; awaiting Partner App registration & real-account upload check.

@@ -30,6 +30,7 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     /// Google Health (Fitbit, Pixel Watch) exercise, sleep and daily values (older servers do not report this).
     var googleHealth: GoogleHealthStatus? = nil
     var wahoo: WahooStatus? = nil
+    var xert: XertStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
@@ -314,6 +315,35 @@ struct WahooConnectResult: Equatable, Sendable {
     var wahoo: WahooStatus?
 }
 
+/// The Xert push connection as the server sees it (docs/integrations/plans/xert.md).
+struct XertStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var connectedAt: Double?
+    var connVersion: Int
+    var send: IntervalsStatus.SendSettings
+    var recent: [StravaStatus.Delivery]
+    var recentDays: Int?
+    var recentMax: Int?
+
+    static let notConnected = XertStatus(offered: true, connected: false, status: nil, errorCode: nil,
+                                         connectedAt: nil, connVersion: 0, send: .defaults, recent: [],
+                                         recentDays: 365, recentMax: 200)
+
+    var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+struct XertConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+struct XertConnectResult: Equatable, Sendable {
+    var outcome: String
+}
+
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
 struct StravaStatus: Decodable, Equatable, Sendable {
     struct Settings: Codable, Equatable, Sendable {
@@ -482,6 +512,12 @@ protocol Backend: Uploader {
     func wahooConnectResult(attempt: String) async throws -> WahooConnectResult
     /// Revokes KROK's access at Wahoo and deletes all imported Wahoo data from KROK.
     func disconnectWahoo() async throws
+    /// Xert OAuth 2.0 sign-in page (`activities:write`).
+    func xertConnectStart() async throws -> XertConnectStart
+    func xertConnectResult(attempt: String) async throws -> XertConnectResult
+    func disconnectXert() async throws
+    func setXertSettings(_ settings: IntervalsStatus.SendSettings) async throws
+    func xertUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -530,6 +566,11 @@ extension Backend {
     func startWahooConnect() async throws -> WahooConnectStart { throw BackendError.notConfigured }
     func wahooConnectResult(attempt: String) async throws -> WahooConnectResult { throw BackendError.notConfigured }
     func disconnectWahoo() async throws { throw BackendError.notConfigured }
+    func xertConnectStart() async throws -> XertConnectStart { throw BackendError.notConfigured }
+    func xertConnectResult(attempt: String) async throws -> XertConnectResult { throw BackendError.notConfigured }
+    func disconnectXert() async throws { throw BackendError.notConfigured }
+    func setXertSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
+    func xertUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }

@@ -84,6 +84,12 @@
 - **Roles and basis:** Intervals.icu acts as an independent controller for the user's account; KROK transmits only the metrics the user explicitly toggled on, under explicit consent (Art. 9(2)(a)).
 - **Risk: unintended transmission or overwriting existing coach/user wellness entries.** Mitigation: feature-flagged off (`WELLNESS_EXPORT_ENABLED=false`), all per-metric switches off by default, omits disabled/missing fields (never sends `null`), uses Apple Health `daily` rows only (never `ext.*` sources), and hashes each sent payload (`wellnessSent`) to avoid redundant writes.
 
+### Xert push connection (draft — awaiting owner approval before launch)
+- **What:** Send-only OAuth 2.0 (`activities:write`) FIT upload of completed Apple Health workouts to the user's Xert account (Baron Biosystems Inc., Canada). KROK never reads Xert data.
+- **Risk: holding OAuth tokens.** Mitigation: dedicated Cloud KMS key (`xert-token`, purpose `krok-xert`, bound to `uid`), decrypt-only service account (`krok-xert-push`), rotated refresh tokens persisted atomically, revoked via `POST /oauth/revoke` on disconnect or account deletion.
+- **Risk: duplicate uploads.** Mitigation: `external_id = "krok-<workoutId>"` idempotency and Xert's `duplicate` status, plus atomic delivery claim per workout.
+- **Open:** owner approval of Privacy Policy and DPIA wording and Partner App registration before turning `XERT_ENABLED` on.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

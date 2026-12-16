@@ -457,6 +457,33 @@ enum Copy {
             }
         }
     }
+    enum Xert {
+        static let title = "Xert"
+        static let name = "Xert"
+        static let done = "Done"
+        static let intro = "Automatically send completed Apple Health workouts to your Xert account as FIT files."
+        static let pointSignIn = "Sign in on Xert's own page. KROK never sees your Xert password."
+        static let pointSend = "Sends completed workouts (power, heart rate, cadence, distance and route) as FIT files."
+        static let pointPushOnly = "Send-only: KROK never reads your Xert data or sends it to AI assistants."
+        static let connect = "Connect Xert"
+        static let connecting = "Connecting…"
+        static let reconnect = "Sign in to Xert again"
+        static let connected = "Connected to Xert"
+        static let connectedLine = "New workouts are sent automatically as FIT files."
+        static let reconnectNeeded = "Sign in again to keep sending workouts (requires an active Xert subscription or trial)."
+        static let whatToSend = "What to send"
+        static let allWorkouts = "All workouts"
+        static let someWorkouts = "Only selected types"
+        static let selectTypesFooter = "Choose whether every completed workout or only selected sports (such as Cycling) are sent to Xert."
+        static let disconnect = "Disconnect Xert"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "KROK will revoke its Xert access immediately. Workouts already sent stay in Xert."
+        static let official = "Connected using Xert's official sign-in. KROK is not affiliated with Baron Biosystems / Xert."
+        static let denied = "Sign-in was cancelled on Xert."
+        static let expired = "That sign-in took too long. Try again."
+        static let failed = "Couldn't finish connecting to Xert. Try again."
+    }
+
     enum Wahoo {
         static let name = "Wahoo"
         static let title = "Wahoo"

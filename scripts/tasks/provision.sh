@@ -543,6 +543,54 @@ else
   echo "Strava client secret not set (repository secret STRAVA_CLIENT_SECRET); Strava stays unavailable"
 fi
 
+step "Xert: token key, push identity and client secret (docs/integrations/plans/xert.md)"
+XERT_KEY=xert-token
+gcloud kms keys describe "$XERT_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$XERT_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $XERT_KEY"
+XERT_SA_NAME=krok-xert-push
+XERT_SA="$XERT_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$XERT_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$XERT_SA_NAME" --display-name="KROK Xert push (only identity that can decrypt Xert tokens)" --quiet || \
+  echo "::warning::could not create $XERT_SA"
+xert_key_grant() {
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$XERT_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $XERT_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $XERT_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $XERT_KEY to $1"; return 0
+}
+xert_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+xert_key_grant "serviceAccount:$XERT_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$XERT_SA" "$role"; done
+gcloud storage buckets add-iam-policy-binding "gs://$DATA" --member="serviceAccount:$XERT_SA" --role=roles/storage.objectViewer --quiet >/dev/null 2>&1 \
+  && echo "granted objectViewer on $DATA to $XERT_SA" || echo "::warning::could not let $XERT_SA read $DATA"
+for member in "serviceAccount:$XERT_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$XERT_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $XERT_SA to $member" || echo "::warning::could not let $member act as $XERT_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$XERT_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$XERT_SA" > /tmp/xert-sa
+else
+  echo "::warning::Xert push identity is not ready; Xert uploads will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/xert-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$XERT_KEY" > /tmp/xert-key
+if [[ -n "${XERT_CLIENT_SECRET:-}" ]]; then
+  gcloud secrets describe xert-client-secret >/dev/null 2>&1 || \
+    gcloud secrets create xert-client-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create xert-client-secret"
+  current=$(gcloud secrets versions access latest --secret=xert-client-secret 2>/dev/null || true)
+  if [[ "$current" != "$XERT_CLIENT_SECRET" ]]; then
+    printf '%s' "$XERT_CLIENT_SECRET" | gcloud secrets versions add xert-client-secret --data-file=- --quiet >/dev/null && echo "stored a new Xert client secret version" || echo "::warning::could not store the Xert client secret"
+  fi
+  unset current
+  for member in "serviceAccount:$RUNTIME" "serviceAccount:$XERT_SA"; do
+    gcloud secrets add-iam-policy-binding xert-client-secret --member="$member" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 || echo "::warning::could not let $member read xert-client-secret"
+  done
+else
+  echo "Xert client secret not set (repository secret XERT_CLIENT_SECRET); Xert stays unavailable"
+fi
+
 step "Anonymous sign-in"
 cfg=$(api PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=signIn.anonymous.enabled" '{"signIn":{"anonymous":{"enabled":true}}}')
 if ! echo "$cfg" | grep -q '"anonymous"'; then

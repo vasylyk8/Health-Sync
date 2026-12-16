@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, wahoo: wahoo, topUserAsk: topUserAsk, connections: connections)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, wahoo: wahoo, xert: xert, topUserAsk: topUserAsk, connections: connections)
         }
     }
 
@@ -234,6 +234,26 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { WahooConnectResult(status: "ok", error: nil, wahoo: wahoo) }
     }
     func disconnectWahoo() async throws { lock.withLock { wahoo = .notConnected } }
+
+    /// Xert (UI tests: `-xert` offers it, `-xertConnected` starts connected). Signing in succeeds at once.
+    var xert: XertStatus?
+    static let xertConnected = XertStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                          connectedAt: Date().timeIntervalSince1970 * 1000, connVersion: 1,
+                                          send: .defaults, recent: [], recentDays: 365, recentMax: 200)
+    func xertConnectStart() async throws -> XertConnectStart {
+        lock.withLock { xert = Self.xertConnected }
+        return XertConnectStart(url: URL(string: "krok-connect://xert?status=ok")!, attempt: String(repeating: "f", count: 32))
+    }
+    func xertConnectResult(attempt: String) async throws -> XertConnectResult {
+        XertConnectResult(outcome: "ok")
+    }
+    func disconnectXert() async throws { lock.withLock { xert = .notConnected } }
+    func setXertSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        lock.withLock { xert?.send = settings }
+    }
+    func xertUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        .sent("processed")
+    }
 
     /// Strava (UI tests: `-strava` offers it, `-stravaFull` makes the pilot full). Connecting succeeds at once.
     var strava: StravaStatus?

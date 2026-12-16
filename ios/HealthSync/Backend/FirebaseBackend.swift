@@ -346,6 +346,32 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("setIntervalsWellness", ["restingHr": settings.restingHr, "hrv": settings.hrv, "spo2": settings.spo2])
     }
 
+    func xertConnectStart() async throws -> XertConnectStart {
+        let data = try await call("xertConnectStart", [:])
+        guard let urlStr = data["url"] as? String, let url = URL(string: urlStr), let attempt = data["attempt"] as? String else {
+            throw BackendError.badResponse
+        }
+        return XertConnectStart(url: url, attempt: attempt)
+    }
+
+    func xertConnectResult(attempt: String) async throws -> XertConnectResult {
+        let data = try await call("xertConnectResult", ["attempt": attempt])
+        guard let outcome = data["outcome"] as? String else { throw BackendError.badResponse }
+        return XertConnectResult(outcome: outcome)
+    }
+
+    func disconnectXert() async throws {
+        _ = try await call("disconnectXert", [:])
+    }
+
+    func setXertSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        _ = try await call("setXertSettings", ["mode": settings.mode, "types": settings.types])
+    }
+
+    func xertUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        try StravaUploadAnswer.parse(await call("xertUpload", ["workoutId": workoutId, "connVersion": connVersion, "startHint": startHint, "fitGzip": fitGzip, "manual": manual, "again": again]))
+    }
+
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {
         guard let data else { throw BackendError.badResponse }
         return try JSONDecoder().decode(FinalSurgeStatus.self, from: JSONSerialization.data(withJSONObject: data))
