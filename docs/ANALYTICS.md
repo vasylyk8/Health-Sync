@@ -33,7 +33,7 @@ W1 retention is a successful data-tool call 7–13 days after activation. W4 is 
 
 - **Record check**: for every upload file the server processes it stores, next to the batch state, the data type and three counts: records the phone sent, records stored, records skipped as invalid (`users/{uid}/batches/{batchId}.counts`, 30-day TTL). Skipped records and rejected files never reached the AI and raise an alert.
 - **Uploads check**: each `sync_finished` carries how many upload files the phone sent during that sync and how many are still waiting on the phone. Compared per day with the files the server processed.
-- **Stored data** (snapshot on the latest day): bytes stored, records received (cumulative: a reinstall re-sends history, so this is not unique records), types, accounts synced (core data checked in the last 24 hours) / behind (checked longer ago) / not syncing for 7 days (a subset of behind), real accounts holding data that are not people, and accounts past the one-year deletion date (must be 0; alert otherwise). Per-type figures are shown only for types held by at least 5 accounts.
+- **Stored data** (snapshot on the latest day): bytes stored, records received (cumulative: a reinstall re-sends history, so this is not unique records), types, accounts synced (core data checked in the last 24 hours) / behind (checked longer ago) / not syncing for 7 days (also counted separately), real accounts holding data that are not people, and accounts past the one-year deletion date (must be 0; alert otherwise). Per-type figures are shown only for types held by at least 5 accounts.
 
 ### Small numbers
 

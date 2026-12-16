@@ -89,7 +89,8 @@ export async function compactType(deps: Deps, uid: string, type: string): Promis
           QUALIFY row_number() OVER (PARTITION BY ${ROW_KEY} ORDER BY seq DESC, batch DESC) = 1
           ORDER BY s
         ) TO ${lit(out)} (${PARQUET_OPTIONS})`);
-      const count = async (sql: string) => Number((await c.runAndReadAll(sql)).getRows()[0]![0]);
+      // Diagnostics only: a failed count must never stop the merge.
+      const count = async (sql: string) => { try { return Number((await c.runAndReadAll(sql)).getRows()[0]![0]); } catch { return 0; } };
       const rowsIn = await count(`SELECT count(*) FROM read_parquet([${dataFiles}], union_by_name=true)`);
       const rowsOut = await count(`SELECT count(*) FROM read_parquet(${lit(out)})`);
       // Written next to the files it replaces: another source's files sit in a folder per connection (sources/store.ts).

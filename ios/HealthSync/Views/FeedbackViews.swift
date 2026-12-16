@@ -39,7 +39,8 @@ private struct FeedbackCard: View {
     @State private var messageId: String?
     @State private var busy = false
     @State private var error: String?
-    @FocusState private var focused: Bool
+    private enum Field: Hashable { case text, email }
+    @FocusState private var focused: Field?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -64,7 +65,7 @@ private struct FeedbackCard: View {
         .padding(.horizontal, Theme.margin)
         .padding(.bottom, 16)
         .glassCard()
-        .onAppear { if focusOnAppear { focused = true } }
+        .onAppear { if focusOnAppear { focused = .text } }
     }
 
     @ViewBuilder private var writeStep: some View {
@@ -127,7 +128,7 @@ private struct FeedbackCard: View {
         }
         .bodyText()
         .foregroundStyle(Theme.ink)
-        .focused($focused)
+        .focused($focused, equals: multiline ? .text : .email)
         .padding(14)
         .background(Theme.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityIdentifier(id)
@@ -179,7 +180,7 @@ private struct FeedbackCard: View {
             if let id {
                 messageId = id
                 text = ""
-                if emailWithMessage { focused = false }
+                if emailWithMessage { focused = nil }
                 step = emailWithMessage ? .thanks : .askEmail
                 Haptics.success()
             } else {
@@ -194,7 +195,7 @@ private struct FeedbackCard: View {
         Task {
             let ok = await model.addFeedbackEmail(id: messageId, email: FeedbackInput.trimmed(email))
             busy = false
-            if ok { focused = false; step = .emailSaved } else { error = Copy.Feedback.failed }
+            if ok { focused = nil; step = .emailSaved } else { error = Copy.Feedback.failed }
         }
     }
 }
