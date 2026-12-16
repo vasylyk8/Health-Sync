@@ -6,6 +6,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getFunctions } from 'firebase-admin/functions';
 import { getStorage } from 'firebase-admin/storage';
 import { setGlobalOptions } from 'firebase-functions/v2';
+import { flushReadCounts, installReadCounter } from './readcount.js';
 import { defineBoolean, defineString } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https';
 import { onObjectFinalized } from 'firebase-functions/v2/storage';
@@ -282,7 +283,14 @@ const STRAVA_WEBHOOK_TOKEN = defineString('STRAVA_WEBHOOK_TOKEN', { default: '' 
 const stravaOffered = (uid: string) => stravaOfferedTo(uid, STRAVA_ENABLED.value(), STRAVA_TESTERS.value());
 
 initializeApp();
+installReadCounter();
 setGlobalOptions({ region: REGION, serviceAccount: RUNTIME_SA });
+
+/** A scheduled job that logs its Firestore read counts when it ends (src/readcount.ts). */
+const scheduled = ((opts: unknown, handler: (event: unknown) => unknown) =>
+  (onSchedule as (o: unknown, h: (e: unknown) => Promise<void>) => unknown)(opts, async (event) => {
+    try { await handler(event); } finally { flushReadCounts(); }
+  })) as unknown as typeof onSchedule;
 
 let cached: ReturnType<typeof makeDeps> | undefined;
 function makeDeps() {
@@ -898,7 +906,7 @@ export const finalSurgeSyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync for each Final Surge connection that is due (the queue spreads and caps them). */
-export const finalSurgeSchedule = onSchedule({ schedule: '41 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const finalSurgeSchedule = scheduled({ schedule: '41 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await plans().dueConnections(now, 2000); }
@@ -1006,7 +1014,7 @@ export const intervalsSyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync (or a pending revoke) for each Intervals.icu connection that is due. */
-export const intervalsSchedule = onSchedule({ schedule: '23 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const intervalsSchedule = scheduled({ schedule: '23 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await icuStore().dueConnections(now, 2000); }
@@ -1113,7 +1121,7 @@ export const polarSyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync (or pending revoke) for each Polar connection that is due. */
-export const polarSchedule = onSchedule({ schedule: '17 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const polarSchedule = scheduled({ schedule: '17 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await polarStore().dueConnections(now, 2000); }
@@ -1206,7 +1214,7 @@ export const concept2SyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync for each Concept2 connection that is due. */
-export const concept2Schedule = onSchedule({ schedule: '41 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const concept2Schedule = scheduled({ schedule: '41 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await c2Store().dueConnections(now, 2000); }
@@ -1295,7 +1303,7 @@ export const lyftaSyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync for each Lyfta connection that is due. */
-export const lyftaSchedule = onSchedule({ schedule: '53 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const lyftaSchedule = scheduled({ schedule: '53 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await lyftaStore().dueConnections(now, 2000); }
@@ -1409,7 +1417,7 @@ export const withingsSyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync for each Withings connection that is due. */
-export const withingsSchedule = onSchedule({ schedule: '58 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const withingsSchedule = scheduled({ schedule: '58 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await wtStore().dueConnections(now, 2000); }
@@ -1543,7 +1551,7 @@ export const wahooSyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync for each Wahoo connection that is due. */
-export const wahooSchedule = onSchedule({ schedule: '14 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const wahooSchedule = scheduled({ schedule: '14 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await whStore().dueConnections(now, 2000); }
@@ -1664,7 +1672,7 @@ export const stravaDeauthTask = onTaskDispatched(
   },
 );
 
-export const stravaCleanup = onSchedule({ schedule: '23 3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const stravaCleanup = scheduled({ schedule: '23 3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const n = await cleanUpDeliveries(stravaStore(), userGeneration, Date.now());
   if (n) log.info('strava cleanup', { job: 'stravaCleanup', count: n });
 });
@@ -1693,12 +1701,12 @@ export const purgeUserTask = onTaskDispatched(
 
 // ---- Scheduled maintenance ------------------------------------------------------------------
 
-export const sweepStuckDeletions = onSchedule({ schedule: 'every 60 minutes', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
+export const sweepStuckDeletions = scheduled({ schedule: 'every 60 minutes', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
   const res = await sweepDeletions(purgeDeps());
   if (res.purged || res.failed) log.info('deletion sweep', { job: 'sweepStuckDeletions', count: res.purged, failed: res.failed });
 });
 
-export const purgeInactive = onSchedule({ schedule: 'every day 02:17', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
+export const purgeInactive = scheduled({ schedule: 'every day 02:17', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
   const d = deps();
   const cutoff = Date.now() - LIMITS.purgeAfterMs;
   const stale = await d.db.collection('users').where('lastVisibleAt', '<', cutoff).limit(500).get();
@@ -1713,7 +1721,7 @@ export const purgeInactive = onSchedule({ schedule: 'every day 02:17', timeZone:
 });
 
 /** Deletes data of batch types that were removed from the product (glucose, medications, heart alerts, symptoms, mood). Drains itself; a no-op once nothing is left. */
-export const purgeRetiredTypes = onSchedule({ schedule: 'every day 04:11', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
+export const purgeRetiredTypes = scheduled({ schedule: 'every day 04:11', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
   const d = deps();
   const snap = await d.db.collectionGroup('types').where('type', 'in', [...RETIRED_TYPES]).limit(200).get();
   let n = 0;
@@ -1727,7 +1735,7 @@ export const purgeRetiredTypes = onSchedule({ schedule: 'every day 04:11', timeZ
   if (n) log.info('retired types purged', { job: 'purgeRetiredTypes', count: n });
 });
 
-export const compactFragmented = onSchedule({ schedule: 'every 6 hours', timeZone: 'UTC', memory: '2GiB', timeoutSeconds: 540 }, async () => {
+export const compactFragmented = scheduled({ schedule: 'every 6 hours', timeZone: 'UTC', memory: '2GiB', timeoutSeconds: 540 }, async () => {
   const d = deps();
   const snap = await d.db.collectionGroup('types').where('fragmented', '==', true).limit(100).get();
   let n = 0;
@@ -1744,7 +1752,7 @@ export const compactFragmented = onSchedule({ schedule: 'every 6 hours', timeZon
  * At 03:07 UTC the last 40 days are rewritten (retention cohorts mature, funnel steps of older installs progress)
  * and yesterday's checks are reported: a problem that means lost data or a broken promise raises an alert.
  */
-export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
+export const rollupProductAnalytics = scheduled({ schedule: '7 * * * *', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 540 }, async () => {
   const now = Date.now();
   const daily = new Date(now).getUTCHours() === 3;
   try {
@@ -1768,7 +1776,7 @@ export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZo
  * ahead of the owner's 07:00 Toronto report. Also catches up any build queued at a yes that failed.
  * Does nothing while INSIGHTS_ENABLED is off.
  */
-export const buildInsightsProfiles = onSchedule({ schedule: 'every day 06:30', timeZone: 'America/Toronto', memory: '2GiB', cpu: 1, timeoutSeconds: 540 }, async () => {
+export const buildInsightsProfiles = scheduled({ schedule: 'every day 06:30', timeZone: 'America/Toronto', memory: '2GiB', cpu: 1, timeoutSeconds: 540 }, async () => {
   if (!INSIGHTS_ENABLED.value()) return;
   const d = deps();
   await buildProfiles({ db: d.db, meta: d.meta, data: d.data });
@@ -1777,7 +1785,7 @@ export const buildInsightsProfiles = onSchedule({ schedule: 'every day 06:30', t
 });
 
 /** Daily: "KROK stopped syncing" to people whose phone has not synced for 3 days (at most weekly). Off while PUSH_ENABLED is off. */
-export const syncStoppedAlerts = onSchedule({ schedule: 'every day 17:13', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const syncStoppedAlerts = scheduled({ schedule: 'every day 17:13', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   if (!PUSH_ENABLED.value()) return;
   await sendSyncAlerts(deps().db, await fcmSender());
 });
@@ -1787,7 +1795,7 @@ export const syncStoppedAlerts = onSchedule({ schedule: 'every day 17:13', timeZ
  * AI test spend written by the evals, rewrites this and last month of costRollups, and emails (via the "KROK spending needs
  * attention" alert) budget thresholds, a month-end forecast over budget, spikes and a silent billing export, each once.
  */
-export const rollupCosts = onSchedule({ schedule: '37 */6 * * *', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 300 }, async () => {
+export const rollupCosts = scheduled({ schedule: '37 */6 * * *', timeZone: 'UTC', memory: '512MiB', timeoutSeconds: 300 }, async () => {
   const project = process.env.GCLOUD_PROJECT ?? process.env.GCP_PROJECT ?? (JSON.parse(process.env.FIREBASE_CONFIG ?? '{}') as { projectId?: string }).projectId ?? '';
   const credential = applicationDefault();
   const bq = project ? new RestBigQuery(project, async () => (await credential.getAccessToken()).access_token) : null;
@@ -1881,7 +1889,7 @@ export const googleHealthSyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync for each Google Health connection that is due. */
-export const googleHealthSchedule = onSchedule({ schedule: '47 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const googleHealthSchedule = scheduled({ schedule: '47 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await ghStore().dueConnections(now, 2000); }
