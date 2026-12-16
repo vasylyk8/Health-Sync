@@ -49,6 +49,9 @@ final class ConnectionsTests: XCTestCase {
     }
 
     /// Every AI and every built service has its logo in the app; services not built yet keep the letter.
+    /// Built services that keep the letter until their brand's logo rules are checked (docs/integrations/LAUNCH_CHECKLIST.md).
+    private let logoAwaitingBrandCheck: Set<String> = ["google_health"]
+
     func testLogos() {
         for p in AIProvider.all {
             guard case .logo(let asset) = p.tile else { return XCTFail("\(p.id) has no logo tile") }
@@ -60,7 +63,11 @@ final class ConnectionsTests: XCTestCase {
                 XCTAssertNotNil(s.sheet, "\(s.id): only built services show a logo")
                 XCTAssertNotNil(UIImage(named: asset), asset)
             case .letter:
-                XCTAssertNil(s.sheet, "\(s.id) is built and needs a logo")
+                if logoAwaitingBrandCheck.contains(s.id) {
+                    XCTAssertNotNil(s.sheet, "\(s.id): only built services wait for a logo")
+                } else {
+                    XCTAssertNil(s.sheet, "\(s.id) is built and needs a logo")
+                }
             case .health:
                 XCTFail("\(s.id)")
             }
@@ -81,7 +88,7 @@ final class ConnectionsTests: XCTestCase {
         let ids = ServiceCatalog.all.map(\.id)
         XCTAssertEqual(Set(ids).count, ids.count, "ids are unique")
         XCTAssertTrue(ids.allSatisfy { $0.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil })
-        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["strava", "final_surge", "intervals", "intervals_out", "polar", "concept2", "lyfta", "withings", "wahoo"])
+        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["strava", "final_surge", "intervals", "intervals_out", "polar", "concept2", "lyfta", "withings", "google_health", "wahoo"])
         // Only built services carry a line under their name (it must be true for KROK).
         XCTAssertTrue(ServiceCatalog.all.filter { $0.sheet == nil }.allSatisfy { $0.role == nil && $0.limitation == nil })
         XCTAssertEqual(garmin.requestAction, "request_garmin")

@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, wahoo: wahoo, topUserAsk: topUserAsk, connections: connections)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, wahoo: wahoo, topUserAsk: topUserAsk, connections: connections)
         }
     }
 
@@ -200,6 +200,20 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { WithingsConnectResult(status: "ok", error: nil, withings: withings) }
     }
     func disconnectWithings() async throws { lock.withLock { withings = .notConnected } }
+
+    /// Google Health (UI tests: `-googleHealth` offers it, `-googleHealthConnected` starts connected). Signing in succeeds at once.
+    var googleHealth: GoogleHealthStatus?
+    static let googleHealthConnected = GoogleHealthStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                                          lastSyncAt: Date().timeIntervalSince1970 * 1000, workouts: 21, days: 120,
+                                                          granted: ["activity", "metrics", "sleep"])
+    func startGoogleHealthConnect() async throws -> GoogleHealthConnectStart {
+        lock.withLock { googleHealth = Self.googleHealthConnected }
+        return GoogleHealthConnectStart(url: URL(string: "krok-connect://googlehealth?status=ok")!, attempt: String(repeating: "e", count: 64))
+    }
+    func googleHealthConnectResult(attempt: String) async throws -> GoogleHealthConnectResult {
+        lock.withLock { GoogleHealthConnectResult(status: "ok", error: nil, googleHealth: googleHealth) }
+    }
+    func disconnectGoogleHealth() async throws { lock.withLock { googleHealth = .notConnected } }
 
     /// Wahoo (UI tests: `-wahoo` offers it, `-wahooConnected` starts connected). Signing in succeeds at once.
     var wahoo: WahooStatus?

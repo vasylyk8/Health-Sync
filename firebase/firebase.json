@@ -122,6 +122,7 @@
       { "source": "/connect/polar/webhook", "function": { "functionId": "polarWebhook", "region": "europe-west1" } },
       { "source": "/connect/concept2/callback", "function": { "functionId": "concept2Callback", "region": "europe-west1" } },
       { "source": "/connect/lyfta/callback", "function": { "functionId": "lyftaCallback", "region": "europe-west1" } },
+      { "source": "/connect/googlehealth/callback", "function": { "functionId": "googleHealthCallback", "region": "europe-west1" } },
       { "source": "/connect/withings/callback", "function": { "functionId": "withingsCallback", "region": "europe-west1" } },
       { "source": "/connect/wahoo/callback", "function": { "functionId": "wahooCallback", "region": "europe-west1" } },
       { "source": "/connect/wahoo/webhook", "function": { "functionId": "wahooWebhook", "region": "europe-west1" } },
