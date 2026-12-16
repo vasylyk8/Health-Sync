@@ -24,7 +24,7 @@ Observed sign-in host: `secure.smashrun.com` ("Save runs to Smashrun"). Prefer t
 Check Smashrun's developer docs for an upload API and duplicate handling.
 
 ## Access and owner tasks
-Unknown. Ask in step 1 (a Claude session drafts the email; the owner sends it).
+Unknown. Ask in step 1 (a build session drafts the email; the owner sends it).
 
 ## Risks and terms
 Small audience. Non-EU services: the transfer must be covered in the privacy policy.

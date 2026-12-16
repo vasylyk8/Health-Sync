@@ -23,7 +23,7 @@ Observed sign-in host: `komoot.com` (email, Google, Apple, Facebook). Prefer the
 Check Komoot's developer docs for an upload API and duplicate handling.
 
 ## Access and owner tasks
-Partner access. Ask in step 1 (a Claude session drafts the email; the owner sends it).
+Partner access. Ask in step 1 (a build session drafts the email; the owner sends it).
 Application text and route: `APPLICATIONS.md` §17. Partner-only API; contact through komoot.business.
 
 ## Risks and terms

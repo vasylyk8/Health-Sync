@@ -1,6 +1,6 @@
 # Provider applications (Phase 1 of `KICKOFF.md`)
 
-Every application and access request KROK needs, ready to send. The owner sends them from support@2ndopinions.ai (or fills in the provider's form while signed in as KROK). Claude sessions never send or submit anything.
+Every application and access request KROK needs, ready to send. The owner sends them from support@2ndopinions.ai (or fills in the provider's form while signed in as KROK). Sessions never send or submit anything.
 
 Routes were checked on each provider's own site on 14 Dec 2026. Where a route was not found, the section says so. When a provider answers, record the answer in its scope file's Log and move its status (README §1).
 
