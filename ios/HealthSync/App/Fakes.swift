@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, topUserAsk: topUserAsk, connections: connections)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, topUserAsk: topUserAsk, connections: connections)
         }
     }
 
@@ -187,6 +187,19 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { LyftaConnectResult(status: "ok", error: nil, lyfta: lyfta) }
     }
     func disconnectLyfta() async throws { lock.withLock { lyfta = .notConnected } }
+
+    /// Withings (UI tests: `-withings` offers it, `-withingsConnected` starts connected). Signing in succeeds at once.
+    var withings: WithingsStatus?
+    static let withingsConnected = WithingsStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                                  lastSyncAt: Date().timeIntervalSince1970 * 1000, workouts: 14, days: 90)
+    func startWithingsConnect() async throws -> WithingsConnectStart {
+        lock.withLock { withings = Self.withingsConnected }
+        return WithingsConnectStart(url: URL(string: "krok-connect://withings?status=ok")!, attempt: String(repeating: "d", count: 64))
+    }
+    func withingsConnectResult(attempt: String) async throws -> WithingsConnectResult {
+        lock.withLock { WithingsConnectResult(status: "ok", error: nil, withings: withings) }
+    }
+    func disconnectWithings() async throws { lock.withLock { withings = .notConnected } }
 
     /// Strava (UI tests: `-strava` offers it, `-stravaFull` makes the pilot full). Connecting succeeds at once.
     var strava: StravaStatus?

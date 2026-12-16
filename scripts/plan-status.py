@@ -9,9 +9,9 @@ Reads the build order and the Status column of docs/integrations/README.md §2 (
 Without gh it says "in-progress list unavailable" and shows the rest.
 
 Status words (start of the Status cell, README §1 key):
-  ✅ done      Done, Live (Step 1: also an approved application, or none needed)
+  ✅ done      Done, Live, Built (behind a flag; pre-launch checks and launch happen at the end) (Step 1: also an approved application, or none needed)
   🔨 building  an open PR for the part (Steps 2-4), or Building
-  ⏳ waiting   Owner to apply, Applied, Built (behind a flag the owner turns on), Approved-but-waiting wording (requested, sent, waitlist, redirected), Works as/via
+  ⏳ waiting   Owner to apply, Applied, Approved-but-waiting wording (requested, sent, waitlist, redirected), Works as/via
   ⬜ not started  Not started, Not listed, Approved in Steps 2-4 (ready to build, nobody on it), anything else ours to do
   ❌ blocked   Blocked, Declined (reason: the text after it)
 
@@ -100,7 +100,7 @@ def open_prs():
 def classify(step: int, status: str):
     s = status.lower()
     # Step 1 is the applications: an accepted application, or one not needed, is done.
-    if s.startswith(("done", "live")) or (step == 1 and ("approved" in s or "no approval needed" in s)):
+    if s.startswith(("done", "live", "built")) or (step == 1 and ("approved" in s or "no approval needed" in s)):
         return "done"
     if s.startswith(("blocked", "declined")):
         return "blocked"
@@ -108,7 +108,7 @@ def classify(step: int, status: str):
         return "building"
     if s.startswith(("not started", "not listed")) or (step > 1 and s.startswith("approved")):
         return "todo"
-    if s.startswith(("owner to apply", "applied", "works", "redirected", "oauth app created", "built")) or \
+    if s.startswith(("owner to apply", "applied", "works", "redirected", "oauth app created")) or \
             re.search(r"sent|requested|waitlist|waiting", s):
         return "waiting"
     return "todo"

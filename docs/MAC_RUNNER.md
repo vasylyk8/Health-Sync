@@ -21,8 +21,9 @@ wait, and agents checking back on 40-minute timers.
   `AuditUITests`, ~6 min) are skipped on pull requests (same decision). They run in `ios-ci` on `main` after each merge
   (a failure sends the alert) and in a manual `ios-ci` run (`workflow_dispatch` on the branch): do that for a change to
   those screens, and send the owner their screenshots from that run.
-- **`daily-check`** no longer runs on merges to `main`. PRs touching the sync path run the variant the phone ships
-  (Release, width 2); the full 6-variant matrix runs nightly (07:23 UTC) and on demand.
+- **`daily-check`** no longer runs on merges to `main`. PRs touching the sync path (how the phone reads and
+  syncs Health data, and the server's ingest) run the variant the phone ships (Release, width 2). Service-connection
+  code in `ios/HealthSync/Backend/` doesn't trigger it: the check never runs that code (16 Dec 2026); the full 6-variant matrix runs nightly (07:23 UTC) and on demand.
 - **Flaky tests**: in `ios-ci` (fastlane lane `test`), when 1–3 tests fail, only those run once more, alone and without
   rebuilding; failing twice still fails. xcodebuild's own `-retry-tests-on-failure` re-ran all 31 screen tests after one
   failure (~9 more minutes, seen 11 Dec 2026), so ios-ci no longer uses it. `qa-ios` does the same with `scripts/ci/xcodebuild-test.sh` (its retry

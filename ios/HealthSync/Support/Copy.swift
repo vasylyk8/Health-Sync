@@ -367,6 +367,42 @@ enum Copy {
             }
         }
     }
+    enum Withings {
+        static let name = "Withings"
+        static let title = "Withings"
+        static let intro = "Connect Withings so your AI can see your body composition, sleep, daily activity and workouts. Blood pressure and ECG are not read."
+        static let pointSignIn = "Opens Withings’ own sign-in page. KROK never sees your password."
+        static let pointRead = "Read-only access to body, sleep, activity and workouts (no profile or contact details). KROK never changes anything."
+        static let pointSharedScale = "On shared scales, only measurements assigned to your Withings person profile sync."
+        static let connect = "Connect Withings"
+        static let reconnect = "Connect again"
+        static let connecting = "Connecting…"
+        static let official = "Official Withings connection. KROK is not affiliated with Withings."
+        static let disconnect = "Disconnect Withings"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "Ends KROK’s access at Withings and deletes all imported Withings data from KROK immediately. Nothing changes in your Withings account."
+        static let reconnectNeeded = "Withings ended KROK’s access. Connect again to keep your data up to date."
+        static let connected = "Connected"
+        static let syncing = "Importing your data…"
+        static let problem = "Couldn’t reach Withings. KROK will try again."
+        static func summary(days: Int, workouts: Int) -> String {
+            let d = days == 1 ? "1 day" : "\(days) days"
+            if workouts == 0 { return d }
+            let w = workouts == 1 ? "1 workout" : "\(workouts) workouts"
+            return "\(d), \(w)"
+        }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
+        static let done = "Done"
+
+        static func connectMessage(_ result: String) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "denied": return "You didn’t allow KROK on Withings, so nothing was connected."
+            case "expired", "pending": return "That took too long. Please try connecting again."
+            default: return "Couldn’t connect to Withings. Please try again."
+            }
+        }
+    }
     enum Strava {
         static let name = "Strava"
         /// Spoken on Home; the link itself just says "Strava".
@@ -483,6 +519,7 @@ enum Copy {
         static let syncing = "Importing your plan"
         static let syncingData = "Syncing your data"
         static let syncingWorkouts = "Importing your workouts"
+        static let syncingData = "Importing your data"
         static let sending = "Sending your workouts"
         static let bringsPlan = "Brings in your planned workouts"
         static let bringsPolar = "Workouts, sleep and recovery"
@@ -491,6 +528,8 @@ enum Copy {
         static let concept2Limit = "Reads workouts in your Online Logbook"
         static let bringsStrengthSets = "Brings in your strength sets"
         static let lyftaLimit = "Reads completed workouts and sets"
+        static let bringsWithings = "Brings in body, sleep & workouts"
+        static let withingsLimit = "Only measurements assigned to your profile"
         static let sendsWorkouts = "Sends your finished workouts"
         /// Intervals.icu (data out): Apple Health has no sets or reps, so a strength workout goes as time and heart rate only.
         static let noStrengthSets = "Strength sets aren’t sent"

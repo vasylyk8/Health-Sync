@@ -357,4 +357,23 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-lyfta-connected")
         app.terminate()
     }
+
+    /// Withings connect sheet: not connected (setup) and connected states.
+    func testWithingsSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-withings"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.withings"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["withingsConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-withings-setup")
+        app.buttons["withingsConnect"].tap()
+        XCTAssertTrue(app.buttons["withingsDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-withings-connected")
+        app.terminate()
+    }
 }

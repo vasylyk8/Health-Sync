@@ -235,6 +235,27 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectLyfta", [:])
     }
 
+    func startWithingsConnect() async throws -> WithingsConnectStart {
+        let d = try await call("startWithingsConnect", [:]) as? [String: Any]
+        guard let text = d?["authorizeUrl"] as? String, let url = URL(string: text), url.scheme == "https",
+              let attempt = d?["attempt"] as? String else { throw BackendError.badResponse }
+        return WithingsConnectStart(url: url, attempt: attempt)
+    }
+
+    func withingsConnectResult(attempt: String) async throws -> WithingsConnectResult {
+        let d = try await call("withingsConnectResult", ["attempt": attempt]) as? [String: Any]
+        guard let status = d?["status"] as? String else { throw BackendError.badResponse }
+        var withings: WithingsStatus?
+        if let view = d?["withings"] as? [String: Any] {
+            withings = try? JSONDecoder().decode(WithingsStatus.self, from: JSONSerialization.data(withJSONObject: view))
+        }
+        return WithingsConnectResult(status: status, error: d?["error"] as? String, withings: withings)
+    }
+
+    func disconnectWithings() async throws {
+        _ = try await call("disconnectWithings", [:])
+    }
+
     func stravaConnectStart() async throws -> StravaConnectStart {
         let d = try await call("stravaConnectStart", [:]) as? [String: Any]
         if d?["blocked"] as? String == "capacity_full" { return .capacityFull }

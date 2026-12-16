@@ -58,6 +58,10 @@ import { FirestoreLyftaStore } from './lyfta/store.js';
 import { disconnectLyfta as disconnectLY, lyftaBeforeDelete, lyftaCallback as handleLyftaCallback, lyftaConnectResult as lyConnectResult, lyftaOfferedTo, lyftaStatus, startLyftaConnect as startLY } from './lyfta/connect.js';
 import { revokeLyftaToken, syncLyftaUser } from './lyfta/sync.js';
 import { purgeProvider } from './sources/store.js';
+import { WithingsClient } from './withings/client.js';
+import { FirestoreWithingsStore } from './withings/store.js';
+import { disconnectWithings as disconnectWT, startWithingsConnect as startWT, withingsBeforeDelete, withingsCallback as handleWithingsCallback, withingsConnectResult as wtConnectResult, withingsOfferedTo, withingsStatus } from './withings/connect.js';
+import { revokeWithingsToken, revokeWithingsUser, syncWithingsUser } from './withings/sync.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
@@ -147,6 +151,18 @@ const LYFTA_SA = defineString('LYFTA_SA');
 const LYFTA_CLIENT_ID = defineString('LYFTA_CLIENT_ID', { default: '' });
 const LYFTA_REDIRECT_URI = defineString('LYFTA_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/lyfta/callback' });
 const lyftaOffered = (uid: string) => lyftaOfferedTo(uid, LYFTA_ENABLED.value(), LYFTA_TESTERS.value());
+/**
+ * Withings body composition, sleep, activity and workouts (docs/integrations/plans/withings.md), official OAuth
+ * (read-only, scopes user.metrics,user.activity,user.sleepevents). Off for everyone until WITHINGS_ENABLED (must stay
+ * off until Withings gives written agreement for AI use under its Oct 2026 API Terms §11.2).
+ */
+const WITHINGS_ENABLED = defineBoolean('WITHINGS_ENABLED', { default: false });
+const WITHINGS_TESTERS = defineString('WITHINGS_TESTERS', { default: '' });
+const WITHINGS_KMS_KEY = defineString('WITHINGS_KMS_KEY', { default: '' });
+const WITHINGS_SA = defineString('WITHINGS_SA');
+const WITHINGS_CLIENT_ID = defineString('WITHINGS_CLIENT_ID', { default: '' });
+const WITHINGS_REDIRECT_URI = defineString('WITHINGS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/withings/callback' });
+const withingsOffered = (uid: string) => withingsOfferedTo(uid, WITHINGS_ENABLED.value(), WITHINGS_TESTERS.value());
 /**
  * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
  * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
@@ -304,6 +320,27 @@ async function lyftaClientSecret(): Promise<string> {
 const LYFTA_QUEUE = `locations/${REGION}/functions/lyftaSyncTask`;
 const enqueueLyfta = (uid: string, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
+let cachedWt: FirestoreWithingsStore | undefined;
+const wtStore = () => (cachedWt ??= new FirestoreWithingsStore(deps().db));
+const wtCrypter = () => {
+  try { return new KmsCrypter(WITHINGS_KMS_KEY.value(), kmsToken, fetch, 'krok-withings'); }
+  catch { throw new AccountError('unavailable', 'Withings is not available right now.'); }
+};
+let cachedWtSecret: { value: string; at: number } | undefined;
+async function wtClientSecret(job: string): Promise<string> {
+  if (cachedWtSecret && Date.now() - cachedWtSecret.at < 600_000) return cachedWtSecret.value;
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/withings-client-secret/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) { log.warn('withings problem', { job, check: 'client_secret', code: String(res.status) }); return ''; }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  cachedWtSecret = { value, at: Date.now() };
+  return value;
+}
+const WITHINGS_QUEUE = `locations/${REGION}/functions/withingsSyncTask`;
+const enqueueWithings = (data: { uid: string; revoke?: boolean; revokeTokens?: string }, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(WITHINGS_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 let cachedStrava: FirestoreStravaStore | undefined;
 const stravaStore = () => (cachedStrava ??= new FirestoreStravaStore(deps().db));
 const stravaUnavailable = () => new AccountError('unavailable', 'Strava is not available right now.');
@@ -352,6 +389,7 @@ async function beforeDelete(uid: string): Promise<void> {
     throwOnQueueError: true,
   }, uid);
   await lyftaBeforeDelete({ store: lyftaStore(), enqueueRevokeToken: (u, tokens) => getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid: u, revokeTokens: tokens }) }, uid);
+  await withingsBeforeDelete({ store: wtStore(), enqueueRevokeToken: (u, tokens) => enqueueWithings({ uid: u, revokeTokens: tokens }) }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
 
@@ -465,7 +503,7 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, topUser] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUser] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -473,9 +511,10 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     polarStatus(polarStore(), uid, polarOffered(uid)),
     concept2Status(c2Store(), uid, concept2Offered(uid)),
     lyftaStatus(lyftaStore(), uid, lyftaOffered(uid)),
+    withingsStatus(wtStore(), uid, withingsOffered(uid)),
     topUserAsk(deps().db, uid),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -946,6 +985,124 @@ export const lyftaSchedule = onSchedule({ schedule: '53 */3 * * *', timeZone: 'U
     catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('lyfta problem', { job: 'lyftaSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
   }
   log.info('lyfta schedule', { job: 'lyftaSchedule', count: queued });
+});
+
+// ---- Withings body composition, sleep, activity and workouts (docs/integrations/plans/withings.md) --
+
+export const startWithingsConnect = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startWT(
+    {
+      store: wtStore(),
+      config: { clientId: WITHINGS_CLIENT_ID.value(), clientSecret: '', redirectUri: WITHINGS_REDIRECT_URI.value() },
+      hit: (k, l, w) => deps().tokens.hit(k, l, w),
+    },
+    uid,
+    withingsOffered(uid),
+  );
+}));
+
+export const withingsConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return wtConnectResult(wtStore(), uid, req.data, withingsOffered(uid));
+}));
+
+export const disconnectWithings = onCall(callableOpts, wrap((req) => {
+  const d = deps();
+  return disconnectWT({
+    store: wtStore(),
+    sources: { meta: d.meta, data: d.data },
+    enqueueRevoke: (u) => enqueueWithings({ uid: u, revoke: true }),
+  }, uidOf(req));
+}));
+
+/** Withings sends the browser here after the user approves or declines (hosting: /connect/withings/callback). */
+export const withingsCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let target = 'krok-connect://withings?status=error';
+  try {
+    const d = deps();
+    target = await handleWithingsCallback({
+      store: wtStore(),
+      sources: { meta: d.meta, data: d.data },
+      crypter: wtCrypter(),
+      client: new WithingsClient(),
+      enqueueSync: (u) => enqueueWithings({ uid: u }),
+      config: {
+        clientId: WITHINGS_CLIENT_ID.value(),
+        clientSecret: await wtClientSecret('withingsCallback'),
+        redirectUri: WITHINGS_REDIRECT_URI.value(),
+      },
+    }, req.query as Record<string, unknown>);
+  } catch (err) {
+    log.warn('withings problem', { job: 'withingsCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, target);
+});
+
+/** The only function that can decrypt Withings tokens (runs as WITHINGS_SA): syncs or revokes one account. */
+export const withingsSyncTask = onTaskDispatched(
+  {
+    serviceAccount: WITHINGS_SA,
+    retryConfig: { maxAttempts: 5, minBackoffSeconds: 300 },
+    rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 },
+    memory: '1GiB',
+    timeoutSeconds: 540,
+  },
+  async (req) => {
+    const data = req.data as { uid?: unknown; revoke?: unknown; revokeTokens?: unknown };
+    const uid = data.uid;
+    if (typeof uid !== 'string' || !uid) return;
+    const crypter = new KmsCrypter(WITHINGS_KMS_KEY.value(), kmsToken, fetch, 'krok-withings');
+    const client = new WithingsClient();
+    const clientId = WITHINGS_CLIENT_ID.value();
+    const clientSecret = await wtClientSecret('withingsSyncTask');
+    if (typeof data.revokeTokens === 'string' && data.revokeTokens) {
+      const retryCount = Number(req.retryCount ?? 0);
+      const outcome = await revokeWithingsToken({ crypter, client, clientId, clientSecret }, uid, data.revokeTokens, retryCount >= 4);
+      if (outcome === 'retry') throw new Error('withings revoke retry');
+      return;
+    }
+    const d = deps();
+    const syncDeps = {
+      store: wtStore(),
+      sources: { meta: d.meta, data: d.data, now: Date.now },
+      crypter,
+      client,
+      clientId,
+      clientSecret,
+    };
+    if (data.revoke === true) {
+      const outcome = await revokeWithingsUser(syncDeps, uid);
+      if (outcome === 'retry') throw new Error('withings revoke retry');
+      return;
+    }
+    await syncWithingsUser(syncDeps, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync for each Withings connection that is due. */
+export const withingsSchedule = onSchedule({ schedule: '58 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await wtStore().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('withings schedule waiting for index', { job: 'withingsSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueueWithings({ uid }, 0, `wt-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) {
+      if ((err as { code?: string }).code !== 'functions/task-already-exists') {
+        log.warn('withings problem', { job: 'withingsSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' });
+      }
+    }
+  }
+  log.info('withings schedule', { job: 'withingsSchedule', count: queued });
 });
 
 // ---- Strava push (docs/STRAVA.md) ----------------------------------------------------------
