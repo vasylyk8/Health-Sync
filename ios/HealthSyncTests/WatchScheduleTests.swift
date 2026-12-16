@@ -40,7 +40,11 @@ final class WatchScheduleTests: XCTestCase {
         XCTAssertEqual(ride.activity, .cycling)
         XCTAssertEqual(ride.location, .indoor)
         XCTAssertNotNil(ride.warmup?.alert as? PowerRangeAlert)
-        XCTAssertEqual(try WatchWorkoutBuilder.when(try fixtures()[1]), DateComponents(year: 2026, month: 12, day: 17, hour: 7, minute: 30))
+        let before = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 12)))
+        XCTAssertEqual(try WatchWorkoutBuilder.when(try fixtures()[1], now: before), DateComponents(year: 2026, month: 12, day: 17, hour: 7, minute: 30))
+        // Sent at 09:00 on its own day for 07:30: scheduled a few minutes from now instead of in the past.
+        let sameDay = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 9)))
+        XCTAssertEqual(try WatchWorkoutBuilder.when(try fixtures()[1], now: sameDay), DateComponents(year: 2026, month: 12, day: 17, hour: 9, minute: 5))
     }
 
     func testRefusesWhatTheWatchCannotHold() throws {

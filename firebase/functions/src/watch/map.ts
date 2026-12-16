@@ -115,15 +115,28 @@ function buildStep(s: PlanStep, label: string): Built {
   return { step: { purpose: RECOVERY.test(s.intensity ?? '') ? 'recovery' : 'work', goal, ...(alert ? { alert } : {}) }, leftOut };
 }
 
-/** A repeat inside a repeat is written out in full (the Watch holds one level of repeats). */
-function flatten(list: PlanStep[], label: string, depth: number): Built[] {
-  const out: Built[] = [];
+function repeatsOf(s: PlanStep, label: string): number {
+  const n = Math.round(s.repeats ?? 1);
+  if (!Number.isFinite(n) || n < 1) throw new WatchMapError('unsupported_step', `${label} repeats ${s.repeats} times; fix it in the plan first.`);
+  if (n > MAX_ITERATIONS) throw new WatchMapError('too_long', `${label} repeats ${n} times; the Watch takes at most ${MAX_ITERATIONS}.`);
+  return n;
+}
+
+/** A repeat inside a repeat is written out in full (the Watch holds one level of repeats); left-out targets are named once. */
+function flatten(list: PlanStep[], label: string, leftOut: string[]): WatchStep[] {
+  const out: WatchStep[] = [];
   list.forEach((s, i) => {
     const l = `${label}.${i + 1}`;
     if (s.kind === 'repeat') {
-      const inner = flatten(s.steps ?? [], l, depth + 1);
-      for (let r = 0; r < Math.max(1, s.repeats ?? 1); r++) out.push(...inner);
-    } else out.push(buildStep(s, l));
+      const n = repeatsOf(s, l);
+      const inner = flatten(s.steps ?? [], l, leftOut);
+      for (let r = 0; r < n; r++) out.push(...inner);
+      if (out.length > MAX_STEPS) throw new WatchMapError('too_long', `The workout has more than ${MAX_STEPS} steps after repeats inside repeats are written out; the Watch takes at most ${MAX_STEPS}.`);
+    } else {
+      const b = buildStep(s, l);
+      leftOut.push(...b.leftOut);
+      out.push(b.step);
+    }
   });
   return out;
 }
@@ -145,6 +158,7 @@ export function toWatchSpec(p: PlannedWorkout): MapResult {
     // No structure: one step with the coach's total, as planned.
     const goal: WatchGoal = p.planned_distance?.meters ? { type: 'distance', meters: p.planned_distance.meters }
       : p.planned_duration_s ? { type: 'time', seconds: p.planned_duration_s } : { type: 'open' };
+    if (goal.type === 'distance' && p.planned_duration_s) leftOut.push(`Planned duration ${Math.round(p.planned_duration_s / 60)} min (the Watch holds one goal per step; the planned distance is on the Watch)`);
     return { spec: { ...base, blocks: [{ iterations: 1, steps: [{ purpose: 'work', goal }] }] }, leftOut, stepCount: 1 };
   }
 
@@ -171,12 +185,10 @@ export function toWatchSpec(p: PlannedWorkout): MapResult {
     const label = `Step ${i + (warmup ? 2 : 1)}`;
     if (s.kind === 'repeat') {
       open = null;
-      const iterations = Math.max(1, Math.round(s.repeats ?? 1));
-      if (iterations > MAX_ITERATIONS) throw new WatchMapError('too_long', `${label} repeats ${iterations} times; the Watch takes at most ${MAX_ITERATIONS}.`);
-      const inner = flatten(s.steps ?? [], label, 1);
+      const iterations = repeatsOf(s, label);
+      const inner = flatten(s.steps ?? [], label, leftOut);
       if (!inner.length) return;
-      inner.forEach((b) => leftOut.push(...b.leftOut));
-      blocks.push({ iterations, steps: inner.map((b) => b.step) });
+      blocks.push({ iterations, steps: inner });
     } else {
       const b = buildStep(s, label);
       leftOut.push(...b.leftOut);
@@ -185,11 +197,9 @@ export function toWatchSpec(p: PlannedWorkout): MapResult {
     }
   });
   if (!blocks.length && !warmup && !cooldown) throw new WatchMapError('unsupported_step', 'The plan has no steps the Watch can use.');
-  // WorkoutKit needs at least one block: a plan of only a warm-up and cool-down keeps them as they are.
-  if (!blocks.length) blocks.push({ iterations: 1, steps: [] });
   const stepCount = blocks.reduce((n, b) => n + b.steps.length, 0) + (warmup ? 1 : 0) + (cooldown ? 1 : 0);
   if (stepCount > MAX_STEPS) throw new WatchMapError('too_long', `The workout has ${stepCount} steps after repeats inside repeats are written out; the Watch takes at most ${MAX_STEPS}.`);
-  return { spec: { ...base, ...(warmup ? { warmup } : {}), blocks: blocks.filter((b) => b.steps.length || blocks.length === 1), ...(cooldown ? { cooldown } : {}) }, leftOut, stepCount };
+  return { spec: { ...base, ...(warmup ? { warmup } : {}), blocks, ...(cooldown ? { cooldown } : {}) }, leftOut, stepCount };
 }
 
 /** Same plan, same Watch entry: re-sending replaces it instead of adding a second copy. */

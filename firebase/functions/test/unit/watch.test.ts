@@ -104,6 +104,16 @@ describe('planned workout to Watch workout', () => {
     expect(code(plan({ steps: [{ kind: 'repeat', intensity: null, name: null, duration: { type: 'open' }, targets: [], note: null, repeats: 2, steps: [many] }] }))).toBe('too_long');
   });
 
+  it('names a left-out target once even inside repeats, and keeps a warm-up-only plan without empty blocks', () => {
+    const inner: PlanStep = { kind: 'repeat', intensity: null, name: null, duration: { type: 'open' }, targets: [], note: null, repeats: 3, steps: [time(60, { targets: [{ type: 'heart_rate_zone', low: 4, high: 4, unit: null, zone: 4 }] })] };
+    const { leftOut } = toWatchSpec(plan({ steps: [{ kind: 'repeat', intensity: null, name: null, duration: { type: 'open' }, targets: [], note: null, repeats: 2, steps: [inner] }] }));
+    expect(leftOut).toHaveLength(1);
+    expect(toWatchSpec(plan({ steps: [time(600, { intensity: 'warmup' }), time(300, { intensity: 'cooldown' })] })).spec.blocks).toEqual([]);
+    expect(toWatchSpec(plan({ steps: [], planned_distance: { value: 10, unit: 'km', meters: 10_000 }, planned_duration_s: 3600 })).leftOut).toEqual([expect.stringMatching(/Planned duration 60 min/)]);
+    const zero: PlanStep = { kind: 'repeat', intensity: null, name: null, duration: { type: 'open' }, targets: [], note: null, repeats: 0, steps: [dist(400)] };
+    expect(() => toWatchSpec(plan({ steps: [zero] }))).toThrow(WatchMapError);
+  });
+
   it('gives the same Watch id for the same plan and account only', () => {
     expect(watchUuid('u1', 'P1')).toBe(watchUuid('u1', 'P1'));
     expect(watchUuid('u1', 'P1')).not.toBe(watchUuid('u2', 'P1'));

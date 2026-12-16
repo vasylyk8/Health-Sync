@@ -122,23 +122,36 @@ enum WatchWorkoutBuilder {
         guard let activity = activity(spec.activity) else { throw WatchWorkoutError.unsupportedSport }
         let location: HKWorkoutSessionLocationType = spec.location == "indoor" ? .indoor : .outdoor
         guard CustomWorkout.supportsActivity(activity) else { throw WatchWorkoutError.unsupportedSport }
-        let warmup = try spec.warmup.map { WorkoutStep(goal: try goal($0.goal), alert: try alert($0.alert)) }
-        let cooldown = try spec.cooldown.map { WorkoutStep(goal: try goal($0.goal), alert: try alert($0.alert)) }
+        // Every goal and alert must be one the Watch supports for this sport and place; otherwise nothing is scheduled.
+        func checked(_ g: WatchSpec.Goal, _ a: WatchSpec.Alert?) throws -> (WorkoutGoal, (any WorkoutAlert)?) {
+            let wg = try goal(g)
+            guard CustomWorkout.supportsGoal(wg, activity: activity, location: location) else { throw WatchWorkoutError.invalid }
+            let wa = try alert(a)
+            if let wa, !CustomWorkout.supportsAlert(wa, activity: activity, location: location) { throw WatchWorkoutError.invalid }
+            return (wg, wa)
+        }
+        let warmup = try spec.warmup.map { w -> WorkoutStep in let (g, a) = try checked(w.goal, w.alert); return WorkoutStep(goal: g, alert: a) }
+        let cooldown = try spec.cooldown.map { w -> WorkoutStep in let (g, a) = try checked(w.goal, w.alert); return WorkoutStep(goal: g, alert: a) }
         let blocks = try spec.blocks.map { b -> IntervalBlock in
             guard b.iterations >= 1 else { throw WatchWorkoutError.invalid }
             let steps = try b.steps.map { s -> IntervalStep in
-                IntervalStep(s.purpose == "recovery" ? .recovery : .work, goal: try goal(s.goal), alert: try alert(s.alert))
+                let (g, a) = try checked(s.goal, s.alert)
+                return IntervalStep(s.purpose == "recovery" ? .recovery : .work, goal: g, alert: a)
             }
             return IntervalBlock(steps: steps, iterations: b.iterations)
         }
         return CustomWorkout(activity: activity, location: location, displayName: spec.displayName, warmup: warmup, blocks: blocks, cooldown: cooldown)
     }
 
-    /// The plan's local day and time on the phone's calendar.
-    static func when(_ spec: WatchSpec) throws -> DateComponents {
+    /// The plan's local day and time on the phone's calendar. A time already past today becomes a few minutes from now,
+    /// so a workout sent later on its own day is still waiting on the Watch.
+    static func when(_ spec: WatchSpec, now: Date = Date(), calendar: Calendar = .current) throws -> DateComponents {
         let parts = spec.date.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3, (0..<24).contains(spec.hour), (0..<60).contains(spec.minute) else { throw WatchWorkoutError.invalid }
-        return DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: spec.hour, minute: spec.minute)
+        let planned = DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: spec.hour, minute: spec.minute)
+        guard let date = calendar.date(from: planned), date < now, calendar.isDate(date, inSameDayAs: now) else { return planned }
+        let soon = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: now.addingTimeInterval(5 * 60))
+        return soon.day == planned.day ? soon : planned
     }
 }
 
@@ -197,16 +210,21 @@ final class WatchScheduling {
         let fail = { (code: String) in WatchQueueResult(id: item.id, hash: item.hash, outcome: "failed", code: code) }
         guard let uuid = UUID(uuidString: item.uuid) else { return fail("invalid") }
         let scheduler = WorkoutScheduler.shared
-        // Same plan, same id: an earlier version on the Watch is replaced (or removed), never doubled.
-        for s in await scheduler.scheduledWorkouts where s.plan.id == uuid { await scheduler.remove(s.plan, at: s.date) }
-        if item.action == "remove" { return WatchQueueResult(id: item.id, hash: item.hash, outcome: "removed", code: nil) }
+        let existing = await scheduler.scheduledWorkouts.filter { $0.plan.id == uuid }
+        if item.action == "remove" {
+            for s in existing { await scheduler.remove(s.plan, at: s.date) }
+            return WatchQueueResult(id: item.id, hash: item.hash, outcome: "removed", code: nil)
+        }
         guard let spec = item.spec else { return fail("invalid") }
         do {
+            // Build and check the new version first: an earlier one on the Watch stays unless the new one can replace it.
             let workout = try WatchWorkoutBuilder.workout(spec)
             let when = try WatchWorkoutBuilder.when(spec)
             if let day = Calendar.current.date(from: DateComponents(year: when.year, month: when.month, day: when.day)),
                day < Calendar.current.startOfDay(for: Date()) { return fail("past") }
-            if await scheduler.scheduledWorkouts.count >= WorkoutScheduler.maxAllowedScheduledWorkoutCount { return fail("watch_full") }
+            if await scheduler.scheduledWorkouts.count - existing.count >= WorkoutScheduler.maxAllowedScheduledWorkoutCount { return fail("watch_full") }
+            // Same plan, same id: the earlier version is replaced, never doubled.
+            for s in existing { await scheduler.remove(s.plan, at: s.date) }
             await scheduler.schedule(WorkoutPlan(.custom(workout), id: uuid), at: when)
             return WatchQueueResult(id: item.id, hash: item.hash, outcome: "scheduled", code: nil)
         } catch WatchWorkoutError.unsupportedSport {

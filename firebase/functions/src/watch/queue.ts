@@ -98,7 +98,7 @@ const addDays = (day: string, n: number) => new Date(Date.parse(day + 'T00:00:00
 
 const STATUS_TEXT: Record<WatchStatus, string> = {
   queued: 'Waiting for the user\'s iPhone: it goes on the Watch the next time KROK runs on the phone (opening KROK does it at once).',
-  scheduled: 'On the Apple Watch: it is in the Workout app\'s scheduled workouts for that day.',
+  scheduled: 'Scheduled from the iPhone: it appears in the Apple Watch\'s Workout app (scheduled workouts for that day) once the Watch has synced with the phone.',
   failed: 'The iPhone could not put it on the Watch.',
   remove_requested: 'Waiting for the user\'s iPhone to take it off the Watch (opening KROK does it at once).',
 };
@@ -164,6 +164,7 @@ export async function sendToWatch(q: QueryDeps, w: WatchDeps, args: { plan_id: s
       ...BASE_NOTES,
       ...(prev && prev.specHash !== hash && prev.status === 'scheduled' ? ['The plan changed since it was last sent: the updated version replaces the one on the Watch.'] : []),
       ...(mapped.leftOut.length ? ['left_out lists plan targets the Watch cannot alert on; tell the user they are not on the Watch.'] : []),
+      ...(plan.source === 'intervals_icu' ? ['Intervals.icu does not mark recovery steps (only warm-up and cool-down), so every other step is on the Watch as a work interval.'] : []),
       ...(mapped.spec.hour === 6 && mapped.spec.minute === 0 && !plan.time ? ['The plan has no time of day: it is scheduled for 06:00 on its day.'] : []),
     ],
     status: d.status, message: d.message,
@@ -186,7 +187,12 @@ export async function removeFromWatch(q: QueryDeps, w: WatchDeps, args: { plan_i
     return { dataAsOf: new Date(now).toISOString(), complete: true, coverage: [], notes: [], status: 'removed', message: 'It had not reached the Watch yet; it will not be sent.' };
   }
   if (prev.status !== 'remove_requested') {
-    await w.store.put(q.uid, { ...prev, status: 'remove_requested', code: null, updatedAt: now });
+    // In one transaction with the version just read: a send that replaced it meanwhile is not overwritten.
+    const asked = (i: WatchItem) => (i.status === 'remove_requested' ? null : { status: 'remove_requested' as const, code: null, updatedAt: now });
+    if (!await w.store.report(q.uid, id, prev.specHash, asked)) {
+      const cur = await w.store.get(q.uid, id);
+      if (cur && cur.status !== 'remove_requested') await w.store.report(q.uid, id, cur.specHash, asked);
+    }
     if (w.wake) await w.wake(q.uid).catch(() => undefined);
   }
   return { dataAsOf: new Date(now).toISOString(), complete: true, coverage: [], notes: [], status: 'waiting_for_phone', message: STATUS_TEXT.remove_requested };
