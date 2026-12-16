@@ -12,6 +12,6 @@ console.log(`Snapshot of ${new Date(s.asOf).toISOString()} (real people only, in
 console.log(`accounts with data: ${s.accounts} (${s.people} people, ${s.nonPeopleWithData} install-only)`);
 console.log(`stored: ${mb(s.bytes)} health records + ${mb(s.workoutRawBytes)} raw workout data (heart rate, routes) = ${mb(s.bytes + s.workoutRawBytes)}`);
 console.log(`records received: ${s.recordsReceived} across ${s.types} data types`);
-console.log(`fully synced: ${s.fullySynced}, still catching up: ${s.catchingUp}, not syncing for 7+ days: ${s.notSyncing7d}`);
+console.log(`synced (checked in the last 24h): ${s.fullySynced}, behind: ${s.catchingUp}, not syncing for 7+ days: ${s.notSyncing7d}`);
 console.log(`past the one-year deletion date: ${s.pastDeletionDate}; internal accounts: ${s.internalAccounts}`);
 console.log(`checks: ${(row.checks ?? []).join(', ') || 'none'}`);

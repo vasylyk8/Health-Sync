@@ -180,6 +180,19 @@ describe('people-based rollups', () => {
     expect(rollups.at(-1)!.checks).toContain('past_deletion_date');
   });
 
+  it('counts an account as synced when its core data was checked in the last day, though statistics types never become "caught up"', () => {
+    const users: AnalyticsUser[] = [{ ...person('a'), lastVisibleAt: NOW }, { ...person('b'), lastVisibleAt: NOW }, { ...person('c'), lastVisibleAt: NOW }];
+    const manifests = [
+      { uid: 'a', type: '_daily', records: 10, bytes: 100, caughtUp: false, checkedAt: NOW - 3 * 3_600_000 },
+      { uid: 'a', type: '_daily_nutrition', records: 1, bytes: 10, caughtUp: false, checkedAt: NOW - 300 * 3_600_000 },
+      { uid: 'b', type: '_daily', records: 10, bytes: 100, caughtUp: false, checkedAt: NOW - 30 * 3_600_000 },
+      { uid: 'c', type: '_daily', records: 10, bytes: 100, caughtUp: false, checkedAt: NOW - 9 * DAY },
+    ];
+    const s = computeRollups({ users, access: [], events: [], manifests, workoutData: [] }, at(39), NOW, NOW).rollups.at(-1)!.stored!;
+    // a: core data checked 3 hours ago (old nutrition check does not matter); b: 30 hours ago; c: 9 days ago.
+    expect(s).toMatchObject({ fullySynced: 1, catchingUp: 2, notSyncing7d: 1 });
+  });
+
   it('adds the identifier-free contribution of deleted accounts back, so history does not shift', () => {
     const users = [person('a'), person('gone')];
     const access: AccessRow[] = [{ uid: 'gone', provider: 'claude', tool: 'x', ok: true, at: at(39), ms: 50 }];

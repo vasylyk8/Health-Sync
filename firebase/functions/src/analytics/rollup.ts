@@ -311,7 +311,7 @@ export function computeRollups(input: RollupInput, start: number, end: number, g
 }
 
 function storedSnapshot(users: AnalyticsUser[], manifests: ManifestRow[], workoutData: WorkoutDataRow[], now: number, real: (uid: string) => boolean, person: (uid: string) => boolean): StoredSnapshot {
-  const perAccount = new Map<string, { types: number; caughtUp: number; checkedAt: number }>();
+  const perAccount = new Map<string, { types: number; caughtUp: number; checkedAt: number; coreCheckedAt: number }>();
   const byType = new Map<string, { accounts: Set<string>; recordsReceived: number; bytes: number }>();
   const s: StoredSnapshot = { asOf: now, accounts: 0, people: 0, bytes: 0, workoutRawBytes: 0, recordsReceived: 0, types: 0, byType: {}, fullySynced: 0, catchingUp: 0, notSyncing7d: 0, nonPeopleWithData: 0, pastDeletionDate: 0, internalAccounts: 0 };
   const withData = new Set<string>();
@@ -320,8 +320,9 @@ function storedSnapshot(users: AnalyticsUser[], manifests: ManifestRow[], workou
     withData.add(m.uid);
     if (!real(m.uid)) continue;
     s.bytes += m.bytes; s.recordsReceived += m.records;
-    const acc = perAccount.get(m.uid) ?? { types: 0, caughtUp: 0, checkedAt: 0 };
+    const acc = perAccount.get(m.uid) ?? { types: 0, caughtUp: 0, checkedAt: 0, coreCheckedAt: 0 };
     acc.types++; if (m.caughtUp) acc.caughtUp++; acc.checkedAt = Math.max(acc.checkedAt, m.checkedAt ?? 0);
+    if (categoryOfType(m.type) === 'core') acc.coreCheckedAt = Math.max(acc.coreCheckedAt, m.checkedAt ?? 0);
     perAccount.set(m.uid, acc);
     const t = byType.get(m.type) ?? { accounts: new Set<string>(), recordsReceived: 0, bytes: 0 };
     t.accounts.add(m.uid); t.recordsReceived += m.records; t.bytes += m.bytes; byType.set(m.type, t);
@@ -338,7 +339,11 @@ function storedSnapshot(users: AnalyticsUser[], manifests: ManifestRow[], workou
   for (const [uid, acc] of perAccount) {
     s.accounts++;
     if (person(uid)) s.people++; else s.nonPeopleWithData++;
-    if (acc.caughtUp === acc.types) s.fullySynced++; else s.catchingUp++;
+    // Daily, hourly and profile data arrive as statistics, which never mark a type "caught up" (ingest.ts applyBatch), so "all types caught up"
+    // alone was never true for anyone. An account also counts as synced when its core data was checked within the last day (LIMITS.staleAfterMs,
+    // the same limit the AI's answers use to call data stale).
+    const lastCheck = acc.coreCheckedAt || acc.checkedAt;
+    if (acc.caughtUp === acc.types || now - lastCheck <= LIMITS.staleAfterMs) s.fullySynced++; else s.catchingUp++;
     if (now - acc.checkedAt > 7 * DAY) s.notSyncing7d++;
   }
   // The one-year promise covers every account except the shared review accounts (as the purge job does).

@@ -69,6 +69,8 @@ export async function compactType(deps: Deps, uid: string, type: string): Promis
   if (!man) return 0;
   const tomb = man.files._tombstones ?? [];
   let compacted = 0;
+  // Counts only (never values): rows read, rows kept after the latest version of each row wins and deleted rows are dropped, and bytes.
+  const tally = { rowsIn: 0, rowsOut: 0, bytesIn: 0, bytesOut: 0 };
   for (const [partition, files] of Object.entries(man.files)) {
     if (partition.startsWith('_')) continue;
     if (files.length < 2) continue;
@@ -87,6 +89,9 @@ export async function compactType(deps: Deps, uid: string, type: string): Promis
           QUALIFY row_number() OVER (PARTITION BY ${ROW_KEY} ORDER BY seq DESC, batch DESC) = 1
           ORDER BY s
         ) TO ${lit(out)} (${PARQUET_OPTIONS})`);
+      const count = async (sql: string) => Number((await c.runAndReadAll(sql)).getRows()[0]![0]);
+      const rowsIn = await count(`SELECT count(*) FROM read_parquet([${dataFiles}], union_by_name=true)`);
+      const rowsOut = await count(`SELECT count(*) FROM read_parquet(${lit(out)})`);
       // Written next to the files it replaces: another source's files sit in a folder per connection (sources/store.ts).
       const folder = files[0]!.path.slice(0, files[0]!.path.lastIndexOf('/'));
       const path = isExtType(type) ? `${folder}/compact-${Date.now()}.parquet` : dataPath(uid, type, partition, `compact-${Date.now()}`);
@@ -95,11 +100,13 @@ export async function compactType(deps: Deps, uid: string, type: string): Promis
       if (ok) {
         await Promise.all(files.map((f) => deps.data.delete(f.path).catch(() => undefined)));
         compacted++;
+        tally.rowsIn += rowsIn; tally.rowsOut += rowsOut;
+        tally.bytesIn += files.reduce((a, f) => a + (f.bytes ?? 0), 0); tally.bytesOut += (await stat(out)).size;
       } else {
         await deps.data.delete(path).catch(() => undefined);
       }
     });
   }
-  log.info('compacted', { uid, type, count: compacted });
+  log.info('compacted', { uid, type, count: compacted, ...tally });
   return compacted;
 }

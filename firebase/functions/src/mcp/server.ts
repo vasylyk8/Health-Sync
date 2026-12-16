@@ -348,6 +348,7 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
           // Fresh for every tool: the stateless HTTP server's context is request-local.
           q.pendingUploadCheck = undefined;
           q.readsFrom = undefined;
+          q.incompleteReason = undefined;
           const result = await withDeadline((async () => {
             await checkPendingUploads(q);
             return tool.run(q, args ?? {}, identity?.scopes);
@@ -366,7 +367,7 @@ function buildServer(q: QueryDeps, deps: McpDeps, provider: Provider, identity?:
           return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify({ error: err instanceof ToolError ? err.code : 'internal', message }) }] };
         } finally {
           log.info('tool call', { tool: tool.name, provider, ms: Date.now() - started, status: ok ? 'ok' : 'error' });
-          await deps.accessLog.record({ uid: q.uid, provider, tool: tool.name, topic: topicOf(tool.name, args), ok, ms: Date.now() - started, ...(complete === undefined ? {} : { complete }), ...(ok || error === undefined ? {} : { error }) }).catch(() => undefined);
+          await deps.accessLog.record({ uid: q.uid, provider, tool: tool.name, topic: topicOf(tool.name, args), ok, ms: Date.now() - started, ...(complete === undefined ? {} : { complete }), ...(complete === false && q.incompleteReason ? { reason: q.incompleteReason } : {}), ...(ok || error === undefined ? {} : { error }) }).catch(() => undefined);
         }
       }) as never,
     );
