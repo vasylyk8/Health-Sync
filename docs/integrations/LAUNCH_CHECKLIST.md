@@ -38,10 +38,18 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Confirm disconnect revokes access at Withings and removes all Withings data from KROK.
 - [ ] Switch `WITHINGS_ENABLED=true` in `scripts/tasks/deploy.sh` only after Withings' written AI-use agreement is in hand.
 
+## Planned workouts to the Apple Watch (PR #264, flag `WATCH_WORKOUTS_ENABLED=false`)
+- [ ] **Required before enabling:** approve (or change) the draft terms, privacy-policy, consent-page and listing wording in [`plans/apple-watch-workouts.md`](plans/apple-watch-workouts.md); a session then puts it live. Decide whether assistants need a separate "write" permission for these tools: today they need only the plan-reading permission, so the assistant's consent page still reads as read-only (recommended: add the consent line; no separate permission, since the user asks for each send).
+- [ ] Test on your own account first: set `WATCH_WORKOUTS_TESTERS` to your account label in `scripts/tasks/deploy.sh` and re-run the **deploy** workflow.
+- [ ] On your iPhone (TestFlight) with your Apple Watch: ask your AI "Put tomorrow's workout on my Apple Watch". Open KROK, tap **Allow** on Apple's prompt, then check the Watch's **Workout** app shows it under scheduled workouts with the right steps and targets.
+- [ ] Also send one for later today after its planned time (and one plan without a time): check it still shows on the Watch.
+- [ ] Run it, then ask "did I hit my intervals?" and check the comparison lines up step by step.
+- [ ] Ask "take it off my Watch" and check it is gone from the Workout app.
+- [ ] Optional: with notifications on and `PUSH_ENABLED=true`, check it reaches the Watch without opening KROK.
+- [ ] Switch `WATCH_WORKOUTS_ENABLED=true` in `scripts/tasks/deploy.sh` when ready. Directory resubmission (new non-read-only tools) only when you name it.
+
 ## Daily wellness to coach platforms — Intervals.icu (PR #266, flag `WELLNESS_EXPORT_ENABLED=false`)
 - [ ] Review and approve the draft Daily wellness wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md` (and confirm `NSHealthShareUsageDescription` in `ios/project.yml` covers sending daily wellness when enabled).
 - [ ] On a real iPhone (TestFlight, with your test account in `WELLNESS_EXPORT_TESTERS`): open **Connections → Intervals.icu**, reconnect so `WELLNESS:WRITE` is granted, confirm **Resting heart rate**, **HRV (SDNN)**, and **Blood oxygen (SpO2)** all start **off**.
 - [ ] Turn on one or more metrics, tap **Save**, and confirm the values appear on your Intervals.icu calendar under the matching date (`restingHR`, `hrvSDNN`, `spO2`) without overwriting other fields.
 - [ ] Switch `WELLNESS_EXPORT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
-
-

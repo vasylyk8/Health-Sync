@@ -13,7 +13,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { addFeedbackEmail as addUserFeedbackEmail, sendFeedback as sendUserFeedback, snoozeTopUserAsk, topUserAsk } from './feedback/feedback.js';
 import { buildInsightsProfileFor, buildInsightsProfiles as buildProfiles } from './insights/profile.js';
 import { consentThenQueue } from './insights/on-consent.js';
-import { fcmSender, setPushSettings as savePushSettings, syncStoppedAlerts as sendSyncAlerts } from './push/push.js';
+import { fcmSender, sendSilentWake, setPushSettings as savePushSettings, syncStoppedAlerts as sendSyncAlerts } from './push/push.js';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import { REGION, LIMITS, RETIRED_TYPES, isReviewerUid } from './config.js';
 import { FirestoreMeta, GcsBlobs } from './store/firestore.js';
@@ -21,6 +21,7 @@ import { FirestoreTokens } from './auth/tokens.js';
 import { ingestObject } from './ingest/ingest.js';
 import { compactType, finishReconcile } from './jobs/maintenance.js';
 import { handleMcp } from './mcp/server.js';
+import { FirestoreWatchStore, phoneQueue, phoneReport, watchStatus, type WatchDeps } from './watch/queue.js';
 import * as account from './account.js';
 import { AccountError, beginDeletion, parseProvider, purgeRetiredType, purgeUserData, stripRetiredCategories, sweepDeletions } from './account.js';
 import { log } from './log.js';
@@ -95,6 +96,14 @@ const PUSH_ENABLED = defineBoolean('PUSH_ENABLED', { default: false });
 const CONNECTIONS_ENABLED = defineBoolean('CONNECTIONS_ENABLED', { default: false });
 const CONNECTIONS_TESTERS = defineString('CONNECTIONS_TESTERS', { default: '' });
 const connectionsOffered = (uid: string) => account.featureOfferedTo(uid, CONNECTIONS_ENABLED.value(), CONNECTIONS_TESTERS.value());
+/**
+ * Planned workouts to the Apple Watch (docs/integrations/plans/apple-watch-workouts.md): the assistant's tools that put a
+ * planned workout on the user's Watch. Off for everyone until WATCH_WORKOUTS_ENABLED (the owner turns it on together with
+ * the consent, terms and listing changes); listed test accounts get the tools before. Off also stops the phone's queue.
+ */
+const WATCH_WORKOUTS_ENABLED = defineBoolean('WATCH_WORKOUTS_ENABLED', { default: false });
+const WATCH_WORKOUTS_TESTERS = defineString('WATCH_WORKOUTS_TESTERS', { default: '' });
+const watchOffered = (uid: string) => account.featureOfferedTo(uid, WATCH_WORKOUTS_ENABLED.value(), WATCH_WORKOUTS_TESTERS.value());
 /**
  * Final Surge planned workouts (docs/FINAL_SURGE.md). Off for everyone until FINAL_SURGE_ENABLED; the listed test accounts
  * (labels, as for INSIGHTS_TESTERS) see it before. FINAL_SURGE_KMS_KEY encrypts the login; FINAL_SURGE_SA is the only
@@ -452,7 +461,7 @@ export const mcp = onRequest(
     const d = deps();
     try {
       await handleMcp(req, res, { tokens: d.tokens, limiter: d.tokens, accessLog: d.tokens, connections: d.tokens, meta: d.meta, data: d.data, incoming: d.incoming, oauth: oauth(),
-        plans: plans(), planToolsFor: finalSurgeOffered, intervals: icuStore(), intervalsFor: intervalsOffered });
+        plans: plans(), planToolsFor: finalSurgeOffered, intervals: icuStore(), intervalsFor: intervalsOffered, watch: watchDeps(), watchFor: watchOffered });
     } catch (err) {
       log.error('mcp request failed', { code: (err as { code?: string }).code ?? 'internal' });
       if (!res.headersSent) res.status(500).json({ error: 'internal' });
@@ -508,9 +517,28 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
   return account.createConnectorLink(deps().db, uid, provider, PUBLIC_BASE_URL.value());
 }));
 
+let watchDepsCache: WatchDeps | undefined;
+/** The Watch queue; the phone is woken with a silent push only while PUSH_ENABLED is on and it has a push token. */
+function watchDeps(): WatchDeps {
+  return watchDepsCache ??= {
+    store: new FirestoreWatchStore(deps().db),
+    wake: async (uid) => { if (PUSH_ENABLED.value()) await sendSilentWake(deps().db, uid, 'watch'); },
+  };
+}
+
+/** The phone asks what to put on (or take off) the Watch. */
+export const getWatchQueue = onCall(callableOpts, wrap(async (req) => {
+  const uid = uidOf(req);
+  const tz = (req.data as { tz?: unknown })?.tz;
+  return phoneQueue(watchDeps(), uid, watchOffered(uid), typeof tz === 'string' ? tz : 'UTC');
+}));
+
+/** The phone reports what it did with each queued item. */
+export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(watchDeps(), uidOf(req), req.data)));
+
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUser] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -520,8 +548,9 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     lyftaStatus(lyftaStore(), uid, lyftaOffered(uid)),
     withingsStatus(wtStore(), uid, withingsOffered(uid)),
     topUserAsk(deps().db, uid),
+    watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
