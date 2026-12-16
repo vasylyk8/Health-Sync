@@ -1,6 +1,6 @@
 # Plan: Airthings
 
-**Not built: blocked by Airthings' terms (16 Dec 2026).** Checked during the owner's overnight queue; per the owner's rule ("if a part is blocked by provider terms, leave a clear note and move on"), nothing was built.
+**Plan in progress.** The owner asked to build it anyway (16 Dec 2026), behind `AIRTHINGS_ENABLED` (off). Airthings' written OK stays a blocking launch step.
 
 ## Why it is blocked
 - The only route open to individual Airthings owners is the Consumer API: each person creates one API client (Client Credentials) in the Airthings dashboard. Airthings' Consumer API documentation describes it as "the limited read-only consumer version of the api, for personal use only".
