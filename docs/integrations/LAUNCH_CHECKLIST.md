@@ -48,6 +48,15 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Optional: with notifications on and `PUSH_ENABLED=true`, check it reaches the Watch without opening KROK.
 - [ ] Switch `WATCH_WORKOUTS_ENABLED=true` in `scripts/tasks/deploy.sh` when ready. Directory resubmission (new non-read-only tools) only when you name it.
 
+## Wahoo (PR #265, flag `WAHOO_ENABLED=false`)
+- [ ] In Wahoo Developer Portal (https://developers.wahooligan.com/applications), open KROK's approved Production app and confirm Redirect URI `https://krok-1d60a.web.app/connect/wahoo/callback`, scopes `user_read`, `workouts_read`, `power_zones_read`, `offline_data`, and enable Webhooks with URL `https://krok-1d60a.web.app/connect/wahoo/webhook` and a random secret Webhook Token.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `WAHOO_CLIENT_ID`, `WAHOO_CLIENT_SECRET`, and `WAHOO_WEBHOOK_TOKEN`.
+- [ ] Re-run the **deploy** workflow once so the server picks up the new secrets and provisions the KMS key (`wahoo-token`) and sync service account (`krok-wahoo-sync`).
+- [ ] Review and approve the draft Wahoo wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`.
+- [ ] On a real iPhone (TestFlight): open **Connections → Wahoo → Connect Wahoo**, sign in with a real Wahoo account, confirm rides and power zones import (and no GPS/FIT data is stored), and ask your AI about a ride's power, NP, TSS and FTP.
+- [ ] Confirm disconnect revokes access at Wahoo and removes all Wahoo data from KROK.
+- [ ] Switch `WAHOO_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone. (Optional later: email `partnerships@wahoofitness.com` for the Wahoo Plans entitlement if training plans are wanted.)
+
 ## Daily wellness to coach platforms — Intervals.icu (PR #266, flag `WELLNESS_EXPORT_ENABLED=false`)
 - [ ] Review and approve the draft Daily wellness wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md` (and confirm `NSHealthShareUsageDescription` in `ios/project.yml` covers sending daily wellness when enabled).
 - [ ] On a real iPhone (TestFlight, with your test account in `WELLNESS_EXPORT_TESTERS`): open **Connections → Intervals.icu**, reconnect so `WELLNESS:WRITE` is granted, confirm **Resting heart rate**, **HRV (SDNN)**, and **Blood oxygen (SpO2)** all start **off**.

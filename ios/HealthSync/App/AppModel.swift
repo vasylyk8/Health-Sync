@@ -952,6 +952,8 @@ final class AppModel: ObservableObject {
             return lyfta.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .withings:
             return withings.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .wahoo:
+            return wahoo.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         }
     }
 
@@ -1442,6 +1444,49 @@ final class AppModel: ObservableObject {
             try await backend.disconnectWithings()
             status.withings = .notConnected
             telemetry.event("withings_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Wahoo (docs/integrations/plans/wahoo.md)
+
+    var wahoo: WahooStatus? { status.wahoo }
+    var wahooOffered: Bool { wahoo?.offered == true || wahoo?.connected == true }
+
+    func connectWahoo() async {
+        reportAction("wahoo_connect")
+        reportStarted("wahoo")
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        do {
+            let start = try await backend.startWahooConnect()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let answer = try await backend.wahooConnectResult(attempt: start.attempt)
+            if let view = answer.wahoo { status.wahoo = view }
+            result = answer.status
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("wahoo_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if result == "ok" { telemetry.event("wahoo_connected", [:]) }
+        await refreshStatus()
+        if let message = Copy.Wahoo.connectMessage(result) { errorMessage = message }
+    }
+
+    func disconnectWahoo() async {
+        reportAction("wahoo_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectWahoo()
+            status.wahoo = .notConnected
+            telemetry.event("wahoo_disconnected", [:])
         } catch {
             errorMessage = friendly(error)
         }

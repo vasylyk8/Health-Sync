@@ -66,6 +66,10 @@ import { WithingsClient } from './withings/client.js';
 import { FirestoreWithingsStore } from './withings/store.js';
 import { disconnectWithings as disconnectWT, startWithingsConnect as startWT, withingsBeforeDelete, withingsCallback as handleWithingsCallback, withingsConnectResult as wtConnectResult, withingsOfferedTo, withingsStatus } from './withings/connect.js';
 import { revokeWithingsToken, revokeWithingsUser, syncWithingsUser } from './withings/sync.js';
+import { WahooClient } from './wahoo/client.js';
+import { FirestoreWahooStore } from './wahoo/store.js';
+import { disconnectWahoo as disconnectWH, startWahooConnect as startWH, wahooBeforeDelete, wahooCallback as handleWahooCallback, wahooConnectResult as whConnectResult, wahooOfferedTo, wahooStatus } from './wahoo/connect.js';
+import { handleWahooWebhook, revokeWahooToken, revokeWahooUser, syncWahooUser } from './wahoo/sync.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
@@ -179,6 +183,18 @@ const WITHINGS_SA = defineString('WITHINGS_SA');
 const WITHINGS_CLIENT_ID = defineString('WITHINGS_CLIENT_ID', { default: '' });
 const WITHINGS_REDIRECT_URI = defineString('WITHINGS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/withings/callback' });
 const withingsOffered = (uid: string) => withingsOfferedTo(uid, WITHINGS_ENABLED.value(), WITHINGS_TESTERS.value());
+/**
+ * Wahoo Cloud API workouts and power zones (docs/integrations/plans/wahoo.md), official OAuth 2.0
+ * (read-only scopes: user_read workouts_read power_zones_read offline_data). Off for everyone until WAHOO_ENABLED;
+ * listed test accounts see it before. WAHOO_KMS_KEY encrypts tokens; WAHOO_SA is the only identity that decrypts them.
+ */
+const WAHOO_ENABLED = defineBoolean('WAHOO_ENABLED', { default: false });
+const WAHOO_TESTERS = defineString('WAHOO_TESTERS', { default: '' });
+const WAHOO_KMS_KEY = defineString('WAHOO_KMS_KEY', { default: '' });
+const WAHOO_SA = defineString('WAHOO_SA');
+const WAHOO_CLIENT_ID = defineString('WAHOO_CLIENT_ID', { default: '' });
+const WAHOO_REDIRECT_URI = defineString('WAHOO_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/wahoo/callback' });
+const wahooOffered = (uid: string) => wahooOfferedTo(uid, WAHOO_ENABLED.value(), WAHOO_TESTERS.value());
 /**
  * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
  * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
@@ -357,6 +373,39 @@ async function wtClientSecret(job: string): Promise<string> {
 const WITHINGS_QUEUE = `locations/${REGION}/functions/withingsSyncTask`;
 const enqueueWithings = (data: { uid: string; revoke?: boolean; revokeTokens?: string }, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(WITHINGS_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
+let cachedWh: FirestoreWahooStore | undefined;
+const whStore = () => (cachedWh ??= new FirestoreWahooStore(deps().db));
+const whCrypter = () => {
+  try { return new KmsCrypter(WAHOO_KMS_KEY.value(), kmsToken, fetch, 'krok-wahoo'); }
+  catch { throw new AccountError('unavailable', 'Wahoo is not available right now.'); }
+};
+let cachedWhSecret: { value: string; at: number } | undefined;
+async function whClientSecret(job: string): Promise<string> {
+  if (cachedWhSecret && Date.now() - cachedWhSecret.at < 600_000) return cachedWhSecret.value;
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/wahoo-client-secret/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) { log.warn('wahoo problem', { job, check: 'client_secret', code: String(res.status) }); return ''; }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  cachedWhSecret = { value, at: Date.now() };
+  return value;
+}
+let cachedWhWebhook: { value: string; at: number } | undefined;
+async function whWebhookToken(job: string): Promise<string> {
+  if (cachedWhWebhook && Date.now() - cachedWhWebhook.at < 600_000) return cachedWhWebhook.value;
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/wahoo-webhook-token/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) { log.warn('wahoo problem', { job, check: 'webhook_token', code: String(res.status) }); return ''; }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  cachedWhWebhook = { value, at: Date.now() };
+  return value;
+}
+const WAHOO_QUEUE = `locations/${REGION}/functions/wahooSyncTask`;
+const enqueueWahoo = (data: { uid: string; disconnectVersion?: number; revokeTokens?: string }, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(WAHOO_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 let cachedStrava: FirestoreStravaStore | undefined;
 const stravaStore = () => (cachedStrava ??= new FirestoreStravaStore(deps().db));
 const stravaUnavailable = () => new AccountError('unavailable', 'Strava is not available right now.');
@@ -406,6 +455,7 @@ async function beforeDelete(uid: string): Promise<void> {
   }, uid);
   await lyftaBeforeDelete({ store: lyftaStore(), enqueueRevokeToken: (u, tokens) => getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid: u, revokeTokens: tokens }) }, uid);
   await withingsBeforeDelete({ store: wtStore(), enqueueRevokeToken: (u, tokens) => enqueueWithings({ uid: u, revokeTokens: tokens }) }, uid);
+  await wahooBeforeDelete({ store: whStore(), enqueueRevokeToken: (u, tokens) => enqueueWahoo({ uid: u, revokeTokens: tokens }) }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
 
@@ -538,7 +588,7 @@ export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(w
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUser, watch] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, wahoo, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -547,10 +597,11 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     concept2Status(c2Store(), uid, concept2Offered(uid)),
     lyftaStatus(lyftaStore(), uid, lyftaOffered(uid)),
     withingsStatus(wtStore(), uid, withingsOffered(uid)),
+    wahooStatus(whStore(), uid, wahooOffered(uid)),
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, wahoo, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -1165,6 +1216,140 @@ export const withingsSchedule = onSchedule({ schedule: '58 */3 * * *', timeZone:
     }
   }
   log.info('withings schedule', { job: 'withingsSchedule', count: queued });
+});
+
+// ---- Wahoo rides, power and zones (docs/integrations/plans/wahoo.md) ------------------------------
+
+export const startWahooConnect = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startWH(
+    {
+      store: whStore(),
+      config: { clientId: WAHOO_CLIENT_ID.value(), clientSecret: '', redirectUri: WAHOO_REDIRECT_URI.value() },
+      hit: (k, l, w) => deps().tokens.hit(k, l, w),
+    },
+    uid,
+    wahooOffered(uid),
+  );
+}));
+
+export const wahooConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return whConnectResult(whStore(), uid, req.data, wahooOffered(uid));
+}));
+
+export const disconnectWahoo = onCall(callableOpts, wrap((req) => {
+  const d = deps();
+  return disconnectWH({
+    store: whStore(),
+    sources: { meta: d.meta, data: d.data },
+    enqueueRevoke: (u, disconnectVersion) => enqueueWahoo({ uid: u, disconnectVersion }),
+  }, uidOf(req));
+}));
+
+/** Wahoo sends the browser here after the user approves or declines (hosting: /connect/wahoo/callback). */
+export const wahooCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let target = 'krok-connect://wahoo?status=error';
+  try {
+    const d = deps();
+    target = await handleWahooCallback({
+      store: whStore(),
+      sources: { meta: d.meta, data: d.data },
+      crypter: whCrypter(),
+      client: new WahooClient(),
+      enqueueSync: (u) => enqueueWahoo({ uid: u }),
+      config: {
+        clientId: WAHOO_CLIENT_ID.value(),
+        clientSecret: await whClientSecret('wahooCallback'),
+        redirectUri: WAHOO_REDIRECT_URI.value(),
+      },
+    }, req.query as Record<string, unknown>);
+  } catch (err) {
+    log.warn('wahoo problem', { job: 'wahooCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, target);
+});
+
+/** Wahoo sends workout_summary webhook notifications here (hosting: /connect/wahoo/webhook). */
+export const wahooWebhook = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.method !== 'POST') { res.status(405).end(); return; }
+  try {
+    const status = await handleWahooWebhook({
+      store: whStore(),
+      expectedToken: await whWebhookToken('wahooWebhook'),
+      enqueueSync: (u) => enqueueWahoo({ uid: u }),
+    }, req.body);
+    res.status(status).json(status === 200 ? { ok: true } : { error: 'unauthorized' });
+  } catch (err) {
+    log.warn('wahoo problem', { job: 'wahooWebhook', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+    res.status(500).json({ error: 'internal' });
+  }
+});
+
+/** The only function that can decrypt Wahoo tokens (runs as WAHOO_SA): syncs or revokes one account. */
+export const wahooSyncTask = onTaskDispatched(
+  {
+    serviceAccount: WAHOO_SA,
+    retryConfig: { maxAttempts: 5, minBackoffSeconds: 300 },
+    rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 },
+    memory: '1GiB',
+    timeoutSeconds: 540,
+  },
+  async (req) => {
+    const data = req.data as { uid?: unknown; disconnectVersion?: unknown; revokeTokens?: unknown };
+    const uid = data.uid;
+    if (typeof uid !== 'string' || !uid) return;
+    const crypter = new KmsCrypter(WAHOO_KMS_KEY.value(), kmsToken, fetch, 'krok-wahoo');
+    const client = new WahooClient();
+    const clientId = WAHOO_CLIENT_ID.value();
+    const clientSecret = await whClientSecret('wahooSyncTask');
+    if (typeof data.revokeTokens === 'string' && data.revokeTokens) {
+      const outcome = await revokeWahooToken({ crypter, client, clientId, clientSecret }, uid, data.revokeTokens);
+      if (outcome === 'retry') throw new Error('wahoo revoke retry');
+      return;
+    }
+    const d = deps();
+    const syncDeps = {
+      store: whStore(),
+      sources: { meta: d.meta, data: d.data, now: Date.now },
+      crypter,
+      client,
+      clientId,
+      clientSecret,
+    };
+    if (typeof data.disconnectVersion === 'number' && Number.isInteger(data.disconnectVersion)) {
+      const outcome = await revokeWahooUser(syncDeps, uid, data.disconnectVersion);
+      if (outcome === 'retry') throw new Error('wahoo revoke retry');
+      return;
+    }
+    await syncWahooUser(syncDeps, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync for each Wahoo connection that is due. */
+export const wahooSchedule = onSchedule({ schedule: '14 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await whStore().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('wahoo schedule waiting for index', { job: 'wahooSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueueWahoo({ uid }, 0, `wh-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) {
+      if ((err as { code?: string }).code !== 'functions/task-already-exists') {
+        log.warn('wahoo problem', { job: 'wahooSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' });
+      }
+    }
+  }
+  log.info('wahoo schedule', { job: 'wahooSchedule', count: queued });
 });
 
 // ---- Strava push (docs/STRAVA.md) ----------------------------------------------------------
