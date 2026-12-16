@@ -16,8 +16,11 @@ enum GPXEncoder {
             formatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000.0))
         }
 
-        let sortedHr = input.hr.sorted { $0.t < $1.t }
-        let sortedCad = input.cadence.sorted { $0.t < $1.t }
+        let sortedRoute = input.route
+            .filter { $0.lat.isFinite && $0.lon.isFinite && abs($0.lat) <= 90 && abs($0.lon) <= 180 }
+            .sorted { $0.t < $1.t }
+        let sortedHr = input.hr.filter { $0.v.isFinite && $0.v >= 0 && $0.v <= 10_000 }.sorted { $0.t < $1.t }
+        let sortedCad = input.cadence.filter { $0.v.isFinite && $0.v >= 0 && $0.v <= 10_000 }.sorted { $0.t < $1.t }
         var hrIdx = 0
         var cadIdx = 0
 
@@ -34,7 +37,7 @@ enum GPXEncoder {
 
         """
 
-        for pt in input.route {
+        for pt in sortedRoute {
             while hrIdx + 1 < sortedHr.count && sortedHr[hrIdx + 1].t <= pt.t { hrIdx += 1 }
             while cadIdx + 1 < sortedCad.count && sortedCad[cadIdx + 1].t <= pt.t { cadIdx += 1 }
 
@@ -46,7 +49,7 @@ enum GPXEncoder {
             let latStr = String(format: "%.6f", locale: posix, pt.lat)
             let lonStr = String(format: "%.6f", locale: posix, pt.lon)
             xml += "      <trkpt lat=\"\(latStr)\" lon=\"\(lonStr)\">"
-            if let alt = pt.alt {
+            if let alt = pt.alt, alt.isFinite {
                 xml += "<ele>\(String(format: "%.1f", locale: posix, alt))</ele>"
             }
             xml += "<time>\(iso(pt.t))</time>"

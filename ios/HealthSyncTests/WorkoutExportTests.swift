@@ -133,5 +133,67 @@ final class WorkoutExportTests: XCTestCase {
         let res2 = try await CalendarExporter.export(workout: workout, writer: denied)
         XCTAssertEqual(res2, .permissionDenied)
         XCTAssertTrue(denied.saved.isEmpty)
+
+        final class NoCalWriter: CalendarWriting, @unchecked Sendable {
+            func requestWriteOnlyAccess() async throws -> Bool { true }
+            func saveEvent(title: String, start: Date, end: Date, notes: String) throws {
+                throw CalendarExportError.noDefaultCalendar
+            }
+        }
+        let res3 = try await CalendarExporter.export(workout: workout, writer: NoCalWriter())
+        XCTAssertEqual(res3, .noDefaultCalendar)
+    }
+
+    func testRouteTrimmerHandlesOnePointAndUnsortedRoutes() {
+        let single = sampleInput(points: 1)
+        XCTAssertTrue(RouteTrimmer.trim(single, radius: .m200).route.isEmpty)
+
+        var unsorted = sampleInput(points: 10, stepLat: 0.002)
+        unsorted.route.reverse()
+        let out = RouteTrimmer.trim(unsorted, radius: .m500)
+        XCTAssertEqual(out.route.count, 4)
+        XCTAssertTrue(out.route.first!.t < out.route.last!.t)
+    }
+
+    func testEncodersSkipNonFiniteSensorReadingsAndCoordinates() throws {
+        var input = sampleInput(points: 2)
+        input.route.append(FITInput.Point(t: Self.baseStartMs + 120_000, lat: .nan, lon: 13.4, alt: .infinity))
+        input.hr.insert(FITInput.Reading(t: Self.baseStartMs, v: .nan), at: 0)
+        input.cadence.insert(FITInput.Reading(t: Self.baseStartMs, v: .infinity), at: 0)
+
+        let gpx = try XCTUnwrap(String(data: GPXEncoder.encode(input, name: "Test"), encoding: .utf8))
+        XCTAssertFalse(gpx.contains("nan"))
+        XCTAssertFalse(gpx.contains("inf"))
+
+        let csv = try XCTUnwrap(String(data: CSVEncoder.encode(input), encoding: .utf8))
+        XCTAssertFalse(csv.lowercased().contains("nan"))
+        XCTAssertFalse(csv.lowercased().contains("inf"))
+    }
+
+    func testWorkoutExporterWritesTempFileAndThrowsWhenMissing() async throws {
+        struct StubHealth: StravaHealth {
+            let input: FITInput?
+            func workouts(endedAfter: Date) async throws -> [StravaWorkout] { [] }
+            func hasRoute(_ workoutId: String) async throws -> Bool? { input != nil }
+            func fitInput(_ workout: StravaWorkout, sport: (sport: Int, subSport: Int)) async throws -> FITInput? { input }
+        }
+
+        let workout = StravaWorkout(id: "W3", startMs: Self.baseStartMs, endMs: Self.baseStartMs + 1_800_000,
+                                    actName: "Running", source: .appleNative, indoor: false)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("krok-export-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let exported = try await WorkoutExporter.export(workout: workout, format: .gpx, trimRadius: .m200,
+                                                        health: StubHealth(input: sampleInput()), directory: dir)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: exported.url.path))
+        XCTAssertGreaterThan(exported.byteCount, 0)
+
+        do {
+            _ = try await WorkoutExporter.export(workout: workout, format: .fit, trimRadius: .off,
+                                                 health: StubHealth(input: nil), directory: dir)
+            XCTFail("Expected workoutNotFound")
+        } catch let error as WorkoutExportError {
+            XCTAssertEqual(error, .workoutNotFound)
+        }
     }
 }

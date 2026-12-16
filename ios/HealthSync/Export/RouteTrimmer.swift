@@ -39,15 +39,22 @@ enum RouteTrimmer {
 
     /// Returns a copy of `input` with route points within `radius` of the first and last point trimmed off.
     static func trim(_ input: FITInput, radius: RouteTrimRadius) -> FITInput {
-        guard radius != .off, input.route.count >= 2 else { return input }
+        guard radius != .off, !input.route.isEmpty else { return input }
+        let sorted = input.route.sorted { $0.t < $1.t }
+        guard sorted.count >= 2 else {
+            // A single-point route is within any positive radius of itself: drop it so home isn't leaked.
+            var copy = input
+            copy.route = []
+            return copy
+        }
         let threshold = Double(radius.rawValue)
-        let start = input.route[0]
-        let end = input.route[input.route.count - 1]
+        let start = sorted[0]
+        let end = sorted[sorted.count - 1]
 
-        guard let firstKept = input.route.firstIndex(where: {
+        guard let firstKept = sorted.firstIndex(where: {
             haversineMeters(lat1: start.lat, lon1: start.lon, lat2: $0.lat, lon2: $0.lon) >= threshold
         }),
-        let lastKept = input.route.lastIndex(where: {
+        let lastKept = sorted.lastIndex(where: {
             haversineMeters(lat1: end.lat, lon1: end.lon, lat2: $0.lat, lon2: $0.lon) >= threshold
         }),
         firstKept <= lastKept else {
@@ -57,7 +64,7 @@ enum RouteTrimmer {
         }
 
         var copy = input
-        copy.route = Array(input.route[firstKept...lastKept])
+        copy.route = Array(sorted[firstKept...lastKept])
         return copy
     }
 }

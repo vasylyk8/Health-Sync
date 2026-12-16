@@ -14,9 +14,12 @@ enum CSVEncoder {
         formatter.formatOptions = [.withInternetDateTime]
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
 
-        let sortedHr = input.hr.sorted { $0.t < $1.t }
-        let sortedPower = input.power.sorted { $0.t < $1.t }
-        let sortedCad = input.cadence.sorted { $0.t < $1.t }
+        let sortedRoute = input.route
+            .filter { $0.lat.isFinite && $0.lon.isFinite && abs($0.lat) <= 90 && abs($0.lon) <= 180 }
+            .sorted { $0.t < $1.t }
+        let sortedHr = input.hr.filter { $0.v.isFinite && $0.v >= 0 && $0.v <= 10_000 }.sorted { $0.t < $1.t }
+        let sortedPower = input.power.filter { $0.v.isFinite && $0.v >= 0 && $0.v <= 10_000 }.sorted { $0.t < $1.t }
+        let sortedCad = input.cadence.filter { $0.v.isFinite && $0.v >= 0 && $0.v <= 10_000 }.sorted { $0.t < $1.t }
 
         var lines: [String] = ["timestamp,elapsed_s,lat,lon,altitude_m,hr_bpm,power_w,cadence_rpm"]
         var hrIdx = 0, pwrIdx = 0, cadIdx = 0
@@ -30,19 +33,20 @@ enum CSVEncoder {
 
         let fmt: (Double, String) -> String = { v, spec in String(format: spec, locale: posix, v) }
 
-        if !input.route.isEmpty {
-            for pt in input.route {
+        if !sortedRoute.isEmpty {
+            for pt in sortedRoute {
                 let ts = formatter.string(from: Date(timeIntervalSince1970: Double(pt.t) / 1000.0))
                 let elapsed = max(0.0, Double(pt.t - input.startMs) / 1000.0)
                 let hr = held(sortedHr, &hrIdx, at: pt.t, holdMs: holdHrMs)
                 let pwr = held(sortedPower, &pwrIdx, at: pt.t, holdMs: holdPowerMs)
                 let cad = held(sortedCad, &cadIdx, at: pt.t, holdMs: holdCadenceMs)
+                let altStr = pt.alt.flatMap { $0.isFinite ? fmt($0, "%.1f") : nil } ?? ""
                 lines.append([
                     ts,
                     fmt(elapsed, "%.1f"),
                     fmt(pt.lat, "%.6f"),
                     fmt(pt.lon, "%.6f"),
-                    pt.alt.map { fmt($0, "%.1f") } ?? "",
+                    altStr,
                     hr.map { fmt($0, "%.0f") } ?? "",
                     pwr.map { fmt($0, "%.0f") } ?? "",
                     cad.map { fmt($0, "%.0f") } ?? "",

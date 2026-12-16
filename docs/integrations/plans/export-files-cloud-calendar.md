@@ -19,11 +19,11 @@ Everything runs **on-device** on the iPhone — no workout files are uploaded to
 2. `GPXEncoder.swift`: encodes `FITInput` (after optional trimming) into standard GPX 1.1 XML with `<trkpt>`, `<ele>`, UTC ISO-8601 `<time>`, and `<gpxtpx:TrackPointExtension>` (`hr`, `cad`).
 3. `CSVEncoder.swift`: encodes `FITInput` (after optional trimming) into UTF-8 CSV with columns `timestamp,elapsed_s,lat,lon,altitude_m,hr_bpm,power_w,cadence_rpm`.
 4. `WorkoutExporter.swift`: coordinates reading a workout via `StravaHealth` (`fitInput`), applying `RouteTrimmer`, encoding FIT (reusing `FITEncoder`), GPX, or CSV, and writing a temporary file in `FileManager.default.temporaryDirectory` for `UIActivityViewController`.
-5. `CalendarExporter.swift`: protocol `CalendarWriting` + `EventKitCalendarWriter` using iOS 17+ `EKEventStore.requestWriteOnlyAccessToEvents()` (write-only, never full calendar access). Saves title, start/end dates, and plain summary notes (duration, distance, active energy — no GPS coordinates).
+5. `CalendarExporter.swift`: protocol `CalendarWriting` + `EventKitCalendarWriter` using iOS 17+ `EKEventStore.requestWriteOnlyAccessToEvents()` (write-only, never full calendar access). Saves title, start/end dates, and plain summary notes (duration and distance — no GPS coordinates).
 
 ### iOS project & UI
 - `ios/project.yml`: add `EventKit.framework` to `HealthSync` dependencies and `NSCalendarsWriteOnlyAccessUsageDescription` to `Info.plist`.
-- `ios/HealthSync/Views/ExportSheet.swift`: opened from `SettingsView` when `model.exportOffered` is true (and `-exportSheet` launch arg for UI tests). Lets the user pick a recent workout, choose format (FIT / GPX / CSV) and home-location trim radius (Off / 200 m / 500 m / 1 km), tap **Share file** (native iOS share sheet), or tap **Add to Calendar** (write-only EventKit).
+- `ios/HealthSync/Views/ExportSheet.swift`: opened from `SettingsView` when `model.exportOffered` is true (and `-exportOffered` launch arg for UI tests). Lets the user pick a recent workout, choose format (FIT / GPX / CSV) and home-location trim radius (Off / 200 m / 500 m / 1 km), tap **Share file** (native iOS share sheet), or tap **Add to Calendar** (write-only EventKit).
 
 ## 2. Privacy, Legal & App Review
 - **App Review 5.1.3:** Files are created in a temporary directory and handed to the iOS share sheet only when the user taps Share. Nothing is saved to iCloud Drive.
