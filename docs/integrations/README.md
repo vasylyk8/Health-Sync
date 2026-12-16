@@ -92,7 +92,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 
 | # | Integration | Direction | Status | Needs first | Touches | Note |
 |---|---|---|---|---|---|---|
-| 1 | [Google Health (incl. Fitbit, Pixel Watch)](google-health.md) | In | Not started | Foundation, Connections screen | AI tools | needs Google verification before real use |
+| 1 | [Google Health (incl. Fitbit, Pixel Watch)](google-health.md) | In | Building: built behind `GOOGLE_HEALTH_ENABLED` (off by default, 16 Dec 2026); [plan](plans/google-health.md) | Foundation, Connections screen | — | needs Google verification (Limited Use review, CASA) before real use |
 | 2 | [Withings](withings.md) | In | Built behind `WITHINGS_ENABLED` (off by default); [plan](plans/withings.md) | Foundation, Connections screen | — | Oct 2026 API Terms §11.2 require written AI OK & >10-user review before launch |
 | 3 | [Airthings](airthings.md) | In | Not started | Foundation, Connections screen | AI tools |  |
 | 4 | [Nightscout](nightscout.md) | In | Blocked: KROK doesn't read glucose | — | — | blocked: KROK doesn't read glucose |

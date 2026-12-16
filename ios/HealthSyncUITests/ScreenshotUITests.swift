@@ -376,4 +376,23 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-withings-connected")
         app.terminate()
     }
+
+    /// Google Health connect sheet: not connected (setup) and connected states.
+    func testGoogleHealthSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-googleHealth"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.google_health"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["googleHealthConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-google-health-setup")
+        app.buttons["googleHealthConnect"].tap()
+        XCTAssertTrue(app.buttons["googleHealthDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-google-health-connected")
+        app.terminate()
+    }
 }

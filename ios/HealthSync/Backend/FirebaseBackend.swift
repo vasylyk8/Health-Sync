@@ -271,6 +271,27 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectWithings", [:])
     }
 
+    func startGoogleHealthConnect() async throws -> GoogleHealthConnectStart {
+        let d = try await call("startGoogleHealthConnect", [:]) as? [String: Any]
+        guard let text = d?["authorizeUrl"] as? String, let url = URL(string: text), url.scheme == "https",
+              let attempt = d?["attempt"] as? String else { throw BackendError.badResponse }
+        return GoogleHealthConnectStart(url: url, attempt: attempt)
+    }
+
+    func googleHealthConnectResult(attempt: String) async throws -> GoogleHealthConnectResult {
+        let d = try await call("googleHealthConnectResult", ["attempt": attempt]) as? [String: Any]
+        guard let status = d?["status"] as? String else { throw BackendError.badResponse }
+        var view: GoogleHealthStatus?
+        if let raw = d?["googleHealth"] as? [String: Any] {
+            view = try? JSONDecoder().decode(GoogleHealthStatus.self, from: JSONSerialization.data(withJSONObject: raw))
+        }
+        return GoogleHealthConnectResult(status: status, error: d?["error"] as? String, googleHealth: view)
+    }
+
+    func disconnectGoogleHealth() async throws {
+        _ = try await call("disconnectGoogleHealth", [:])
+    }
+
     func stravaConnectStart() async throws -> StravaConnectStart {
         let d = try await call("stravaConnectStart", [:]) as? [String: Any]
         if d?["blocked"] as? String == "capacity_full" { return .capacityFull }

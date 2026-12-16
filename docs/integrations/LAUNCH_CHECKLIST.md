@@ -38,12 +38,15 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Confirm disconnect revokes access at Withings and removes all Withings data from KROK.
 - [ ] Switch `WITHINGS_ENABLED=true` in `scripts/tasks/deploy.sh` only after Withings' written AI-use agreement is in hand.
 
-## Planned workouts to the Apple Watch (PR #264, flag `WATCH_WORKOUTS_ENABLED=false`)
-- [ ] **Required before enabling:** approve (or change) the draft terms, privacy-policy, consent-page and listing wording in [`plans/apple-watch-workouts.md`](plans/apple-watch-workouts.md); a session then puts it live. Decide whether assistants need a separate "write" permission for these tools: today they need only the plan-reading permission, so the assistant's consent page still reads as read-only (recommended: add the consent line; no separate permission, since the user asks for each send).
-- [ ] Test on your own account first: set `WATCH_WORKOUTS_TESTERS` to your account label in `scripts/tasks/deploy.sh` and re-run the **deploy** workflow.
-- [ ] On your iPhone (TestFlight) with your Apple Watch: ask your AI "Put tomorrow's workout on my Apple Watch". Open KROK, tap **Allow** on Apple's prompt, then check the Watch's **Workout** app shows it under scheduled workouts with the right steps and targets.
-- [ ] Also send one for later today after its planned time (and one plan without a time): check it still shows on the Watch.
-- [ ] Run it, then ask "did I hit my intervals?" and check the comparison lines up step by step.
-- [ ] Ask "take it off my Watch" and check it is gone from the Workout app.
-- [ ] Optional: with notifications on and `PUSH_ENABLED=true`, check it reaches the Watch without opening KROK.
-- [ ] Switch `WATCH_WORKOUTS_ENABLED=true` in `scripts/tasks/deploy.sh` when ready. Directory resubmission (new non-read-only tools) only when you name it.
+## Google Health (flag `GOOGLE_HEALTH_ENABLED=false`)
+- [ ] **Decide (cost):** Google's restricted health scopes need a yearly CASA security assessment (about $500–4,500 a year) as part of verification. Without verification KROK stays in testing mode: at most 100 test users, and their access expires every 7 days (they would have to reconnect weekly).
+- [ ] **Approve the drafted wording** in `docs/legal/PRIVACY_POLICY.md` (Google Health paragraph, Google LLC recipient line, Limited Use statement) and `docs/legal/DPIA.md`, then publish the policy.
+- [ ] Google Cloud console (project `krok-1d60a`) → **APIs & Services → Library**: enable the **Google Health API**.
+- [ ] **APIs & Services → OAuth consent screen**: add the three scopes `googlehealth.activity_and_fitness.readonly`, `googlehealth.health_metrics_and_measurements.readonly`, `googlehealth.sleep.readonly`; add yourself as a test user.
+- [ ] **APIs & Services → Credentials → Create credentials → OAuth client ID → Web application**, redirect URI `https://krok-1d60a.web.app/connect/googlehealth/callback`.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `GOOGLE_HEALTH_CLIENT_ID` and `GOOGLE_HEALTH_CLIENT_SECRET`; re-run the **deploy** workflow once.
+- [ ] Ask a session to add your tester label to `GOOGLE_HEALTH_TESTERS`, then on your iPhone (TestFlight): **Connections → Google Health → Connect Google Health**, approve at Google, and check that workouts, sleep, resting heart rate, HRV, SpO2, weight and steps arrive (a session checks the server side, including the filter syntax and page sizes on live data). Untick one box once to check the "only some of your data" line. Disconnect and check everything is gone.
+- [ ] **Blocking: submit KROK for Google's OAuth verification** (only when you name it): the review must accept that KROK passes the user's Google Health data to the AI assistant the user connects (Limited Use, "user-facing features"). Keep `GOOGLE_HEALTH_ENABLED` off until it passes.
+- [ ] Optional: add the Google Health logo to the Connections row after checking Google's brand rules (the row shows a "G" until then).
+- [ ] Switch `GOOGLE_HEALTH_ENABLED=true` in `scripts/tasks/deploy.sh` only after verification has passed.
+

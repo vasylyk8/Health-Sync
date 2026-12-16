@@ -27,6 +27,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var lyfta: LyftaStatus? = nil
     /// Withings body composition, sleep, activity and workouts (older servers do not report this).
     var withings: WithingsStatus? = nil
+    /// Google Health (Fitbit, Pixel Watch) exercise, sleep and daily values (older servers do not report this).
+    var googleHealth: GoogleHealthStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
@@ -238,6 +240,38 @@ struct WithingsConnectResult: Equatable, Sendable {
     var withings: WithingsStatus?
 }
 
+/// The Google Health connection as the server sees it (docs/integrations/plans/google-health.md).
+/// `status`: "syncing", "ok", "needs_reconnect" or "error". `granted`: which kinds the user allowed (activity, metrics, sleep).
+struct GoogleHealthStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var workouts: Int
+    var days: Int
+    var granted: [String]? = nil
+
+    static let notConnected = GoogleHealthStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, workouts: 0, days: 0)
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && (status == "needs_reconnect" || status == "reconnect") }
+    /// The user unticked some of Google's data boxes, so only part of their data is read.
+    var partial: Bool { connected && (granted?.count ?? 3) < 3 }
+}
+
+/// What `startGoogleHealthConnect` answers: Google's consent page and the id to ask about the result afterwards.
+struct GoogleHealthConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+/// How a sign-in at Google ended: `status` "ok", "denied", "error", "pending", "used" or "expired"; `error` e.g. "not_linked".
+struct GoogleHealthConnectResult: Equatable, Sendable {
+    var status: String
+    var error: String?
+    var googleHealth: GoogleHealthStatus?
+}
+
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
 struct StravaStatus: Decodable, Equatable, Sendable {
     struct Settings: Codable, Equatable, Sendable {
@@ -394,6 +428,12 @@ protocol Backend: Uploader {
     func withingsConnectResult(attempt: String) async throws -> WithingsConnectResult
     /// Revokes KROK's access at Withings and deletes all imported Withings data from KROK.
     func disconnectWithings() async throws
+    /// Google's consent page for Google Health. The server keeps the tokens; the phone never sees them.
+    func startGoogleHealthConnect() async throws -> GoogleHealthConnectStart
+    /// How the sign-in started with `startGoogleHealthConnect` ended.
+    func googleHealthConnectResult(attempt: String) async throws -> GoogleHealthConnectResult
+    /// Revokes KROK's access at Google and deletes all imported Google Health data from KROK.
+    func disconnectGoogleHealth() async throws
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -434,6 +474,9 @@ extension Backend {
     func startWithingsConnect() async throws -> WithingsConnectStart { throw BackendError.notConfigured }
     func withingsConnectResult(attempt: String) async throws -> WithingsConnectResult { throw BackendError.notConfigured }
     func disconnectWithings() async throws { throw BackendError.notConfigured }
+    func startGoogleHealthConnect() async throws -> GoogleHealthConnectStart { throw BackendError.notConfigured }
+    func googleHealthConnectResult(attempt: String) async throws -> GoogleHealthConnectResult { throw BackendError.notConfigured }
+    func disconnectGoogleHealth() async throws { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }

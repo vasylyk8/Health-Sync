@@ -403,6 +403,48 @@ enum Copy {
             }
         }
     }
+    enum GoogleHealth {
+        static let name = "Google Health"
+        static let title = "Google Health"
+        static let intro = "Connect Google Health so your AI can see your Fitbit or Pixel Watch workouts, sleep, resting heart rate, HRV, SpO2, weight and steps."
+        static let pointSignIn = "Opens Google’s own sign-in page. KROK never sees your password."
+        static let pointRead = "Read-only: activity, sleep and health measurements. KROK never changes anything in your Google account."
+        static let pointBoxes = "On Google’s page, leave all three boxes ticked so KROK can read everything listed above."
+        static let connect = "Connect Google Health"
+        static let reconnect = "Connect again"
+        static let connecting = "Connecting…"
+        static let official = "Official Google Health connection. KROK is not affiliated with Google."
+        static let disconnect = "Disconnect Google Health"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "Ends KROK’s access at Google and deletes all imported Google Health data from KROK immediately. Nothing changes in your Google account."
+        static let reconnectNeeded = "Google ended KROK’s access. Connect again to keep your data up to date."
+        static let partial = "You allowed only some of your data. Connect again and tick every box to share the rest."
+        static let connected = "Connected"
+        static let syncing = "Importing your data…"
+        static let problem = "Couldn’t reach Google Health. KROK will try again."
+        static func summary(days: Int, workouts: Int) -> String {
+            let d = days == 1 ? "1 day" : "\(days) days"
+            if workouts == 0 { return d }
+            let w = workouts == 1 ? "1 workout" : "\(workouts) workouts"
+            return "\(d), \(w)"
+        }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
+        static let done = "Done"
+
+        static func connectMessage(_ result: String, reason: String?) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "denied": return "You didn’t allow KROK at Google, so nothing was connected."
+            case "expired", "pending": return "That took too long. Please try connecting again."
+            default:
+                switch reason {
+                case "not_linked": return "This Google account has no Google Health data yet. Set up the Google Health or Fitbit app first, then try again."
+                case "no_scope": return "You didn’t allow KROK to read any Google Health data, so nothing was connected."
+                default: return "Couldn’t connect to Google Health. Please try again."
+                }
+            }
+        }
+    }
     enum Strava {
         static let name = "Strava"
         /// Spoken on Home; the link itself just says "Strava".
@@ -529,6 +571,8 @@ enum Copy {
         static let lyftaLimit = "Reads completed workouts and sets"
         static let bringsWithings = "Brings in body, sleep & workouts"
         static let withingsLimit = "Only measurements assigned to your profile"
+        static let bringsGoogleHealth = "Brings in Fitbit sleep, HRV & workouts"
+        static let googleHealthLimit = "Needs the Google Health or Fitbit app set up"
         static let sendsWorkouts = "Sends your finished workouts"
         /// Intervals.icu (data out): Apple Health has no sets or reps, so a strength workout goes as time and heart rate only.
         static let noStrengthSets = "Strength sets aren’t sent"

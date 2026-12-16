@@ -70,6 +70,7 @@ struct ConnectionsView: View {
             case .service(.concept2): Concept2Sheet().environmentObject(model)
             case .service(.lyfta): LyftaSheet().environmentObject(model)
             case .service(.withings): WithingsSheet().environmentObject(model)
+            case .service(.googleHealth): GoogleHealthSheet().environmentObject(model)
             }
         }
         .task {
@@ -135,7 +136,7 @@ struct ConnectionsView: View {
         case .syncing:
             if service.section == .dataOut { return Copy.Connections.sending }
             if service.sheet == .concept2 { return Copy.Connections.syncingWorkouts }
-            if service.sheet == .polar || service.sheet == .withings { return Copy.Connections.syncingData }
+            if service.sheet == .polar || service.sheet == .withings || service.sheet == .googleHealth { return Copy.Connections.syncingData }
             return Copy.Connections.syncing
         case .needsYou(let why): return why
         case .notConnected: return service.limitation
@@ -302,7 +303,11 @@ extension Service {
     /// Built services show their logo (owner, 15 Dec 2026); the ones not built yet keep the letter, so nothing suggests a
     /// connection that doesn't exist.
     /// A service's two rows (data in and out) share its logo.
-    var tile: ConnectionRow.Tile { sheet == nil ? .letter(name) : .logo("Logo-\(id.hasSuffix("_out") ? String(id.dropLast(4)) : id)") }
+    /// A built service without a logo in the app yet (Google Health) keeps its letter.
+    var tile: ConnectionRow.Tile {
+        let logo = "Logo-\(id.hasSuffix("_out") ? String(id.dropLast(4)) : id)"
+        return sheet == nil || UIImage(named: logo) == nil ? .letter(name) : .logo(logo)
+    }
 }
 
 /// A faint tint behind the glass cards, so the glass reads as glass on a light screen.
