@@ -353,10 +353,10 @@ final class FakeBackend: Backend, @unchecked Sendable {
     private(set) var feedback: [(kind: String, text: String, replyEmail: String?)] = []
     private(set) var topUserSnoozes = 0
     var feedbackFails = false
-    func sendFeedback(kind: String, text: String, appVersion: String) async throws -> String {
+    func sendFeedback(kind: String, text: String, replyEmail: String?, appVersion: String) async throws -> String {
         try lock.withLock {
             if feedbackFails { throw BackendError.badResponse }
-            feedback.append((kind, text, nil))
+            feedback.append((kind, text, replyEmail))
             if kind == "top_user" { topUserAsk = false }
             return "f\(feedback.count - 1)"
         }

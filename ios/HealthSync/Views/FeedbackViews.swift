@@ -17,8 +17,9 @@ enum FeedbackInput {
     }
 }
 
-/// One glass card (the same see-through card as the notifications and "Help us build a better KROK" asks), in three steps:
-/// write the message → "Thank you" with an optional email for a reply → done. The email is asked only after sending.
+/// One glass card (the same see-through card as the notifications and "Help us build a better KROK" asks).
+/// "Message us" (`emailWithMessage`): one step with two required fields, message and email, then "Thank you".
+/// Top-user card: write the message → "Thank you" with an optional email for a reply → done.
 private struct FeedbackCard: View {
     @EnvironmentObject var model: AppModel
     let kind: String
@@ -27,23 +28,31 @@ private struct FeedbackCard: View {
     let placeholder: String
     let secondary: String
     let focusOnAppear: Bool
+    var emailWithMessage = false
     let onSecondary: () -> Void
     let onClose: () -> Void
 
-    private enum Step { case write, askEmail, emailSaved }
+    private enum Step { case write, askEmail, emailSaved, thanks }
     @State private var step = Step.write
     @State private var text = ""
     @State private var email = ""
     @State private var messageId: String?
     @State private var busy = false
     @State private var error: String?
-    @FocusState private var focused: Bool
+    private enum Field: Hashable { case text, email }
+    @FocusState private var focused: Field?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             switch step {
             case .write: writeStep
             case .askEmail: emailStep
+            case .thanks:
+                heading(Copy.Feedback.thanks).accessibilityIdentifier("feedbackThanks")
+                Button(action: onClose) { Text(Copy.Feedback.done) }
+                    .buttonStyle(PillButtonStyle())
+                    .padding(.top, 24)
+                    .accessibilityIdentifier("feedbackDone")
             case .emailSaved:
                 heading(Copy.Feedback.emailSaved).accessibilityIdentifier("feedbackEmailSaved")
                 Button(action: onClose) { Text(Copy.Feedback.done) }
@@ -56,7 +65,7 @@ private struct FeedbackCard: View {
         .padding(.horizontal, Theme.margin)
         .padding(.bottom, 16)
         .glassCard()
-        .onAppear { if focusOnAppear { focused = true } }
+        .onAppear { if focusOnAppear { focused = .text } }
     }
 
     @ViewBuilder private var writeStep: some View {
@@ -68,8 +77,12 @@ private struct FeedbackCard: View {
             .padding(.top, 8)
         field(placeholder, text: $text, id: "feedbackText", multiline: true)
             .padding(.top, 16)
+        if emailWithMessage {
+            field(Copy.Feedback.emailPlaceholder, text: $email, id: "feedbackEmail", multiline: false)
+                .padding(.top, 12)
+        }
         errorLine
-        primary(Copy.Feedback.send, enabled: FeedbackInput.canSend(text: text), id: "feedbackSend", action: send)
+        primary(Copy.Feedback.send, enabled: canSendNow, id: "feedbackSend", action: send)
         secondaryButton(secondary, id: "feedbackSecondary", action: onSecondary)
     }
 
@@ -108,12 +121,14 @@ private struct FeedbackCard: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.send)
-                    .onSubmit { if FeedbackInput.validEmail(email) { saveEmail() } }
+                    .onSubmit {
+                        if emailWithMessage { send() } else if FeedbackInput.validEmail(email) { saveEmail() }
+                    }
             }
         }
         .bodyText()
         .foregroundStyle(Theme.ink)
-        .focused($focused)
+        .focused($focused, equals: multiline ? .text : .email)
         .padding(14)
         .background(Theme.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityIdentifier(id)
@@ -151,16 +166,22 @@ private struct FeedbackCard: View {
         .accessibilityIdentifier(id)
     }
 
+    private var canSendNow: Bool {
+        FeedbackInput.canSend(text: text) && (!emailWithMessage || FeedbackInput.validEmail(email))
+    }
+
     private func send() {
-        guard FeedbackInput.canSend(text: text) else { return }
+        guard canSendNow else { return }
         busy = true; error = nil
+        let reply = emailWithMessage ? FeedbackInput.trimmed(email) : nil
         Task {
-            let id = await model.sendFeedback(kind: kind, text: FeedbackInput.trimmed(text))
+            let id = await model.sendFeedback(kind: kind, text: FeedbackInput.trimmed(text), replyEmail: reply)
             busy = false
             if let id {
                 messageId = id
                 text = ""
-                step = .askEmail
+                if emailWithMessage { focused = nil }
+                step = emailWithMessage ? .thanks : .askEmail
                 Haptics.success()
             } else {
                 error = Copy.Feedback.failed
@@ -174,7 +195,7 @@ private struct FeedbackCard: View {
         Task {
             let ok = await model.addFeedbackEmail(id: messageId, email: FeedbackInput.trimmed(email))
             busy = false
-            if ok { focused = false; step = .emailSaved } else { error = Copy.Feedback.failed }
+            if ok { focused = nil; step = .emailSaved } else { error = Copy.Feedback.failed }
         }
     }
 }
@@ -185,7 +206,7 @@ struct MessageUsView: View {
 
     var body: some View {
         FeedbackCard(kind: "message", title: Copy.Feedback.title, prompt: Copy.Feedback.body, placeholder: Copy.Feedback.placeholder,
-                     secondary: Copy.Feedback.cancel, focusOnAppear: true,
+                     secondary: Copy.Feedback.cancel, focusOnAppear: true, emailWithMessage: true,
                      onSecondary: { model.showMessageUs = false }, onClose: { model.showMessageUs = false })
     }
 }

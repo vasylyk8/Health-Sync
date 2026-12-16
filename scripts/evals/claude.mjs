@@ -5,7 +5,7 @@ const client = new Anthropic();
 
 export async function askClaude(question, mcpUrl, options = {}) {
   const name = options.name ?? 'health-sync';
-  const model = process.env.CLAUDE_EVAL_MODEL ?? 'claude-opus-5';
+  const model = process.env.CLAUDE_EVAL_MODEL ?? 'claude-sonnet-5-5';
   const response = await client.beta.messages.create({
     model,
     max_tokens: 16000,

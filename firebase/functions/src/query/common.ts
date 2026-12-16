@@ -26,6 +26,7 @@ const isExt = (type: string) => type.startsWith('ext.');
 
 export function envelope(deps: QueryDeps, mans: [string, TypeManifest | null][], complete: boolean, notes: string[] = []): ToolResult {
   const now = deps.now();
+  let reason: QueryDeps['incompleteReason'];
   const coverage = mans.map(([t, m]) => coverageInfo(m, t, now));
   const ext = mans.map(([t]) => isExt(t));
   if (typeof deps.sharedFrom === 'number') {
@@ -33,10 +34,11 @@ export function envelope(deps: QueryDeps, mans: [string, TypeManifest | null][],
     // "Fully synced" would read as "everything there is": with limited history it is only everything shared.
     coverage.forEach((item, i) => { if (!ext[i]) { item.sharedFrom = from; item.fullHistorySynced = false; } });
     notes.push(limitedHistoryNote(deps.sharedFrom));
-    if (deps.readsFrom !== undefined && deps.readsFrom < deps.sharedFrom) complete = false;
+    if (deps.readsFrom !== undefined && deps.readsFrom < deps.sharedFrom) { complete = false; reason = 'limited_history'; }
   }
   if (deps.pendingUploadsDetected) {
     complete = false;
+    reason = 'pending_uploads';
     coverage.forEach((item, i) => { if (!ext[i]) { item.fullHistorySynced = false; item.syncedRanges = []; } });
     notes.push('Accepted uploads are still being processed. Results may omit earlier pages; open KROK and wait for sync to finish.');
   }
@@ -55,6 +57,8 @@ export function envelope(deps: QueryDeps, mans: [string, TypeManifest | null][],
     notes.push(`KROK last checked ${staleServices.join(', ')} more than a day ago, so their newest data may be missing. KROK checks connected services by itself; if this persists, the user can reconnect the service in the KROK app.`);
   }
   if (!complete) {
+    // Fresh data that still misses the requested range is "range" (hourly or daily window not covering it); "stale" is data last checked over a day ago.
+    deps.incompleteReason = reason ?? (coverage.some((cv, i) => cv.stale && counts(i)) ? 'stale' : 'range');
     notes.push('The requested range is not fully synced yet (see coverage). Treat results as partial and tell the user.');
   }
   return { dataAsOf: asOf ? new Date(asOf).toISOString() : null, complete, coverage, notes };

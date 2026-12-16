@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { log } from '../../src/log.js';
 import { randomUUID } from 'node:crypto';
 import { compactType, finishReconcile } from '../../src/jobs/maintenance.js';
 import { getWorkouts } from '../../src/query/workouts.js';
@@ -38,5 +39,18 @@ describe('compactType', () => {
     expect(man.fragmented).toBe(false);
     expect(await count(env)).toBe(before);
     expect(before).toBe(10); // 9 surviving x's + one deduplicated 'dup'
+  });
+
+  it('logs how many rows it read and kept (counts only), so a shrinking file can be told from lost data', async () => {
+    const env = makeEnv();
+    for (let i = 0; i < 4; i++) await upload(env, { type: HR }, [hr(`x${i}`, i), hr('dup', 12, i)]);
+    const info = vi.spyOn(log, 'info');
+    await compactType({ meta: env.meta, data: env.data }, env.uid, HR);
+    const line = info.mock.calls.find((c) => c[0] === 'compacted')![1] as Record<string, number>;
+    info.mockRestore();
+    expect(line).toMatchObject({ count: 1, rowsIn: 8, rowsOut: 5 }); // 4 x's + one 'dup' kept; 3 older copies of 'dup' dropped
+    expect(line.bytesIn).toBeGreaterThan(0);
+    expect(line.bytesOut).toBeGreaterThan(0);
+    expect(Object.keys(line).sort()).toEqual(['bytesIn', 'bytesOut', 'count', 'rowsIn', 'rowsOut', 'type', 'uid']);
   });
 });

@@ -18,6 +18,8 @@ export interface QueryDeps {
   incoming?: BlobStore;
   pendingUploadCheck?: Promise<boolean>;
   pendingUploadsDetected?: boolean;
+  /** Why the last answer was marked incomplete (a short code, never a value): set by envelope(), logged with the call. */
+  incompleteReason?: 'pending_uploads' | 'limited_history' | 'stale' | 'range';
   now: () => number;
   /** Default timezone (the phone's current zone). */
   tz: string;

@@ -83,8 +83,10 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("setInsightsConsent", payload)
     }
 
-    func sendFeedback(kind: String, text: String, appVersion: String) async throws -> String {
-        let result = try await call("sendFeedback", ["kind": kind, "text": text, "appVersion": appVersion])
+    func sendFeedback(kind: String, text: String, replyEmail: String?, appVersion: String) async throws -> String {
+        var payload: [String: Any] = ["kind": kind, "text": text, "appVersion": appVersion]
+        if let replyEmail { payload["replyEmail"] = replyEmail }
+        let result = try await call("sendFeedback", payload)
         guard let id = (result as? [String: Any])?["id"] as? String else { throw BackendError.badResponse }
         return id
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseProductEvent } from '../../src/analytics/events.js';
-import { addNumbers, computeDailyRollups, computeRollups, isInternal, numericContribution, personSince, ROLLUP_WINDOW_DAYS, SENSITIVE_TYPE_LABEL, type AccessRow, type AnalyticsUser, type DailyRollup } from '../../src/analytics/rollup.js';
+import { addNumbers, computeDailyRollups, computeRollups, isInternal, numericContribution, personSince, ROLLUP_WINDOW_DAYS, rollupWindowDays, SENSITIVE_TYPE_LABEL, type AccessRow, type AnalyticsUser, type DailyRollup } from '../../src/analytics/rollup.js';
 import type { ProductEvent } from '../../src/analytics/contract.js';
 
 const DAY = 86_400_000;
@@ -180,6 +180,19 @@ describe('people-based rollups', () => {
     expect(rollups.at(-1)!.checks).toContain('past_deletion_date');
   });
 
+  it('counts an account as synced when its core data was checked in the last day, though statistics types never become "caught up"', () => {
+    const users: AnalyticsUser[] = [{ ...person('a'), lastVisibleAt: NOW }, { ...person('b'), lastVisibleAt: NOW }, { ...person('c'), lastVisibleAt: NOW }];
+    const manifests = [
+      { uid: 'a', type: '_daily', records: 10, bytes: 100, caughtUp: false, checkedAt: NOW - 3 * 3_600_000 },
+      { uid: 'a', type: '_daily_nutrition', records: 1, bytes: 10, caughtUp: false, checkedAt: NOW - 300 * 3_600_000 },
+      { uid: 'b', type: '_daily', records: 10, bytes: 100, caughtUp: false, checkedAt: NOW - 30 * 3_600_000 },
+      { uid: 'c', type: '_daily', records: 10, bytes: 100, caughtUp: false, checkedAt: NOW - 9 * DAY },
+    ];
+    const s = computeRollups({ users, access: [], events: [], manifests, workoutData: [] }, at(39), NOW, NOW).rollups.at(-1)!.stored!;
+    // a: core data checked 3 hours ago (old nutrition check does not matter); b: 30 hours ago; c: 9 days ago.
+    expect(s).toMatchObject({ fullySynced: 1, catchingUp: 2, notSyncing7d: 1 });
+  });
+
   it('adds the identifier-free contribution of deleted accounts back, so history does not shift', () => {
     const users = [person('a'), person('gone')];
     const access: AccessRow[] = [{ uid: 'gone', provider: 'claude', tool: 'x', ok: true, at: at(39), ms: 50 }];
@@ -198,5 +211,13 @@ describe('people-based rollups', () => {
     expect(personSince({ analytics: { appleLinkedAt: 9, activatedAt: 5 } })).toBe(5);
     expect(personSince({ analytics: { appleLinkedAt: 9, restoredAt: 9 } })).toBeNull();
     expect(isInternal({ uid: 'x', analytics: { channel: 'debug' } })).toBe(true);
+  });
+});
+
+describe('hourly rollup window', () => {
+  it('reads today only, except 00:07 (finishes yesterday) and 03:07 (the full window)', () => {
+    expect(rollupWindowDays(0)).toBe(2);
+    expect(rollupWindowDays(3)).toBe(ROLLUP_WINDOW_DAYS);
+    for (const h of [1, 2, 4, 12, 23]) expect(rollupWindowDays(h)).toBe(1);
   });
 });

@@ -22,11 +22,11 @@ const since = (a) => !a || a.restoredAt !== undefined ? NaN : Math.min(...[a.app
 const people = (await db.collection("users").select("analytics", "deleting", "categories").get()).docs
   .filter((d) => !d.get("deleting") && !internal(d.id, d.get("analytics")) && Number.isFinite(since(d.get("analytics"))))
   .sort((a, b) => since(a.get("analytics")) - since(b.get("analytics")));
-const access = (await db.collection("accessLog").where("at", ">=", start).select("uid", "at", "ok", "ms", "complete", "tool").get()).docs.map((d) => d.data());
+const access = (await db.collection("accessLog").where("at", ">=", start).select("uid", "at", "ok", "ms", "complete", "tool", "reason").get()).docs.map((d) => d.data());
 const age = (t) => (typeof t === "number" && t > 0 ? Math.round((now - t) / H) + "h" : "never");
 const yr = (t) => (typeof t === "number" ? (t === 0 ? "start" : new Date(t).toISOString().slice(0, 7)) : "-");
 const short = { HKWorkoutTypeIdentifier: "workouts", _daily: "daily", _hourly: "hourly", _wstream: "wstream", _daily_nutrition: "nutri", _daily_cycle: "cycle", _events_nutrition: "nutriEv", _events_profile: "profile" };
-const agg = { failByTool: {}, incByTool: {}, failMs: [], incStale: 0, incFresh: 0 };
+const agg = { failByTool: {}, incByTool: {}, incByReason: {}, failMs: [], incStale: 0, incFresh: 0 };
 console.log("\n==> per person (calls/failed/incomplete in the last " + process.env.DAYS + " days; incomplete split by whether the phone had uploaded anything in the 24h before)");
 let i = 0;
 for (const d of people) {
@@ -41,6 +41,7 @@ for (const d of people) {
     if (!r.ok) { fails.push(new Date(r.at).toISOString().slice(5, 13) + "Z " + Math.round((r.ms ?? 0) / 1000) + "s"); agg.failByTool[r.tool] = (agg.failByTool[r.tool] ?? 0) + 1; agg.failMs.push(Math.round((r.ms ?? 0) / 1000)); continue; }
     if (r.complete !== false) continue;
     agg.incByTool[r.tool] = (agg.incByTool[r.tool] ?? 0) + 1;
+    agg.incByReason[r.reason ?? "not recorded (before this was logged)"] = (agg.incByReason[r.reason ?? "not recorded (before this was logged)"] ?? 0) + 1;
     const last = batches.filter((b) => b.at <= r.at).pop();
     if (!last || r.at - last.at > DAY) { incStale++; agg.incStale++; } else { incFresh++; agg.incFresh++; }
   }
@@ -57,5 +58,6 @@ for (const d of people) {
 console.log("\n==> all people: failed calls by tool " + JSON.stringify(agg.failByTool));
 console.log("    failed call durations (s): " + agg.failMs.sort((a, b) => a - b).join(","));
 console.log("    incomplete calls by tool " + JSON.stringify(agg.incByTool));
+console.log("    incomplete calls by reason " + JSON.stringify(agg.incByReason));
 console.log("    incomplete with no upload in prior 24h: " + agg.incStale + ", with a recent upload: " + agg.incFresh);
 '

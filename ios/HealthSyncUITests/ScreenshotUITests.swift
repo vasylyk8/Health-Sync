@@ -66,7 +66,28 @@ final class ScreenshotUITests: XCTestCase {
 
     func testTopUserCardSteps() { feedbackSteps("topUser", text: "Garmin sync and a weekly summary") }
 
-    func testMessageUsCardSteps() { feedbackSteps("messageUs", text: "How do I connect Claude?") }
+    /// "Message us": one step with message and email, Send only when both are filled, then "Thank you".
+    func testMessageUsCardSteps() {
+        let app = launch(["-showCard", "messageUs"])
+        let field = app.textFields["feedbackText"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-messageUs-1-write")
+        field.tap()
+        field.typeText("How do I connect Claude?")
+        XCTAssertFalse(app.buttons["feedbackSend"].isEnabled, "no email yet")
+        let email = app.textFields["feedbackEmail"]
+        email.tap()
+        email.typeText("me@example.com")
+        sleep(1)
+        shot("review-messageUs-2-filled")
+        XCTAssertTrue(app.buttons["feedbackSend"].isEnabled)
+        app.buttons["feedbackSend"].tap()
+        XCTAssertTrue(app.staticTexts["feedbackThanks"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-messageUs-3-thanks")
+        app.terminate()
+    }
 
     /// iOS 27 "Past 30 Days": the explanation opens by itself on Home, then Home keeps a line that opens it again.
     func testLimitedHistoryExplanationAndHomeLine() {
