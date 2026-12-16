@@ -26,3 +26,22 @@ for h in sorted(byhour):
     print("%s:00  %10d  %s" % (h, byhour[h], "#" * max(1, round(60 * byhour[h] / top))))
 print("total", total)
 PY
+
+# Which services take the requests? Cloud Run request counts per service and per hour of day (UTC), same window: compare with the reads above.
+step "Cloud Run requests per service (last ${DAYS} days), busiest hours"
+G=$(python3 -c 'import urllib.parse;print(urllib.parse.quote("metric.type=\"run.googleapis.com/request_count\""))')
+api GET "https://monitoring.googleapis.com/v3/projects/$P/timeSeries?filter=$G&interval.startTime=$START&interval.endTime=$END&aggregation.alignmentPeriod=3600s&aggregation.perSeriesAligner=ALIGN_SUM&aggregation.crossSeriesReducer=REDUCE_SUM&aggregation.groupByFields=resource.label.service_name" > "$TMP/requests.json"
+python3 - "$TMP/requests.json" <<'PY'
+import json, sys, collections
+d = json.load(open(sys.argv[1]))
+rows = []
+for ts in d.get("timeSeries", []):
+    name = ts["resource"]["labels"].get("service_name", "?")
+    byhour = collections.Counter()
+    for p in ts.get("points", []):
+        byhour[p["interval"]["endTime"][11:13]] += int(p["value"].get("int64Value", 0))
+    rows.append((sum(byhour.values()), name, byhour))
+for total, name, byhour in sorted(rows, reverse=True)[:12]:
+    top = ", ".join("%s:00=%d" % (h, n) for h, n in byhour.most_common(3))
+    print("%-34s %8d requests   busiest: %s" % (name, total, top))
+PY
