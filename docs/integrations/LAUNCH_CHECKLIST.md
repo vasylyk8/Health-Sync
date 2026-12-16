@@ -113,3 +113,12 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Review and approve the draft Nolio wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish the policy.
 - [ ] On a real iPhone (TestFlight, with your test account in `NOLIO_TESTERS`): open **Connections → Nolio → Connect Nolio**, verify both `real:read` and `real:write` scopes, complete a workout, confirm the FIT workout imports into Nolio without duplicates, and confirm disconnect revokes access.
 - [ ] Switch `NOLIO_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
+## Train xHale (PR #276, flag `XHALE_ENABLED=false`)
+- [ ] Request OAuth client credentials from Train xHale (`APPLICATIONS.md` §18.15) with redirect URI `https://krok-1d60a.web.app/connect/xhale/callback` (`write` + `upload` scopes). Keep `XHALE_ENABLED=false` until approved.
+- [ ] Verify KROK's Train xHale icon asset (`Logo-train_xhale.imageset`) and the `"Compatible with Train xHale."` wording against any branding terms provided with the credentials before enabling publicly.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `XHALE_CLIENT_ID` and `XHALE_CLIENT_SECRET`.
+- [ ] Re-run the **deploy** workflow once so the server provisions `xhale-token` KMS key, `krok-xhale-push` SA, and `xhale-client-secret`.
+- [ ] Review and approve the draft Train xHale wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish the policy.
+- [ ] On a real iPhone (TestFlight, with your test account in `XHALE_TESTERS`): open **Connections → Train xHale → Connect Train xHale**, verify OAuth consent and callback, complete a workout, confirm the FIT workout arrives once in Train xHale without duplicates, and confirm disconnect revokes access.
+- [ ] Switch `XHALE_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.

@@ -554,4 +554,25 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-nolio-connected")
         app.terminate()
     }
+
+    /// Train xHale push sheet: setup and connected states.
+    func testTrainXhaleSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-xhale"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.train_xhale"]
+        if !row.exists { app.swipeUp() }
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["xhaleConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-xhale-setup")
+        app.buttons["xhaleConnect"].tap()
+        XCTAssertTrue(app.buttons["xhaleDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-xhale-connected")
+        app.terminate()
+    }
 }

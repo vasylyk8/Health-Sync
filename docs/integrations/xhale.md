@@ -3,7 +3,7 @@
 # Train xHale
 
 - **Direction:** Out
-- **Status:** Accepted: Train xHale will set up API access once KROK sends its sign-in return address (15 Dec 2026)
+- **Status:** Built behind `XHALE_ENABLED=false` (PR #276, 16 Dec 2026); waiting on Train xHale OAuth credentials and real-account verification.
 - **Build order (README §2):** Step 4 (later) #23
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.7
 
@@ -48,3 +48,4 @@ Every item of the shared checklist (README §3), plus: Real-account upload verif
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (applied): the owner sent the message in `APPLICATIONS.md` §18.15.
 - 15 Dec 2026 (reply): Train xHale said it can set up access and asked which OAuth redirect URL to whitelist. Reply drafted in `APPLICATIONS.md` §18.15. Build stays in its turn (Step 4 #23).
+- 16 Dec 2026: Built behind `XHALE_ENABLED=false` (PR #276): Cloud Functions OAuth 2.0 flow, KMS-encrypted token store, atomic FIT workout upload via `POST /api/uploads/`, iOS Train xHale connection sheet, and draft Privacy Policy / DPIA wording. Waiting on Train xHale OAuth client credentials and real-account upload verification.

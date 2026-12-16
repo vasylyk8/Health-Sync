@@ -35,6 +35,7 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var xert: XertStatus? = nil
     var rwgps: RideWithGPSStatus? = nil
     var nolio: NolioStatus? = nil
+    var xhale: TrainXhaleStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
@@ -429,6 +430,35 @@ struct NolioConnectResult: Equatable, Sendable {
     var outcome: String
 }
 
+/// The Train xHale push connection as the server sees it (docs/integrations/plans/xhale.md).
+struct TrainXhaleStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var connectedAt: Double?
+    var connVersion: Int
+    var send: IntervalsStatus.SendSettings
+    var recent: [StravaStatus.Delivery]
+    var recentDays: Int?
+    var recentMax: Int?
+
+    static let notConnected = TrainXhaleStatus(offered: true, connected: false, status: nil, errorCode: nil,
+                                               connectedAt: nil, connVersion: 0, send: .defaults, recent: [],
+                                               recentDays: 365, recentMax: 200)
+
+    var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+struct TrainXhaleConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+struct TrainXhaleConnectResult: Equatable, Sendable {
+    var outcome: String
+}
+
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
 struct StravaStatus: Decodable, Equatable, Sendable {
     struct Settings: Codable, Equatable, Sendable {
@@ -619,6 +649,11 @@ protocol Backend: Uploader {
     func disconnectNolio() async throws
     func setNolioSettings(_ settings: IntervalsStatus.SendSettings) async throws
     func nolioUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
+    func xhaleConnectStart() async throws -> TrainXhaleConnectStart
+    func xhaleConnectResult(attempt: String) async throws -> TrainXhaleConnectResult
+    func disconnectXhale() async throws
+    func setXhaleSettings(_ settings: IntervalsStatus.SendSettings) async throws
+    func xhaleUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -684,6 +719,11 @@ extension Backend {
     func disconnectNolio() async throws { throw BackendError.notConfigured }
     func setNolioSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
     func nolioUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
+    func xhaleConnectStart() async throws -> TrainXhaleConnectStart { throw BackendError.notConfigured }
+    func xhaleConnectResult(attempt: String) async throws -> TrainXhaleConnectResult { throw BackendError.notConfigured }
+    func disconnectXhale() async throws { throw BackendError.notConfigured }
+    func setXhaleSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
+    func xhaleUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }

@@ -568,6 +568,34 @@ enum Copy {
         static let failed = "Couldn't finish connecting to Nolio. Try again."
     }
 
+    enum TrainXhale {
+        static let title = "Train xHale"
+        static let name = "Train xHale"
+        static let done = "Done"
+        static let intro = "Automatically send completed Apple Health workouts to your Train xHale diary as FIT files."
+        static let pointSignIn = "Sign in on Train xHale's own page and allow upload access. KROK never sees your Train xHale password."
+        static let pointSend = "Sends completed workouts (GPS route, heart rate, power, cadence and distance) as FIT files."
+        static let pointPushOnly = "Send-only connection: KROK never reads from Train xHale and never shares Train xHale data with AI assistants."
+        static let connect = "Connect Train xHale"
+        static let connecting = "Connecting…"
+        static let reconnect = "Sign in to Train xHale again"
+        static let connected = "Connected to Train xHale"
+        static let connectedLine = "New workouts are sent automatically as FIT files."
+        static let reconnectNeeded = "Sign in again to keep sending workouts to Train xHale."
+        static let whatToSend = "What to send"
+        static let allWorkouts = "All workouts"
+        static let someWorkouts = "Only selected types"
+        static let selectTypesFooter = "Choose whether every completed workout or only selected sports (such as Running or Cycling) are sent to Train xHale."
+        static let disconnect = "Disconnect Train xHale"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "KROK will revoke its Train xHale access immediately. Workouts already sent stay in Train xHale."
+        static let official = "Compatible with Train xHale. Connected using Train xHale's official sign-in; KROK is not affiliated with Train xHale."
+        static let denied = "Sign-in was cancelled on Train xHale."
+        static let missingScope = "Please allow both write and upload access on Train xHale so KROK can send workouts."
+        static let expired = "That sign-in took too long. Try again."
+        static let failed = "Couldn't finish connecting to Train xHale. Try again."
+    }
+
     enum Wahoo {
         static let name = "Wahoo"
         static let title = "Wahoo"
