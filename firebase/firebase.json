@@ -126,6 +126,7 @@
       { "source": "/connect/withings/callback", "function": { "functionId": "withingsCallback", "region": "europe-west1" } },
       { "source": "/connect/wahoo/callback", "function": { "functionId": "wahooCallback", "region": "europe-west1" } },
       { "source": "/connect/wahoo/webhook", "function": { "functionId": "wahooWebhook", "region": "europe-west1" } },
+      { "source": "/connect/xert/callback", "function": { "functionId": "xertCallback", "region": "europe-west1" } },
       { "source": "/strava/callback", "function": { "functionId": "stravaCallback", "region": "europe-west1" } },
       { "source": "/strava/webhook", "function": { "functionId": "stravaWebhook", "region": "europe-west1" } },
       { "source": "/go/**", "function": { "functionId": "authorization", "region": "europe-west1" } },

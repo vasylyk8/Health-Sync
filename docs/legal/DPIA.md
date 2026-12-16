@@ -90,6 +90,12 @@
 - **Risk: revealing home/work address in exported GPS routes.** Mitigation: start/end route trimming is built in and defaults to 500 m (configurable: Off, 200 m, 500 m, 1 km).
 - **Open:** owner approval of Privacy Policy and DPIA wording before turning `EXPORT_ENABLED` on.
 
+### Xert push connection (draft — awaiting owner approval before launch)
+- **What:** Send-only OAuth 2.0 (`activities:write`) FIT upload of completed Apple Health workouts to the user's Xert account (Baron Biosystems Inc., Canada). KROK never reads Xert data.
+- **Risk: holding OAuth tokens.** Mitigation: dedicated Cloud KMS key (`xert-token`, purpose `krok-xert`, bound to `uid`), decrypt-only service account (`krok-xert-push`), rotated refresh tokens persisted atomically, revoked via `POST /oauth/revoke` on disconnect or account deletion.
+- **Risk: duplicate uploads.** Mitigation: `external_id = "krok-<workoutId>"` idempotency and Xert's `duplicate` status, plus atomic delivery claim per workout.
+- **Open:** owner approval of Privacy Policy and DPIA wording and Partner App registration before turning `XERT_ENABLED` on.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

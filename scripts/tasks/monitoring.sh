@@ -118,6 +118,10 @@ log_policy "Withings sync needs attention" hs_withings_problem 2
 gcloud logging metrics describe hs_wahoo_problem >/dev/null 2>&1 || gcloud logging metrics create hs_wahoo_problem \
   --description="Wahoo sync: API changed, key or identity broken, or queueing/revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="wahoo problem"'
 log_policy "Wahoo sync needs attention" hs_wahoo_problem 2
+# Xert push (official API, docs/integrations/plans/xert.md): delivery unknown, crypto/changed, or revoke enqueue failed.
+gcloud logging metrics describe hs_xert_problem >/dev/null 2>&1 || gcloud logging metrics create hs_xert_problem \
+  --description="Xert push: API changed, key or identity broken, delivery unknown, or revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="xert problem"'
+log_policy "Xert push needs attention" hs_xert_problem 2
 # Strava push: tokens unreadable, revokes not queued, lost upload answers, rate limits near the cap (docs/STRAVA.md).
 gcloud logging metrics describe hs_strava_problem >/dev/null 2>&1 || gcloud logging metrics create hs_strava_problem \
   --description="Strava push: delivery unknown, revoke or queueing failed, rate limit above 70%" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="strava problem"'

@@ -43,6 +43,8 @@ jobs:
       WAHOO_CLIENT_ID: ${{ secrets.WAHOO_CLIENT_ID }}
       WAHOO_CLIENT_SECRET: ${{ secrets.WAHOO_CLIENT_SECRET }}
       WAHOO_WEBHOOK_TOKEN: ${{ secrets.WAHOO_WEBHOOK_TOKEN }}
+      XERT_CLIENT_ID: ${{ secrets.XERT_CLIENT_ID }}
+      XERT_CLIENT_SECRET: ${{ secrets.XERT_CLIENT_SECRET }}
       STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
       STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
     steps:

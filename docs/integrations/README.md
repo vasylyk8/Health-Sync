@@ -103,7 +103,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 9 | [Smashrun](smashrun.md) | Out | Applied | Connections screen | send queue |  |
 | 10 | [TrainAsONE](trainasone.md) | Out | Applied | Connections screen | send queue |  |
 | 11 | [AI Endurance](ai-endurance.md) | Out | Declined for now | Connections screen | send queue | building its own Apple Health integration |
-| 12 | [Xert](xert.md) | Out | Not started | Connections screen | send queue |  |
+| 12 | [Xert](xert.md) | Out | Built behind `XERT_ENABLED=false` (PR #270, 16 Dec 2026); [plan](plans/xert.md) | Connections screen | — | Official OAuth (`activities:write`) + v2 FIT upload (`external_id`); awaiting Partner App registration & real-account check |
 | 13 | [Ride with GPS](ride-with-gps.md) | Out | Not started | Connections screen | send queue |  |
 | 14 | [Cycling Analytics](cycling-analytics.md) | Out | Applied | Connections screen | send queue |  |
 | 15 | [Selfloops](selfloops.md) | Out | Applied | Connections screen | send queue |  |
