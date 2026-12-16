@@ -72,7 +72,7 @@ When the code is done, do two things at once: comment `@codex review` on the dra
 
 ## 5. Owner review and shipping
 - Once `ios-ci` has run, save the screenshots with `python3 scripts/ci/review-shots.py <branch>` and send the owner the changed screens only (before and after when useful). Say what screenshots can't show (motion, real Health data, the real provider page).
-- If every changed screen matches a mockup the owner already approved, the screenshots are information: don't wait. If a changed screen has no approved mockup, it's a design choice: wait for their OK. No "ship it" is needed: follow "Shipping" in `AGENTS.md` (green checks and any needed owner OK, merge commit, confirm the server deploy and smoke test, confirm the TestFlight upload).
+- If every changed screen matches a mockup the owner already approved, the screenshots are information: don't wait. If a changed screen has no approved mockup, it's a design choice: wait for their OK. No "ship it" is needed: follow "Shipping" in `AGENTS.md` (turn on auto-merge when you mark it ready, or once any needed owner OK is in; confirm the server deploy and smoke test, confirm the TestFlight upload).
 - Turning the flag on in production, and anything only the owner can check (OAuth client registration, a real account of the service, their iPhone), go into [`LAUNCH_CHECKLIST.md`](LAUNCH_CHECKLIST.md) as a short list of exact taps (the owner will do all of them together in one final pre-launch pass, not after each build). Report each check as: not tested / tested and failed / checked in CI or the simulator / checked in production.
 
 ## 6. Close out
@@ -85,8 +85,7 @@ Some sessions can't see the KROK mockups canvas, the owner's private research re
 - Say in the PR which of these you couldn't see or run. Carry on from the scope file and the provider's official docs (they win anyway).
 - Can't see open pull requests: say so and ask the owner before starting (step 0).
 - **Never start a part that needs a new screen design** (a new screen, layout or flow beyond a row on the approved Connections pattern): stop and tell the owner in one line. Without the canvas you can't check it against the approved mockups.
-- Leave the PR as a draft when the code is done. **A Claude session runs the quick build** (and screenshots) before the PR is marked ready: tell the owner in one line and give the exact line to paste into a Claude chat: "Read AGENTS.md, then docs/integrations/BUILD_PROMPT.md and finish <part> (PR <number>): quick build, then mark it ready."
-- **Once checks are green, merge at once** (merge commit) unless an owner OK is still missing. Don't update from `main` while you wait: only on a real conflict (step 0 item 5). Polar sat green for 4 hours on 15 Dec 2026 while three updates from `main` each restarted the Mac checks.
+- Leave the PR as a draft when the code is done. **A Claude session runs the quick build** (and screenshots) before the PR is marked ready: tell the owner in one line and give the exact line to paste into a Claude chat: "Read AGENTS.md, then docs/integrations/BUILD_PROMPT.md and finish and ship <part> (PR <number>)." The Claude session then does the quick build, marks it ready and turns on auto-merge. Don't mark it ready, merge or update it from `main` yourself, and don't change files outside the part (e.g. regenerating `package-lock.json`).
 - Everything else in this file and `AGENTS.md` applies as written.
 
 ## Rules

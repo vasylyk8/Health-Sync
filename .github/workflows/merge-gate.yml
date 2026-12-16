@@ -1,0 +1,40 @@
+# Sets the `ready-to-merge` status that `main` requires, so GitHub's auto-merge ships a pull request the moment its checks
+# are green, with no session watching (owner, 16 Dec 2026; scripts/ci/merge-gate.py). Free Linux runner only.
+name: merge-gate
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  # Re-checked whenever one of the pull-request workflows finishes (including a re-run that turns a failure green).
+  workflow_run:
+    workflows: [ios-ci, daily-check, server-ci, apple-auth-preflight, listing-package]
+    types: [completed]
+  # Xcode Cloud reports through its own app; a check suite it finishes re-checks too.
+  check_suite:
+    types: [completed]
+permissions:
+  statuses: write
+  actions: read
+  checks: read
+  pull-requests: read
+  issues: read
+concurrency:
+  group: merge-gate-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.event.check_suite.head_sha }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+          # The gate from main, never the PR's copy: a PR must not be able to pass its own gate.
+          ref: ${{ github.event.repository.default_branch }}
+      # Let the checks that a push or "ready" starts register first (merge-gate.py SETTLE).
+      - if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+        run: sleep 200
+      - run: test -f scripts/ci/merge-gate.py && python3 scripts/ci/merge-gate.py || echo "merge-gate.py is not on main yet"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || github.event.check_suite.head_sha }}
