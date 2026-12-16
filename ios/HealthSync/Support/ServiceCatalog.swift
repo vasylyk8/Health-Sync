@@ -6,7 +6,7 @@ import Foundation
 struct Service: Identifiable, Equatable, Sendable {
     enum Section: Equatable, Sendable { case dataIn, dataOut }
     /// The sheet a built service opens. nil: not in KROK yet (the row offers "Request").
-    enum Sheet: Equatable, Sendable { case strava, finalSurge, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, xert, rideWithGPS }
+    enum Sheet: Equatable, Sendable { case strava, finalSurge, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rideWithGPS }
 
     let id: String
     let name: String
@@ -80,7 +80,7 @@ enum ServiceCatalog {
         Service(id: "lyfta", name: "Lyfta", section: .dataIn, sheet: .lyfta, role: Copy.Connections.bringsStrengthSets, limitation: Copy.Connections.lyftaLimit),
         Service(id: "withings", name: "Withings", section: .dataIn, sheet: .withings, role: Copy.Connections.bringsWithings, limitation: Copy.Connections.withingsLimit),
         Service(id: "google_health", name: "Google Health", section: .dataIn, sheet: .googleHealth, role: Copy.Connections.bringsGoogleHealth, limitation: Copy.Connections.googleHealthLimit),
-        Service(id: "airthings", name: "Airthings", section: .dataIn),
+        Service(id: "airthings", name: "Airthings", section: .dataIn, sheet: .airthings, role: Copy.Connections.bringsAirthings, limitation: Copy.Connections.airthingsLimit),
         // Data out
         Service(id: "strava", name: "Strava", section: .dataOut, sheet: .strava, role: Copy.Connections.sendsWorkouts, limitation: Copy.Connections.sendsWorkouts),
         Service(id: "final_surge_out", name: "Final Surge", section: .dataOut),

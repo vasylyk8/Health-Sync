@@ -29,6 +29,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var withings: WithingsStatus? = nil
     /// Google Health (Fitbit, Pixel Watch) exercise, sleep and daily values (older servers do not report this).
     var googleHealth: GoogleHealthStatus? = nil
+    /// Airthings indoor air readings (older servers do not report this).
+    var airthings: AirthingsStatus? = nil
     var wahoo: WahooStatus? = nil
     var xert: XertStatus? = nil
     var rwgps: RideWithGPSStatus? = nil
@@ -280,6 +282,22 @@ struct GoogleHealthStatus: Decodable, Equatable, Sendable {
     var needsReconnect: Bool { connected && (status == "needs_reconnect" || status == "reconnect") }
     /// The user unticked some of Google's data boxes, so only part of their data is read.
     var partial: Bool { connected && (granted?.count ?? 3) < 3 }
+}
+
+/// The Airthings connection as the server sees it (docs/integrations/plans/airthings.md).
+/// `status`: "syncing", "ok", "reconnect" or "error". `rooms`: devices read; `days`: days of readings imported.
+struct AirthingsStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var rooms: Int
+    var days: Int
+
+    static let notConnected = AirthingsStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, rooms: 0, days: 0)
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && (status == "reconnect" || status == "needs_reconnect") }
 }
 
 /// What `startGoogleHealthConnect` answers: Google's consent page and the id to ask about the result afterwards.
@@ -543,6 +561,10 @@ protocol Backend: Uploader {
     func googleHealthConnectResult(attempt: String) async throws -> GoogleHealthConnectResult
     /// Revokes KROK's access at Google and deletes all imported Google Health data from KROK.
     func disconnectGoogleHealth() async throws
+    /// Checks the Airthings API client the person made and keeps it encrypted on the server. The secret is sent once, never kept on the phone.
+    func connectAirthings(clientId: String, clientSecret: String) async throws -> AirthingsStatus
+    /// Deletes the stored credentials and all imported Airthings data from KROK.
+    func disconnectAirthings() async throws
     /// Wahoo's sign-in page for this account. The server keeps the tokens; the phone never sees them.
     func startWahooConnect() async throws -> WahooConnectStart
     /// How the sign-in started with `startWahooConnect` ended.
@@ -606,6 +628,8 @@ extension Backend {
     func startGoogleHealthConnect() async throws -> GoogleHealthConnectStart { throw BackendError.notConfigured }
     func googleHealthConnectResult(attempt: String) async throws -> GoogleHealthConnectResult { throw BackendError.notConfigured }
     func disconnectGoogleHealth() async throws { throw BackendError.notConfigured }
+    func connectAirthings(clientId: String, clientSecret: String) async throws -> AirthingsStatus { throw BackendError.notConfigured }
+    func disconnectAirthings() async throws { throw BackendError.notConfigured }
     func startWahooConnect() async throws -> WahooConnectStart { throw BackendError.notConfigured }
     func wahooConnectResult(attempt: String) async throws -> WahooConnectResult { throw BackendError.notConfigured }
     func disconnectWahoo() async throws { throw BackendError.notConfigured }

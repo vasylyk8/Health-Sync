@@ -377,6 +377,32 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Airthings connect sheet: not connected (setup) and connected states.
+    func testAirthingsSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-airthings"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.airthings"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["airthingsConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-airthings-setup")
+        let id = app.textFields["airthingsClientId"]
+        XCTAssertTrue(id.waitForExistence(timeout: 10))
+        id.tap()
+        id.typeText("ui-test-client-id")
+        let secret = app.secureTextFields["airthingsClientSecret"]
+        secret.tap()
+        secret.typeText("ui-test-secret-0000")
+        app.buttons["airthingsConnect"].tap()
+        XCTAssertTrue(app.buttons["airthingsDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-airthings-connected")
+        app.terminate()
+    }
+
     /// Google Health connect sheet: not connected (setup) and connected states.
     func testGoogleHealthSheet() {
         let app = launch(["-connections", "-claudeSetUp", "-googleHealth"])

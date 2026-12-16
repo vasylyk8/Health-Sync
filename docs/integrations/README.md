@@ -94,7 +94,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 |---|---|---|---|---|---|---|
 | 1 | [Google Health (incl. Fitbit, Pixel Watch)](google-health.md) | In | Building: built behind `GOOGLE_HEALTH_ENABLED` (off by default, 16 Dec 2026); [plan](plans/google-health.md) | Foundation, Connections screen | — | needs Google verification (Limited Use review, CASA) before real use |
 | 2 | [Withings](withings.md) | In | Built behind `WITHINGS_ENABLED` (off by default); [plan](plans/withings.md) | Foundation, Connections screen | — | Oct 2026 API Terms §11.2 require written AI OK & >10-user review before launch |
-| 3 | [Airthings](airthings.md) | In | Building: owner asked to build anyway (16 Dec 2026), flag off; Airthings' written OK needed before launch ([plan](plans/airthings.md)) | Foundation, Connections screen | AI tools | owner to ask Airthings first |
+| 3 | [Airthings](airthings.md) | In | Built behind a flag (off), PR #272; Airthings' written OK needed before launch ([plan](plans/airthings.md)) | Foundation, Connections screen | AI tools | owner to ask Airthings first |
 | 4 | [Nightscout](nightscout.md) | In | Blocked: KROK doesn't read glucose | — | — | blocked: KROK doesn't read glucose |
 | 5 | [Perplexity](ai-perplexity.md) | AI/MCP | Blocked (redirect not allowed) | — | AI sign-in | only if users ask |
 | 6 | [Grok (incl. Grok Bot)](ai-grok.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in | only if users ask |

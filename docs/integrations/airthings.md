@@ -3,7 +3,7 @@
 # Airthings
 
 - **Direction:** In
-- **Status:** Blocked: Airthings' terms limit the consumer API to personal use (16 Dec 2026); [plan](plans/airthings.md)
+- **Status:** Built behind `AIRTHINGS_ENABLED` (off), 16 Dec 2026, PR #272. Airthings' written OK is a blocking launch step; not yet checked with a real Airthings account; [plan](plans/airthings.md)
 - **Build order (README §2):** Step 4 (later) #3
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.17
 
@@ -26,7 +26,7 @@ Polling. Per-device history may be available (reported Dec 2026); otherwise a CS
 Self-serve for personal use only. A third-party service like KROK needs Airthings' written OK (see Risks and terms and the plan).
 
 ## Risks and terms
-- **Blocking (16 Dec 2026):** the Consumer API documentation (consumer-api-doc.airthings.com) says consumers get "the limited read-only consumer version of the api, for personal use only", with one API client per consumer. Airthings' standard Terms of Use (airthings.com/terms-of-use, updated 7 Jul 2026) say the Products and Services are "intended only to be used by Customers and Partners (if authorized by the Customer)" and "You agree not to allow any unauthorized third-party access to the Products or Services". KROK holding a user's client ID and secret and reading on its server would be third-party access. The business integration API (developer-business.airthings.com) is only for paid Airthings for Business accounts and "solely for your internal business purposes".
+- **Blocking before launch (16 Dec 2026; built anyway on the owner's word, flag off):** the Consumer API documentation (consumer-api-doc.airthings.com) says consumers get "the limited read-only consumer version of the api, for personal use only", with one API client per consumer. Airthings' standard Terms of Use (airthings.com/terms-of-use, updated 7 Jul 2026) say the Products and Services are "intended only to be used by Customers and Partners (if authorized by the Customer)" and "You agree not to allow any unauthorized third-party access to the Products or Services". KROK holding a user's client ID and secret and reading on its server would be third-party access. The business integration API (developer-business.airthings.com) is only for paid Airthings for Business accounts and "solely for your internal business purposes".
 - Not health data; would need a new data category and consent wording.
 
 ## Duplicates and precedence
@@ -42,9 +42,10 @@ Connect sheet with two fields.
 Every item of the shared checklist (README §3), plus: Real-user verification.
 
 ## Open decisions
-- Owner: send Airthings the question in the plan (`plans/airthings.md`) if Airthings is still wanted. Build only after a written yes.
+- Owner: send Airthings the question in the plan (`plans/airthings.md`) and keep the flag off until they say yes.
 
 ## Log
 - 14 Dec 2026: scope file created from the integrations research.
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 16 Dec 2026: read Airthings' consumer API docs and terms in the owner's overnight queue: the consumer API is for personal use only and the terms forbid unauthorized third-party access, so not built; drafted the question to Airthings in `plans/airthings.md`.
+- 16 Dec 2026 (later): the owner asked to build it anyway. Built behind `AIRTHINGS_ENABLED` (off): API-client sheet, KMS-encrypted credentials, hourly history into local days per room, `air` group for the AI. Written OK from Airthings still blocks launch (`LAUNCH_CHECKLIST.md`).

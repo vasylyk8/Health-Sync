@@ -96,3 +96,11 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Review and approve the draft Ride with GPS wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md` (including the US transfer notice).
 - [ ] On a real iPhone (TestFlight, with your test account in `RWGPS_TESTERS`): open **Connections → Ride with GPS → Connect Ride with GPS**, sign in with a real Ride with GPS account, complete a ride, confirm the FIT file appears on Ride with GPS without duplicates, and confirm disconnect revokes access.
 - [ ] Switch `RWGPS_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
+## Airthings (PR #272, flag `AIRTHINGS_ENABLED=false`)
+- [ ] **Blocking: get Airthings' written OK** that KROK may read a consumer's readings with the API client the consumer creates, and show them to the AI the consumer connects (draft question in `docs/integrations/plans/airthings.md`). Their Consumer API is "for personal use only" and their terms forbid unauthorized third-party access. Keep `AIRTHINGS_ENABLED` off until it is in.
+- [ ] **Approve the drafted wording** in `docs/legal/PRIVACY_POLICY.md` (Airthings paragraph and recipient line) and `docs/legal/DPIA.md`, then publish the policy.
+- [ ] Re-run the **deploy** workflow once so the server provisions the `airthings-credentials` KMS key and the `krok-airthings-sync` service account.
+- [ ] Ask a session to add your tester label to `AIRTHINGS_TESTERS`. On your iPhone (TestFlight): **Connections → Airthings**, create the API client in your Airthings dashboard, paste Client ID and Secret, and check that your rooms show with radon, CO2, temperature and humidity (a session checks the server side against the live API: field names, units, paging). Enter a wrong secret once to see the error. Disconnect and check the readings are gone.
+- [ ] Optional: add the Airthings logo after checking their brand rules (the row shows a letter until then; then take `airthings` out of `logoAwaitingBrandCheck` in `ios/HealthSyncTests/ConnectionsTests.swift`).
+- [ ] Switch `AIRTHINGS_ENABLED=true` in `scripts/tasks/deploy.sh` only after Airthings' OK.

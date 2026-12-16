@@ -292,6 +292,17 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectGoogleHealth", [:])
     }
 
+    func connectAirthings(clientId: String, clientSecret: String) async throws -> AirthingsStatus {
+        let d = try await call("connectAirthings", ["clientId": clientId, "clientSecret": clientSecret]) as? [String: Any]
+        guard let raw = d?["airthings"] as? [String: Any] ?? d,
+              let view = try? JSONDecoder().decode(AirthingsStatus.self, from: JSONSerialization.data(withJSONObject: raw)) else { throw BackendError.badResponse }
+        return view
+    }
+
+    func disconnectAirthings() async throws {
+        _ = try await call("disconnectAirthings", [:])
+    }
+
     func startWahooConnect() async throws -> WahooConnectStart {
         let d = try await call("startWahooConnect", [:]) as? [String: Any]
         guard let text = d?["authorizeUrl"] as? String, let url = URL(string: text), url.scheme == "https",
