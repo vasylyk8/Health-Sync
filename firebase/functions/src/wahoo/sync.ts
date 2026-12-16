@@ -134,13 +134,13 @@ export async function syncWahooUser(deps: SyncDeps, uid: string): Promise<'ok' |
     const today = new Date(now).toISOString().slice(0, 10);
     const days = mapWahooPowerZones(powerZones, today);
 
-    // Tombstone workouts that disappeared within the completely listed window.
+    // Tombstone workouts that disappeared within the completely listed window (compare on startMs to match cutoffMs).
     const removedIds: string[] = [];
     const nextKnown: Record<string, number> = { ...conn.knownWorkoutIds };
-    for (const w of workouts) nextKnown[w.providerId] = w.e;
+    for (const w of workouts) nextKnown[w.providerId] = w.s;
     if (reachedEnd) {
-      for (const [id, endMs] of Object.entries(conn.knownWorkoutIds)) {
-        if (endMs >= cutoffMs && !seenIds.has(id)) {
+      for (const [id, startMs] of Object.entries(conn.knownWorkoutIds)) {
+        if (startMs >= cutoffMs && !seenIds.has(id)) {
           removedIds.push(id);
           delete nextKnown[id];
         }
@@ -219,14 +219,18 @@ export async function revokeWahooUser(
     await deps.store.finishDisconnect(uid, disconnectVersion);
     return 'done';
   }
-  const outcome = await revokeWahooToken(deps, uid, conn.tokens);
-  if (outcome === 'done' || (conn.revokeAttempts ?? 0) + 1 >= MAX_REVOKE_ATTEMPTS) {
+  const outcome = await revokeWahooToken(deps, uid, conn.tokens, async (encrypted) => {
+    await deps.store.updateDisconnecting(uid, disconnectVersion, { tokens: encrypted });
+  });
+  const nextAttempts = (conn.revokeAttempts ?? 0) + 1;
+  if (outcome === 'done' || nextAttempts >= MAX_REVOKE_ATTEMPTS) {
     if (outcome === 'retry') {
       log.warn('wahoo problem', { uid, job: 'wahooSyncTask', check: 'revoke_gave_up' });
     }
     await deps.store.finishDisconnect(uid, disconnectVersion);
     return 'done';
   }
+  await deps.store.updateDisconnecting(uid, disconnectVersion, { revokeAttempts: nextAttempts });
   return 'retry';
 }
 
@@ -234,6 +238,7 @@ export async function revokeWahooToken(
   deps: Pick<SyncDeps, 'crypter' | 'client' | 'clientId' | 'clientSecret' | 'now'>,
   uid: string,
   encryptedTokens: string,
+  onTokensRotated?: (encrypted: string) => Promise<void>,
 ): Promise<'done' | 'retry'> {
   const now = (deps.now ?? Date.now)();
   let grant: WahooTokenGrant | null;
@@ -251,6 +256,10 @@ export async function revokeWahooToken(
         clientSecret: deps.clientSecret,
         refreshToken: grant.refreshToken,
       });
+      if (onTokensRotated) {
+        const encrypted = await deps.crypter.encrypt(uid, JSON.stringify(grant));
+        await onTokensRotated(encrypted);
+      }
     }
     await deps.client.revokePermissions(grant.accessToken);
     return 'done';

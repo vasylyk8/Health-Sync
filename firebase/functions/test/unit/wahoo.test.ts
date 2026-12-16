@@ -73,6 +73,12 @@ class MemoryWahooStore implements WahooStore {
     });
     return { oldVersion, disconnectVersion, hasTokens };
   }
+  async updateDisconnecting(uid: string, disconnectVersion: number, patch: Partial<Pick<WahooConnection, 'tokens' | 'revokeAttempts'>>) {
+    const c = this.conns.get(uid);
+    if (c && c.status === 'disconnecting' && c.connVersion === disconnectVersion) {
+      this.conns.set(uid, { ...c, ...patch });
+    }
+  }
   async finishDisconnect(uid: string, disconnectVersion: number) {
     const c = this.conns.get(uid);
     if (c && c.status === 'disconnecting' && c.connVersion === disconnectVersion) {
@@ -361,5 +367,117 @@ describe('wahoo connect, sync, disconnect, and webhook', () => {
       () => client.listWorkouts('tok'),
       (err: unknown) => err instanceof WahooError && err.code === 'rate_limit' && err.retryAfterSec === 300,
     );
+  });
+
+  it('refreshes expired token and persists rotated grant before calling Wahoo API (10-token rule)', async () => {
+    const store = new MemoryWahooStore();
+    const meta = new MemoryMeta();
+    meta.addUser('u3');
+    const data = new DirBlobs();
+    const crypter = fakeCrypter();
+    const now = Date.parse('2026-12-15T12:00:00Z');
+    const expired = await crypter.encrypt('u3', JSON.stringify({ accessToken: 'old-acc', refreshToken: 'old-ref', expiresAt: now - 1000 }));
+    await store.connect('u3', { tokens: expired, providerUserId: '303', scope: ['user_read', 'workouts_read'] }, now);
+    meta.connections.set('u3/wahoo', 1);
+
+    const calls: string[] = [];
+    const client = new WahooClient(async (input) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith('/oauth/token')) {
+        return jsonResp({ access_token: 'new-acc', refresh_token: 'new-ref', expires_in: 7200 });
+      }
+      if (url.includes('/v1/workouts')) {
+        // Verify rotated tokens were already persisted before the API call
+        const persisted = JSON.parse(await crypter.decrypt('u3', store.conns.get('u3')!.tokens!));
+        assert.equal(persisted.accessToken, 'new-acc');
+        assert.equal(persisted.refreshToken, 'new-ref');
+        return jsonResp({ workouts: [], total: 0, page: 1, per_page: 50 });
+      }
+      if (url.endsWith('/v1/power_zones')) return jsonResp([]);
+      return new Response('not found', { status: 404 });
+    }, () => now);
+
+    const out = await syncWahooUser({ store, sources: { meta, data, now: () => now }, crypter, client, clientId: 'cid', clientSecret: 'csec', now: () => now }, 'u3');
+    assert.equal(out, 'ok');
+    assert.ok(calls.some((u) => u.endsWith('/oauth/token')));
+    assert.ok(calls.some((u) => u.includes('/v1/workouts')));
+  });
+
+  it('fences in-flight sync when connVersion changes and never tombstones workout straddling cutoffMs', async () => {
+    const store = new MemoryWahooStore();
+    const meta = new MemoryMeta();
+    meta.addUser('u4');
+    const data = new DirBlobs();
+    const crypter = fakeCrypter();
+    const now = Date.parse('2026-12-15T12:00:00Z');
+    const cutoffMs = now - 90 * 86_400_000;
+    const tokens = await crypter.encrypt('u4', JSON.stringify({ accessToken: 'a4', refreshToken: 'r4', expiresAt: now + 3600_000 }));
+    await store.connect('u4', { tokens, providerUserId: '404', scope: ['user_read', 'workouts_read'] }, now);
+    meta.connections.set('u4/wahoo', 1);
+    // Pre-seed a workout that starts 10 min BEFORE cutoffMs and ends 50 min AFTER cutoffMs
+    const straddleStart = cutoffMs - 10 * 60_000;
+    store.conns.get('u4')!.initialDone = true;
+    store.conns.get('u4')!.lastFullReconcileAt = now;
+    store.conns.get('u4')!.knownWorkoutIds = { 'straddle-1': straddleStart };
+
+    const client = new WahooClient(async (input) => {
+      const url = String(input);
+      if (url.includes('/v1/workouts')) {
+        return jsonResp({
+          workouts: [{
+            id: 999, starts: new Date(straddleStart).toISOString(), workout_type_id: 0,
+            workout_summary: { id: 1, duration_active_accum: '3600', fitness_app_id: 1 },
+          }],
+          total: 1, page: 1, per_page: 50,
+        });
+      }
+      if (url.endsWith('/v1/power_zones')) return jsonResp([]);
+      return new Response('not found', { status: 404 });
+    }, () => now);
+
+    const s1 = await syncWahooUser({ store, sources: { meta, data, now: () => now }, crypter, client, clientId: 'cid', clientSecret: 'csec', now: () => now }, 'u4');
+    assert.equal(s1, 'ok');
+    assert.ok('straddle-1' in store.conns.get('u4')!.knownWorkoutIds, 'straddling workout must not be tombstoned');
+
+    // Now simulate concurrent disconnect bumping connVersion in MemoryMeta before publish
+    meta.connections.set('u4/wahoo', 2);
+    const s2 = await syncWahooUser({ store, sources: { meta, data, now: () => now + 1000 }, crypter, client, clientId: 'cid', clientSecret: 'csec', now: () => now + 1000 }, 'u4');
+    assert.equal(s2, 'skipped');
+  });
+
+  it('persists rotated tokens on revoke retry and finishes disconnect after MAX_REVOKE_ATTEMPTS', async () => {
+    const store = new MemoryWahooStore();
+    const crypter = fakeCrypter();
+    const now = Date.parse('2026-12-15T12:00:00Z');
+    const expired = await crypter.encrypt('u5', JSON.stringify({ accessToken: 'old', refreshToken: 'ref-once', expiresAt: now - 1000 }));
+    await store.connect('u5', { tokens: expired, providerUserId: '505', scope: ['user_read'] }, now);
+    const disc = await store.beginDisconnect('u5', now);
+    assert.ok(disc);
+
+    let refreshCount = 0;
+    const client500 = new WahooClient(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/oauth/token')) {
+        refreshCount++;
+        return jsonResp({ access_token: `acc-${refreshCount}`, refresh_token: `ref-${refreshCount}`, expires_in: 7200 });
+      }
+      if (url.endsWith('/v1/permissions')) return new Response('down', { status: 503 });
+      return new Response('not found', { status: 404 });
+    }, () => now);
+
+    for (let i = 1; i <= 4; i++) {
+      const r = await revokeWahooUser({ store, crypter, client: client500, clientId: 'cid', clientSecret: 'csec', now: () => now }, 'u5', disc.disconnectVersion);
+      assert.equal(r, 'retry');
+      assert.equal(store.conns.get('u5')?.revokeAttempts, i);
+    }
+    // Only 1 refresh happened because rotated non-expired token was persisted after attempt 1!
+    assert.equal(refreshCount, 1);
+
+    // 5th attempt exhausts MAX_REVOKE_ATTEMPTS and finishes disconnect, clearing tokens
+    const finalRes = await revokeWahooUser({ store, crypter, client: client500, clientId: 'cid', clientSecret: 'csec', now: () => now }, 'u5', disc.disconnectVersion);
+    assert.equal(finalRes, 'done');
+    assert.equal(store.conns.get('u5')?.status, 'disconnected');
+    assert.equal(store.conns.get('u5')?.tokens, null);
   });
 });

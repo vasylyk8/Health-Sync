@@ -63,6 +63,7 @@ export interface WahooStore {
   getAttempt(stateHash: string): Promise<WahooConnectAttempt | null>;
   connect(uid: string, init: { tokens: string; providerUserId: string; scope: string[] }, now: number): Promise<{ guard: SyncGuard; prevVersion: number } | null>;
   beginDisconnect(uid: string, now: number): Promise<{ oldVersion: number; disconnectVersion: number; hasTokens: boolean } | null>;
+  updateDisconnecting(uid: string, disconnectVersion: number, patch: Partial<Pick<WahooConnection, 'tokens' | 'revokeAttempts'>>): Promise<void>;
   finishDisconnect(uid: string, disconnectVersion: number): Promise<void>;
   lease(uid: string, now: number, ms: number): Promise<{ guard: SyncGuard; conn: WahooConnection } | null>;
   update(g: SyncGuard, patch: Partial<WahooConnection>): Promise<boolean>;
@@ -158,6 +159,16 @@ export class FirestoreWahooStore implements WahooStore {
         revokeAttempts: 0,
       });
       return { oldVersion, disconnectVersion, hasTokens };
+    });
+  }
+
+  async updateDisconnecting(uid: string, disconnectVersion: number, patch: Partial<Pick<WahooConnection, 'tokens' | 'revokeAttempts'>>) {
+    await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(this.connRef(uid));
+      const c = snap.data() as WahooConnection | undefined;
+      if (c && c.status === 'disconnecting' && c.connVersion === disconnectVersion) {
+        tx.update(this.connRef(uid), patch);
+      }
     });
   }
 
