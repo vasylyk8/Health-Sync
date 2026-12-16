@@ -280,6 +280,45 @@ if (!currentGmn.exists || (reseed && currentGmn.get('sample') === true)) {
     });
   }
 }
+// Sample Suunto records for reviewer testing (scoped only to Suunto).
+const suuntoRef = ref.collection('integrations').doc('suunto');
+const currentSuunto = await suuntoRef.get();
+if (!currentSuunto.exists || (reseed && currentSuunto.get('sample') === true)) {
+  const now = Date.now();
+  const prevVersion = Number(currentSuunto.get('connVersion') ?? 0);
+  const connVersion = prevVersion + 1;
+  const gen = Number((await ref.get()).get('generation') ?? 1);
+  const startMs = Date.parse('2024-03-11T06:30:00Z');
+  const endMs = startMs + 64 * 60_000;
+  await suuntoRef.set({
+    provider: 'suunto', connVersion, providerUserId: null, tokens: null, scope: 'workout',
+    status: 'ok', errorCode: null, connectedAt: now, lastSyncAt: now, lastAttemptAt: now, lastFullReconcileAt: now,
+    initialDone: true, notBefore: now + 3 * 3_600_000, failures: 0, leaseUntil: 0, workouts: 1, days: 1,
+    knownWorkoutIds: {}, sample: true,
+  });
+  if (existsSync(new URL('../lib/sources/store.js', import.meta.url))) {
+    const { FirestoreMeta, GcsBlobs } = await import('../lib/store/firestore.js');
+    const { putRecords, purgeProvider } = await import('../lib/sources/store.js');
+    const sourceDeps = { meta: new FirestoreMeta(db), data: new GcsBlobs(getStorage().bucket(`${project}-data`)), now: () => now };
+    if (prevVersion > 0) await purgeProvider(sourceDeps, uid, 'suunto', prevVersion);
+    await putRecords(sourceDeps, {
+      uid, provider: 'suunto', label: 'Suunto', connVersion, generation: gen,
+      window: { start: Date.parse('2024-01-01T00:00:00Z'), end: now },
+      days: [{
+        day: '2024-03-11',
+        m: {
+          steps: 9840, hrvRmssd: 62, sleepAsleepMin: 435,
+          suunto_daily_energy_kcal: 2410, suunto_recovery_balance_pct: 78,
+        },
+      }],
+      workouts: [{
+        providerId: 'sample-trail-1', s: startMs, e: endMs, actName: 'Running', sport: 'trail_running',
+        dur: 3840, dist: 12400, en: 780, hrAvg: 155, hrMax: 179, tz: TZ,
+        metrics: { suunto_ascent_m: 340, suunto_tss: 94.5, suunto_epoc: 112 },
+      }],
+    });
+  }
+}
 const bucket = getStorage().bucket(`${project}-incoming`);
 for (const lines of fixtures) {
   const gz = gzipSync(lines.map((line) => JSON.stringify(line)).join('\n'));

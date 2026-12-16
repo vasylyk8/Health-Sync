@@ -51,7 +51,7 @@ final class ConnectionsTests: XCTestCase {
 
     /// Every AI and every built service has its logo in the app; services not built yet keep the letter.
     /// Built services that keep the letter until their brand's logo rules are checked (docs/integrations/LAUNCH_CHECKLIST.md).
-    private let logoAwaitingBrandCheck: Set<String> = ["garmin", "google_health", "airthings"]
+    private let logoAwaitingBrandCheck: Set<String> = ["garmin", "suunto", "google_health", "airthings"]
 
     func testLogos() {
         for p in AIProvider.all {
@@ -89,7 +89,7 @@ final class ConnectionsTests: XCTestCase {
         let ids = ServiceCatalog.all.map(\.id)
         XCTAssertEqual(Set(ids).count, ids.count, "ids are unique")
         XCTAssertTrue(ids.allSatisfy { $0.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil })
-        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["strava", "garmin", "final_surge", "intervals", "intervals_out", "polar", "concept2", "lyfta", "withings", "google_health", "airthings", "wahoo", "xert", "ride_with_gps", "nolio", "train_xhale"])
+        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["strava", "garmin", "final_surge", "intervals", "intervals_out", "polar", "suunto", "concept2", "lyfta", "withings", "google_health", "airthings", "wahoo", "xert", "ride_with_gps", "nolio", "train_xhale"])
         // Only built services carry a line under their name (it must be true for KROK).
         XCTAssertTrue(ServiceCatalog.all.filter { $0.sheet == nil }.allSatisfy { $0.role == nil && $0.limitation == nil })
         XCTAssertEqual(ServiceCatalog.service("oura")!.requestAction, "request_oura")

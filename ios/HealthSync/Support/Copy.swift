@@ -632,6 +632,42 @@ enum Copy {
         }
     }
 
+    enum Suunto {
+        static let name = "Suunto"
+        static let title = "Suunto"
+        static let intro = "Connect Suunto so your AI can see your Suunto workouts, FIT laps, sleep, recovery and daily activity."
+        static let pointSignIn = "Opens Suunto’s own sign-in page. KROK never sees your password."
+        static let pointRead = "Read-only access to workouts, FIT laps, sleep, recovery and daily steps. KROK never changes anything in Suunto."
+        static let pointCloudOnly = "GPS routes and excluded health categories are never imported or stored."
+        static let connect = "Connect Suunto"
+        static let reconnect = "Connect again"
+        static let connecting = "Connecting…"
+        static let official = "Uses Suunto Cloud API OAuth sign-in. KROK is not affiliated with Suunto."
+        static let disconnect = "Disconnect Suunto"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "Ends KROK’s access at Suunto and deletes all imported Suunto data from KROK immediately. Nothing changes in your Suunto account."
+        static let reconnectNeeded = "Suunto ended KROK’s access. Connect again to keep your workouts and recovery up to date."
+        static let connected = "Connected"
+        static let syncing = "Syncing your Suunto data…"
+        static let problem = "Couldn’t reach Suunto. KROK will try again."
+        static func summary(workouts: Int, days: Int) -> String {
+            let w = workouts == 1 ? "1 workout" : "\(workouts) workouts"
+            let d = days == 1 ? "1 day" : "\(days) days"
+            return days == 0 ? w : "\(w), \(d)"
+        }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
+        static let done = "Done"
+
+        static func connectMessage(_ result: String) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "denied": return "You didn’t allow KROK on Suunto, so nothing was connected."
+            case "expired", "pending": return "That took too long. Please try connecting again."
+            default: return "Couldn’t connect to Suunto. Please try again."
+            }
+        }
+    }
+
     enum Garmin {
         static let name = "Garmin Connect"
         static let title = "Garmin Connect"
@@ -798,6 +834,8 @@ enum Copy {
         static let airthingsLimit = "Needs an Airthings monitor and your own API key"
         static let bringsWahoo = "Brings in rides, power & zones"
         static let wahooLimit = "Cloud workouts and zones only — no direct sensors"
+        static let bringsSuunto = "Brings in workouts, sleep & recovery"
+        static let suuntoLimit = "Reads Suunto Cloud workouts, laps, sleep & recovery — no GPS routes"
         static let bringsGarmin = "Brings in your Garmin history via export ZIP"
         static let garminLimitation = "Requires downloading your ZIP export from garmin.com"
         static let sendsWorkouts = "Sends your finished workouts"

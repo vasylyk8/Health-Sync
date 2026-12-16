@@ -74,7 +74,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 1 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Built (export ZIP) behind `GARMIN_EXPORT_ENABLED=false` (PR #279); live API still Applied; [plan](plans/garmin-export-zip.md) | Foundation, Connections screen | shared data model, AI tools | biggest user value; export-ZIP importer ready ahead of partner API approval |
 | 2 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request sent | Connections screen | send queue | move to the partner sign-in, then push |
 | 3 | [Hevy](hevy.md) | In | Applied | Foundation, Connections screen | — | only once Hevy accepts KROK's AI use in writing (`APPLICATIONS.md` §6) |
-| 4 | [Suunto](suunto.md) | In + out | Applied | Foundation, Connections screen | shared data model, send queue |  |
+| 4 | [Suunto](suunto.md) | In (+ out later) | Speculative read built behind `SUUNTO_ENABLED=false` (PR #283); [plan](plans/suunto.md) | Foundation, Connections screen | — | launch still waits for 2ndOp Inc partner approval, secrets, and live-response schema/unit check; `suunto_out` send queue deferred |
 | 5 | [WHOOP](whoop.md) | In | Applied: support pointed to App Approval (needs a WHOOP device) | Foundation, Connections screen | AI tools | only with WHOOP's written OK on AI use |
 | 6 | [Oura](oura.md) | In | Applied: written agreement requested via developer portal (blocked until Oura agrees) | Foundation, Connections screen | AI tools | only with Oura's written OK |
 | 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Applied | Connections screen | send queue |  |

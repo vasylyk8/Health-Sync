@@ -65,6 +65,7 @@
     { "collectionGroup": "concept2Attempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "withingsAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "wahooAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "suuntoAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "stravaOAuthStates", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "stravaDeliveries", "fieldPath": "upload", "indexes": [] },
     { "collectionGroup": "stravaDeliveries", "fieldPath": "tidyAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },

@@ -126,6 +126,8 @@
       { "source": "/connect/withings/callback", "function": { "functionId": "withingsCallback", "region": "europe-west1" } },
       { "source": "/connect/wahoo/callback", "function": { "functionId": "wahooCallback", "region": "europe-west1" } },
       { "source": "/connect/wahoo/webhook", "function": { "functionId": "wahooWebhook", "region": "europe-west1" } },
+      { "source": "/connect/suunto/callback", "function": { "functionId": "suuntoCallback", "region": "europe-west1" } },
+      { "source": "/connect/suunto/webhook", "function": { "functionId": "suuntoWebhook", "region": "europe-west1" } },
       { "source": "/connect/xert/callback", "function": { "functionId": "xertCallback", "region": "europe-west1" } },
       { "source": "/connect/rwgps/callback", "function": { "functionId": "rwgpsCallback", "region": "europe-west1" } },
       { "source": "/connect/nolio/callback", "function": { "functionId": "nolioCallback", "region": "europe-west1" } },

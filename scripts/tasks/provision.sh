@@ -525,6 +525,73 @@ if [[ -n "${WAHOO_WEBHOOK_TOKEN:-}" ]]; then
 fi
 gcloud firestore fields ttls update deleteAt --collection-group=wahooAttempts --enable-ttl --async --quiet >/dev/null 2>&1 || echo "::warning::could not set the TTL on wahooAttempts"
 
+step "Suunto: token key, sync identity, client, subscription & webhook secrets (docs/integrations/plans/suunto.md)"
+SUUNTO_KEY=suunto-token
+gcloud kms keys describe "$SUUNTO_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$SUUNTO_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $SUUNTO_KEY"
+SUUNTO_SA_NAME=krok-suunto-sync
+SUUNTO_SA="$SUUNTO_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$SUUNTO_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$SUUNTO_SA_NAME" --display-name="KROK Suunto sync (only identity that can decrypt Suunto tokens)" --quiet || \
+  echo "::warning::could not create $SUUNTO_SA"
+suunto_key_grant() { # member role
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$SUUNTO_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $SUUNTO_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $SUUNTO_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $SUUNTO_KEY to $1"; return 0
+}
+suunto_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+suunto_key_grant "serviceAccount:$SUUNTO_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$SUUNTO_SA" "$role"; done
+gcloud storage buckets add-iam-policy-binding "gs://$DATA" --member="serviceAccount:$SUUNTO_SA" --role=roles/storage.objectAdmin --quiet >/dev/null 2>&1 \
+  && echo "granted objectAdmin on $DATA to $SUUNTO_SA" || echo "::warning::could not let $SUUNTO_SA write $DATA"
+for member in "serviceAccount:$SUUNTO_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$SUUNTO_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $SUUNTO_SA to $member" || echo "::warning::could not let $member act as $SUUNTO_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$SUUNTO_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$SUUNTO_SA" > /tmp/suunto-sa
+else
+  echo "::warning::Suunto sync identity is not ready; Suunto syncs will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/suunto-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$SUUNTO_KEY" > /tmp/suunto-key
+if [[ -n "${SUUNTO_CLIENT_SECRET:-}" ]]; then
+  gcloud secrets describe suunto-client-secret >/dev/null 2>&1 || \
+    gcloud secrets create suunto-client-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create suunto-client-secret"
+  if [[ "$(gcloud secrets versions access latest --secret=suunto-client-secret 2>/dev/null || true)" != "$SUUNTO_CLIENT_SECRET" ]]; then
+    printf '%s' "$SUUNTO_CLIENT_SECRET" | gcloud secrets versions add suunto-client-secret --data-file=- --quiet >/dev/null && echo "stored a new Suunto client secret version" \
+      || echo "::warning::could not store the Suunto client secret"
+  fi
+  for member in "serviceAccount:$RUNTIME" "serviceAccount:$SUUNTO_SA"; do
+    gcloud secrets add-iam-policy-binding suunto-client-secret --member="$member" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 \
+      || echo "::warning::could not let $member read the Suunto client secret"
+  done
+fi
+if [[ -n "${SUUNTO_SUBSCRIPTION_KEY:-}" ]]; then
+  gcloud secrets describe suunto-subscription-key >/dev/null 2>&1 || \
+    gcloud secrets create suunto-subscription-key --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create suunto-subscription-key"
+  if [[ "$(gcloud secrets versions access latest --secret=suunto-subscription-key 2>/dev/null || true)" != "$SUUNTO_SUBSCRIPTION_KEY" ]]; then
+    printf '%s' "$SUUNTO_SUBSCRIPTION_KEY" | gcloud secrets versions add suunto-subscription-key --data-file=- --quiet >/dev/null && echo "stored a new Suunto subscription key version" \
+      || echo "::warning::could not store the Suunto subscription key"
+  fi
+  gcloud secrets add-iam-policy-binding suunto-subscription-key --member="serviceAccount:$SUUNTO_SA" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 \
+    || echo "::warning::could not let $SUUNTO_SA read the Suunto subscription key"
+fi
+if [[ -n "${SUUNTO_WEBHOOK_SECRET:-}" ]]; then
+  gcloud secrets describe suunto-webhook-secret >/dev/null 2>&1 || \
+    gcloud secrets create suunto-webhook-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create suunto-webhook-secret"
+  if [[ "$(gcloud secrets versions access latest --secret=suunto-webhook-secret 2>/dev/null || true)" != "$SUUNTO_WEBHOOK_SECRET" ]]; then
+    printf '%s' "$SUUNTO_WEBHOOK_SECRET" | gcloud secrets versions add suunto-webhook-secret --data-file=- --quiet >/dev/null && echo "stored a new Suunto webhook secret version" \
+      || echo "::warning::could not store the Suunto webhook secret"
+  fi
+  gcloud secrets add-iam-policy-binding suunto-webhook-secret --member="serviceAccount:$RUNTIME" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 \
+    || echo "::warning::could not let $RUNTIME read the Suunto webhook secret"
+fi
+gcloud firestore fields ttls update deleteAt --collection-group=suuntoAttempts --enable-ttl --async --quiet >/dev/null 2>&1 || echo "::warning::could not set the TTL on suuntoAttempts"
+
 step "Strava push: token key, upload identity, client secret (docs/STRAVA.md)"
 # Strava tokens are encrypted with their own key. The runtime account may only encrypt (connect); only the dedicated
 # Strava account (upload, status checks, revoke) may decrypt. Every step warns instead of failing the deploy; the

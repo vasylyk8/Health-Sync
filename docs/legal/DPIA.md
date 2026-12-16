@@ -128,6 +128,11 @@
 - **Risk: duplicate uploads.** Mitigation: atomic delivery claim per workout, Train xHale server-side identical-file duplicate detection (`HTTP 200`), and `delivery_unknown` is never automatically re-sent.
 - **Open:** owner approval of Privacy Policy and DPIA wording, Train xHale OAuth client credentials (`support@trainxhale.com`), and branding review before turning `XHALE_ENABLED` on.
 
+### Suunto read connection (draft — awaiting partner approval & owner review before launch)
+- **What:** Read-only OAuth 2.0 + HMAC-SHA256 webhook sync from Suunto Cloud API (`apizone.suunto.com`, Suunto Oy, Finland, EU/EEA) storing workouts, FIT session/lap summaries, sleep stages, RMSSD HRV, recovery balance, daily steps, and joule-converted daily energy separately under `ext.suunto.*`. GPS tracks/coordinates, developer fields, raw usernames/emails, ECG, BP, cycle tracking, glucose/insulin, and medications are discarded or excluded.
+- **Risk: holding OAuth tokens and APIM subscription key.** Mitigation: dedicated Cloud KMS key (`suunto-token`, purpose `krok-suunto`, bound to `uid`), decrypt-only sync SA (`krok-suunto-sync`), APIM subscription/webhook secrets in Secret Manager (`suunto-client-secret`, `suunto-subscription-key`, `suunto-webhook-secret`), APIM subscription-key `401` separated from user `reconnect`, fail-closed webhook HMAC verification over `rawBody`, and `sha256("suunto:" + username)` webhook routing so raw Suunto usernames are never persisted. Disconnecting or deleting the account bumps `connVersion`, purges `ext.suunto.*`, and calls best-effort `GET /oauth/deauthorize`.
+- **Open:** 2ndOp Inc partner approval & signed Suunto Cloud API agreement (confirming AI use), Secret Manager secret provisioning, live verification of workout `energyConsumption` & 24/7 field units/schemas, and owner legal approval before flipping `SUUNTO_ENABLED=true`.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 
