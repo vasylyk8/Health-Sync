@@ -36,8 +36,9 @@ final class ConnectionsTests: XCTestCase {
         // Flag off but already connected: still shown as connected (connections keep working).
         XCTAssertEqual(ServiceCatalog.state(of: intervals, snapshot: snap(offered: false, connected: true, status: "ok"), requested: false), .connected)
         // Not built: always not yet, whatever the server says.
-        XCTAssertEqual(ServiceCatalog.state(of: garmin, snapshot: snap(connected: true), requested: false), .notYet)
-        XCTAssertEqual(ServiceCatalog.state(of: garmin, snapshot: nil, requested: true), .requested)
+        let unbuilt = ServiceCatalog.service("oura")!
+        XCTAssertEqual(ServiceCatalog.state(of: unbuilt, snapshot: snap(connected: true), requested: false), .notYet)
+        XCTAssertEqual(ServiceCatalog.state(of: unbuilt, snapshot: nil, requested: true), .requested)
     }
 
     func testSummaryCountsAppleHealthAndPutsProblemsFirst() {
@@ -50,7 +51,7 @@ final class ConnectionsTests: XCTestCase {
 
     /// Every AI and every built service has its logo in the app; services not built yet keep the letter.
     /// Built services that keep the letter until their brand's logo rules are checked (docs/integrations/LAUNCH_CHECKLIST.md).
-    private let logoAwaitingBrandCheck: Set<String> = ["google_health", "airthings"]
+    private let logoAwaitingBrandCheck: Set<String> = ["garmin", "google_health", "airthings"]
 
     func testLogos() {
         for p in AIProvider.all {
@@ -76,11 +77,11 @@ final class ConnectionsTests: XCTestCase {
 
     /// Each Connections group: on first, then connectable now, then not in KROK yet; catalog order within each.
     func testGroupOrder() {
-        let finalSurge = ServiceCatalog.service("final_surge")!, oura = ServiceCatalog.service("oura")!
-        let states: [String: ConnectionState] = ["intervals": .connected, "final_surge": .notConnected, "garmin": .requested]
-        let ordered = ServiceCatalog.ordered([garmin, oura, finalSurge, intervals], state: { states[$0.id] ?? .notYet })
-        XCTAssertEqual(ordered.map(\.id), ["intervals", "final_surge", "garmin", "oura"])
-        let needs = ServiceCatalog.ordered([garmin, intervals], state: { $0.id == "intervals" ? .needsYou("x") : .notYet })
+        let finalSurge = ServiceCatalog.service("final_surge")!, oura = ServiceCatalog.service("oura")!, whoop = ServiceCatalog.service("whoop")!
+        let states: [String: ConnectionState] = ["intervals": .connected, "final_surge": .notConnected, "whoop": .requested]
+        let ordered = ServiceCatalog.ordered([whoop, oura, finalSurge, intervals], state: { states[$0.id] ?? .notYet })
+        XCTAssertEqual(ordered.map(\.id), ["intervals", "final_surge", "whoop", "oura"])
+        let needs = ServiceCatalog.ordered([oura, intervals], state: { $0.id == "intervals" ? .needsYou("x") : .notYet })
         XCTAssertEqual(needs.first?.id, "intervals", "something that needs the person is on, so it leads")
     }
 
@@ -88,10 +89,10 @@ final class ConnectionsTests: XCTestCase {
         let ids = ServiceCatalog.all.map(\.id)
         XCTAssertEqual(Set(ids).count, ids.count, "ids are unique")
         XCTAssertTrue(ids.allSatisfy { $0.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil })
-        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["strava", "final_surge", "intervals", "intervals_out", "polar", "concept2", "lyfta", "withings", "google_health", "airthings", "wahoo", "xert", "ride_with_gps", "nolio", "train_xhale"])
+        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["strava", "garmin", "final_surge", "intervals", "intervals_out", "polar", "concept2", "lyfta", "withings", "google_health", "airthings", "wahoo", "xert", "ride_with_gps", "nolio", "train_xhale"])
         // Only built services carry a line under their name (it must be true for KROK).
         XCTAssertTrue(ServiceCatalog.all.filter { $0.sheet == nil }.allSatisfy { $0.role == nil && $0.limitation == nil })
-        XCTAssertEqual(garmin.requestAction, "request_garmin")
+        XCTAssertEqual(ServiceCatalog.service("oura")!.requestAction, "request_oura")
         XCTAssertEqual(strava.openAction, "connection_strava")
     }
 

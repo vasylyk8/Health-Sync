@@ -71,7 +71,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 
 | # | Integration | Direction | Status | Needs first | Touches | Note |
 |---|---|---|---|---|---|---|
-| 1 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Applied | Foundation, Connections screen | shared data model, AI tools, send queue | biggest user value |
+| 1 | [Garmin Connect](garmin.md) | In (+ out: workouts to the watch) | Built (export ZIP) behind `GARMIN_EXPORT_ENABLED=false` (PR #279); live API still Applied; [plan](plans/garmin-export-zip.md) | Foundation, Connections screen | shared data model, AI tools | biggest user value; export-ZIP importer ready ahead of partner API approval |
 | 2 | [Final Surge](final-surge.md) | In + out | Read: live (web login). Partner request sent | Connections screen | send queue | move to the partner sign-in, then push |
 | 3 | [Hevy](hevy.md) | In | Applied | Foundation, Connections screen | — | only once Hevy accepts KROK's AI use in writing (`APPLICATIONS.md` §6) |
 | 4 | [Suunto](suunto.md) | In + out | Applied | Foundation, Connections screen | shared data model, send queue |  |

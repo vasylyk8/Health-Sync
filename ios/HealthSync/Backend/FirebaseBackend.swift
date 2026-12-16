@@ -326,6 +326,39 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectWahoo", [:])
     }
 
+    func startGarminImport() async throws -> GarminImportStart {
+        let d = try await call("startGarminImport", [:]) as? [String: Any]
+        guard let v = (d?["connVersion"] as? NSNumber)?.intValue, v >= 1 else { throw BackendError.badResponse }
+        return GarminImportStart(connVersion: v)
+    }
+
+    func uploadGarminExportBatch(_ batch: GarminImportBatch) async throws {
+        let encoder = JSONEncoder()
+        var payload: [String: Any] = ["connVersion": batch.connVersion]
+        if let workouts = batch.workouts {
+            let encoded = try encoder.encode(workouts)
+            payload["workouts"] = try JSONSerialization.jsonObject(with: encoded)
+        }
+        if let days = batch.days {
+            let encoded = try encoder.encode(days)
+            payload["days"] = try JSONSerialization.jsonObject(with: encoded)
+        }
+        if let ws = batch.windowStart, let we = batch.windowEnd {
+            payload["window"] = ["start": ws, "end": we]
+        }
+        _ = try await call("uploadGarminExportBatch", payload)
+    }
+
+    func finishGarminImport(connVersion: Int, skippedFiles: Int) async throws -> GarminStatus {
+        let d = try await call("finishGarminImport", ["connVersion": connVersion, "skippedFiles": skippedFiles]) as? [String: Any]
+        guard let view = d?["garmin"] as? [String: Any] else { throw BackendError.badResponse }
+        return try JSONDecoder().decode(GarminStatus.self, from: JSONSerialization.data(withJSONObject: view))
+    }
+
+    func disconnectGarmin() async throws {
+        _ = try await call("disconnectGarmin", [:])
+    }
+
     func stravaConnectStart() async throws -> StravaConnectStart {
         let d = try await call("stravaConnectStart", [:]) as? [String: Any]
         if d?["blocked"] as? String == "capacity_full" { return .capacityFull }

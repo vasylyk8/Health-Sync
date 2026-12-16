@@ -79,6 +79,8 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-wahooReconnect") {
                 fake.wahoo = WahooStatus(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, workouts: 0, days: 0)
             }
+            if uiTesting && args.contains("-garmin") { fake.garmin = .notConnected }
+            if uiTesting && args.contains("-garminConnected") { fake.garmin = FakeBackend.garminConnected }
             if uiTesting && args.contains("-xert") { fake.xert = .notConnected }
             if uiTesting && args.contains("-xertConnected") { fake.xert = FakeBackend.xertConnected }
             if uiTesting && args.contains("-xertReconnect") {

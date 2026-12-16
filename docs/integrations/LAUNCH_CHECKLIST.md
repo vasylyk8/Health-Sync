@@ -130,3 +130,10 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Update `NSHealthShareUsageDescription` in `ios/project.yml` to name Train xHale (shared checklist §3) when preparing the release build before enabling `XHALE_ENABLED=true`.
 - [ ] On a real iPhone (TestFlight, with your test account in `XHALE_TESTERS`): open **Connections → Train xHale → Connect Train xHale**, verify OAuth consent and callback, complete a workout, confirm the FIT workout arrives once in Train xHale without duplicates, and confirm disconnect revokes access.
 - [ ] Switch `XHALE_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
+## Garmin Connect export-ZIP importer (PR #279, flag `GARMIN_EXPORT_ENABLED=false`)
+- [ ] **Verify on a real Garmin Connect GDPR export ZIP:** confirm `summarizedActivities.json` `calories` unit (kcal vs kJ) before deciding whether to keep `en` FIT-only or fall back to JSON; confirm `healthStatusData.json` `SKIN_TEMP_C` meaning (absolute °C vs baseline delta), `bmrKilocalories`, and `hrTimeInZone_1..5` units/1-based indexing.
+- [ ] **Review and approve the draft Privacy Policy & DPIA wording** in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish.
+- [ ] **Optional brand asset check:** add `Logo-garmin.imageset` after checking Garmin's trademark guidelines and remove `"garmin"` from `logoAwaitingBrandCheck` in `ios/HealthSyncTests/ConnectionsTests.swift`.
+- [ ] **On a real iPhone (TestFlight, with your test account in `GARMIN_EXPORT_TESTERS`):** request/download an export from `garmin.com/account/datamanagement`, open **Connections → Garmin Connect → Import Garmin export ZIP**, verify workout/day counts + excluded-file skipping + re-import replacement + **Remove Garmin data** immediate purge.
+- [ ] **Switch `GARMIN_EXPORT_ENABLED=true`** in `scripts/tasks/deploy.sh` when ready to offer export-ZIP import to all users (live Garmin Health/Activity API still waits on partner approval in `docs/integrations/garmin.md`).

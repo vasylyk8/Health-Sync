@@ -32,6 +32,7 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     /// Airthings indoor air readings (older servers do not report this).
     var airthings: AirthingsStatus? = nil
     var wahoo: WahooStatus? = nil
+    var garmin: GarminStatus? = nil
     var xert: XertStatus? = nil
     var rwgps: RideWithGPSStatus? = nil
     var nolio: NolioStatus? = nil
@@ -343,6 +344,33 @@ struct WahooConnectResult: Equatable, Sendable {
     var wahoo: WahooStatus?
 }
 
+/// The Garmin Connect export-ZIP importer state as the server sees it (docs/integrations/plans/garmin-export-zip.md).
+struct GarminStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var lastSyncAt: Double?
+    var workouts: Int
+    var days: Int
+    var skippedFiles: Int
+
+    static let notConnected = GarminStatus(offered: true, connected: false, status: nil, lastSyncAt: nil, workouts: 0, days: 0, skippedFiles: 0)
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { false }
+}
+
+struct GarminImportStart: Equatable, Sendable {
+    var connVersion: Int
+}
+
+struct GarminImportBatch: Encodable, Equatable, Sendable {
+    var connVersion: Int
+    var workouts: [GarminParsedWorkout]?
+    var days: [GarminParsedDay]?
+    var windowStart: Double?
+    var windowEnd: Double?
+}
+
 /// The Xert push connection as the server sees it (docs/integrations/plans/xert.md).
 struct XertStatus: Decodable, Equatable, Sendable {
     var offered: Bool
@@ -631,6 +659,11 @@ protocol Backend: Uploader {
     func wahooConnectResult(attempt: String) async throws -> WahooConnectResult
     /// Revokes KROK's access at Wahoo and deletes all imported Wahoo data from KROK.
     func disconnectWahoo() async throws
+    /// On-device Garmin GDPR export-ZIP history importer (docs/integrations/plans/garmin-export-zip.md).
+    func startGarminImport() async throws -> GarminImportStart
+    func uploadGarminExportBatch(_ batch: GarminImportBatch) async throws
+    func finishGarminImport(connVersion: Int, skippedFiles: Int) async throws -> GarminStatus
+    func disconnectGarmin() async throws
     /// Xert OAuth 2.0 sign-in page (`activities:write`).
     func xertConnectStart() async throws -> XertConnectStart
     func xertConnectResult(attempt: String) async throws -> XertConnectResult
@@ -704,6 +737,10 @@ extension Backend {
     func startWahooConnect() async throws -> WahooConnectStart { throw BackendError.notConfigured }
     func wahooConnectResult(attempt: String) async throws -> WahooConnectResult { throw BackendError.notConfigured }
     func disconnectWahoo() async throws { throw BackendError.notConfigured }
+    func startGarminImport() async throws -> GarminImportStart { throw BackendError.notConfigured }
+    func uploadGarminExportBatch(_ batch: GarminImportBatch) async throws { throw BackendError.notConfigured }
+    func finishGarminImport(connVersion: Int, skippedFiles: Int) async throws -> GarminStatus { throw BackendError.notConfigured }
+    func disconnectGarmin() async throws { throw BackendError.notConfigured }
     func xertConnectStart() async throws -> XertConnectStart { throw BackendError.notConfigured }
     func xertConnectResult(attempt: String) async throws -> XertConnectResult { throw BackendError.notConfigured }
     func disconnectXert() async throws { throw BackendError.notConfigured }

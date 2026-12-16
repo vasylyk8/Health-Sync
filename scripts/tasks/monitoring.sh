@@ -122,6 +122,10 @@ log_policy "Withings sync needs attention" hs_withings_problem 2
 gcloud logging metrics describe hs_wahoo_problem >/dev/null 2>&1 || gcloud logging metrics create hs_wahoo_problem \
   --description="Wahoo sync: API changed, key or identity broken, or queueing/revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="wahoo problem"'
 log_policy "Wahoo sync needs attention" hs_wahoo_problem 2
+# Garmin export-ZIP importer (docs/integrations/plans/garmin-export-zip.md): unexpected server ingest failure.
+gcloud logging metrics describe hs_garmin_problem >/dev/null 2>&1 || gcloud logging metrics create hs_garmin_problem \
+  --description="Garmin export import: unexpected server failure or storage purge error" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="garmin problem"'
+log_policy "Garmin export import needs attention" hs_garmin_problem 2
 # Xert push (official API, docs/integrations/plans/xert.md): delivery unknown, crypto/changed, or revoke enqueue failed.
 gcloud logging metrics describe hs_xert_problem >/dev/null 2>&1 || gcloud logging metrics create hs_xert_problem \
   --description="Xert push: API changed, key or identity broken, delivery unknown, or revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="xert problem"'
