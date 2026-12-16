@@ -73,6 +73,13 @@
 - **Risk: double-counting with Apple Health** (the Google Health / Fitbit app may also write to Apple Health). Mitigation: separate provider area; daily values only under `other_sources`; workouts deduplicated at read time (Apple Watch > direct provider > a provider's Apple Health copy); every value source-labelled "Google Health"; HRV kept as RMSSD (`hrvRmssd`), never mixed with Apple's SDNN.
 - **Retention:** until disconnect, deletion at Google (reconciled within 3 h for recent data and weekly for the 2-year history), account deletion, or 1-year inactivity auto-deletion.
 
+### Airthings connection (draft — awaiting owner approval and Airthings' written OK before launch)
+- **What:** read-only access with an API client the user creates in their own Airthings dashboard (scope `read:device:current_values`) to their devices' indoor air readings (radon, CO2, VOC, PM1/PM2.5, temperature, humidity), aggregated into local days per room. Stored in the user's private EU provider store (`ext.airthings.daily`).
+- **Data category:** environment readings of the user's home; not health data in itself, but it can say when someone is at home and asleep, so it is treated as personal data and shown to AI assistants only when the user connected one.
+- **Credentials:** Client ID and Secret encrypted with a Cloud KMS key in the EU, bound to the user and readable only by the Airthings sync service account; deleted on disconnect and account deletion; never in logs or on the phone.
+- **Recipient:** Airthings ASA (Norway, EEA) receives only the user's own API calls. No transfer outside the EEA by KROK for this connection.
+- **Risk and measure:** third-party terms (Airthings' consumer API is for personal use) are handled by getting Airthings' written OK before launch; the feature is off by default and offered to testers only.
+
 ### Wahoo connection (draft — awaiting owner approval before launch)
 - **What:** read-only OAuth 2.0 access (`user_read workouts_read power_zones_read offline_data`; no `email` scope) to the user's Wahoo Cloud workout summaries and power zones. FIT files and GPS coordinates are never downloaded or stored (per Wahoo API Agreement); third-party workouts (`fitness_app_id >= 1000`) are skipped. Stored in the user's private EU provider store (`ext.wahoo.workout`, `ext.wahoo.daily`).
 - **Roles and basis:** Wahoo Fitness, LLC (United States) is an independent controller of the user's Wahoo account; KROK reads data on the user's explicit OAuth authorization (Production app approved 14 Dec 2026) and processes imported data in the EU under explicit consent (Art. 9(2)(a)). No data is written back to Wahoo.

@@ -982,6 +982,8 @@ final class AppModel: ObservableObject {
             return withings.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .googleHealth:
             return googleHealth.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .airthings:
+            return airthings.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .wahoo:
             return wahoo.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .xert:
@@ -1522,6 +1524,40 @@ final class AppModel: ObservableObject {
             try await backend.disconnectGoogleHealth()
             status.googleHealth = .notConnected
             telemetry.event("google_health_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Airthings (docs/integrations/plans/airthings.md)
+
+    var airthings: AirthingsStatus? { status.airthings }
+
+    /// Returns true when Airthings accepted the Client ID and Secret. The secret is sent once and never stored on the phone.
+    func connectAirthings(clientId: String, clientSecret: String) async -> Bool {
+        reportAction("airthings_connect")
+        reportStarted("airthings")
+        busy = true
+        defer { busy = false }
+        do {
+            status.airthings = try await backend.connectAirthings(clientId: clientId, clientSecret: clientSecret)
+            telemetry.event("airthings_connected", [:])
+            return true
+        } catch {
+            telemetry.nonFatal("airthings_connect", code: (error as NSError).code)
+            errorMessage = Self.finalSurgeMessage(for: error)
+            return false
+        }
+    }
+
+    func disconnectAirthings() async {
+        reportAction("airthings_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectAirthings()
+            status.airthings = .notConnected
+            telemetry.event("airthings_disconnected", [:])
         } catch {
             errorMessage = friendly(error)
         }

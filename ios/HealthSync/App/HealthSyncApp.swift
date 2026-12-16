@@ -70,6 +70,8 @@ struct HealthSyncApp: App {
             }
             if uiTesting && args.contains("-googleHealth") { fake.googleHealth = .notConnected }
             if uiTesting && args.contains("-googleHealthConnected") { fake.googleHealth = FakeBackend.googleHealthConnected }
+            if uiTesting && args.contains("-airthings") { fake.airthings = .notConnected }
+            if uiTesting && args.contains("-airthingsConnected") { fake.airthings = FakeBackend.airthingsConnected }
             if uiTesting && args.contains("-wahoo") { fake.wahoo = .notConnected }
             if uiTesting && args.contains("-wahooConnected") { fake.wahoo = FakeBackend.wahooConnected }
             if uiTesting && args.contains("-wahooReconnect") {

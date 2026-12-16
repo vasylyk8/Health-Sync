@@ -18,6 +18,7 @@ the owner through "A KROK check failed" instead (`.github/workflows/check-alerts
 | KROK spending needs attention | 50/80/100% of the 100 USD monthly budget, a month-end forecast over budget, a day costing twice the usual, or cost data stopped | `cost-check` task, `docs/COSTS.md` |
 | Final Surge sync needs attention | More than 2 Final Surge problems in 10 minutes (its unofficial API changed, or the login key broke) | `docs/FINAL_SURGE.md` |
 | Concept2 sync needs attention | More than 2 Concept2 problems in 10 minutes (API changed, token key or sync identity broke, or queueing failed) | `docs/integrations/plans/concept2.md` |
+| Airthings sync needs attention | More than 2 Airthings problems in 10 minutes (API changed, credentials key broke, or repeated sync failure) | `docs/integrations/plans/airthings.md` |
 | Google Health sync needs attention | More than 2 Google Health problems in 10 minutes (API changed, token key broke, or repeated sync failure) | `docs/integrations/plans/google-health.md` |
 | Lyfta sync needs attention | More than 2 Lyfta problems in 10 minutes (API changed, token key broke, or repeated sync failure) | `docs/integrations/plans/lyfta.md` |
 | Withings sync needs attention | More than 2 Withings problems in 10 minutes (API changed, token key or sync identity broke, or queueing/revoke failed) | `docs/integrations/plans/withings.md` |

@@ -71,6 +71,7 @@ struct ConnectionsView: View {
             case .service(.lyfta): LyftaSheet().environmentObject(model)
             case .service(.withings): WithingsSheet().environmentObject(model)
             case .service(.googleHealth): GoogleHealthSheet().environmentObject(model)
+            case .service(.airthings): AirthingsSheet().environmentObject(model)
             case .service(.wahoo): WahooSheet().environmentObject(model)
             case .service(.xert): XertSheet().environmentObject(model)
             case .service(.rideWithGPS): RideWithGPSSheet().environmentObject(model)
@@ -139,7 +140,7 @@ struct ConnectionsView: View {
         case .syncing:
             if service.section == .dataOut { return Copy.Connections.sending }
             if service.sheet == .concept2 || service.sheet == .wahoo { return Copy.Connections.syncingWorkouts }
-            if service.sheet == .polar || service.sheet == .withings || service.sheet == .googleHealth { return Copy.Connections.syncingData }
+            if service.sheet == .polar || service.sheet == .withings || service.sheet == .googleHealth || service.sheet == .airthings { return Copy.Connections.syncingData }
             return Copy.Connections.syncing
         case .needsYou(let why): return why
         case .notConnected: return service.limitation

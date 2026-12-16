@@ -165,10 +165,10 @@ const TOOLS: { name: string; title: string; description: string; input: z.ZodRaw
   {
     name: 'get_daily_context',
     title: 'Daily context metrics',
-    description: 'One row per local day from Apple Health (days/periods) and separately from any connected services (other_sources, each labelled with its source and never merged with Apple Health): sleep, resting heart rate, HRV, VO2 max, steps, activity rings, recovery, body measurements, nutrition, mindfulness and cycle data. Max 400 days per call. Missing metrics were not recorded. To keep results small pass groups (sleep, heart, activity, mobility, body, nutrition, cycle, audio) or exact metrics; pass rollup "week" or "month" for averages over up to 10 years.',
+    description: 'One row per local day from Apple Health (days/periods) and separately from any connected services (other_sources, each labelled with its source and never merged with Apple Health): sleep, resting heart rate, HRV, VO2 max, steps, activity rings, recovery, body measurements, nutrition, mindfulness and cycle data. Max 400 days per call. Missing metrics were not recorded. To keep results small pass groups (sleep, heart, activity, mobility, body, nutrition, cycle, audio, air for indoor air from Airthings) or exact metrics; pass rollup "week" or "month" for averages over up to 10 years.',
     input: {
       start_date: dateField, end_date: dateField,
-      groups: z.array(z.enum(DAILY_GROUPS as [string, ...string[]])).max(9).optional().describe('Metric groups to include'),
+      groups: z.array(z.enum(DAILY_GROUPS as [string, ...string[]])).max(10).optional().describe('Metric groups to include'),
       metrics: z.array(z.string().max(60)).max(40).optional().describe('Exact metric names to include'),
       rollup: z.enum(['week', 'month']).optional().describe('Average over weeks or months instead of daily rows'),
     },

@@ -305,7 +305,7 @@ enum Copy {
         static let disconnectMessage = "Deletes your Polar data from KROK and ends KROK’s access. Nothing changes in Polar Flow."
         static let done = "Done"
         static func workouts(_ n: Int) -> String { n == 1 ? "1 workout" : "\(n) workouts" }
-        static func updated(_ ago: String) -> String { "updated \(ago)" }
+        static func updated(_ ago: String) -> String { "Updated \(ago)" }
         static func connectMessage(_ result: String) -> String? {
             switch result {
             case "ok", "cancelled": return nil
@@ -367,7 +367,7 @@ enum Copy {
         static let problem = "Couldn’t reach Lyfta. KROK will try again."
         static let official = "Official Lyfta connection. KROK is not affiliated with Lyfta."
         static func workouts(_ n: Int) -> String { n == 1 ? "1 workout" : "\(n) workouts" }
-        static func updated(_ ago: String) -> String { "Updated \(ago)" }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
         static let done = "Done"
 
         static func connectMessage(_ result: String) -> String? {
@@ -414,6 +414,35 @@ enum Copy {
             default: return "Couldn’t connect to Withings. Please try again."
             }
         }
+    }
+    enum Airthings {
+        static let name = "Airthings"
+        static let title = "Airthings"
+        static let intro = "Connect your Airthings monitors so your AI can see radon, CO₂, temperature, humidity and air quality in each room next to your sleep and training."
+        static let stepsTitle = "Get your Client ID and Secret"
+        static let step1 = "1. Open dashboard.airthings.com and sign in."
+        static let step2 = "2. Go to Integrations, then API Integrations, and create a new API client."
+        static let step3 = "3. Tick “Read current values” (the read-only box), save, then copy the Client ID and Client Secret here."
+        static let clientId = "Client ID"
+        static let clientSecret = "Client Secret"
+        static let loginFooter = "KROK only reads. The secret is checked once, then stored encrypted on KROK’s EU server. It is never kept on your phone. Airthings offers this key for personal use only."
+        static let connect = "Connect Airthings"
+        static let connecting = "Connecting…"
+        static let official = "KROK is not affiliated with Airthings. You can also delete the API client in your Airthings dashboard."
+        static let disconnect = "Disconnect Airthings"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "Deletes your stored Airthings key and all imported Airthings readings from KROK immediately. To end access fully, delete the API client in your Airthings dashboard."
+        static let reconnectNeeded = "Airthings no longer accepts your key. Enter a new Client ID and Secret to keep your readings up to date."
+        static let connected = "Connected"
+        static let syncing = "Importing your readings…"
+        static let problem = "Couldn’t reach Airthings. KROK will try again."
+        static let done = "Done"
+        static func summary(rooms: Int, days: Int) -> String {
+            let r = rooms == 1 ? "1 room" : "\(rooms) rooms"
+            let d = days == 1 ? "1 day" : "\(days) days"
+            return r + ", " + d
+        }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
     }
     enum GoogleHealth {
         static let name = "Google Health"
@@ -674,6 +703,8 @@ enum Copy {
         static let withingsLimit = "Only measurements assigned to your profile"
         static let bringsGoogleHealth = "Brings in Fitbit sleep, HRV & workouts"
         static let googleHealthLimit = "Needs the Google Health or Fitbit app set up"
+        static let bringsAirthings = "Brings in radon, CO₂ & room climate"
+        static let airthingsLimit = "Needs an Airthings monitor and your own API key"
         static let bringsWahoo = "Brings in rides, power & zones"
         static let wahooLimit = "Cloud workouts and zones only — no direct sensors"
         static let sendsWorkouts = "Sends your finished workouts"

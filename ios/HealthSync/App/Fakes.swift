@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, wahoo: wahoo, xert: xert, rwgps: rwgps, topUserAsk: topUserAsk, connections: connections, export: export)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, xert: xert, rwgps: rwgps, topUserAsk: topUserAsk, connections: connections, export: export)
         }
     }
 
@@ -224,6 +224,18 @@ final class FakeBackend: Backend, @unchecked Sendable {
     }
     func disconnectGoogleHealth() async throws { lock.withLock { googleHealth = .notConnected } }
 
+    /// Airthings (UI tests: `-airthings` offers it, `-airthingsConnected` starts connected). The fake accepts one client secret.
+    var airthings: AirthingsStatus?
+    static let airthingsTestSecret = "ui-test-secret-0000"
+    static let airthingsConnected = AirthingsStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                                    lastSyncAt: Date().timeIntervalSince1970 * 1000, rooms: 2, days: 365)
+    func connectAirthings(clientId: String, clientSecret: String) async throws -> AirthingsStatus {
+        guard clientSecret == Self.airthingsTestSecret else { throw FakeAirthingsError.badLogin }
+        lock.withLock { airthings = Self.airthingsConnected }
+        return Self.airthingsConnected
+    }
+    func disconnectAirthings() async throws { lock.withLock { airthings = .notConnected } }
+
     /// Wahoo (UI tests: `-wahoo` offers it, `-wahooConnected` starts connected). Signing in succeeds at once.
     var wahoo: WahooStatus?
     static let wahooConnected = WahooStatus(offered: true, connected: true, status: "ok", errorCode: nil,
@@ -381,6 +393,11 @@ final class FakeHealthSource: HealthSource, @unchecked Sendable {
     func dailyContext(from: Date, to: Date) async throws -> [Record] { [] }
     func earliestDailyDate() async throws -> Date? { nil }
     func observeWorkouts(onChange: @escaping @Sendable (@escaping @Sendable () -> Void) -> Void) {}
+}
+
+enum FakeAirthingsError: LocalizedError {
+    case badLogin
+    var errorDescription: String? { "Airthings did not accept that Client ID and Client Secret." }
 }
 
 enum FakeFinalSurgeError: LocalizedError {
