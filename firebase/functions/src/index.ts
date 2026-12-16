@@ -2152,7 +2152,7 @@ export const airthingsSyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync for each Airthings connection that is due. */
-export const airthingsSchedule = onSchedule({ schedule: '53 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const airthingsSchedule = scheduled({ schedule: '53 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await atStore().dueConnections(now, 2000); }
