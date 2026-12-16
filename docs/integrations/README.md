@@ -45,7 +45,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 14 | [Ultrahuman](ultrahuman.md) | OAuth app created; wait for Ultrahuman's written OK for AI use | OAuth app created; AI approval requested |
 | 15 | [Runalyze](runalyze.md) | ask for partner (multi-user) access, read and write | Applied |
 | 16 | [Concept2 Logbook](concept2.md) | none: read-only apps need no approval; register a client at build time | Not started (no approval needed) |
-| 17 | [ROUVY](rouvy.md) | wait for ROUVY's answer | Applied |
+| 17 | [ROUVY](rouvy.md) | wait for ROUVY's answer | Applied: awaiting ROUVY reply (blocked: private partner API, no public docs) |
 | 18 | [COROS](coros.md) | ask for Open Platform access (workout upload) | Applied |
 | 19 | [Komoot](komoot.md) | none (Komoot declined) | Declined by Komoot |
 | 20 | Step-4 workout destinations | ask each for upload API access (a session finds the contact and drafts one email per service) | Not started |
@@ -83,7 +83,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 10 | [Amazfit (Zepp)](amazfit.md) | In | Applied | Foundation, Connections screen | shared data model |  |
 | 11 | [Wahoo](wahoo.md) | In | Built behind `WAHOO_ENABLED` (off by default); [plan](plans/wahoo.md) | Foundation, Connections screen | — | Production app approved; awaiting Wahoo secrets, webhook config & real-account check |
 | 12 | [Runalyze](runalyze.md) | In + out | Applied | Foundation, Connections screen | send queue |  |
-| 13 | [ROUVY](rouvy.md) | In | Applied | Foundation, Connections screen | shared data model |  |
+| 13 | [ROUVY](rouvy.md) | In | Applied: awaiting ROUVY reply (blocked: private partner API, no public docs) | Foundation, Connections screen | shared data model |  |
 | 14 | [COROS](coros.md) | Out | Applied | Connections screen | send queue |  |
 | 15 | [ChatGPT (incl. OpenAI dots)](ai-chatgpt.md) | AI/MCP | Works as a custom connector. Directory package prepared, not submitted | — | AI sign-in | not a build: update the setup sheet once the listing is live |
 | 16 | [Claude (incl. Claude Duet)](ai-claude.md) | AI/MCP | Works as a custom connector. Submission draft prepared | — | AI sign-in | not a build: update the setup sheet once the listing is live |

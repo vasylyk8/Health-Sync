@@ -3,7 +3,7 @@
 # ROUVY
 
 - **Direction:** In
-- **Status:** Applied (14 Dec 2026)
+- **Status:** Applied: awaiting ROUVY reply (blocked: private commercial partner API, no public docs — 16 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #17: ask for partner API access; Step 3 (build once approved) #13
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.14
 
@@ -20,14 +20,15 @@ None.
 OAuth consent on `account.rouvy.com`, scopes `profile:read activities:read`.
 
 ## Provider API (verify on the official developer docs before building)
-Notifications. Only the last year of rides is served; reconcile deleted rides daily.
+ROUVY has **no public API and no public developer documentation**. Official OAuth integrations (`account.rouvy.com`, notifications, ride list, FIT download, FTP) use a private commercial partner API whose token URL, activity/FIT endpoints, webhook format, and rate limits are disclosed only after partner approval. Only the last year of rides is served; reconcile deleted rides daily.
+
+Unofficial community integrations scrape ROUVY's private web routes using the rider's email and password; KROK never collects another service's password, and ROUVY's Terms of Use (§29.h) prohibit reverse engineering and automated access.
 
 ## Access and owner tasks
-Reported: commercial partner API. Owner: ask ROUVY.
-Application text and route: `APPLICATIONS.md` §15. No developer page found (14 Dec 2026); ask through rouvy.com/contact-us.
+Commercial partner API. Application sent via `APPLICATIONS.md` §15 (14 Dec 2026, `rouvy.com/contact-us` / help desk). Blocked until ROUVY supplies official partner API docs, OAuth credentials, and written confirmation that riders may use their imported ROUVY data with their own AI assistant.
 
 ## Risks and terms
-Small audience.
+Small audience. Private partner API with no self-serve access; Terms of Use §29(h) prohibit automated/unofficial scraping.
 
 ## Duplicates and precedence
 Never add with Apple Health copies.
@@ -50,3 +51,4 @@ Every item of the shared checklist (README §3), plus: Real-user verification.
 - 14 Dec 2026 (applications): application drafted in `APPLICATIONS.md` §15; route checked on the provider's site.
 - 14 Dec 2026 (applied): the owner sent the application (`APPLICATIONS.md` §15).
 - 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #13.
+- 16 Dec 2026: blocked — verified ROUVY has no public API or developer docs (official OAuth/endpoints are partner-only, and ROUVY Terms §29(h) bar automated scraping of private web routes); awaiting ROUVY response to `APPLICATIONS.md` §15.
