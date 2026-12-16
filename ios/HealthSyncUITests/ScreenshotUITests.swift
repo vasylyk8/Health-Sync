@@ -393,6 +393,8 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertTrue(app.buttons["wahooDisconnect"].waitForExistence(timeout: 10))
         sleep(1)
         shot("review-wahoo-connected")
+        app.terminate()
+    }
 
     /// Intervals.icu sheet with Daily wellness switches (off by default).
     func testIntervalsWellnessSheet() {
