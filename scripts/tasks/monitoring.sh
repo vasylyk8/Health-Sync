@@ -110,6 +110,10 @@ log_policy "Lyfta sync needs attention" hs_lyfta_problem 2
 gcloud logging metrics describe hs_googlehealth_problem >/dev/null 2>&1 || gcloud logging metrics create hs_googlehealth_problem \
   --description="Google Health sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="googlehealth problem"'
 log_policy "Google Health sync needs attention" hs_googlehealth_problem 2
+# Airthings (docs/integrations/plans/airthings.md): API changed, crypto/SA broken, repeated sync failure, or queueing failed.
+gcloud logging metrics describe hs_airthings_problem >/dev/null 2>&1 || gcloud logging metrics create hs_airthings_problem \
+  --description="Airthings sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="airthings problem"'
+log_policy "Airthings sync needs attention" hs_airthings_problem 2
 # Withings (official API, docs/integrations/plans/withings.md): "changed", "crypto", missing secret, enqueue or revoke failed.
 gcloud logging metrics describe hs_withings_problem >/dev/null 2>&1 || gcloud logging metrics create hs_withings_problem \
   --description="Withings sync: API changed, key or identity broken, or queueing/revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="withings problem"'

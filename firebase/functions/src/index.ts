@@ -70,6 +70,10 @@ import { GoogleHealthClient } from './googlehealth/client.js';
 import { FirestoreGoogleHealthStore } from './googlehealth/store.js';
 import { disconnectGoogleHealth as disconnectGH, googleHealthBeforeDelete, googleHealthCallback as handleGoogleHealthCallback, googleHealthConnectResult as ghConnectResult, googleHealthOfferedTo, googleHealthStatus, startGoogleHealthConnect as startGH } from './googlehealth/connect.js';
 import { revokeGoogleHealthToken, syncGoogleHealthUser } from './googlehealth/sync.js';
+import { AirthingsClient } from './airthings/client.js';
+import { FirestoreAirthingsStore } from './airthings/store.js';
+import { airthingsBeforeDelete, airthingsOfferedTo, airthingsStatus, connectAirthings as connectAT, disconnectAirthings as disconnectAT } from './airthings/connect.js';
+import { syncAirthingsUser } from './airthings/sync.js';
 import { WahooClient } from './wahoo/client.js';
 import { FirestoreWahooStore } from './wahoo/store.js';
 import { disconnectWahoo as disconnectWH, startWahooConnect as startWH, wahooBeforeDelete, wahooCallback as handleWahooCallback, wahooConnectResult as whConnectResult, wahooOfferedTo, wahooStatus } from './wahoo/connect.js';
@@ -211,6 +215,16 @@ const GOOGLE_HEALTH_SA = defineString('GOOGLE_HEALTH_SA');
 const GOOGLE_HEALTH_CLIENT_ID = defineString('GOOGLE_HEALTH_CLIENT_ID', { default: '' });
 const GOOGLE_HEALTH_REDIRECT_URI = defineString('GOOGLE_HEALTH_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/googlehealth/callback' });
 const googleHealthOffered = (uid: string) => googleHealthOfferedTo(uid, GOOGLE_HEALTH_ENABLED.value(), GOOGLE_HEALTH_TESTERS.value());
+/**
+ * Airthings indoor-air readings (docs/integrations/plans/airthings.md): the user pastes the Client ID and Secret of their
+ * own Airthings API client. Off for everyone until AIRTHINGS_ENABLED, which must stay off until Airthings has said in
+ * writing that a service like KROK may use its consumer API (it is "for personal use only").
+ */
+const AIRTHINGS_ENABLED = defineBoolean('AIRTHINGS_ENABLED', { default: false });
+const AIRTHINGS_TESTERS = defineString('AIRTHINGS_TESTERS', { default: '' });
+const AIRTHINGS_KMS_KEY = defineString('AIRTHINGS_KMS_KEY', { default: '' });
+const AIRTHINGS_SA = defineString('AIRTHINGS_SA');
+const airthingsOffered = (uid: string) => airthingsOfferedTo(uid, AIRTHINGS_ENABLED.value(), AIRTHINGS_TESTERS.value());
 /**
  * Wahoo Cloud API workouts and power zones (docs/integrations/plans/wahoo.md), official OAuth 2.0
  * (read-only scopes: user_read workouts_read power_zones_read offline_data). Off for everyone until WAHOO_ENABLED;
@@ -422,6 +436,16 @@ async function ghClientSecret(job: string): Promise<string> {
 const GOOGLE_HEALTH_QUEUE = `locations/${REGION}/functions/googleHealthSyncTask`;
 const enqueueGoogleHealth = (data: { uid: string; revokeTokens?: string }, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(GOOGLE_HEALTH_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
+let cachedAt: FirestoreAirthingsStore | undefined;
+const atStore = () => (cachedAt ??= new FirestoreAirthingsStore(deps().db));
+const AT_PURPOSE = 'krok:airthings:credentials:v1';
+const atCrypter = () => {
+  try { return new KmsCrypter(AIRTHINGS_KMS_KEY.value(), kmsToken, fetch, AT_PURPOSE); }
+  catch { throw new AccountError('unavailable', 'Airthings is not available right now.'); }
+};
+const AIRTHINGS_QUEUE = `locations/${REGION}/functions/airthingsSyncTask`;
+const enqueueAirthings = (data: { uid: string }, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(AIRTHINGS_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 const enqueueLyfta = (uid: string, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 let cachedWt: FirestoreWithingsStore | undefined;
@@ -528,6 +552,7 @@ async function beforeDelete(uid: string): Promise<void> {
   await lyftaBeforeDelete({ store: lyftaStore(), enqueueRevokeToken: (u, tokens) => getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid: u, revokeTokens: tokens }) }, uid);
   await withingsBeforeDelete({ store: wtStore(), enqueueRevokeToken: (u, tokens) => enqueueWithings({ uid: u, revokeTokens: tokens }) }, uid);
   await googleHealthBeforeDelete({ store: ghStore(), enqueueRevokeToken: (u, tokens) => enqueueGoogleHealth({ uid: u, revokeTokens: tokens }) }, uid);
+  await airthingsBeforeDelete(atStore(), uid);
   await wahooBeforeDelete({ store: whStore(), enqueueRevokeToken: (u, tokens) => enqueueWahoo({ uid: u, revokeTokens: tokens }) }, uid);
   await disconnectXT({ store: xertStore(), enqueueRevoke: enqueueXertRevoke, now: Date.now }, uid);
   await disconnectRG({ store: rwgpsStore(), enqueueRevoke: enqueueRwgpsRevoke, now: Date.now }, uid);
@@ -719,7 +744,7 @@ export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(w
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, xert, rwgps, topUser, watch] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rwgps, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -729,13 +754,14 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     lyftaStatus(lyftaStore(), uid, lyftaOffered(uid)),
     withingsStatus(wtStore(), uid, withingsOffered(uid)),
     googleHealthStatus(ghStore(), uid, googleHealthOffered(uid)),
+    airthingsStatus(atStore(), uid, airthingsOffered(uid)),
     wahooStatus(whStore(), uid, wahooOffered(uid)),
     xertStatus(xertStore(), uid, xertOffered(uid)),
     rwgpsStatus(rwgpsStore(), uid, rwgpsOffered(uid)),
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, xert, rwgps, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rwgps, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -1956,3 +1982,57 @@ export const rwgpsRevokeTask = onTaskDispatched(
   },
 );
 
+// ---- Airthings indoor-air readings (docs/integrations/plans/airthings.md) ----------------------------------------
+
+/** The user pastes the Client ID and Secret of their own Airthings API client; checked, stored encrypted, first sync queued. */
+export const connectAirthings = onCall({ ...callableOpts, timeoutSeconds: 60 }, wrap((req) => {
+  const uid = uidOf(req);
+  const d = deps();
+  return connectAT({
+    store: atStore(),
+    crypter: atCrypter(),
+    client: new AirthingsClient(),
+    hit: (k, l, w) => d.tokens.hit(k, l, w),
+    enqueueSync: (u) => enqueueAirthings({ uid: u }),
+    purgeOld: (u, oldVersion) => purgeProvider({ meta: d.meta, data: d.data }, u, 'airthings', oldVersion),
+  }, uid, req.data, airthingsOffered(uid));
+}));
+
+export const disconnectAirthings = onCall(callableOpts, wrap((req) => {
+  const d = deps();
+  return disconnectAT({ store: atStore(), sources: { meta: d.meta, data: d.data } }, uidOf(req));
+}));
+
+/** The only function that can decrypt the Airthings credentials (runs as AIRTHINGS_SA): syncs one account. */
+export const airthingsSyncTask = onTaskDispatched(
+  { serviceAccount: AIRTHINGS_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '512MiB', timeoutSeconds: 540 },
+  async (req) => {
+    const uid = typeof (req.data as { uid?: unknown })?.uid === 'string' ? (req.data as { uid: string }).uid : '';
+    if (!uid) return;
+    const d = deps();
+    await syncAirthingsUser({
+      store: atStore(),
+      sources: { meta: d.meta, data: d.data, now: Date.now },
+      crypter: new KmsCrypter(AIRTHINGS_KMS_KEY.value(), kmsToken, fetch, AT_PURPOSE),
+      client: new AirthingsClient(),
+    }, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync for each Airthings connection that is due. */
+export const airthingsSchedule = onSchedule({ schedule: '53 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await atStore().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('airthings schedule waiting for index', { job: 'airthingsSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueueAirthings({ uid }, 0, `at-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('airthings problem', { job: 'airthingsSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
+  }
+  log.info('airthings schedule', { job: 'airthingsSchedule', count: queued });
+});
