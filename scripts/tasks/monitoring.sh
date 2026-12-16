@@ -94,6 +94,10 @@ log_policy "Final Surge sync needs attention" hs_finalsurge_problem 2
 gcloud logging metrics describe hs_intervals_problem >/dev/null 2>&1 || gcloud logging metrics create hs_intervals_problem \
   --description="Intervals.icu sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="intervals problem"'
 log_policy "Intervals.icu sync needs attention" hs_intervals_problem 2
+# Polar AccessLink (v4 + v3, docs/integrations/plans/polar.md): API changed, KMS key/identity broken, secret missing, queueing or revoke failed.
+gcloud logging metrics describe hs_polar_problem >/dev/null 2>&1 || gcloud logging metrics create hs_polar_problem \
+  --description="Polar sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="polar problem"'
+log_policy "Polar sync needs attention" hs_polar_problem 2
 # Concept2 Logbook (official API, docs/integrations/plans/concept2.md): "changed", "crypto", missing secret, or enqueue failed.
 gcloud logging metrics describe hs_concept2_problem >/dev/null 2>&1 || gcloud logging metrics create hs_concept2_problem \
   --description="Concept2 sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="concept2 problem"'

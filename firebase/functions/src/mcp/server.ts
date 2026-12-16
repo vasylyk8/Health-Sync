@@ -43,13 +43,13 @@ export interface McpDeps {
 }
 
 export const SERVER_INSTRUCTIONS = `For questions about whether the runner can reach a goal finish time in a race (for example "am I in 3:45 shape for Chicago" or "can I run sub-4"), assess_race_readiness runs that analysis on the server; prefer it to estimating readiness from the other tools, and use their results to explain its answer. If it returns unsupported_distance or no_race_goal, say so and describe the relevant recorded training without inventing a likelihood.
-This server gives read-only access to the user's own Apple Health workouts, mirrored from their iPhone by the KROK app, plus workouts read directly from connected services (such as Concept2) and one row of daily context (sleep, resting heart rate, HRV, activity, body measurements...) per day. Every workout and daily metric says which source it came from; never add values from different sources together.
+This server gives read-only access to the user's own workouts and daily context (sleep, resting heart rate, HRV, activity, recovery, body measurements...) from Apple Health and any connected wearable or training services (such as Polar or Concept2). Every workout and daily metric carries its source: always say which source a value came from, and never add or average values across different sources.
 How to use it:
-1. get_workouts lists workouts in a date range from Apple Health and any connected workout services, with summary numbers (duration, active energy, distance, average and max heart rate), source, and raw_data status. Each has an id.
-2. get_workout gives one workout in full: for Apple Health workouts, Apple's statistics, metadata, pause/lap events, and raw stream list; for connected-service workouts, that service's own summary, splits/intervals and metrics; plus any other recordings of the same session and the daily context around it (e.g. last night's sleep).
+1. get_workouts lists workouts in a date range from Apple Health and any connected workout services, with each recording's summary (duration, active energy, distance, average and max heart rate, source, and raw_data status). Overlapping recordings from different sources are deduplicated automatically.
+2. get_workout gives one workout in full: Apple Health statistics, metadata, pause/lap events and raw streams (or service_summary with splits/laps/intervals, strength sets and service metrics for connected-service workouts, plus other_recordings when another source also recorded the session), and the daily context around it.
 3. For exact answers about pace, splits, heart rate zones, drift, best efforts or elevation, call the workout_* calculation tools. They run on the server over the full raw data and are exact. Do not estimate these yourself from sampled points.
 4. get_workout_series and get_workout_route return individual raw data points (heart rate, power, cadence, GPS...). They are downsampled or paged to fit, and say so; use them when the user wants to see the data itself.
-5. get_daily_context returns daily metrics for a date range. Filter with groups or metrics, or use rollup week/month for long periods.
+5. get_daily_context returns daily metrics for a date range (Apple Health in days/periods, and any connected services separately in other_sources with their own source labels and metric names). Filter with groups or metrics, or use rollup week/month for long periods.
 6. get_hourly_series gives hourly heart rate (avg/min/max), steps and HRV for any period (all-day, not only workouts).
 7. get_recovery compares recorded sleep and heart-rate metrics with the user's own preceding baseline; it does not assess clinical normality or exercise readiness. get_training_load estimates workout load and 42-day/7-day smoothed trends (CTL/ATL) plus their difference (TSB); these are model values, not measurements of fitness or fatigue. Disclose missing data, approximation and default calculation inputs.
 8. Opt-in data (only when the user switched it on in the app): get_nutrition_log (timed nutrient entries, e.g. what was eaten before a workout) and get_profile (age, sex). A tool reports when its category is switched off.
@@ -79,14 +79,14 @@ const TOOLS: { name: string; title: string; description: string; input: z.ZodRaw
   {
     name: 'get_workouts',
     title: 'List workouts',
-    description: 'Workouts in a date range from Apple Health and connected workout services, with summary numbers (activity, start/end local, duration excluding pauses, active energy, distance, average and max heart rate), source, and raw_data status. Optional activity filter, e.g. "running" or "rowing". Max 300.',
+    description: 'Workouts in a date range from Apple Health and any connected workout services, with each recording\'s summary: activity, start/end (local), duration (excluding pauses), active energy, distance, average and max heart rate, source, source_kind and raw_data status. Overlapping copies across sources are deduplicated. Optional activity filter, e.g. "running" or "rowing". Max 300.',
     input: { start_date: dateField, end_date: dateField, timezone: tzField, activity: z.string().max(60).optional(), limit: z.number().int().min(1).max(300).optional() },
     run: (q, a) => getWorkouts(q, a as never),
   },
   {
     name: 'get_workout',
     title: 'Get one workout in full',
-    description: 'Full detail for one workout from Apple Health or a connected service: summary statistics, metadata, splits/laps/intervals, any other recordings of the same session (labelled by source), raw stream list when available, and the daily context of that day and the day before.',
+    description: 'Full detail for one workout from Apple Health or a connected service: summary statistics, metadata, pause/lap/segment events and raw streams (or service_summary with splits/laps/intervals, strength sets and service metrics, plus other_recordings from other sources), and the daily context of that day and the day before.',
     input: { workout_id: workoutId, timezone: tzField },
     run: (q, a) => getWorkout(q, a as never),
   },
@@ -150,7 +150,7 @@ const TOOLS: { name: string; title: string; description: string; input: z.ZodRaw
   {
     name: 'get_daily_context',
     title: 'Daily context metrics',
-    description: 'One row per local day with metrics such as sleep, resting heart rate, HRV, VO2 max, steps, activity rings, body measurements, nutrition, mindfulness and cycle data (whatever the user records and switched on). Max 400 days per call. Missing metrics were not recorded. To keep results small pass groups (sleep, heart, activity, mobility, body, nutrition, cycle, audio) or exact metrics; pass rollup "week" or "month" for averages over up to 10 years.',
+    description: 'One row per local day from Apple Health (days/periods) and separately from any connected services (other_sources, each labelled with its source and never merged with Apple Health): sleep, resting heart rate, HRV, VO2 max, steps, activity rings, recovery, body measurements, nutrition, mindfulness and cycle data. Max 400 days per call. Missing metrics were not recorded. To keep results small pass groups (sleep, heart, activity, mobility, body, nutrition, cycle, audio) or exact metrics; pass rollup "week" or "month" for averages over up to 10 years.',
     input: {
       start_date: dateField, end_date: dateField,
       groups: z.array(z.enum(DAILY_GROUPS as [string, ...string[]])).max(9).optional().describe('Metric groups to include'),

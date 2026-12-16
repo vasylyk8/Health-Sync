@@ -97,6 +97,8 @@ export interface PutArgs {
   days?: SourceDay[];
   /** Workouts gone at the service (its own ids). */
   removedIds?: string[];
+  /** Daily rows gone at the service (local dates YYYY-MM-DD whose metrics all disappeared). */
+  removedDays?: string[];
   /** Time range (epoch ms) the sync listed completely; becomes the type's coverage. */
   window?: { start: number; end: number };
 }
@@ -137,15 +139,20 @@ export async function putRecords(deps: SourceStoreDeps, a: PutArgs): Promise<Rec
   for (const d of a.days ?? []) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.day) || Number.isNaN(Date.parse(d.day + 'T00:00:00Z'))) throw new SourceStoreError('bad day');
   }
+  for (const day of a.removedDays ?? []) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day + 'T00:00:00Z'))) throw new SourceStoreError('bad removed day');
+  }
   const seq = deps.now();
   const out = {} as Record<SourceKind, 'published' | 'duplicate' | 'discarded' | 'empty'>;
   const plan: [SourceKind, Row[], string[]][] = [
     ['workout', [], (a.removedIds ?? []).map((id) => extWorkoutId(a.provider, id))],
-    ['daily', [], []],
+    ['daily', [], a.removedDays ?? []],
   ];
   for (const [kind, rows, tomb] of plan) {
     // Only what this sync read: a daily-only sync does not mark workouts as checked, and the other way round.
-    const covered = kind === 'workout' ? a.workouts !== undefined || a.removedIds !== undefined : a.days !== undefined;
+    const covered = kind === 'workout'
+      ? a.workouts !== undefined || a.removedIds !== undefined
+      : a.days !== undefined || a.removedDays !== undefined;
     if (!covered) {
       out[kind] = 'empty';
       continue;

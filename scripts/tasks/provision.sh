@@ -180,6 +180,59 @@ fi
 # Sign-in attempts expire after 10 minutes; Firestore's TTL removes them a day later.
 gcloud firestore fields ttls update deleteAt --collection-group=intervalsAttempts --enable-ttl --async --quiet >/dev/null 2>&1 || echo "::warning::could not set the TTL on intervalsAttempts"
 
+step "Polar: token key, sync identity and secrets (docs/integrations/plans/polar.md)"
+# Same model as Intervals.icu: the runtime account may only encrypt Polar tokens; only krok-polar-sync
+# (which runs nothing but polarSyncTask) may decrypt them. Failures warn and leave Polar unavailable.
+POLAR_KEY=polar-token
+gcloud kms keys describe "$POLAR_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$POLAR_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $POLAR_KEY"
+POLAR_SA_NAME=krok-polar-sync
+POLAR_SA="$POLAR_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$POLAR_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$POLAR_SA_NAME" --display-name="KROK Polar sync (only identity that can decrypt Polar tokens)" --quiet || \
+  echo "::warning::could not create $POLAR_SA"
+polar_key_grant() { # member role
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$POLAR_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $POLAR_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $POLAR_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $POLAR_KEY to $1"; return 0
+}
+polar_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+polar_key_grant "serviceAccount:$POLAR_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$POLAR_SA" "$role"; done
+gcloud storage buckets add-iam-policy-binding "gs://$P-data" --member="serviceAccount:$POLAR_SA" --role=roles/storage.objectAdmin --quiet >/dev/null 2>&1 \
+  || echo "::warning::could not grant $POLAR_SA access to gs://$P-data"
+for member in "serviceAccount:$POLAR_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$POLAR_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $POLAR_SA to $member" || echo "::warning::could not let $member act as $POLAR_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$POLAR_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$POLAR_SA" > /tmp/polar-sa
+else
+  echo "::warning::Polar sync identity is not ready; Polar syncs will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/polar-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$POLAR_KEY" > /tmp/polar-key
+polar_secret() { # secret_name env_val readers...
+  local name=$1 val=$2; shift 2
+  [[ -n "$val" ]] || return 0
+  gcloud secrets describe "$name" >/dev/null 2>&1 || \
+    gcloud secrets create "$name" --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create $name"
+  if [[ "$(gcloud secrets versions access latest --secret="$name" 2>/dev/null || true)" != "$val" ]]; then
+    printf '%s' "$val" | gcloud secrets versions add "$name" --data-file=- --quiet >/dev/null && echo "stored a new $name version" \
+      || echo "::warning::could not store $name"
+  fi
+  for reader in "$@"; do
+    gcloud secrets add-iam-policy-binding "$name" --member="serviceAccount:$reader" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 \
+      || echo "::warning::could not let $reader read $name"
+  done
+}
+polar_secret polar-client-secret "${POLAR_CLIENT_SECRET:-}" "$RUNTIME" "$POLAR_SA"
+polar_secret polar-v3-client-secret "${POLAR_V3_CLIENT_SECRET:-}" "$RUNTIME" "$POLAR_SA"
+polar_secret polar-webhook-secret "${POLAR_WEBHOOK_SECRET:-}" "$RUNTIME"
+gcloud firestore fields ttls update deleteAt --collection-group=polarAttempts --enable-ttl --async --quiet >/dev/null 2>&1 || echo "::warning::could not set the TTL on polarAttempts"
 step "Concept2 Logbook: token key, sync identity, client secret (docs/integrations/plans/concept2.md)"
 # Runtime account may only encrypt Concept2 tokens; only krok-concept2-sync (which runs nothing but concept2SyncTask)
 # may decrypt them. Failures warn and leave the feature unavailable, never break the deploy.

@@ -19,6 +19,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var strava: StravaStatus? = nil
     /// Intervals.icu training plan (older servers do not report this).
     var intervals: IntervalsStatus? = nil
+    /// Polar AccessLink workouts, sleep and recovery (older servers do not report this).
+    var polar: PolarStatus? = nil
     /// Concept2 Logbook workouts (older servers do not report this).
     var concept2: Concept2Status? = nil
     /// Lyfta strength workouts and sets (older servers do not report this).
@@ -108,6 +110,49 @@ struct IntervalsConnectResult: Equatable, Sendable {
     var status: String
     var error: String?
     var intervals: IntervalsStatus?
+}
+
+/// Which of Polar's two OAuth connections is being started: `v4` (Full history) or `v3` (Live sync).
+enum PolarAPI: String, Codable, Equatable, Sendable {
+    case v4
+    case v3
+}
+
+/// The Polar connection as the server sees it (docs/integrations/plans/polar.md).
+struct PolarStatus: Decodable, Equatable, Sendable {
+    struct Sub: Decodable, Equatable, Sendable {
+        var connected: Bool
+        var status: String?
+        var needsReconnect: Bool { connected && status == "reconnect" }
+    }
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var workouts: Int
+    var history: Sub
+    var live: Sub
+
+    static let notConnected = PolarStatus(
+        offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, workouts: 0,
+        history: Sub(connected: false, status: nil), live: Sub(connected: false, status: nil)
+    )
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && (status == "reconnect" || history.needsReconnect || live.needsReconnect) }
+    var isPartial: Bool { connected && (history.connected != live.connected) }
+}
+
+struct PolarConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+    var api: PolarAPI
+}
+
+struct PolarConnectResult: Equatable, Sendable {
+    var status: String
+    var error: String?
+    var polar: PolarStatus?
 }
 
 /// The Concept2 Logbook connection as the server sees it (docs/integrations/plans/concept2.md). `status`: "syncing", "ok", "reconnect" or "error".
@@ -323,6 +368,12 @@ protocol Backend: Uploader {
     func intervalsConnectResult(attempt: String) async throws -> IntervalsConnectResult
     /// Hides the plan from the AI, deletes it, and revokes KROK's access at Intervals.icu.
     func disconnectIntervals() async throws
+    /// Polar's sign-in page for Full history (v4) or Live sync (v3). Tokens stay on KROK's server.
+    func startPolarConnect(api: PolarAPI) async throws -> PolarConnectStart
+    /// How the Polar sign-in started with `startPolarConnect` ended.
+    func polarConnectResult(attempt: String) async throws -> PolarConnectResult
+    /// Deletes all Polar data from KROK and revokes KROK's access at Polar.
+    func disconnectPolar() async throws
     /// Concept2's sign-in page for this account. The server keeps the tokens; the phone never sees them.
     func startConcept2Connect() async throws -> Concept2ConnectStart
     /// How the sign-in started with `startConcept2Connect` ended.
@@ -365,6 +416,9 @@ extension Backend {
     func startIntervalsConnect() async throws -> IntervalsConnectStart { throw BackendError.notConfigured }
     func intervalsConnectResult(attempt: String) async throws -> IntervalsConnectResult { throw BackendError.notConfigured }
     func disconnectIntervals() async throws { throw BackendError.notConfigured }
+    func startPolarConnect(api: PolarAPI) async throws -> PolarConnectStart { throw BackendError.notConfigured }
+    func polarConnectResult(attempt: String) async throws -> PolarConnectResult { throw BackendError.notConfigured }
+    func disconnectPolar() async throws { throw BackendError.notConfigured }
     func startConcept2Connect() async throws -> Concept2ConnectStart { throw BackendError.notConfigured }
     func concept2ConnectResult(attempt: String) async throws -> Concept2ConnectResult { throw BackendError.notConfigured }
     func disconnectConcept2() async throws { throw BackendError.notConfigured }

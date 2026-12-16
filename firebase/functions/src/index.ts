@@ -45,6 +45,10 @@ import { FirestoreIntervalsStore } from './intervals/store.js';
 import { disconnectIntervals as disconnectICU, intervalsBeforeDelete, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, setIntervalsSettings as setICUSettings, startIntervalsConnect as startICU } from './intervals/connect.js';
 import { relayIntervalsUpload } from './intervals/upload.js';
 import { revokeIntervalsToken, revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
+import { PolarClient } from './polar/client.js';
+import { FirestorePolarStore } from './polar/store.js';
+import { disconnectPolar as disconnectPL, handlePolarWebhook, polarCallback as handlePolarCallback, polarConnectResult as plConnectResult, polarOfferedTo, polarStatus, startPolarConnect as startPL } from './polar/connect.js';
+import { revokePolarTokens, revokePolarUser, syncPolarUser } from './polar/sync.js';
 import { Concept2Client } from './concept2/client.js';
 import { FirestoreConcept2Store } from './concept2/store.js';
 import { concept2Callback as handleConcept2Callback, concept2ConnectResult as c2ConnectResult, concept2OfferedTo, concept2Status, disconnectConcept2 as disconnectC2, startConcept2Connect as startC2 } from './concept2/connect.js';
@@ -110,6 +114,19 @@ const INTERVALS_SA = defineString('INTERVALS_SA');
 const INTERVALS_CLIENT_ID = defineString('INTERVALS_CLIENT_ID', { default: '' });
 const INTERVALS_REDIRECT_URI = defineString('INTERVALS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/intervals/callback' });
 const intervalsOffered = (uid: string) => intervalsOfferedTo(uid, INTERVALS_ENABLED.value(), INTERVALS_TESTERS.value());
+/**
+ * Polar AccessLink data-in (docs/integrations/plans/polar.md), both v4 (Full history) and v3 (Live sync).
+ * Off for everyone until POLAR_ENABLED; listed test accounts see it before. POLAR_KMS_KEY encrypts tokens;
+ * POLAR_SA is the only identity allowed to decrypt them. Client & webhook secrets live in Secret Manager.
+ */
+const POLAR_ENABLED = defineBoolean('POLAR_ENABLED', { default: false });
+const POLAR_TESTERS = defineString('POLAR_TESTERS', { default: '' });
+const POLAR_KMS_KEY = defineString('POLAR_KMS_KEY', { default: '' });
+const POLAR_SA = defineString('POLAR_SA');
+const POLAR_CLIENT_ID = defineString('POLAR_CLIENT_ID', { default: '' });
+const POLAR_V3_CLIENT_ID = defineString('POLAR_V3_CLIENT_ID', { default: '' });
+const POLAR_REDIRECT_URI = defineString('POLAR_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/polar/callback' });
+const polarOffered = (uid: string) => polarOfferedTo(uid, POLAR_ENABLED.value(), POLAR_TESTERS.value());
 /**
  * Concept2 Logbook workouts (docs/integrations/plans/concept2.md), official OAuth (read-only, scope results:read).
  * Off for everyone until CONCEPT2_ENABLED; listed test accounts see it before. CONCEPT2_KMS_KEY encrypts tokens;
@@ -214,6 +231,48 @@ async function icuClientSecret(): Promise<string> {
 const INTERVALS_QUEUE = `locations/${REGION}/functions/intervalsSyncTask`;
 const enqueueIntervals = (uid: string, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(INTERVALS_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
+let cachedPolar: FirestorePolarStore | undefined;
+const polarStore = () => (cachedPolar ??= new FirestorePolarStore(deps().db));
+const polarCrypter = () => {
+  try { return new KmsCrypter(POLAR_KMS_KEY.value(), kmsToken, fetch, 'krok-polar'); }
+  catch { throw new AccountError('unavailable', 'Polar is not available right now.'); }
+};
+const polarSecretCache = new Map<string, { value: string; at: number }>();
+async function readPolarSecret(name: string, job: string, warnMissing = true): Promise<string> {
+  const hit = polarSecretCache.get(name);
+  if (hit && Date.now() - hit.at < 600_000) return hit.value;
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/${name}/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    if (warnMissing) log.warn('polar problem', { job, check: name, code: String(res.status) });
+    return '';
+  }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  polarSecretCache.set(name, { value, at: Date.now() });
+  return value;
+}
+async function polarConfig(job: string) {
+  const v4ClientId = POLAR_CLIENT_ID.value();
+  const v3ClientId = POLAR_V3_CLIENT_ID.value() || v4ClientId;
+  const v4ClientSecret = await readPolarSecret('polar-client-secret', job);
+  const v3ClientSecret = POLAR_V3_CLIENT_ID.value()
+    ? (await readPolarSecret('polar-v3-client-secret', job, false)) || v4ClientSecret
+    : v4ClientSecret;
+  return { v4ClientId, v4ClientSecret, v3ClientId, v3ClientSecret, redirectUri: POLAR_REDIRECT_URI.value() };
+}
+const POLAR_QUEUE = `locations/${REGION}/functions/polarSyncTask`;
+const enqueuePolar = (
+  uid: string,
+  delaySeconds = 0,
+  id?: string,
+  revokeTokens?: { v4Token: string | null; v3Token: string | null },
+) =>
+  getFunctions().taskQueue(POLAR_QUEUE).enqueue(
+    revokeTokens ? { uid, revokeTokens } : { uid },
+    { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) },
+  );
 let cachedC2: FirestoreConcept2Store | undefined;
 const c2Store = () => (cachedC2 ??= new FirestoreConcept2Store(deps().db));
 const c2Crypter = () => {
@@ -315,17 +374,20 @@ const enqueueStravaPoll = async (uid: string, workoutId: string, connGen: number
   catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') throw err; }
 };
 const enqueueStravaRevoke = (uid: string, tokens: string) => getFunctions().taskQueue(STRAVA_REVOKE_QUEUE).enqueue({ uid, tokens });
-/** Account deletion: queue the revoke at Strava, drop pending connects (the rest goes with users/{uid}). */
-async function stravaBeforeDelete(uid: string): Promise<void> {
+/** Account deletion: every provider that holds a token of the person revokes it before their data goes. */
+async function beforeDelete(uid: string): Promise<void> {
   const store = stravaStore();
   // Throws when the revoke cannot be queued: the purge task retries, and the connection is kept until it can be.
   await disconnectSV(store, uid, enqueueStravaRevoke);
   await store.deleteStates(uid);
-}
-/** Account deletion: every provider that holds a token of the person revokes it before their data goes. */
-async function beforeDelete(uid: string): Promise<void> {
-  await stravaBeforeDelete(uid);
   await intervalsBeforeDelete({ store: icuStore(), enqueueRevokeToken: (u, token) => getFunctions().taskQueue(INTERVALS_QUEUE).enqueue({ uid: u, token }) }, uid);
+  const d = deps();
+  await disconnectPL({
+    store: polarStore(),
+    sources: { meta: d.meta, data: d.data },
+    enqueueRevoke: (u, tokens) => enqueuePolar(u, 0, undefined, tokens),
+    throwOnQueueError: true,
+  }, uid);
   await lyftaBeforeDelete({ store: lyftaStore(), enqueueRevokeToken: (u, tokens) => getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid: u, revokeTokens: tokens }) }, uid);
   await withingsBeforeDelete({ store: wtStore(), enqueueRevokeToken: (u, tokens) => enqueueWithings({ uid: u, revokeTokens: tokens }) }, uid);
 }
@@ -441,17 +503,18 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, concept2, lyfta, withings, topUser] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUser] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
     intervalsStatus(icuStore(), uid, intervalsOffered(uid)),
+    polarStatus(polarStore(), uid, polarOffered(uid)),
     concept2Status(c2Store(), uid, concept2Offered(uid)),
     lyftaStatus(lyftaStore(), uid, lyftaOffered(uid)),
     withingsStatus(wtStore(), uid, withingsOffered(uid)),
     topUserAsk(deps().db, uid),
   ]);
-  return { ...status, finalSurge, strava, intervals, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -633,6 +696,113 @@ export const intervalsSchedule = onSchedule({ schedule: '23 */3 * * *', timeZone
     catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('intervals problem', { job: 'intervalsSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
   }
   log.info('intervals schedule', { job: 'intervalsSchedule', count: queued });
+});
+
+// ---- Polar AccessLink data-in (docs/integrations/plans/polar.md) ----------------------------
+
+export const startPolarConnect = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  const v4ClientId = POLAR_CLIENT_ID.value();
+  const v3ClientId = POLAR_V3_CLIENT_ID.value() || v4ClientId;
+  return startPL(
+    { store: polarStore(), config: { v4ClientId, v3ClientId, redirectUri: POLAR_REDIRECT_URI.value() }, hit: (k, l, w) => deps().tokens.hit(k, l, w) },
+    uid, req.data, polarOffered(uid),
+  );
+}));
+
+export const polarConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return plConnectResult(polarStore(), uid, req.data, polarOffered(uid));
+}));
+
+export const disconnectPolar = onCall(callableOpts, wrap((req) => {
+  const d = deps();
+  return disconnectPL({ store: polarStore(), sources: { meta: d.meta, data: d.data }, enqueueRevoke: (u) => enqueuePolar(u) }, uidOf(req));
+}));
+
+/** Polar sends the browser here after v4 or v3 approval/decline (hosting: /connect/polar/callback). */
+export const polarCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let target = 'krok-connect://polar?status=error';
+  try {
+    target = await handlePolarCallback({
+      store: polarStore(), crypter: polarCrypter(), client: new PolarClient(),
+      enqueueSync: (u) => enqueuePolar(u),
+      config: await polarConfig('polarCallback'),
+    }, req.query as Record<string, unknown>);
+  } catch (err) {
+    log.warn('polar problem', { job: 'polarCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, target);
+});
+
+/** Polar AccessLink v3 webhook receiver (hosting: /connect/polar/webhook). */
+export const polarWebhook = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 15 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.method !== 'POST') { res.status(405).end(); return; }
+  try {
+    const secret = await readPolarSecret('polar-webhook-secret', 'polarWebhook', false);
+    const rawBody = Buffer.isBuffer(req.rawBody) ? req.rawBody : Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}), 'utf8');
+    const out = await handlePolarWebhook(
+      { store: polarStore(), secret, enqueueSync: (u) => enqueuePolar(u) },
+      req.headers,
+      rawBody,
+    );
+    res.status(out.status).send(out.body);
+  } catch (err) {
+    log.warn('polar problem', { job: 'polarWebhook', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+    res.status(500).send('error');
+  }
+});
+
+/** The only function that can decrypt Polar tokens (runs as POLAR_SA): syncs one account or revokes after disconnect. */
+export const polarSyncTask = onTaskDispatched(
+  { serviceAccount: POLAR_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '512MiB', timeoutSeconds: 540 },
+  async (req) => {
+    const payload = req.data as { uid?: unknown; revokeTokens?: { v4Token?: string | null; v3Token?: string | null } };
+    const uid = payload.uid;
+    if (typeof uid !== 'string' || !uid) return;
+    const d = deps();
+    const cfg = await polarConfig('polarSyncTask');
+    const syncDeps = {
+      store: polarStore(),
+      sources: { meta: d.meta, data: d.data, now: Date.now },
+      crypter: new KmsCrypter(POLAR_KMS_KEY.value(), kmsToken, fetch, 'krok-polar'),
+      client: new PolarClient(),
+      config: cfg,
+      enqueueBackfill: (u: string) => enqueuePolar(u, 30),
+    };
+    if (payload.revokeTokens && (payload.revokeTokens.v4Token || payload.revokeTokens.v3Token)) {
+      await revokePolarTokens(syncDeps, uid, payload.revokeTokens);
+      return;
+    }
+    const conn = await syncDeps.store.getConnection(uid);
+    if (conn?.status === 'disconnecting') {
+      if ((await revokePolarUser(syncDeps, uid)) === 'retry') throw new Error('Polar revoke will be retried.');
+      return;
+    }
+    await syncPolarUser(syncDeps, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync (or pending revoke) for each Polar connection that is due. */
+export const polarSchedule = onSchedule({ schedule: '17 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await polarStore().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('polar schedule waiting for index', { job: 'polarSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueuePolar(uid, 0, `polar-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('polar problem', { job: 'polarSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
+  }
+  log.info('polar schedule', { job: 'polarSchedule', count: queued });
 });
 
 // ---- Concept2 Logbook workouts (docs/integrations/plans/concept2.md) --------------------------

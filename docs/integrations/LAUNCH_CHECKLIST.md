@@ -21,6 +21,14 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Confirm disconnect removes all Lyfta workouts from KROK.
 - [ ] Switch `LYFTA_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
 
+## Polar (PR #244, flag `POLAR_ENABLED=false`)
+- [ ] Sign in to Polar AccessLink Admin at https://admin.polaraccesslink.com and create KROK's client with redirect URL `https://krok-1d60a.web.app/connect/polar/callback` and (for Live sync webhooks) webhook URL `https://krok-1d60a.web.app/connect/polar/webhook`.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `POLAR_CLIENT_ID` and `POLAR_CLIENT_SECRET` (plus optional `POLAR_V3_CLIENT_ID`, `POLAR_V3_CLIENT_SECRET`, and `POLAR_WEBHOOK_SECRET` if Polar issues separate v3/webhook credentials).
+- [ ] Re-run the **deploy** workflow once so the server picks up the new secrets.
+- [ ] On a real iPhone (TestFlight): open **Connections → Polar → Connect Polar**, complete both sign-ins (**Full history** + **Live sync**), confirm workouts, sleep, Nightly Recharge, and Cardio Load import, and ask your AI about a session.
+- [ ] Confirm disconnect removes all Polar workouts and daily rows from KROK.
+- [ ] Switch `POLAR_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
 ## Withings (PR #257, flag `WITHINGS_ENABLED=false`)
 - [ ] **Required before enabling:** Obtain Withings' written agreement for AI/LLM use under Withings' October 2026 API Terms of Use (§11.2) and submit the Withings API Plans form (https://www.withings.com/en-us/pages/withings-api-plans-form) to lift the 10 Active Users cap (§5.5).
 - [ ] Register KROK's Withings OAuth app in the Withings Developer Dashboard (https://developer.withings.com/) with callback URL `https://krok-1d60a.web.app/connect/withings/callback` and read-only scopes `user.metrics`, `user.activity`, `user.sleepevents` (no `user.info`, no blood pressure/ECG).

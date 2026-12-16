@@ -25,6 +25,11 @@ jobs:
       # Intervals.icu OAuth app (docs/INTERVALS.md). Empty until Intervals.icu approves KROK's app; the feature stays off.
       INTERVALS_CLIENT_ID: ${{ secrets.INTERVALS_CLIENT_ID }}
       INTERVALS_CLIENT_SECRET: ${{ secrets.INTERVALS_CLIENT_SECRET }}
+      POLAR_CLIENT_ID: ${{ secrets.POLAR_CLIENT_ID }}
+      POLAR_CLIENT_SECRET: ${{ secrets.POLAR_CLIENT_SECRET }}
+      POLAR_V3_CLIENT_ID: ${{ secrets.POLAR_V3_CLIENT_ID }}
+      POLAR_V3_CLIENT_SECRET: ${{ secrets.POLAR_V3_CLIENT_SECRET }}
+      POLAR_WEBHOOK_SECRET: ${{ secrets.POLAR_WEBHOOK_SECRET }}
       # Concept2 Logbook OAuth app (docs/integrations/plans/concept2.md). Empty until registered; feature stays off.
       CONCEPT2_CLIENT_ID: ${{ secrets.CONCEPT2_CLIENT_ID }}
       CONCEPT2_CLIENT_SECRET: ${{ secrets.CONCEPT2_CLIENT_SECRET }}

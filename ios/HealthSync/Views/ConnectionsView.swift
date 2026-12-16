@@ -66,6 +66,7 @@ struct ConnectionsView: View {
             case .service(.strava): StravaSheet().environmentObject(model)
             case .service(.finalSurge): FinalSurgeSheet().environmentObject(model)
             case .service(.intervals): IntervalsSheet().environmentObject(model)
+            case .service(.polar): PolarSheet().environmentObject(model)
             case .service(.concept2): Concept2Sheet().environmentObject(model)
             case .service(.lyfta): LyftaSheet().environmentObject(model)
             case .service(.withings): WithingsSheet().environmentObject(model)
@@ -134,7 +135,7 @@ struct ConnectionsView: View {
         case .syncing:
             if service.section == .dataOut { return Copy.Connections.sending }
             if service.sheet == .concept2 { return Copy.Connections.syncingWorkouts }
-            if service.sheet == .withings { return Copy.Connections.syncingData }
+            if service.sheet == .polar || service.sheet == .withings { return Copy.Connections.syncingData }
             return Copy.Connections.syncing
         case .needsYou(let why): return why
         case .notConnected: return service.limitation

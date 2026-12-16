@@ -10,6 +10,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { UID as monitorUid, TZ } from '../../../scripts/synthetic/data.mjs';
 import { REVIEWER_CATEGORIES as CATEGORIES, reviewerBatches as batches } from '../../../scripts/synthetic/reviewer.mjs';
 import { reviewerPlan } from '../../../scripts/synthetic/reviewer-plan.mjs';
+import { reviewerPolar } from '../../../scripts/synthetic/reviewer-polar.mjs';
 
 const project = process.env.GCP_PROJECT_ID;
 const uid = process.env.KROK_REVIEWER_UID ?? 'krok-reviewer-directory';
@@ -71,6 +72,14 @@ if (!currentPlan.exists || (reseed && currentPlan.get('sample') === true)) {
   batch.set(planRef, connection);
   for (const p of plans) batch.set(ref.collection('plannedWorkouts').doc(p.key), p);
   await batch.commit();
+}
+// Sample Polar connection (no tokens, never synced) so reviewers can see Polar in Connections.
+// Only written when missing or reseeding a Polar sample: never replaces a real connection or other providers.
+const polarRef = ref.collection('integrations').doc('polar');
+const currentPolar = await polarRef.get();
+if (!currentPolar.exists || (reseed && currentPolar.get('sample') === true)) {
+  const { connection } = reviewerPolar();
+  await polarRef.set(connection);
 }
 // Sample Concept2 workouts (no tokens, never synced) so reviewers can test erg results with splits and stroke rate.
 // Scoped only to Concept2; never replaces a real connection or wipes other providers.

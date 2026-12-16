@@ -262,6 +262,48 @@ enum Copy {
             }
         }
     }
+
+    /// Polar AccessLink data-in (two authorizations: Full history v4 + Live sync v3).
+    enum Polar {
+        static let name = "Polar"
+        static let title = "Polar"
+        static let intro = "Bring your Polar workouts, sleep, Nightly Recharge and Cardio Load into KROK so your AI can read them alongside Apple Health."
+        static let pointSignIn = "Uses two quick Polar sign-ins in a row: Full history (past workouts and sleep) and Live sync (automatic updates, Cardio Load and SleepWise). KROK never sees your password."
+        static let pointRead = "Reads workouts, sleep, Nightly Recharge, daily steps, body stats and temperature. Never reads ECG or your email."
+        static let pointStored = "Stored encrypted in the EU, labelled as Polar, and deleted when you disconnect."
+        static let connect = "Connect Polar"
+        static let connecting = "Connecting…"
+        static let reconnect = "Sign in again"
+        static let connectStep = "Connect"
+        static let historyTitle = "Full history"
+        static let historySubtitle = "Up to 1 year of workouts, sleep and recovery"
+        static let liveTitle = "Live sync"
+        static let liveSubtitle = "Automatic updates, Cardio Load and SleepWise"
+        static let on = "On"
+        static let off = "Not connected"
+        static let connected = "Connected"
+        static let partiallyConnected = "Partially connected"
+        static let syncing = "Syncing your Polar data…"
+        static let problem = "Couldn’t reach Polar. KROK will try again."
+        static let reconnectNeeded = "Polar ended KROK’s access. Sign in again to keep syncing."
+        static let partialHint = "Connect both for full history and live updates."
+        static let official = "Official Polar AccessLink connection. Read-only; you can also remove KROK at account.polar.com."
+        static let disconnect = "Disconnect Polar"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "Deletes your Polar data from KROK and ends KROK’s access. Nothing changes in Polar Flow."
+        static let done = "Done"
+        static func workouts(_ n: Int) -> String { n == 1 ? "1 workout" : "\(n) workouts" }
+        static func updated(_ ago: String) -> String { "updated \(ago)" }
+        static func connectMessage(_ result: String) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "denied": return "You didn’t allow KROK on Polar, so nothing was connected."
+            case "expired", "pending": return "That took too long. Please try connecting again."
+            default: return "Couldn’t connect to Polar. Please try again."
+            }
+        }
+    }
+
     enum Concept2 {
         static let name = "Concept2"
         static let title = "Concept2 Logbook"
@@ -475,10 +517,12 @@ enum Copy {
         static let request = "Request"
         static let requested = "Requested"
         static let syncing = "Importing your plan"
+        static let syncingData = "Syncing your data"
         static let syncingWorkouts = "Importing your workouts"
-        static let syncingData = "Importing your data"
         static let sending = "Sending your workouts"
         static let bringsPlan = "Brings in your planned workouts"
+        static let bringsPolar = "Workouts, sleep and recovery"
+        static let polarLimitation = "Two quick sign-ins"
         static let bringsErgs = "Brings in your erg workouts"
         static let concept2Limit = "Reads workouts in your Online Logbook"
         static let bringsStrengthSets = "Brings in your strength sets"
