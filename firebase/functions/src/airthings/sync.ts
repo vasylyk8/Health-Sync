@@ -99,15 +99,17 @@ export async function syncAirthingsUser(deps: AtSyncDeps, uid: string): Promise<
     const tz = safeTz(rawTz);
     const { accessToken } = await deps.client.token(creds.clientId, creds.clientSecret);
     const full = !conn.initialDone || !conn.lastFullReconcileAt || now - conn.lastFullReconcileAt >= AT_SYNC.fullEveryMs;
-    const startMs = now - (full ? AT_SYNC.historyDays : AT_SYNC.routineDays) * DAY;
-    // The first local day may start before the data does: write whole local days only.
-    const fromDay = nextDay(localDay(startMs, tz));
+    const wantMs = now - (full ? AT_SYNC.historyDays : AT_SYNC.routineDays) * DAY;
+    // Write whole local days only, and read from the noon (UTC) before the first one so its night (from 23:00 the evening before) is complete.
+    const fromDay = nextDay(localDay(wantMs, tz));
+    const startMs = Math.min(wantMs, Date.parse(`${fromDay}T00:00:00Z`) - 12 * 3_600_000);
     const toDay = localDay(now, tz);
 
     const devices: { accountId: string; dev: AirthingsDevice }[] = [];
     for (const accountId of await deps.client.accounts(accessToken)) {
       for (const dev of await deps.client.devices(accessToken, accountId)) devices.push({ accountId, dev });
     }
+    devices.sort((a, b) => a.dev.serialNumber.localeCompare(b.dev.serialNumber));
     if (devices.length > AT_SYNC.maxDevices) devices.length = AT_SYNC.maxDevices;
     const labels = roomLabels(devices.map((d) => d.dev));
 
@@ -121,7 +123,8 @@ export async function syncAirthingsUser(deps: AtSyncDeps, uid: string): Promise<
     if (skipped.length) log.warn('airthings items skipped', { uid, job: 'airthingsSync', count: skipped.length, note: skipped.join(',') });
     const present = new Set(days.map((d) => d.day));
     // Dates with nothing any more (a device removed) are removed, but only dates KROK stored before.
-    const removedDays = conn.knownDays.filter((d) => d >= fromDay && d <= toDay && !present.has(d));
+    // An answer with no devices or no readings at all is more likely a glitch than a real change: never remove days on it.
+    const removedDays = devices.length === 0 || series.length === 0 ? [] : conn.knownDays.filter((d) => d >= fromDay && d <= toDay && !present.has(d));
 
     const res = await putRecords(deps.sources, {
       uid, provider: 'airthings', label: 'Airthings', connVersion: guard.connVersion, generation: guard.generation,

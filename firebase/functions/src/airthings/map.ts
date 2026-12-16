@@ -120,7 +120,7 @@ export function buildDays(series: DeviceSeries[], tz: string, fromDay: string, t
         put('PeakHour', a.all, (xs) => Math.max(...xs));
         put('LowHour', a.all, (xs) => Math.min(...xs));
         // The night needs both halves in range: a night whose 23:00 hour is before the window is incomplete.
-        if (day > fromDay) put('NightAvg', a.night, (xs) => xs.reduce((s, x) => s + x, 0) / xs.length);
+        put('NightAvg', a.night, (xs) => xs.reduce((s, x) => s + x, 0) / xs.length);
         if (Object.keys(m).length) byDay.set(day, m);
       }
     }

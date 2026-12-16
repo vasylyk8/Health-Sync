@@ -14,7 +14,7 @@ struct AirthingsSheet: View {
 
     private var at: AirthingsStatus { model.airthings ?? .notConnected }
     private var showLogin: Bool { !at.connected || at.needsReconnect }
-    private var canConnect: Bool { !model.busy && clientId.trimmingCharacters(in: .whitespaces).count >= 8 && clientSecret.trimmingCharacters(in: .whitespaces).count >= 8 }
+    private var canConnect: Bool { !model.busy && clientId.trimmingCharacters(in: .whitespacesAndNewlines).count >= 8 && clientSecret.trimmingCharacters(in: .whitespacesAndNewlines).count >= 8 }
 
     var body: some View {
         NavigationStack {
@@ -129,7 +129,7 @@ struct AirthingsSheet: View {
         error = nil
         focused = nil
         Task {
-            if await model.connectAirthings(clientId: clientId.trimmingCharacters(in: .whitespaces), clientSecret: clientSecret.trimmingCharacters(in: .whitespaces)) {
+            if await model.connectAirthings(clientId: clientId.trimmingCharacters(in: .whitespacesAndNewlines), clientSecret: clientSecret.trimmingCharacters(in: .whitespacesAndNewlines)) {
                 clientSecret = ""
             }
         }

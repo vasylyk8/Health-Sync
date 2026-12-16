@@ -269,11 +269,36 @@ describe('airthings sync', () => {
     state.seen.length = 0;
     const changed = CO2.map((x, i) => (i === 40 ? 2000 : x));
     expect(await syncAirthingsUser({ store, sources, crypter, client: fakeApi({ ...state, values: { co2: changed } }), now: () => env.now }, env.uid)).toBe('ok');
-    expect(state.seen[0]!.start).toBe('2026-12-11T15:00:00Z');
+    expect(state.seen[0]!.start).toBe('2026-12-11T12:00:00Z'); // noon before the first whole local day, so its night is complete
     const again = await getDailyContext(deps(env), { start_date: '2026-12-14', end_date: '2026-12-14', timezone: 'UTC' });
     const row = again.other_sources!.find((s) => s.source === 'Airthings')!.days as Record<string, unknown>[];
     expect(row).toHaveLength(1);
     expect(row[0]!['airCo2PpmPeakHour@Living room']).toBe(2000);
+  });
+
+  it('keeps night averages on the first day of a routine window and removes no days on an empty answer', async () => {
+    const { env, store, crypter, sources } = await setup();
+    const state = { seen: [] as { start: string; end: string; cursor: string | null }[] };
+    await syncAirthingsUser({ store, sources, crypter, client: fakeApi(state), now: () => env.now }, env.uid);
+    env.now += 3 * HOUR;
+    store.conns.get(env.uid)!.notBefore = 0;
+    await syncAirthingsUser({ store, sources, crypter, client: fakeApi({ seen: [] }), now: () => env.now }, env.uid);
+    const d = await getDailyContext(deps(env), { start_date: '2026-12-12', end_date: '2026-12-15', timezone: 'UTC' });
+    const rows = d.other_sources!.find((x) => x.source === 'Airthings')!.days as Record<string, unknown>[];
+    expect(rows.every((r) => r['airCo2PpmNightAvg@Living room'] !== undefined || r.date === '2026-12-15')).toBe(true);
+
+    // Airthings answers 200 with no devices: nothing is removed.
+    env.now += 3 * HOUR;
+    store.conns.get(env.uid)!.notBefore = 0;
+    const empty = new AirthingsClient(async (u) => {
+      const p = new URL(String(u)).pathname;
+      if (p === '/v1/token') return jsonRes({ access_token: 'at', expires_in: 3600 });
+      if (p === '/v1/accounts') return jsonRes({ accounts: [{ id: 'acc-1' }] });
+      return jsonRes({ devices: [] });
+    }, 'https://api.example', 'https://accounts.example/v1/token');
+    await syncAirthingsUser({ store, sources, crypter, client: empty, now: () => env.now }, env.uid);
+    const after = await getDailyContext(deps(env), { start_date: '2026-12-13', end_date: '2026-12-15', timezone: 'UTC' });
+    expect(after.other_sources!.find((x) => x.source === 'Airthings')!.days).toHaveLength(3);
   });
 
   it('removes everything on disconnect and deletes the stored credentials first', async () => {

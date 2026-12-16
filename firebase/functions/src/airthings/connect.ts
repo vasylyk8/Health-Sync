@@ -39,7 +39,7 @@ export function airthingsOfferedTo(uid: string, enabled: boolean, testers: strin
 }
 
 // Airthings client ids are UUIDs and secrets UUID-like strings; accept any sane token, never a control character.
-const CRED_RE = /^[0-9A-Za-z._~+/=-]{8,200}$/;
+const CRED_RE = /^[\x21-\x7E]{8,200}$/;
 
 export function parseCredentials(value: unknown): { clientId: string; clientSecret: string } {
   const bad = (m: string) => new AccountError('invalid-argument', m);

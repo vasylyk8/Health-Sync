@@ -305,7 +305,7 @@ enum Copy {
         static let disconnectMessage = "Deletes your Polar data from KROK and ends KROK’s access. Nothing changes in Polar Flow."
         static let done = "Done"
         static func workouts(_ n: Int) -> String { n == 1 ? "1 workout" : "\(n) workouts" }
-        static func updated(_ ago: String) -> String { "updated \(ago)" }
+        static func updated(_ ago: String) -> String { "Updated \(ago)" }
         static func connectMessage(_ result: String) -> String? {
             switch result {
             case "ok", "cancelled": return nil
