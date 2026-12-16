@@ -68,6 +68,7 @@ struct ConnectionsView: View {
             case .service(.intervals): IntervalsSheet().environmentObject(model)
             case .service(.polar): PolarSheet().environmentObject(model)
             case .service(.concept2): Concept2Sheet().environmentObject(model)
+            case .service(.lyfta): LyftaSheet().environmentObject(model)
             }
         }
         .task {

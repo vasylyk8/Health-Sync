@@ -52,6 +52,12 @@
 - **Risk: OAuth tokens leak.** Mitigation: `results:read` scope only, dedicated Cloud KMS key (`concept2-token`, purpose `krok-concept2`, bound to uid), decrypt-only sync identity (`krok-concept2-sync`), tokens cleared and all imported workouts purged immediately on disconnect or account deletion (fenced by atomic `connVersion` increment).
 - **Risk: double-counting with Apple Health / ErgData.** Mitigation: stored in a separate provider area (`ext.concept2.workout`), deduplicated at read time (Apple Watch > Concept2 > ErgData Apple Health copy), every value source-labelled.
 - **Retention:** kept until disconnect, deletion at Concept2 (reconciled within 3 h for recent 90 days and weekly for full 2-year history), account deletion, or 1-year inactivity auto-deletion.
+### Lyfta connection (December 2026)
+- **What:** completed strength workouts from Lyfta (dates, titles, exercises, sets, reps, weights, RIR/RPE, personal records, volume, and body weight if logged) via official OAuth 2.0 + PKCE (`training:read` only). Read-only; no password, profile, email, or free-text notes stored.
+- **Provider:** Lindberg Development AS (Norway, EEA). Lyfta's developer documentation explicitly invites AI agents with `training:read`.
+- **Risk: holding OAuth tokens.** Mitigation: Cloud KMS encryption (`lyfta-token`, purpose `krok:lyfta:token:v1`) bound to `uid`; only the dedicated `krok-lyfta-sync` service account can decrypt; never logged; revoked at Lyfta and deleted on disconnect or account deletion.
+- **Risk: duplicate workout counting.** Mitigation: stored in isolated `ext.lyfta.workout` files (never Apple Health tables); linked to overlapping Apple Watch strength workouts under `other_recordings` labelled `"Lyfta"`.
+- **Open:** owner approval of Privacy Policy and DPIA wording before turning `LYFTA_ENABLED` on.
 
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.

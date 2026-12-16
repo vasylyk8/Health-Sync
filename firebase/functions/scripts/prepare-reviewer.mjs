@@ -118,6 +118,42 @@ if (!currentC2.exists || (reseed && currentC2.get('sample') === true)) {
     });
   }
 }
+// Sample Lyfta strength workout (no tokens, never synced) so reviewers can test strength sets.
+// Scoped only to Lyfta; never replaces a real connection or wipes other providers.
+const lyftaRef = ref.collection('integrations').doc('lyfta');
+const currentLyfta = await lyftaRef.get();
+if (!currentLyfta.exists || (reseed && currentLyfta.get('sample') === true)) {
+  const now = Date.now();
+  const prevVersion = Number(currentLyfta.get('connVersion') ?? 0);
+  const connVersion = prevVersion + 1;
+  const gen = Number((await ref.get()).get('generation') ?? 1);
+  const startMs = Date.parse('2024-03-05T17:00:00Z');
+  const endMs = startMs + 50 * 60_000;
+  await lyftaRef.set({
+    provider: 'lyfta', connVersion, tokens: null, scope: ['training:read'], status: 'ok', errorCode: null,
+    connectedAt: now, lastSyncAt: now, lastAttemptAt: now, lastFullReconcileAt: now, initialDone: true,
+    notBefore: 0, failures: 0, leaseUntil: 0, workouts: 1, knownIds: { 'sample-strength-1': startMs }, sample: true,
+  });
+  if (existsSync(new URL('../lib/sources/store.js', import.meta.url))) {
+    const { FirestoreMeta, GcsBlobs } = await import('../lib/store/firestore.js');
+    const { putRecords, purgeProvider } = await import('../lib/sources/store.js');
+    const sourceDeps = { meta: new FirestoreMeta(db), data: new GcsBlobs(getStorage().bucket(`${project}-data`)), now: () => now };
+    if (prevVersion > 0) await purgeProvider(sourceDeps, uid, 'lyfta', prevVersion);
+    await putRecords(sourceDeps, {
+      uid, provider: 'lyfta', label: 'Lyfta', connVersion, generation: gen,
+      window: { start: Date.parse('2024-01-01T00:00:00Z'), end: now },
+      workouts: [{
+        providerId: 'sample-strength-1', s: startMs, e: endMs, actName: 'Traditional Strength Training', sport: 'Upper Strength', dur: 3000,
+        sets: [
+          { exercise: 'Bench Press', exercise_type: 'weight_reps', set_type: 'warmup', weight_kg: 60, reps: 8 },
+          { exercise: 'Bench Press', exercise_type: 'weight_reps', set_type: 'normal', weight_kg: 80, reps: 5, rir: 2 },
+          { exercise: 'Bench Press', exercise_type: 'weight_reps', set_type: 'normal', weight_kg: 85, reps: 5, rir: 1, pr_type: '1RM', pr_value: 99 },
+        ],
+        metrics: { total_volume_kg: 1305, exercise_count: 1, set_count: 3 },
+      }],
+    });
+  }
+}
 const bucket = getStorage().bucket(`${project}-incoming`);
 for (const lines of fixtures) {
   const gz = gzipSync(lines.map((line) => JSON.stringify(line)).join('\n'));
