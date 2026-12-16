@@ -6,8 +6,8 @@
  * - Google's HRV is RMSSD: always `hrvRmssd`, never `hrv` (Apple Health's `hrv` is SDNN).
  * - Exercise calories: Google does not say whether they are active or total, so they are kept as
  *   `metrics.calories_kcal` and never put into `en` (Apple's active energy).
- * - A night's sleep belongs to the local date it ends; when several sessions end on one morning the main sleep
- *   (`metadata.mainSleep`) wins, else the longest. Naps are not added to it.
+ * - A night's sleep belongs to the local date it ends: the main sleep (`metadata.mainSleep`), else the longest session
+ *   of at least 3 hours. Naps are never added to it or used in its place.
  * - Body weight: the latest reading of each local day.
  */
 import { createHash } from 'node:crypto';
@@ -104,6 +104,9 @@ export function mapExercise(p: GhDataPoint): SourceWorkout | null {
   };
 }
 
+/** Shortest session that can stand for a night when Google doesn't mark a main sleep. */
+const MIN_NIGHT_MIN = 180;
+
 interface Night { day: string; main: boolean; minutes: number; m: Metrics }
 
 function mapSleep(p: GhDataPoint): Night | null {
@@ -159,7 +162,7 @@ export function buildDays(input: GhDailyInput): SourceDay[] {
     return m;
   };
 
-  for (const s of input.steps) day(s.day).steps = Math.round(s.steps);
+  for (const s of input.steps) if (s.steps > 0) day(s.day).steps = Math.round(s.steps);
 
   for (const p of input.restingHr) {
     const r = dailyValue(p, 'dailyRestingHeartRate', 'beatsPerMinute');
@@ -197,7 +200,8 @@ export function buildDays(input: GhDailyInput): SourceDay[] {
   const nights = new Map<string, Night>();
   for (const p of input.sleep) {
     const n = mapSleep(p);
-    if (!n) continue;
+    // A night is the main sleep; without that flag only a session of 3 hours or more counts (never a nap).
+    if (!n || (!n.main && n.minutes < MIN_NIGHT_MIN)) continue;
     const prev = nights.get(n.day);
     const better = !prev || (n.main && !prev.main) || (n.main === prev.main && n.minutes > prev.minutes);
     if (better) nights.set(n.day, n);

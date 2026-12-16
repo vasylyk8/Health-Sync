@@ -350,3 +350,65 @@ describe('google health sync', () => {
     expect(daily.other_sources ?? []).toHaveLength(0);
   });
 });
+
+describe('google health review fixes', () => {
+  async function setup(scope: string[], expiresIn: number) {
+    const now = Date.parse('2026-12-15T12:00:00Z');
+    const env = makeEnv(now);
+    const store = new MemoryGoogleHealthStore();
+    store.generations.set(env.uid, 1);
+    store.onConnVersion = (uid, v) => { env.meta.connections.set(`${uid}/googlehealth`, v); };
+    const crypter = new FakeCrypter();
+    await store.connect(env.uid, { tokens: await crypter.encrypt(env.uid, JSON.stringify({ accessToken: 'at', refreshToken: 'rt', expiresAt: now + expiresIn })), scope }, now);
+    return { now, env, store, crypter, sources: { meta: env.meta, data: env.data, now: () => env.now } };
+  }
+
+  it('a missing client secret or a refused KROK client is retried later, never "connect again"', async () => {
+    const { env, store, crypter, sources } = await setup([SCOPES.sleep], 60_000);
+    const client = new GoogleHealthClient(async () => jsonRes({ error: 'invalid_client' }, 401));
+    expect(await syncGoogleHealthUser({ store, sources, crypter, client, config: { ...cfg, clientSecret: '' }, now: () => env.now }, env.uid)).toBe('error');
+    expect(store.conns.get(env.uid)!.status).toBe('error');
+    store.conns.get(env.uid)!.notBefore = 0;
+    expect(await syncGoogleHealthUser({ store, sources, crypter, client, config: cfg, now: () => env.now }, env.uid)).toBe('error');
+    expect(store.conns.get(env.uid)).toMatchObject({ status: 'error', errorCode: 'server' });
+  });
+
+  it('a project-side 403 is KROK\'s problem; a refused permission parks the connection until reconnect', async () => {
+    const { env, store, crypter, sources } = await setup([SCOPES.sleep], 3_600_000);
+    let body: unknown = { error: { status: 'PERMISSION_DENIED', details: [{ reason: 'SERVICE_DISABLED' }] } };
+    const client = new GoogleHealthClient(async () => jsonRes(body, 403));
+    expect(await syncGoogleHealthUser({ store, sources, crypter, client, config: cfg, now: () => env.now }, env.uid)).toBe('error');
+    expect(store.conns.get(env.uid)!.errorCode).toBe('server');
+    store.conns.get(env.uid)!.notBefore = 0;
+    body = { error: { status: 'PERMISSION_DENIED', details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] } };
+    expect(await syncGoogleHealthUser({ store, sources, crypter, client, config: cfg, now: () => env.now }, env.uid)).toBe('needs_reconnect');
+    expect(store.conns.get(env.uid)!.notBefore).toBe(Number.MAX_SAFE_INTEGER);
+    expect(await store.dueConnections(env.now, 10)).toEqual([]);
+  });
+
+  it('lists a two-year history in 90-day windows so busy accounts never hit the page limit', async () => {
+    const { env, store, crypter, sources } = await setup([SCOPES.activity], 3_600_000);
+    const windows: string[] = [];
+    const client = new GoogleHealthClient(async (u) => {
+      const url = new URL(String(u));
+      if (url.pathname.endsWith(':dailyRollUp')) return jsonRes({ rollupDataPoints: [] });
+      windows.push(url.searchParams.get('filter')!);
+      // 50 pages of 25 per window: more than one undivided listing of 60 pages could hold over two years.
+      const page = Number(url.searchParams.get('pageToken') ?? 0);
+      return jsonRes({ dataPoints: [], nextPageToken: page < 49 ? String(page + 1) : '' });
+    });
+    expect(await syncGoogleHealthUser({ store, sources, crypter, client, config: cfg, now: () => env.now }, env.uid)).toBe('ok');
+    const distinct = new Set(windows);
+    expect(distinct.size).toBe(9);
+    expect([...distinct][0]).toBe('exercise.interval.civil_start_time >= "2024-12-15" AND exercise.interval.civil_start_time < "2025-03-15"');
+  });
+
+  it('never stores a nap as the night, and days without steps get no 0', () => {
+    const napOnly = buildDays({ sleep: [{ ...NAP, sleep: { ...(NAP.sleep as object), metadata: {} } }], restingHr: [], hrv: [], spo2: [], weight: [], steps: [] });
+    expect(napOnly).toEqual([]);
+    const longNoFlag: GhDataPoint = { name: 's3', sleep: { interval: { startTime: '2026-12-13T23:00:00Z', endTime: '2026-12-14T06:00:00Z' }, summary: { minutesAsleep: '400' } } };
+    expect(buildDays({ sleep: [longNoFlag, NAP], restingHr: [], hrv: [], spo2: [], weight: [], steps: [] })[0]!.m.sleepAsleepMin).toBe(400);
+    expect(buildDays({ sleep: [], restingHr: [], hrv: [], spo2: [], weight: [], steps: [{ day: '2026-12-14', steps: 0 }] })).toEqual([]);
+  });
+});
+

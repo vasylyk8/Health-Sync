@@ -13,9 +13,10 @@ Official Google Health API v4 (`https://developers.google.com/health`, read 16 D
 - **Tokens:** encrypted with a dedicated Cloud KMS key (`googlehealth-token`, purpose `krok:googlehealth:token:v1`, bound to the uid). The runtime account can only encrypt; only `krok-googlehealth-sync` (the `googleHealthSyncTask` function) can decrypt.
 - **Sync: polling every 3 hours.** Google's notifications are best-effort and need a signed subscriber endpoint, so KROK polls (simplest approach that is complete). First sync and a weekly full listing cover the last 2 years; routine syncs cover 14 days of daily values and 30 days of exercise.
   - `exercise` (pageSize 25), `sleep` (pageSize 25), `daily-resting-heart-rate`, `daily-heart-rate-variability`, `daily-oxygen-saturation`, `weight` (pageSize 100), each with an AIP-160 date filter; daily steps from `steps/dataPoints:dailyRollUp` (1-day windows, 90 days per call).
-  - A listing that does not finish within 60 pages fails the sync and writes nothing (no partial days).
+  - Each type is listed in 90-day windows (a busy Fitbit history has many short auto-detected walks); a window that does not finish within 60 pages fails the sync and writes nothing (no partial days).
+  - Daily steps: a day with no steps gets no value (never an invented 0, e.g. before the user owned the device).
 - **Edits and deletions:** every local date in the listed window is rewritten as one complete row; dates KROK stored before that Google no longer has are removed. Exercise IDs missing from a complete listing of the window are removed (never older ones).
-- **Revoked access:** 400/401/403 on refresh or data calls → status `needs_reconnect`, the app shows "Connect again". Testing-mode refresh tokens expire after 7 days at Google; that shows the same way until Google verifies the app.
+- **Revoked access:** a refused refresh token, 401, or a refused permission (403) → status `needs_reconnect`, parked until the user connects again; the app shows "Connect again". KROK-side problems (missing client secret, `invalid_client`, API disabled, quota) are retried with backoff and alert the owner, never pushed onto the user. Testing-mode refresh tokens expire after 7 days at Google; that shows the same way until Google verifies the app.
 - **Disconnect / account deletion:** connVersion bump (fences any running sync), purge of `ext.googlehealth.*`, then the revoke at Google (`oauth2.googleapis.com/revoke`) from the sync identity, retried by the task queue.
 
 ## Data correctness
@@ -35,7 +36,7 @@ Stored in the §2a provider area only: `ext.googlehealth.daily` and `ext.googleh
 | `dailyHeartRateVariability.averageHeartRateVariabilityMilliseconds` | `hrvRmssd` | RMSSD, never `hrv` (Apple's `hrv` is SDNN) |
 | `dailyOxygenSaturation.averagePercentage` / lower / upper | `spo2Avg` / `googlehealth_spo2_low_pct` / `googlehealth_spo2_high_pct` | % |
 | `weight.weightGrams` | `bodyMassKg` | ÷ 1000; latest reading of the local day |
-| `sleep` (main sleep, else longest, by the local date it ends) | `sleepAsleepMin`, `sleepAwakeMin`, `sleepInBedMin`, `sleepCoreMin` (LIGHT), `sleepDeepMin`, `sleepRemMin` | naps are never added to the night |
+| `sleep` (main sleep, else the longest session of 3 h or more, by the local date it ends) | `sleepAsleepMin`, `sleepAwakeMin`, `sleepInBedMin`, `sleepCoreMin` (LIGHT), `sleepDeepMin`, `sleepRemMin` | naps are never added to the night |
 
 Duplicates: the Google Health / Fitbit iPhone app can also write to Apple Health. Daily rows are only ever returned under `other_sources` (never merged into Apple Health days); workouts go through the §2a duplicate rule (Apple Watch first, then the direct provider, then a provider's Apple Health copy). Every value keeps the "Google Health" source label.
 
@@ -45,6 +46,11 @@ Not verified yet (no Google Health account or OAuth client in this session): exa
 Connections → Google Health → one sheet (same pattern as Withings/Lyfta): three short points, **Connect Google Health** → Google's consent page → back in KROK, connected with "N days, N workouts · updated …". Errors in plain words: declined, nothing allowed, no Google Health account linked, timed out. Row line (true for KROK): "Brings in Fitbit sleep, HRV & workouts"; limitation "Needs the Google Health or Fitbit app set up". No logo is bundled yet (the row shows a "G" letter tile): adding Google's mark needs a check of Google's brand rules (noted for the owner).
 
 Small choices made overnight (simplest safe option, KROK's existing patterns): no separate disclosure screen before Google's consent; the sheet's points serve as the in-app disclosure (Google's verification may ask for a fuller one; listed in the launch checklist). Polling instead of notifications. 2-year history like Withings.
+
+## Rollout notes
+- Like every connector: turning `GOOGLE_HEALTH_ENABLED` off hides the row from people not yet connected; existing test connections keep syncing until disconnected. Before verification, only the owner's own account goes in `GOOGLE_HEALTH_TESTERS`.
+- The directory reviewer account is never offered Google Health, so no sample data was added for it (it can be added if a directory review needs to see the row).
+- Provider-only metrics (`googlehealth_spo2_low_pct`, `googlehealth_spo2_high_pct`) are not in `shared/coverage.json`, the same as Withings' `withings_*` metrics: they appear only under `other_sources`.
 
 ## User value and growth impact
 Fitbit and Pixel Watch are the largest wearables outside Apple and Garmin; their sleep, HRV and resting heart rate are what users ask the AI about most. Low conversion risk: one tap plus Google's own consent.

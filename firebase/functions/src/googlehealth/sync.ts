@@ -28,6 +28,7 @@ export const GH_SYNC = {
   fullEveryMs: 7 * 86_400_000,
   routineEveryMs: 3 * 3_600_000 - 10 * 60_000,
   maxPages: 60,
+  windowDays: 90,
   leaseMs: 9 * 60_000,
   refreshBufferMs: 5 * 60_000,
 } as const;
@@ -73,6 +74,8 @@ function capKnown(map: Record<string, number>): Record<string, number> {
 async function accessToken(deps: GhSyncDeps, guard: GoogleHealthSyncGuard, conn: GoogleHealthConnection, now: number): Promise<string | null> {
   const t = parseTokens(await deps.crypter.decrypt(guard.uid, conn.tokens!));
   if (t.expiresAt > now + GH_SYNC.refreshBufferMs) return t.accessToken;
+  // A missing client secret (Secret Manager hiccup, not set up) is KROK's problem: retry later, never "reconnect".
+  if (!deps.config.clientId || !deps.config.clientSecret) throw new GoogleHealthError('server', 'Google Health client is not configured.', 'client_secret');
   if (!t.refreshToken) throw new GoogleHealthError('auth', 'No refresh token.', 'no_refresh_token');
   const g = await deps.client.refreshToken({ clientId: deps.config.clientId, clientSecret: deps.config.clientSecret, refreshToken: t.refreshToken });
   const next: StoredTokens = { accessToken: g.accessToken, refreshToken: g.refreshToken ?? t.refreshToken, expiresAt: now + g.expiresIn * 1000 };
@@ -91,6 +94,21 @@ async function listAll(client: GoogleHealthClient, token: string, type: string, 
     pageToken = res.nextPageToken;
   }
   throw new GoogleHealthError('changed', 'Google Health listing did not finish.', `${type}: truncated`);
+}
+
+/**
+ * One data type over [fromYmd, toYmd), listed in windows of `GH_SYNC.windowDays` so a busy two-year history (Fitbit
+ * records many short walks) never runs into the page limit. `field` is the filter path, e.g. `exercise.interval.civil_start_time`.
+ */
+async function listRange(client: GoogleHealthClient, token: string, type: string, field: string, fromYmd: string, toYmd: string, pageSize: number): Promise<GhDataPoint[]> {
+  const out: GhDataPoint[] = [];
+  const end = Date.parse(`${toYmd}T00:00:00Z`);
+  for (let s = Date.parse(`${fromYmd}T00:00:00Z`); s < end; s += GH_SYNC.windowDays * DAY) {
+    const a = ymd(s);
+    const b = ymd(Math.min(s + GH_SYNC.windowDays * DAY, end));
+    out.push(...await listAll(client, token, type, `${field} >= "${a}" AND ${field} < "${b}"`, pageSize));
+  }
+  return out;
 }
 
 /** Daily steps in 90-day chunks over [startYmd, endYmd). */
@@ -122,21 +140,21 @@ export async function syncGoogleHealthUser(deps: GhSyncDeps, uid: string): Promi
     // Exercise (activity scope).
     let exercises: GhDataPoint[] | null = null;
     if (has(SCOPES.activity)) {
-      exercises = await listAll(deps.client, token, 'exercise', `exercise.interval.civil_start_time >= "${wFrom}" AND exercise.interval.civil_start_time < "${to}"`, 25);
+      exercises = await listRange(deps.client, token, 'exercise', 'exercise.interval.civil_start_time', wFrom, to, 25);
     }
 
     // Daily values: every listing must finish, so each written day is complete.
     const steps = has(SCOPES.activity) ? await stepsRange(deps.client, token, Date.parse(`${dFrom}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`)) : [];
     const sleep = has(SCOPES.sleep)
-      ? await listAll(deps.client, token, 'sleep', `sleep.interval.civil_end_time >= "${dFrom}" AND sleep.interval.civil_end_time < "${to}"`, 25)
+      ? await listRange(deps.client, token, 'sleep', 'sleep.interval.civil_end_time', dFrom, to, 25)
       : [];
-    const daily = (type: string, field: string) => listAll(deps.client, token, type, `${field}.date >= "${dFrom}" AND ${field}.date < "${to}"`, 100);
+    const daily = (type: string, field: string) => listRange(deps.client, token, type, `${field}.date`, dFrom, to, 100);
     const metrics = has(SCOPES.metrics);
     const restingHr = metrics ? await daily('daily-resting-heart-rate', 'daily_resting_heart_rate') : [];
     const hrv = metrics ? await daily('daily-heart-rate-variability', 'daily_heart_rate_variability') : [];
     const spo2 = metrics ? await daily('daily-oxygen-saturation', 'daily_oxygen_saturation') : [];
     const weight = metrics
-      ? await listAll(deps.client, token, 'weight', `weight.sample_time.civil_time >= "${dFrom}" AND weight.sample_time.civil_time < "${to}"`, 100)
+      ? await listRange(deps.client, token, 'weight', 'weight.sample_time.civil_time', dFrom, to, 100)
       : [];
 
     const days = buildDays({ sleep, restingHr, hrv, spo2, weight, steps }).filter((d) => d.day >= dFrom && d.day < to);
@@ -201,7 +219,8 @@ export async function syncGoogleHealthUser(deps: GhSyncDeps, uid: string): Promi
     const code: GoogleHealthSyncError = err instanceof GoogleHealthError ? err.code : (err as { name?: string }).name === 'CryptoError' ? 'crypto' : 'internal';
     if (code === 'auth' || code === 'not_linked') {
       log.info('googlehealth needs reconnect', { uid, code });
-      await deps.store.update(guard, { status: 'needs_reconnect', errorCode: code, leaseUntil: 0, lastAttemptAt: now }).catch(() => false);
+      // Parked until the user connects again (connect() resets notBefore), so it never crowds the schedule.
+      await deps.store.update(guard, { status: 'needs_reconnect', errorCode: code, leaseUntil: 0, lastAttemptAt: now, notBefore: Number.MAX_SAFE_INTEGER }).catch(() => false);
       return 'needs_reconnect';
     }
     const failures = conn.failures + 1;

@@ -118,6 +118,8 @@ export class GoogleHealthClient {
     if (!body) throw new GoogleHealthError('changed', 'Google answered in an unexpected way.', `HTTP ${res.status} non_json`);
     if (!res.ok) {
       const err = typeof body.error === 'string' ? body.error : '';
+      // KROK's own client being refused (bad or missing secret) is KROK's problem, never the user's.
+      if (err === 'invalid_client' || err === 'unauthorized_client') throw new GoogleHealthError('server', 'Google refused KROK\'s client.', err);
       if (res.status === 400 || res.status === 401 || res.status === 403) {
         throw new GoogleHealthError('auth', 'Google did not accept KROK\'s access.', /^[a-z_]{1,40}$/.test(err) ? err : `HTTP ${res.status}`);
       }
@@ -181,7 +183,12 @@ export class GoogleHealthClient {
     if (!res.ok) {
       const reason = JSON.stringify(body?.error ?? '');
       if (/ACCOUNT_NOT_LINKED/.test(reason)) throw new GoogleHealthError('not_linked', 'No Google Health account is linked.', 'ACCOUNT_NOT_LINKED');
-      if (res.status === 403) throw new GoogleHealthError('auth', 'Google refused this request.', 'HTTP 403');
+      if (res.status === 403) {
+        // Only a refused or missing permission is the user's to fix; project-side problems (API off, quota) are KROK's.
+        if (/RATE_LIMIT|QUOTA|RESOURCE_EXHAUSTED/.test(reason)) throw new GoogleHealthError('rate_limited', 'Google asked KROK to slow down.', 'HTTP 403 quota');
+        if (/SERVICE_DISABLED|API_DISABLED|BILLING|CONSUMER_INVALID|PROJECT/.test(reason)) throw new GoogleHealthError('server', 'Google Health is not available for KROK.', 'HTTP 403 project');
+        throw new GoogleHealthError('auth', 'Google refused this request.', 'HTTP 403');
+      }
       throw new GoogleHealthError('changed', 'Google Health answered in an unexpected way.', `HTTP ${res.status}`);
     }
     if (!body) throw new GoogleHealthError('changed', 'Google Health answered in an unexpected way.', 'non_json');
@@ -217,7 +224,8 @@ export class GoogleHealthClient {
       for (const r of raw as Record<string, unknown>[]) {
         const day = civilDay(r?.civilStartTime);
         const steps = Number((r?.steps as { countSum?: unknown } | undefined)?.countSum);
-        if (day && Number.isFinite(steps) && steps >= 0) out.push({ day, steps });
+        // A window with no steps is not a measured 0 (no device worn, or before the user had one): skip it.
+        if (day && Number.isFinite(steps) && steps > 0) out.push({ day, steps });
       }
       pageToken = typeof body.nextPageToken === 'string' && body.nextPageToken ? body.nextPageToken : undefined;
       if (!pageToken) break;
