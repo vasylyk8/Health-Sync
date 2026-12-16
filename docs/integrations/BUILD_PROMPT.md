@@ -86,6 +86,7 @@ Some sessions can't see the KROK mockups canvas, the owner's private research re
 - Can't see open pull requests: say so and ask the owner before starting (step 0).
 - **Never start a part that needs a new screen design** (a new screen, layout or flow beyond a row on the approved Connections pattern): stop and tell the owner in one line. Without the canvas you can't check it against the approved mockups.
 - Leave the PR as a draft when the code is done. **A Claude session runs the quick build** (and screenshots) before the PR is marked ready: tell the owner in one line and give the exact line to paste into a Claude chat: "Read AGENTS.md, then docs/integrations/BUILD_PROMPT.md and finish <part> (PR <number>): quick build, then mark it ready."
+- **Once checks are green, merge at once** (merge commit) unless an owner OK is still missing. Don't update from `main` while you wait: only on a real conflict (step 0 item 5). Polar sat green for 4 hours on 15 Dec 2026 while three updates from `main` each restarted the Mac checks.
 - Everything else in this file and `AGENTS.md` applies as written.
 
 ## Rules
