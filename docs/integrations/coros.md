@@ -23,7 +23,7 @@ Observed sign-in host: `open.coros.com` ("COROS Open Platform" consent, mentions
 Check COROS's developer docs for an upload API and duplicate handling.
 
 ## Access and owner tasks
-Partner approval. Ask in step 1 (a Claude session drafts the email; the owner sends it).
+Partner approval. Ask in step 1 (a build session drafts the email; the owner sends it).
 Application text and route: `APPLICATIONS.md` §16. COROS's application: form plus email to api@coros.com; COROS says the Partner API is for platforms with an established user base.
 
 ## Risks and terms

@@ -55,7 +55,7 @@ Write `docs/integrations/plans/<slug>.md` in your draft PR (opened in step 0). C
 
 Then:
 1. **Outside audit of the plan, only when it's needed** (owner, 15 Dec 2026: one outside review per item, not two). Audit the plan for the Foundation, the first item of each new kind (first OAuth pull, first web login, first push destination, and so on), and anything that changes how data is stored, matched or deduplicated. Skip it for an item that copies a pattern KROK already has; say in the PR which pattern it copies. The finished build is always audited (step 4).
-   **The auditor route** (used here and in step 4): **until Codex usage returns, don't use Codex** (owner, 16 Dec 2026). Start a separate reviewer of your own kind (Claude session: a fresh subagent; Gemini session: a separate agent) and give it only the PR, the docs it touches and the "Code Review Rules" in `AGENTS.md`, never your reasoning. Ask it for real problems only, most severe first. Post its findings as a PR comment and say which reviewer was used. Fix what holds up; list what you rejected and why in the PR. Once the owner says Codex usage is back: comment `@codex review` instead (it puts 👀 on the PR when it starts and posts within a few minutes), with this reviewer as the fallback if there's no 👀 within 5 minutes or no review 15 minutes after it.
+   **The auditor route** (used here and in step 4): **until Codex usage returns, don't use Codex** (owner, 16 Dec 2026). Start a separate reviewer of your own kind (a fresh subagent or separate agent of the same AI) and give it only the PR, the docs it touches and the "Code Review Rules" in `AGENTS.md`, never your reasoning. Ask it for real problems only, most severe first. Post its findings as a PR comment and say which reviewer was used. Fix what holds up; list what you rejected and why in the PR. Once the owner says Codex usage is back: comment `@codex review` instead (it puts 👀 on the PR when it starts and posts within a few minutes), with this reviewer as the fallback if there's no 👀 within 5 minutes or no review 15 minutes after it.
 2. **Owner summary.** Send the owner a short plain summary: what users get, what they'll see, anything only the owner can do or decide (with your recommendation). It is information: **carry on building** without waiting. Wait for their OK first only if the plan has a product or design choice (including a screen no approved mockup covers), real cost, legal or privacy text, provider terms (especially on AI use), an irreversible step, or departs from the approved build order or the scope file. Say plainly which of these you're waiting on.
 
 ## 3. Build (same PR)
@@ -80,13 +80,14 @@ When the code is done, do two things at once: start the review (same auditor rou
 - If this file, the scope file or the README turned out to be wrong, fix it in the same PR so the next chat inherits the fix.
 - Tell the owner it's out, then hand over: the next ready item and its exact line (see "Handing over to a new chat").
 
-## Sessions without Claude's tools (Gemini in Antigravity, or any chat missing one)
-Some sessions can't see the KROK mockups canvas, the owner's private research repo or open pull requests, or can't run `scripts/quick-build.sh`. If that's you:
-- Say in the PR which of these you couldn't see or run. Carry on from the scope file and the provider's official docs (they win anyway).
-- Can't see open pull requests: say so and ask the owner before starting (step 0).
-- **Never start a part that needs a new screen design** (a new screen, layout or flow beyond a row on the approved Connections pattern): stop and tell the owner in one line. Without the canvas you can't check it against the approved mockups.
-- Leave the PR as a draft when the code is done. **A Claude session runs the quick build** (and screenshots) before the PR is marked ready: tell the owner in one line and give the exact line to paste into a Claude chat: "Read AGENTS.md, then docs/integrations/BUILD_PROMPT.md and finish and ship <part> (PR <number>)." The Claude session then does the quick build, marks it ready and turns on auto-merge. Don't mark it ready, merge or update it from `main` yourself, and don't change files outside the part (e.g. regenerating `package-lock.json`).
-- Everything else in this file and `AGENTS.md` applies as written.
+## When a tool is missing (any session)
+Claude and Gemini sessions follow the same rules, from claiming the part to confirming the deploy (owner, 16 Dec 2026). If you lack a tool, say so in the PR and use the fallback, don't hand the work to another session:
+- **No mockups canvas:** for a new screen, layout or flow, send the owner a short plain-words plan with box sketches in chat (`design/mockups/README.md`), and build once they OK it.
+- **Can't run `scripts/quick-build.sh`:** say so in the PR and mark it ready anyway; the full checks catch build and test errors (one extra round of about 45 minutes if something fails).
+- **Can't see open pull requests:** say so and ask the owner before starting (step 0).
+- **Can't see the owner's private research repo:** carry on from the scope file and the provider's official docs (they win anyway).
+- **Can't turn on auto-merge or merge:** say so and tell the owner in one line; never refresh the PR from `main` while you wait.
+- Change only the files your part needs (e.g. don't regenerate `package-lock.json`).
 
 ## Rules
 - One integration per chat, in the owner's order. Stay within the item; mention unrelated problems instead of fixing them.

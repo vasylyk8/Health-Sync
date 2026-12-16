@@ -25,7 +25,7 @@ Filled in from the scope files on 15 Dec 2026; each part's plan corrects its own
 Four steps; the owner approved the order on 14 Dec 2026. Each build follows [`BUILD_PROMPT.md`](BUILD_PROMPT.md). Applications go first because approvals take weeks to months. Each integration file repeats its place in this order. When a status changes, update both the file and its row here.
 
 ### Step 1: apply for everything that needs approval (now, all at once)
-Approvals take weeks to months, so every application goes out first, in parallel, most-wanted first. A Claude session drafts each application; the owner sends it. The drafts and the owner's checklist are in [`APPLICATIONS.md`](APPLICATIONS.md).
+Approvals take weeks to months, so every application goes out first, in parallel, most-wanted first. A session drafts each application; the owner sends it. The drafts and the owner's checklist are in [`APPLICATIONS.md`](APPLICATIONS.md).
 
 | # | Integration | Action | Status |
 |---|---|---|---|
@@ -48,7 +48,7 @@ Approvals take weeks to months, so every application goes out first, in parallel
 | 17 | [ROUVY](rouvy.md) | wait for ROUVY's answer | Applied |
 | 18 | [COROS](coros.md) | ask for Open Platform access (workout upload) | Applied |
 | 19 | [Komoot](komoot.md) | none (Komoot declined) | Declined by Komoot |
-| 20 | Step-4 workout destinations | ask each for upload API access (a Claude session finds the contact and drafts one email per service) | Not started |
+| 20 | Step-4 workout destinations | ask each for upload API access (a session finds the contact and drafts one email per service) | Not started |
 
 Every application states KROK's AI use plainly: several providers' terms restrict it, and a yes in writing is worth more than a fast approval.
 
