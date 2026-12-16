@@ -66,6 +66,14 @@ final class FeedbackTests: XCTestCase {
         XCTAssertFalse(model.showTopUserAsk)
     }
 
+    func testMessageUsSendsTheEmailWithTheMessage() async {
+        let backend = FakeBackend()
+        let model = makeModel(backend)
+        let id = await model.sendFeedback(kind: "message", text: "Hello", replyEmail: "a@b.co")
+        XCTAssertNotNil(id)
+        XCTAssertEqual(backend.feedback.first?.replyEmail, "a@b.co")
+    }
+
     func testAFailedSendIsReported() async {
         let backend = FakeBackend()
         backend.feedbackFails = true
