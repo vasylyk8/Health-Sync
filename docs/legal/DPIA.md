@@ -109,6 +109,12 @@
 - **Risk: duplicate uploads.** Mitigation: atomic delivery claim per workout, Ride with GPS server-side duplicate error handling, and `delivery_unknown` is never automatically re-sent.
 - **Open:** owner approval of Privacy Policy and DPIA wording and Ride with GPS OAuth app registration before turning `RWGPS_ENABLED` on.
 
+### Nolio push connection (draft — awaiting owner approval before launch)
+- **What:** Send-only OAuth 2.0 + PKCE (API v2, `real:read real:write`) FIT upload of completed Apple Health workouts to the user's Nolio account (France, EU/EEA — no non-EU transfer). `real:read` is used strictly in-memory right before upload to detect overlapping sessions/competitions and prevent duplicates; KROK never stores Nolio data or shares it with AI assistants.
+- **Risk: holding OAuth tokens with single-use rotated refresh tokens.** Mitigation: dedicated Cloud KMS key (`nolio-token`, purpose `krok-nolio`, bound to `uid`), decrypt-only service account (`krok-nolio-push`), transaction refresh lock (`refreshLeaseUntil`) serializing refreshes per user, revoked via `POST /api/deauthorize/` on disconnect or account deletion.
+- **Risk: duplicate uploads.** Mitigation: atomic delivery claim per workout, pre-upload overlap check against `/api/v2/real/trainings/` and `/api/v2/real/competitions/`, and `delivery_unknown` is never automatically re-sent.
+- **Open:** owner approval of Privacy Policy and DPIA wording, Nolio Partner App / Connector exception (§3.3), and branding review before turning `NOLIO_ENABLED` on.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

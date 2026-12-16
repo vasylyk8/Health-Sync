@@ -512,4 +512,25 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-rwgps-connected")
         app.terminate()
     }
+
+    /// Nolio push sheet: setup and connected states.
+    func testNolioSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-nolio"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.nolio"]
+        if !row.exists { app.swipeUp() }
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["nolioConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-nolio-setup")
+        app.buttons["nolioConnect"].tap()
+        XCTAssertTrue(app.buttons["nolioDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-nolio-connected")
+        app.terminate()
+    }
 }

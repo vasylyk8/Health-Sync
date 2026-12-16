@@ -108,7 +108,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 14 | [Cycling Analytics](cycling-analytics.md) | Out | Applied | Connections screen | send queue |  |
 | 15 | [Selfloops](selfloops.md) | Out | Applied | Connections screen | send queue |  |
 | 16 | [2PEAK](2peak.md) | Out | Applied | Connections screen | send queue |  |
-| 17 | [Nolio](nolio.md) | Out | Redirected: apply through Nolio's app partner program | Connections screen | send queue | needs a Nolio account (owner) |
+| 17 | [Nolio](nolio.md) | Out | Built behind `NOLIO_ENABLED=false` (PR #275, 16 Dec 2026); [plan](plans/nolio.md) | Connections screen | — | Official API v2 OAuth+PKCE (`real:read real:write`), serialized refresh, overlap dedupe & JSON FIT import; awaiting Partner App keys, legal review & real-account check |
 | 18 | [Tredict](tredict.md) | Out | Applied | Connections screen | send queue |  |
 | 19 | [Map My Tracks](map-my-tracks.md) | Out | Not started | Connections screen | send queue |  |
 | 20 | [MapMyFitness](mapmyfitness.md) | Out | Not started | Connections screen | send queue |  |

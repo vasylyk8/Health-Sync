@@ -182,6 +182,10 @@ struct PushDestination: Sendable {
     static func rideWithGPS(_ backend: Backend) -> PushDestination {
         PushDestination(key: "ride_with_gps", asksNewTypes: false) { try await backend.rwgpsUpload(workoutId: $0, connVersion: $1, startHint: $2, fitGzip: $3, manual: $4, again: $5) }
     }
+
+    static func nolio(_ backend: Backend) -> PushDestination {
+        PushDestination(key: "nolio", asksNewTypes: false) { try await backend.nolioUpload(workoutId: $0, connVersion: $1, startHint: $2, fitGzip: $3, manual: $4, again: $5) }
+    }
 }
 
 /// Persisted state of the push. Kept on the phone only, excluded from backups.

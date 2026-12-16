@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, xert: xert, rwgps: rwgps, topUserAsk: topUserAsk, connections: connections, export: export)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, xert: xert, rwgps: rwgps, nolio: nolio, topUserAsk: topUserAsk, connections: connections, export: export)
         }
     }
 
@@ -286,6 +286,26 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { rwgps?.send = settings }
     }
     func rwgpsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        .sent("processed")
+    }
+
+    /// Nolio (UI tests: `-nolio` offers it, `-nolioConnected` starts connected). Signing in succeeds at once.
+    var nolio: NolioStatus?
+    static let nolioConnected = NolioStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                            connectedAt: Date().timeIntervalSince1970 * 1000, connVersion: 1,
+                                            send: .defaults, recent: [], recentDays: 365, recentMax: 200)
+    func nolioConnectStart() async throws -> NolioConnectStart {
+        lock.withLock { nolio = Self.nolioConnected }
+        return NolioConnectStart(url: URL(string: "krok-connect://nolio?status=ok")!, attempt: String(repeating: "f", count: 32))
+    }
+    func nolioConnectResult(attempt: String) async throws -> NolioConnectResult {
+        NolioConnectResult(outcome: "ok")
+    }
+    func disconnectNolio() async throws { lock.withLock { nolio = .notConnected } }
+    func setNolioSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        lock.withLock { nolio?.send = settings }
+    }
+    func nolioUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
         .sent("processed")
     }
 
