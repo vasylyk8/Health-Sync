@@ -786,7 +786,7 @@ final class AppModel: ObservableObject {
         await applyXhaleStatus()
         noteConnections(seed: true)
         // The workout reminder runs in background wake-ups without the model: it reads which assistant to name from here.
-        let names = providers.filter { s.setUp[$0.id] == true }.map(\.name)
+        let names = AIProvider.known.filter { s.setUp[$0.id] == true }.map(\.name)
         defaults.set(names.count == 1 ? names[0] : (names.isEmpty ? nil : "your AI"), forKey: WorkoutReminder.assistantKey)
         // After a reinstall the phone has no choice yet: adopt what the server already holds.
         if !consent.hasChoice, let remote = s.categories {
@@ -1043,7 +1043,7 @@ final class AppModel: ObservableObject {
             guard let snap = service.sheet.flatMap(snapshot) else { continue }
             if snap.connected && !intervalsHalfMissing(service.id) { on.insert(service.id) } else { off.insert(service.id) }
         }
-        for p in providers {
+        for p in AIProvider.known {
             if isSetUp(p) { on.insert(p.id) } else if status.registered { off.insert(p.id) }
         }
         guard let stored = defaults.stringArray(forKey: Self.seenConnectedKey) else {
@@ -1064,7 +1064,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Assistants set up for this account, in the app's usual order.
-    var assistantsSetUp: [AIProvider] { providers.filter(isSetUp) }
+    var assistantsSetUp: [AIProvider] { AIProvider.known.filter(isSetUp) }
 
     // MARK: Try asking (shared/try-asking.json)
 

@@ -84,7 +84,7 @@ export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
 export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
 export const NOTIFICATION_TYPES = ['sync', 'workout', 'news', 'strava'] as const;
 export const EXIT_REASONS = ['not_useful', 'privacy', 'too_hard', 'sync_problems', 'switching_app', 'other', 'skipped'] as const;
-const ASSISTANTS = ['claude', 'chatgpt', 'gemini'] as const;
+const ASSISTANTS = ['claude', 'chatgpt', 'gemini', 'antigravity'] as const;
 const perAssistant = (prefix: string) => ASSISTANTS.map((a) => `${prefix}_${a}`);
 /**
  * Buttons and switches the app reports with action_tapped. Fixed names only (which control), so nothing typed and no

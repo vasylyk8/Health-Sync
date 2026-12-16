@@ -25,8 +25,8 @@ struct ConnectionsView: View {
         ServiceCatalog.ordered(ServiceCatalog.all.filter { $0.section == section }, state: model.connectionState)
     }
 
-    /// Assistants set up first, then the rest, in the app's usual order.
-    private var assistants: [AIProvider] { model.providers.filter(model.isSetUp) + model.providers.filter { !model.isSetUp($0) } }
+    /// Assistants set up first (including connected-only ones), then the rest, in the app's usual order.
+    private var assistants: [AIProvider] { AIProvider.known.filter(model.isSetUp) + model.providers.filter { !model.isSetUp($0) } }
 
     var body: some View {
         NavigationStack {
@@ -303,7 +303,10 @@ struct ServiceTile: View {
 }
 
 extension AIProvider {
-    var tile: ConnectionRow.Tile { .logo("Logo-\(id)") }
+    var tile: ConnectionRow.Tile {
+        let asset = "Logo-\(id)"
+        return UIImage(named: asset) == nil ? .letter(name) : .logo(asset)
+    }
 }
 
 extension Service {
@@ -359,6 +362,7 @@ extension AIProvider {
         switch id {
         case "claude": return URL(string: "https://claude.ai/new")!
         case "chatgpt": return URL(string: "https://chatgpt.com/")!
+        case "antigravity": return URL(string: "https://antigravity.google/")!
         default: return URL(string: "https://gemini.google.com/app")!
         }
     }

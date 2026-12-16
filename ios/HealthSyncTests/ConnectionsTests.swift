@@ -54,9 +54,18 @@ final class ConnectionsTests: XCTestCase {
     private let logoAwaitingBrandCheck: Set<String> = ["garmin", "google_health", "airthings"]
 
     func testLogos() {
+        XCTAssertFalse(AIProvider.all.map(\.id).contains("antigravity"))
+        XCTAssertTrue(AIProvider.known.map(\.id).contains("antigravity"))
         for p in AIProvider.all {
             guard case .logo(let asset) = p.tile else { return XCTFail("\(p.id) has no logo tile") }
             XCTAssertNotNil(UIImage(named: asset), asset)
+        }
+        for p in AIProvider.connectedOnly {
+            switch p.tile {
+            case .letter: break
+            case .logo(let asset): XCTAssertNotNil(UIImage(named: asset), asset)
+            case .health: XCTFail("\(p.id)")
+            }
         }
         for s in ServiceCatalog.all {
             switch s.tile {

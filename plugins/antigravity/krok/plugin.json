@@ -1,0 +1,32 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "krok",
+  "displayName": "KROK",
+  "version": "1.0.0",
+  "description": "Query your synced Apple Health workouts, splits, heart-rate drift, sleep, recovery, and training load from KROK (EU-hosted, read-only).",
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "What were my kilometre splits and heart-rate drift in my latest run?",
+    "Compare my sleep, HRV, and resting heart rate this week against my baseline",
+    "Summarize my training load and workouts from the last 14 days"
+  ],
+  "author": {
+    "name": "2ndOp Inc",
+    "url": "https://krok-1d60a.web.app"
+  },
+  "homepage": "https://krok-1d60a.web.app/setup",
+  "repository": "https://github.com/vasylyk8/Health-Sync",
+  "license": "Proprietary",
+  "keywords": [
+    "apple-health",
+    "fitness",
+    "running",
+    "workouts",
+    "training",
+    "sleep",
+    "recovery",
+    "hrv",
+    "health",
+    "krok"
+  ]
+}

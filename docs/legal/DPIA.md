@@ -128,6 +128,11 @@
 - **Risk: duplicate uploads.** Mitigation: atomic delivery claim per workout, Train xHale server-side identical-file duplicate detection (`HTTP 200`), and `delivery_unknown` is never automatically re-sent.
 - **Open:** owner approval of Privacy Policy and DPIA wording, Train xHale OAuth client credentials (`support@trainxhale.com`), and branding review before turning `XHALE_ENABLED` on.
 
+### Google Antigravity connection (draft — awaiting owner approval before launch)
+- **What:** Read-only MCP access over OAuth 2.0 + PKCE (S256) and RFC 7591 Dynamic Client Registration for users who install KROK's Antigravity plugin (`plugins/antigravity/krok/`) and approve access on KROK's consent page (`https://krok-1d60a.firebaseapp.com/connect`).
+- **Roles and callbacks:** Google LLC runs Google Antigravity under the user's own Google agreement (separate from Google Cloud's processor agreement for KROK's EU storage). Redirect URIs are strictly allowlisted to Google's two official Antigravity callbacks: `https://antigravity.google/oauth-callback` (local surfaces, public PKCE only) and `https://antigravity.google.com/oauth/callback` (Remote Agents, public or confidential PKCE).
+- **Mitigations & control:** Consent is gated behind `ANTIGRAVITY_ENABLED=false` (open only to listed testers and reviewer accounts until legal text is approved and the owner switches it on). Connected Antigravity sessions appear in the iPhone app's **Connections → AI assistants** list so users can inspect and tap **Disconnect Antigravity** (revoking all grants immediately via `oauthEpochs.antigravity`) or delete all KROK data.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

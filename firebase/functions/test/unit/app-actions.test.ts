@@ -14,7 +14,7 @@ const ASSISTANT_IDS = [...source.matchAll(/AIProvider\(\s*id: "([a-z]+)"/g)].map
 const expand = (name: string) => name.includes('\\(') ? ASSISTANT_IDS.map((id) => name.replace(/\\\([^)]*\)/, id)) : [name];
 
 describe('names the iPhone app sends', () => {
-  it('finds the assistants', () => expect(ASSISTANT_IDS.sort()).toEqual(['chatgpt', 'claude', 'gemini']));
+  it('finds the assistants', () => expect(ASSISTANT_IDS.sort()).toEqual(['antigravity', 'chatgpt', 'claude', 'gemini']));
 
   it('every reportAction name is an allowed action', () => {
     const names = [...source.matchAll(/reportAction\("([^"]+)"\)/g), ...source.matchAll(/reportAction\(on \? "([^"]+)" : "([^"]+)"\)/g)]
