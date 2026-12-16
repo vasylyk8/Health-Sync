@@ -18,6 +18,9 @@ npm ci --no-audit --no-fund
 # CONNECTIONS_ENABLED: the Connections screen and new home (docs/integrations/connections-hub.md) are on for everyone (owner,
 # 15 Dec 2026); set false to show the classic home again. CONNECTIONS_TESTERS see them while it is off. Screens only: no
 # connection or sync depends on it.
+# WATCH_WORKOUTS_ENABLED: the assistant's tools that put a planned workout on the Apple Watch
+# (docs/integrations/plans/apple-watch-workouts.md) stay off for everyone until the owner turns them on together with the
+# consent, terms and listing changes (LAUNCH_CHECKLIST.md). WATCH_WORKOUTS_TESTERS get the tools before (none by default).
 # INSIGHTS_ENABLED: "Help us build a better KROK" is offered to everyone (owner, 8 Dec 2026, after the lawyer's approval and the
 # App Store release with the screen). INSIGHTS_TESTERS: accounts that see it while it is switched off.
 cat > .env.$P <<ENV
@@ -72,6 +75,8 @@ WAHOO_SA=$(cat /tmp/wahoo-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
 WAHOO_CLIENT_ID=${WAHOO_CLIENT_ID:-}
 WAHOO_REDIRECT_URI=https://$P.web.app/connect/wahoo/callback
 CONNECTIONS_ENABLED=${CONNECTIONS_ENABLED:-true}
+WATCH_WORKOUTS_ENABLED=${WATCH_WORKOUTS_ENABLED:-false}
+WATCH_WORKOUTS_TESTERS=${WATCH_WORKOUTS_TESTERS:-}
 CONNECTIONS_TESTERS=${CONNECTIONS_TESTERS:-be6b008f}
 STRAVA_ENABLED=${STRAVA_ENABLED:-true}
 STRAVA_TESTERS=${STRAVA_TESTERS:-be6b008f}

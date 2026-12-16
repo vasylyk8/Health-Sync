@@ -112,6 +112,7 @@ struct HealthSyncApp: App {
         }
         AppDelegate.onPushToken = { [weak model] token in model?.pushTokenReceived(token) }
         AppDelegate.onNotificationOpened = { [weak model] type in model?.notificationOpened(type) }
+        AppDelegate.onWatchWake = { [weak model] in await model?.watchWake() }
         // HealthKit background delivery can relaunch the app without ever showing a scene.
         model.startObservers()
         // Lets iOS give the app time to finish uploading workout details in the background.
@@ -215,6 +216,8 @@ struct RootView: View {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate, MessagingDelegate {
     @MainActor static var onPushToken: ((String) -> Void)?
     @MainActor static var onNotificationOpened: ((String) -> Void)?
+    /// A silent push asking the phone to pick up planned workouts for the Apple Watch.
+    @MainActor static var onWatchWake: (() async -> Void)?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
@@ -235,6 +238,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+
+    /// Silent pushes (no text, no sound). Only "watch" is acted on: queued planned workouts for the Apple Watch.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard userInfo["type"] as? String == "watch" else { completionHandler(.noData); return }
+        Task { @MainActor in
+            await AppDelegate.onWatchWake?()
+            completionHandler(.newData)
+        }
+    }
 
     /// Called with the Firebase token once it exists and whenever it changes.
     nonisolated func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {

@@ -38,6 +38,16 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Confirm disconnect revokes access at Withings and removes all Withings data from KROK.
 - [ ] Switch `WITHINGS_ENABLED=true` in `scripts/tasks/deploy.sh` only after Withings' written AI-use agreement is in hand.
 
+## Planned workouts to the Apple Watch (PR #264, flag `WATCH_WORKOUTS_ENABLED=false`)
+- [ ] **Required before enabling:** approve (or change) the draft terms, privacy-policy, consent-page and listing wording in [`plans/apple-watch-workouts.md`](plans/apple-watch-workouts.md); a session then puts it live. Decide whether assistants need a separate "write" permission for these tools: today they need only the plan-reading permission, so the assistant's consent page still reads as read-only (recommended: add the consent line; no separate permission, since the user asks for each send).
+- [ ] Test on your own account first: set `WATCH_WORKOUTS_TESTERS` to your account label in `scripts/tasks/deploy.sh` and re-run the **deploy** workflow.
+- [ ] On your iPhone (TestFlight) with your Apple Watch: ask your AI "Put tomorrow's workout on my Apple Watch". Open KROK, tap **Allow** on Apple's prompt, then check the Watch's **Workout** app shows it under scheduled workouts with the right steps and targets.
+- [ ] Also send one for later today after its planned time (and one plan without a time): check it still shows on the Watch.
+- [ ] Run it, then ask "did I hit my intervals?" and check the comparison lines up step by step.
+- [ ] Ask "take it off my Watch" and check it is gone from the Workout app.
+- [ ] Optional: with notifications on and `PUSH_ENABLED=true`, check it reaches the Watch without opening KROK.
+- [ ] Switch `WATCH_WORKOUTS_ENABLED=true` in `scripts/tasks/deploy.sh` when ready. Directory resubmission (new non-read-only tools) only when you name it.
+
 ## Wahoo (PR #265, flag `WAHOO_ENABLED=false`)
 - [ ] In Wahoo Developer Portal (https://developers.wahooligan.com/applications), open KROK's approved Production app and confirm Redirect URI `https://krok-1d60a.web.app/connect/wahoo/callback`, scopes `user_read`, `workouts_read`, `power_zones_read`, `offline_data`, and enable Webhooks with URL `https://krok-1d60a.web.app/connect/wahoo/webhook` and a random secret Webhook Token.
 - [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `WAHOO_CLIENT_ID`, `WAHOO_CLIENT_SECRET`, and `WAHOO_WEBHOOK_TOKEN`.
@@ -46,5 +56,3 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] On a real iPhone (TestFlight): open **Connections → Wahoo → Connect Wahoo**, sign in with a real Wahoo account, confirm rides and power zones import (and no GPS/FIT data is stored), and ask your AI about a ride's power, NP, TSS and FTP.
 - [ ] Confirm disconnect revokes access at Wahoo and removes all Wahoo data from KROK.
 - [ ] Switch `WAHOO_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone. (Optional later: email `partnerships@wahoofitness.com` for the Wahoo Plans entitlement if training plans are wanted.)
-
-
