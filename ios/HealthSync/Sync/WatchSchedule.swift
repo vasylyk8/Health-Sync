@@ -111,7 +111,10 @@ enum WatchWorkoutBuilder {
         switch a.type {
         case "heart_rate": return HeartRateRangeAlert.heartRate(a.low...a.high)
         case "speed": return SpeedRangeAlert.speed(a.low...a.high, unit: .metersPerSecond, metric: .current)
-        case "power": return PowerRangeAlert.power(a.low...a.high, unit: .watts, metric: .current)
+        case "power":
+            // Power alerts need iOS 17.4; on older iPhones the workout is refused rather than sent without its target.
+            guard #available(iOS 17.4, *) else { throw WatchWorkoutError.invalid }
+            return PowerRangeAlert.power(a.low...a.high, unit: .watts, metric: .current)
         case "cadence": return CadenceRangeAlert.cadence(a.low...a.high)
         default: throw WatchWorkoutError.invalid
         }
