@@ -992,6 +992,8 @@ final class AppModel: ObservableObject {
             return airthings.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .wahoo:
             return wahoo.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .garmin:
+            return garmin.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .xert:
             return xert.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .rideWithGPS:
@@ -1609,6 +1611,46 @@ final class AppModel: ObservableObject {
             try await backend.disconnectWahoo()
             status.wahoo = .notConnected
             telemetry.event("wahoo_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Garmin Connect (docs/integrations/plans/garmin-export-zip.md)
+
+    var garmin: GarminStatus? { status.garmin }
+    var garminOffered: Bool { garmin?.offered == true || garmin?.connected == true }
+
+    func importGarminExport(url: URL, onProgress: @MainActor @Sendable (Double) -> Void) async {
+        reportAction("garmin_connect")
+        reportStarted("garmin")
+        busy = true
+        defer { busy = false }
+        do {
+            let result = try await GarminExportImporter.runImport(fileURL: url, backend: backend, onProgress: onProgress)
+            status.garmin = result
+            telemetry.event("garmin_imported", [:])
+        } catch is CancellationError {
+            // Cancelled cleanly
+        } catch {
+            telemetry.nonFatal("garmin_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) {
+                errorMessage = message
+            } else {
+                errorMessage = (error as? LocalizedError)?.errorDescription ?? friendly(error)
+            }
+        }
+        await refreshStatus()
+    }
+
+    func disconnectGarmin() async {
+        reportAction("garmin_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectGarmin()
+            status.garmin = .notConnected
+            telemetry.event("garmin_disconnected", [:])
         } catch {
             errorMessage = friendly(error)
         }

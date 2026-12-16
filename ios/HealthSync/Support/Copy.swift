@@ -603,6 +603,41 @@ enum Copy {
             }
         }
     }
+
+    enum Garmin {
+        static let name = "Garmin Connect"
+        static let title = "Garmin Connect"
+        static let intro = "Import your Garmin Connect account export ZIP on your iPhone so your AI can read your Garmin history."
+        static let pointOnDevice = "Processed directly on your iPhone — KROK never uploads your raw ZIP, GPS routes or email."
+        static let pointExcluded = "Excludes ECG, blood pressure, cycle tracking, glucose and medications automatically."
+        static let pointHow = "Request your export at garmin.com/account/datamanagement, download the ZIP on this iPhone, then pick it below."
+        static let importZip = "Import Garmin export ZIP"
+        static let importNewer = "Import newer export"
+        static let importing = "Reading & importing export…"
+        static let remove = "Remove Garmin data"
+        static let removeConfirm = "Remove data"
+        static let removeMessage = "Deletes all imported Garmin Connect workouts and daily data from KROK immediately. Nothing changes in your Garmin account."
+        static let connected = "Imported"
+        static let syncing = "Importing your export…"
+        static let problem = "Couldn’t finish reading that export. Try again."
+        static let official = "On-device export importer. Not affiliated with Garmin."
+        static let unreadableFile = "Couldn’t open that ZIP file from Files. Check that it is downloaded locally and try again."
+        static let notAGarminExport = "That ZIP didn’t look like a Garmin Connect data export (missing DI_CONNECT files)."
+        static let emptyExport = "No Garmin workouts or daily records were found inside that export."
+        static let corruptArchive = "Couldn’t read that ZIP archive. Make sure the download completed before importing."
+        static func summary(workouts: Int, days: Int, skippedFiles: Int) -> String {
+            let w = workouts == 1 ? "1 workout" : "\(workouts) workouts"
+            let d = days == 1 ? "1 day" : "\(days) days"
+            var parts = [w, d]
+            if skippedFiles > 0 {
+                parts.append(skippedFiles == 1 ? "1 excluded file skipped" : "\(skippedFiles) excluded files skipped")
+            }
+            return parts.joined(separator: ", ")
+        }
+        static func updated(_ ago: String) -> String { "imported \(ago)" }
+        static let done = "Done"
+    }
+
     enum Strava {
         static let name = "Strava"
         /// Spoken on Home; the link itself just says "Strava".
@@ -735,6 +770,8 @@ enum Copy {
         static let airthingsLimit = "Needs an Airthings monitor and your own API key"
         static let bringsWahoo = "Brings in rides, power & zones"
         static let wahooLimit = "Cloud workouts and zones only — no direct sensors"
+        static let bringsGarmin = "Brings in your Garmin history via export ZIP"
+        static let garminLimitation = "Requires downloading your ZIP export from garmin.com"
         static let sendsWorkouts = "Sends your finished workouts"
         /// Intervals.icu (data out): Apple Health has no sets or reps, so a strength workout goes as time and heart rate only.
         static let noStrengthSets = "Strength sets aren’t sent"

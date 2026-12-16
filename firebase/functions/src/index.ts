@@ -79,6 +79,8 @@ import { WahooClient } from './wahoo/client.js';
 import { FirestoreWahooStore } from './wahoo/store.js';
 import { disconnectWahoo as disconnectWH, startWahooConnect as startWH, wahooBeforeDelete, wahooCallback as handleWahooCallback, wahooConnectResult as whConnectResult, wahooOfferedTo, wahooStatus } from './wahoo/connect.js';
 import { handleWahooWebhook, revokeWahooToken, revokeWahooUser, syncWahooUser } from './wahoo/sync.js';
+import { FirestoreGarminStore } from './garmin/store.js';
+import { disconnectGarmin as disconnectGMN, finishGarminImport as finishGMN, garminBeforeDelete, garminExportOfferedTo, garminStatus, startGarminImport as startGMN, uploadGarminExportBatch as uploadGMN } from './garmin/connect.js';
 import { createXertClient } from './xert/client.js';
 import { createFirestoreXertStore } from './xert/store.js';
 import { disconnectXert as disconnectXT, getXertConnectResult, handleXertCallback, runXertRevoke, setXertSendSettings, startXertConnect, xertOfferedTo, xertStatus } from './xert/connect.js';
@@ -242,6 +244,10 @@ const WAHOO_SA = defineString('WAHOO_SA');
 const WAHOO_CLIENT_ID = defineString('WAHOO_CLIENT_ID', { default: '' });
 const WAHOO_REDIRECT_URI = defineString('WAHOO_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/wahoo/callback' });
 const wahooOffered = (uid: string) => wahooOfferedTo(uid, WAHOO_ENABLED.value(), WAHOO_TESTERS.value());
+/** Garmin Connect GDPR export-ZIP on-device importer (docs/integrations/plans/garmin-export-zip.md). */
+const GARMIN_EXPORT_ENABLED = defineBoolean('GARMIN_EXPORT_ENABLED', { default: false });
+const GARMIN_EXPORT_TESTERS = defineString('GARMIN_EXPORT_TESTERS', { default: '' });
+const garminExportOffered = (uid: string) => garminExportOfferedTo(uid, GARMIN_EXPORT_ENABLED.value(), GARMIN_EXPORT_TESTERS.value());
 /** Xert push destination (docs/integrations/plans/xert.md), official OAuth 2.0 (scope activities:write). */
 const XERT_ENABLED = defineBoolean('XERT_ENABLED', { default: false });
 const XERT_TESTERS = defineString('XERT_TESTERS', { default: '' });
@@ -574,11 +580,19 @@ async function beforeDelete(uid: string): Promise<void> {
   await googleHealthBeforeDelete({ store: ghStore(), enqueueRevokeToken: (u, tokens) => enqueueGoogleHealth({ uid: u, revokeTokens: tokens }) }, uid);
   await airthingsBeforeDelete(atStore(), uid);
   await wahooBeforeDelete({ store: whStore(), enqueueRevokeToken: (u, tokens) => enqueueWahoo({ uid: u, revokeTokens: tokens }) }, uid);
+  await garminBeforeDelete(gmnStore(), uid);
   await disconnectXT({ store: xertStore(), enqueueRevoke: enqueueXertRevoke, now: Date.now }, uid);
   await disconnectRG({ store: rwgpsStore(), enqueueRevoke: enqueueRwgpsRevoke, now: Date.now }, uid);
   await disconnectNL({ store: nolioStore(), enqueueRevoke: enqueueNolioRevoke, now: Date.now }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
+
+let cachedGmn: FirestoreGarminStore | undefined;
+const gmnStore = () => (cachedGmn ??= new FirestoreGarminStore(deps().db));
+const gmnDeps = () => {
+  const d = deps();
+  return { store: gmnStore(), sources: { meta: d.meta, data: d.data, now: Date.now }, userGeneration };
+};
 
 let cachedXert: ReturnType<typeof createFirestoreXertStore> | undefined;
 const xertStore = () => (cachedXert ??= createFirestoreXertStore(deps().db));
@@ -803,7 +817,7 @@ export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(w
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rwgps, nolio, topUser, watch] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, garmin, xert, rwgps, nolio, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -815,13 +829,14 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     googleHealthStatus(ghStore(), uid, googleHealthOffered(uid)),
     airthingsStatus(atStore(), uid, airthingsOffered(uid)),
     wahooStatus(whStore(), uid, wahooOffered(uid)),
+    garminStatus(gmnStore(), uid, garminExportOffered(uid)),
     xertStatus(xertStore(), uid, xertOffered(uid)),
     rwgpsStatus(rwgpsStore(), uid, rwgpsOffered(uid)),
     nolioStatus(nolioStore(), uid, nolioOffered(uid)),
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rwgps, nolio, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, garmin, xert, rwgps, nolio, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -1571,6 +1586,28 @@ export const wahooSchedule = scheduled({ schedule: '14 */3 * * *', timeZone: 'UT
   }
   log.info('wahoo schedule', { job: 'wahooSchedule', count: queued });
 });
+
+// ---- Garmin Connect export-ZIP on-device importer (docs/integrations/plans/garmin-export-zip.md) ----
+
+export const startGarminImport = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startGMN(gmnDeps(), uid, garminExportOffered(uid));
+}));
+
+export const uploadGarminExportBatch = onCall({ ...callableOpts, memory: '512MiB', timeoutSeconds: 120 }, wrap((req) => {
+  const uid = uidOf(req);
+  return uploadGMN(gmnDeps(), uid, req.data, garminExportOffered(uid));
+}));
+
+export const finishGarminImport = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return finishGMN(gmnDeps(), uid, req.data, garminExportOffered(uid));
+}));
+
+export const disconnectGarmin = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return disconnectGMN(gmnDeps(), uid);
+}));
 
 // ---- Strava push (docs/STRAVA.md) ----------------------------------------------------------
 

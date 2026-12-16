@@ -104,6 +104,16 @@ try {
     outcomes.push({ check: 'wahoo_sample', status: 'passed' });
     console.log('PASS: synthetic production dataset query wahoo_sample');
   }
+  const gmnDoc = await db.doc(`users/${uid}/integrations/garmin`).get();
+  if (gmnDoc.exists && gmnDoc.get('sample') === true) {
+    current = 'garmin_sample';
+    const gmnDaily = await health.getDailyContext(q, { start_date: '2024-03-08', end_date: '2024-03-10' });
+    assert(gmnDaily.other_sources?.some((s) => s.source === 'Garmin Connect' && s.days?.some((d) => d.date === '2024-03-09' && d.hrvRmssd === 58)));
+    const gmnList = await workouts.getWorkouts(q, { start_date: '2024-03-08', end_date: '2024-03-10', activity: 'running' });
+    assert(gmnList.workouts.some((w) => w.id === 'garmin:sample-run-1' && w.source === 'Garmin Connect'));
+    outcomes.push({ check: 'garmin_sample', status: 'passed' });
+    console.log('PASS: synthetic production dataset query garmin_sample');
+  }
 } catch {
   outcomes.push({ check: current, status: 'failed' });
   console.error('FAIL: synthetic dataset ' + current + ' (values withheld)');

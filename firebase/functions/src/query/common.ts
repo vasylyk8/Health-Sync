@@ -52,9 +52,14 @@ export function envelope(deps: QueryDeps, mans: [string, TypeManifest | null][],
   if (coverage.some((cv, i) => cv.stale && counts(i))) {
     notes.push('Some of this data was last synced more than a day ago. Suggest the user opens the KROK app on their iPhone to refresh.');
   }
-  const staleServices = coverage.filter((cv, i) => ext[i] && cv.stale).map((cv) => cv.type);
+  const isSnapshotArchive = (i: number) => mans[i]![0].startsWith('ext.garmin.');
+  const staleServices = coverage.filter((cv, i) => ext[i] && cv.stale && !isSnapshotArchive(i)).map((cv) => cv.type);
   if (staleServices.length) {
     notes.push(`KROK last checked ${staleServices.join(', ')} more than a day ago, so their newest data may be missing. KROK checks connected services by itself; if this persists, the user can reconnect the service in the KROK app.`);
+  }
+  const staleArchives = coverage.filter((cv, i) => ext[i] && cv.stale && isSnapshotArchive(i)).map((cv) => cv.type);
+  if (staleArchives.length) {
+    notes.push(`KROK holds a Garmin Connect export archive (${staleArchives.join(', ')}) uploaded over a day ago, so workouts or days after that export are not included until the user imports a newer export in the KROK app.`);
   }
   if (!complete) {
     // Fresh data that still misses the requested range is "range" (hourly or daily window not covering it); "stale" is data last checked over a day ago.

@@ -462,6 +462,33 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Garmin Connect export-ZIP sheet: setup and imported (connected) states.
+    func testGarminSheet() {
+        var app = launch(["-connections", "-claudeSetUp", "-garmin"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let setupRow = app.buttons["connection.garmin"]
+        XCTAssertTrue(setupRow.waitForExistence(timeout: 10))
+        setupRow.tap()
+        XCTAssertTrue(app.buttons["garminImport"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-garmin-setup")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp", "-garminConnected"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let connectedRow = app.buttons["connection.garmin"]
+        XCTAssertTrue(connectedRow.waitForExistence(timeout: 10))
+        connectedRow.tap()
+        XCTAssertTrue(app.buttons["garminRemove"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-garmin-connected")
+        app.terminate()
+    }
+
     /// Intervals.icu sheet with Daily wellness switches (off by default).
     func testIntervalsWellnessSheet() {
         let app = launch(["-connections", "-claudeSetUp", "-intervalsWellness"])

@@ -3,7 +3,7 @@
 # Garmin Connect
 
 - **Direction:** In (+ out: workouts to the watch)
-- **Status:** Applied (14 Dec 2026)
+- **Status:** Built (export ZIP) behind `GARMIN_EXPORT_ENABLED=false` (PR #279, [plan](plans/garmin-export-zip.md)); live Garmin Health/Activity API still Applied (14 Dec 2026)
 - **Build order (README §2):** Step 1 (apply now) #1: apply for Starter (form on the program overview); ask the Enterprise price; state the AI use; Step 3 (build once approved) #1
 - **Official docs (start here):** https://developer.garmin.com/gc-developer-program/overview/
 - **Evidence:** the owner's private integrations research (ask the owner for access), §3.1
@@ -34,7 +34,7 @@ Garmin's 2026 terms reportedly bar passing Garmin data to services Garmin hasn't
 The same workout also arrives through Apple Health (Garmin Connect writes it there). Keep both rows, never add them together; extend `firebase/functions/src/query/dedupe.ts` rules so a Garmin-direct row wins over Garmin's Apple Health copy (more detail) while the Watch-wins rules for Apple Watch stay.
 
 ## AI tools
-Existing workout and daily tools return Garmin rows with their source. New metrics need `docs/DATA_CONTRACT.md` and `shared/coverage.json` entries. A send-to-watch tool would be KROK's first write tool (see `apple-watch-workouts.md`).
+Existing workout and daily tools return Garmin rows with their source (`ext.garmin.*`). Provider-specific metrics are documented in `docs/DATA_CONTRACT.md` (matching Polar/Withings/Google Health/Wahoo; `shared/coverage.json` covers Apple Health types only). A send-to-watch tool would be KROK's first write tool (see `apple-watch-workouts.md`).
 
 ## iPhone screens (mockup first)
 Connect sheet with the Historical Data explainer, connected state, optional "Import full history" (export ZIP picker) with progress, send-to-watch permission row.
@@ -53,3 +53,4 @@ Every item of the shared checklist (README §3), plus: Garmin's written approval
 - 14 Dec 2026: Starter application sent by the owner (`APPLICATIONS.md` §1). Waiting on Garmin.
 - 14 Dec 2026: Garmin confirmed the Starter request was received and is being processed (a second automatic email says an account already exists for the sending address).
 - 14 Dec 2026 (build order): owner approved the build order; this item is now Step 3 (build once approved) #1.
+- 16 Dec 2026 (PR #279): Built the on-device Garmin Connect GDPR export-ZIP history importer behind `GARMIN_EXPORT_ENABLED=false` (pure-Swift ZIP64 + minimal FIT session/lap decoder, strict allowlist/denylist, server validation & `ext.garmin.*` storage, `GarminSheet`). Live Garmin Health/Activity API remains `Applied`.

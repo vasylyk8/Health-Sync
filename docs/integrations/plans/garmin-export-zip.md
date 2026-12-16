@@ -25,26 +25,28 @@ This is KROK's **first on-device archive importer** (all prior Step 2/3 data-in 
 
 ## 3. Data flow & backend callables
 
-1. `startGarminImport({})` -> verifies `GARMIN_EXPORT_ENABLED` / tester flag, reads `users/{uid}.generation`, increments `users/{uid}/integrations/garmin.connVersion` (`status: "importing"`), returns `{ connVersion }`.
-2. `uploadGarminExportBatch({ connVersion, workouts?, days?, window? })` -> chunked upload (`<= 200` workouts or `<= 365` days per iPhone call; server rejects `> 500` workouts or `> 1000` days per call). Server runs `validate.ts` (strict schema, range bounds, allowlist/denylist) and calls `putRecords` with `provider: "garmin"`, `label: "Garmin Connect"`, `connVersion`, and `generation`.
-3. `finishGarminImport({ connVersion, totalWorkouts, totalDays, skippedFiles, earliestDay?, latestDay? })` -> clears any leftover previous `connVersion` manifest (`meta.deleteManifestUpTo` for kinds with 0 records) and deletes old storage prefixes (`v < connVersion`), sets `users/{uid}/integrations/garmin` `status: "ready"`, and returns `GarminStatusView`.
-4. `disconnectGarmin({})` -> reads `connVersion`, deletes `users/{uid}/integrations/garmin`, and calls `purgeProvider(sourceDeps, uid, "garmin", connVersion)`. `garminBeforeDelete` cleans up on account deletion.
+1. On-device parse & validate first: the iPhone streams the `.zip`, enforces safety limits, filters out prohibited entries, merges daily metrics per `calendarDate` and matches FIT sessions to summarized activities in memory, and confirms `workouts.length + days.length > 0` **before** contacting the server. (A corrupt, empty, or non-Garmin archive aborts locally without bumping `connVersion` or touching any previously imported data.)
+2. `startGarminImport({})` -> verifies `GARMIN_EXPORT_ENABLED` / tester flag, reads `users/{uid}.generation`, increments `users/{uid}/integrations/garmin.connVersion` (`status: "importing"`, resetting counters for the new connection version), returns `{ connVersion }`.
+3. `uploadGarminExportBatch({ connVersion, workouts?, days?, window? })` -> chunked upload bounded by BOTH item count and serialized JSON byte ceiling (`<= 150` workouts or `<= 365` days and `<= 256 KiB` JSON per iPhone call; server rejects `> 500` workouts or `> 1000` days per call). Server runs `validate.ts` (strict schema, range bounds, allowlist/denylist) and calls `putRecords` with `provider: "garmin"`, `label: "Garmin Connect"`, `connVersion`, and `generation`, returning `{ writtenWorkouts, writtenDays, status }`. Track which kinds (`workouts`, `days`) received records under this `connVersion`.
+4. `finishGarminImport({ connVersion, skippedFiles, earliestDay?, latestDay? })` -> runs a Firestore transaction verifying `users/{uid}` exists (`!deleting`, `generation` unchanged) and `integrations/garmin` still has `connVersion === req.connVersion && status === "importing"`. Clears prior `v < connVersion` manifests only for any kind (`workout` or `daily`) that had 0 batches uploaded in `connVersion` (`meta.deleteManifestUpTo(uid, type, connVersion - 1)`), deletes storage folders for `v < connVersion`, sets `status: "ready"`, `lastSyncAt: now`, and returns `GarminStatusView`.
+5. `disconnectGarmin({})` -> **ungated by `GARMIN_EXPORT_ENABLED`** so users can always delete imported data (`PRIVACY_POLICY.md`). Transitions `users/{uid}/integrations/garmin` to `status: "disconnecting"` (or falls back to listing `data/{uid}/ext.garmin.*/c*` prefixes if the doc was already partially removed), calls `purgeProvider(sourceDeps, uid, "garmin", purgeVersion)`, and deletes `users/{uid}/integrations/garmin` only after `purgeProvider` succeeds so retries remain idempotent. `garminBeforeDelete` cleans up on account deletion.
 
-### Storage & concurrency fencing
-Re-importing an updated export bumps `connVersion`. Thanks to `sources/store.ts` `connVersion` fencing in `publish`, partial retries or cancelled imports never corrupt or orphan old-version manifests, and a completed newer `connVersion` atomically replaces any older version's `ext.garmin.*` manifests and purges `c{v}/` folders cleanly.
+### Storage & concurrency fencing & archive staleness
+- Re-importing an updated export bumps `connVersion` only after local ZIP parsing succeeds with `> 0` records. Thanks to `sources/store.ts` `connVersion` fencing in `publish`, a completed newer `connVersion` atomically replaces any older version's `ext.garmin.*` manifests, and failed/abandoned imports leave `status: "importing"` without losing previous files until replaced cleanly.
+- In `firebase/functions/src/query/common.ts`, static `ext.garmin.*` archives older than 24 h emit an accurate note explaining that `ext.garmin.*` comes from a Garmin Connect export archive (and newer workouts won't appear until the user imports a newer export), rather than claiming KROK polls Garmin Connect every few hours.
 
 ---
 
-## 4. Export ZIP parsing & unit mapping (`GarminExportParser.swift`)
+## 4. Export ZIP parsing, merge precedence & unit mapping (`GarminExportParser.swift`)
 
-Optional `<uuid>_1/` top-level folder prefix is stripped; files are matched case-insensitively beneath `DI_CONNECT/`:
+Optional `<uuid>_1/` top-level folder prefix is stripped; files are matched case-insensitively beneath `DI_CONNECT/`. All 6 daily JSON families are merged **per `calendarDate` on-device** BEFORE chunking `days` into batches (`DATA_CONTRACT.md`: *"The newest version of a day replaces the whole day"*), using deterministic precedence independent of ZIP entry order:
 
 1. **Daily UDS (`DI-Connect-Aggregator/UDSFile_*.json`):**
    - `calendarDate` (`YYYY-MM-DD`)
    - `totalSteps` -> `steps`
    - **`currentDayRestingHeartRate`** -> `restingHr` (**CRITICAL:** NEVER use `restingHeartRate`, which is Garmin's 7-day rolling average; map `restingHeartRate` -> `garmin_rhr_7d_avg_bpm` instead)
    - `activeKilocalories` -> `activeKcal`
-   - `totalKilocalories` -> `garmin_total_kcal` (`basalKcal` derived as `totalKilocalories - activeKilocalories` ONLY when both are finite non-negative and `total >= active`)
+   - `bmrKilocalories` -> `basalKcal` (ONLY when directly present and non-negative; never derived by arithmetic); `totalKilocalories` -> `garmin_total_kcal`
    - `totalDistanceMeters` -> `garmin_distance_m`
    - `minHeartRate` / `maxHeartRate` -> `hrMin` / `hrMax`
    - `averageSpo2` -> `spo2Avg`, `lowestSpo2` -> `spo2Min`
@@ -53,21 +55,22 @@ Optional `<uuid>_1/` top-level folder prefix is stripped; files are matched case
    - `bodyBattery.bodyBatteryStatList` (`HIGHEST`/`LOWEST`) + `chargedValue`/`drainedValue` -> `garmin_body_battery_high`, `garmin_body_battery_low`, `garmin_body_battery_charged`, `garmin_body_battery_drained`
 
 2. **Sleep (`DI-Connect-Wellness/*_sleepData.json`):**
-   - Skip `UNCONFIRMED` / placeholder sleep windows (`sleepWindowConfirmationType == "UNCONFIRMED"`). Date by `calendarDate` (wake-up morning).
+   - Skip `UNCONFIRMED`, `OFF_WRIST`, `NO_DATA`, and zero-duration placeholders (`deep + light + rem + awake <= 0`). When multiple confirmed sessions share `calendarDate` (wake-up morning), keep the main/longest sleep (`deep + light + rem`).
    - `deepSleepSeconds` ÷ 60 -> `sleepDeepMin`, `lightSleepSeconds` ÷ 60 -> `sleepCoreMin`, `remSleepSeconds` ÷ 60 -> `sleepRemMin`, `awakeSleepSeconds` ÷ 60 -> `sleepAwakeMin`, and sum of deep + light + rem -> `sleepAsleepMin`.
-   - `averageRespiration` -> `respiratoryRate`
-   - `averageSpO2Value` -> `spo2Avg` (if not already populated from UDS), `lowestSpO2Value` -> `spo2Min`
+   - `averageRespiration` -> `respiratoryRate` (takes precedence over Health Status)
+   - `averageSpO2Value` -> `spo2Avg` (only if not already set from UDS); `lowestSpO2Value` -> `spo2Min` (only if not already set from UDS)
    - `sleepScores.overallScore` -> `garmin_sleep_score`, `avgSleepStress` -> `garmin_sleep_stress_avg`
 
 3. **Health Status (`DI-Connect-Wellness/*_healthStatusData.json`):**
-   - `metrics[]` entries:
+   - `metrics[]` entries (deterministic lowest precedence behind UDS/Sleep for shared metrics):
      - `HRV` -> **`hrvRmssd`** (NEVER `hrv`, which KROK reserves strictly for SDNN ms)
-     - `SPO2` -> `spo2Avg`
-     - `SKIN_TEMP_C` -> `garmin_skin_temp_c`
-     - `RESPIRATION` -> `respiratoryRate`
+     - `SPO2` -> `spo2Avg` (only if not set by UDS or Sleep)
+     - `SKIN_TEMP_C` -> `garmin_skin_temp_c` (document in `LAUNCH_CHECKLIST.md` to confirm absolute °C vs baseline offset on a real ZIP)
+     - `RESPIRATION` -> `respiratoryRate` (only if not set by Sleep)
 
 4. **Body Composition (`DI-Connect-Wellness/*_userBioMetrics.json`):**
-   - Multiple entries for the same `calendarDate`: keep highest-priority source (`INDEX_SCALE > MANUAL > USER_SETTING > CHANGE_LOG`).
+   - Separate weight entries from `lactateThreshold.heartRate` so a scale weigh-in never drops an independent threshold entry for the same `calendarDate`.
+   - Weight precedence per `calendarDate`: `INDEX_SCALE > MANUAL > USER_SETTING > CHANGE_LOG`, breaking ties by latest timestamp (`metaData.calendarDate` / `timestampGMT` / `samplePk`).
    - **Grams -> kg (÷ 1000):** `weight.weight` -> `bodyMassKg`, `weight.muscleMass` -> `garmin_muscle_mass_kg`, `weight.boneMass` -> `garmin_bone_mass_kg`.
    - `weight.bodyFat` -> `bodyFatPct`, `weight.bodyWater` -> `garmin_body_water_pct`, `weight.bmi` -> `bmi`.
    - `lactateThreshold.heartRate` -> `garmin_lthr_bpm`.
@@ -77,23 +80,23 @@ Optional `<uuid>_1/` top-level folder prefix is stripped; files are matched case
    - `dailyTrainingLoadAcute` -> `garmin_load_acute`, `dailyTrainingLoadChronic` -> `garmin_load_chronic`, `dailyAcuteChronicWorkloadRatio` -> `garmin_acwr`, `acwrStatus` -> `garmin_acwr_status`
 
 6. **Workouts (`DI-Connect-Fitness/*summarizedActivities*.json` + `DI-Connect-Uploaded-Files/*.zip` or `DI-Connect-Fitness-Uploaded-Files/*.zip`):**
-   - JSON unit conversions: `duration` / `elapsedDuration` / `movingDuration` / `hrTimeInZone_1..5` **ms ÷ 1000 -> s**; `distance` / `elevationGain` / `elevationLoss` **cm ÷ 100 -> m**; `avgSpeed` / `maxSpeed` **cm/ms × 10 -> m/s**.
-   - **Calories safety rule (DATA CORRECTNESS):** Known Garmin exports vary between kcal and kJ in `summarizedActivities.json` `calories`. Therefore, **do NOT map JSON `calories` into `en`**. Populate workout `en` (kcal) **only** from a matched decoded FIT `session.total_calories` (`file_id.type == 4` activity files only; non-activity FIT files rejected). Revisit only after checking a real Garmin GDPR ZIP export (`LAUNCH_CHECKLIST.md`).
-   - **FIT matching & privacy:** Match FIT archives to summarized activities by filename activity ID or start time (`±120 s`), or emit standalone FIT activity records (`fit-<sha256_16>`). Decode ONLY `file_id`, `session`, and `lap` summary fields (handling developer-data bit `0x20` and compressed timestamps); **never extract GPS coordinates or user free-text activity titles (`activityName`)**.
+   - JSON unit conversions: `duration` / `elapsedDuration` / `movingDuration` / `hrTimeInZone_1..5` **ms ÷ 1000 -> s**; `distance` / `elevationGain` / `elevationLoss` **cm ÷ 100 -> m**; `avgSpeed` / `maxSpeed` **cm/ms × 10 -> m/s**. Map Garmin `activityType.typeKey` & FIT `sport`/`sub_sport` to canonical Apple `actName` strings (`Running`, `Cycling`, `Pool Swim` / `Swimming`, `Walking`, `Hiking`, `Traditional Strength Training`, etc.) so `dedupe.ts` deduplicates against Garmin Connect's Apple Health copy.
+   - **Calories safety rule (DATA CORRECTNESS):** Known Garmin exports vary between kcal and kJ in `summarizedActivities.json` `calories`. Therefore, **do NOT map JSON `calories` into `en`**. Populate workout `en` (kcal) **only** from a matched single-session decoded FIT `session.total_calories` (`file_id.type == 4` activity files only; non-activity FIT files skipped). If a FIT file contains multiple `session` messages (multisport), do not attach a single leg's calories to the parent summary; emit/match safely per leg or leave `en` unset and verify on a real ZIP (`LAUNCH_CHECKLIST.md`).
+   - **FIT matching & privacy:** Match FIT archives 1-to-1 to summarized activities by filename activity ID first, else unique closest **UTC** start time within `±120 s` (`FIT epoch 631065600 + start_time` vs `startTimeGmt`), or emit standalone FIT activity records (`fit-<sha256_16>`). Decode ONLY `file_id`, `session`, and `lap` summary fields using per-definition endianness, valid base-type sentinel filtering (`0xFF`/`0xFFFF`/`0xFFFFFFFF`/`0x7F`/`0x7FFF`/`0x7FFFFFFF`), compressed-timestamp rollover, and clean byte-skipping of developer fields (`0x20`) without emitting developer-field payloads. **Explicitly drop FIT `start_position_*`/`end_position_*`/`nec_*`/`swc_*`, JSON coordinates (`startLatitude/Longitude`, `endLatitude/Longitude`, `locationName`), and user free-text `activityName`.**
 
 ---
 
 ## 5. Prohibited & safety filters (phone + server)
 
-- Never read or accept: `*ecg*`, `*blood*pressure*` / `*BloodPressure*`, `*menstrual*`, `*pregnancy*`, `*reproductive*`, `*glucose*`, `*insulin*`, `*medication*`, PII profile JSONs (`name`, `email`, `address`, `birthDate`, `phone`), free-text titles/notes, or GPS coordinates.
-- Phone counts skipped prohibited/unsupported files as an aggregate integer (`skippedFiles`) only — never logs filenames or health values.
-- ZIP archive protection: streaming `FileHandle` central-directory reader; rejects `..` traversal, `> 50,000` entries, or uncompressed entry `> 64 MiB` (ZIP bomb cap); verifies CRC-32.
+- Never read or accept: `*ecg*`, `*blood*pressure*` / `*BloodPressure*`, `*menstrual*`, `*pregnancy*`, `*reproductive*`, `*glucose*`, `*insulin*`, `*medication*`, PII profile JSONs (`name`, `email`, `address`, `birthDate`, `phone`), free-text titles/notes, or GPS coordinates/locations.
+- Phone counts skipped prohibited/unsupported files as an aggregate integer (`skippedFiles`) only — never logs filenames or health values. Server re-validates all workouts/days against strict allowlist + denylist regexes and numeric bounds.
+- ZIP archive protection: streaming `FileHandle` central-directory reader; rejects traversal (`..`, `\`, leading `/`), nesting depth `> 1` (only 1-level inner `.zip` under `DI-Connect-*Uploaded-Files/*.zip`), `> 50,000` entries, **actual inflated bytes `> 64 MiB` per entry** or `> 512 MiB` cumulative archive inflated bytes; verifies CRC-32; releases per-entry buffers immediately.
 
 ---
 
 ## 6. Files touched
 
-- **Server:** `firebase/functions/src/garmin/{types,validate,store,connect}.ts`, `firebase/functions/src/index.ts`, `firebase/functions/src/analytics/contract.ts`, `scripts/tasks/{deploy,monitoring}.sh`, `docs/ALERTS.md`, `firebase/functions/scripts/{prepare-reviewer,verify-reviewer-dataset}.mjs`, `firebase/functions/test/unit/garmin-export.test.ts`
+- **Server:** `firebase/functions/src/garmin/{types,validate,store,connect}.ts`, `firebase/functions/src/query/common.ts`, `firebase/functions/src/index.ts`, `firebase/functions/src/analytics/contract.ts`, `scripts/tasks/{deploy,monitoring}.sh`, `docs/ALERTS.md`, `firebase/functions/scripts/{prepare-reviewer,verify-reviewer-dataset}.mjs`, `firebase/functions/test/unit/garmin-export.test.ts`
 - **iOS:** `ios/HealthSync/Garmin/{ZipArchive,FITSessionDecoder,GarminExportParser,GarminExportImporter}.swift`, `ios/HealthSync/Views/{GarminSheet,ConnectionsView}.swift`, `ios/HealthSync/Support/{ServiceCatalog,Copy}.swift`, `ios/HealthSync/Backend/{Backend,FirebaseBackend}.swift`, `ios/HealthSync/App/{AppModel,Fakes,HealthSyncApp}.swift`, `ios/HealthSyncTests/{ConnectionsTests,GarminExportTests}.swift`, `ios/HealthSyncUITests/ScreenshotUITests.swift`
 - **Docs:** `docs/DATA_CONTRACT.md`, `docs/legal/{PRIVACY_POLICY,DPIA}.md`, `docs/integrations/{garmin,README,LAUNCH_CHECKLIST}.md`, `docs/integrations/plans/garmin-export-zip.md`
 
@@ -101,6 +104,6 @@ Optional `<uuid>_1/` top-level folder prefix is stripped; files are matched case
 
 ## 7. Verification plan
 
-1. Server tests (`cd firebase/functions && npm ci && npm run lint && npm run typecheck && npm test && npm run build`) including allowlist/denylist validation, chunked `connVersion` fencing & purge, MCP read isolation, `app-actions.test.ts`, and `deploy-params.test.ts`.
-2. `scripts/quick-build.sh feat/garmin-export-zip HealthSyncTests HealthSyncUITests/ScreenshotUITests/testGarminSheet` covering Swift ZIP64, minimal FIT decoding (including dev fields, `file_id.type == 4`, sentinel filtering), all JSON conversions, and setup/connected UI screenshots (`view_file` verified).
-3. Fresh independent reviewer subagent audit posted on PR #279 before marking ready & enabling auto-merge.
+1. Server tests (`cd firebase/functions && npm ci && npm run lint && npm run typecheck && npm test && npm run build`) including allowlist/denylist validation, transacted `connVersion` fencing & purge, `dedupe.ts` test (Apple Watch > Garmin Connect direct > Garmin Connect Apple Health copy), `query/common.ts` static archive note, `app-actions.test.ts`, and `deploy-params.test.ts`.
+2. `scripts/quick-build.sh feat/garmin-export-zip HealthSyncTests HealthSyncUITests/ScreenshotUITests/testGarminSheet` covering Swift ZIP64, actual inflated-size bomb checks, minimal FIT decoding (including dev fields, `file_id.type == 4`, endianness, sentinels), all JSON merges/precedence/conversions, and setup/connected UI screenshots (`view_file` verified).
+3. Fresh independent reviewer subagent audit posted on PR #279 before marking ready & enabling auto-merge (mockups, screenshots, and legal wording waived for autonomous build per owner instructions; review checklist added to `LAUNCH_CHECKLIST.md` before `GARMIN_EXPORT_ENABLED` is turned on).

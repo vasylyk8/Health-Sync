@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, xert: xert, rwgps: rwgps, nolio: nolio, topUserAsk: topUserAsk, connections: connections, export: export)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, garmin: garmin, xert: xert, rwgps: rwgps, nolio: nolio, topUserAsk: topUserAsk, connections: connections, export: export)
         }
     }
 
@@ -248,6 +248,20 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { WahooConnectResult(status: "ok", error: nil, wahoo: wahoo) }
     }
     func disconnectWahoo() async throws { lock.withLock { wahoo = .notConnected } }
+
+    /// Garmin Connect export-ZIP importer (UI tests: `-garmin` offers it, `-garminConnected` starts connected).
+    var garmin: GarminStatus?
+    static let garminConnected = GarminStatus(offered: true, connected: true, status: "ok",
+                                              lastSyncAt: Date().timeIntervalSince1970 * 1000, workouts: 42, days: 180, skippedFiles: 2)
+    func startGarminImport() async throws -> GarminImportStart { GarminImportStart(connVersion: 1) }
+    func uploadGarminExportBatch(_ batch: GarminImportBatch) async throws {}
+    func finishGarminImport(connVersion: Int, skippedFiles: Int) async throws -> GarminStatus {
+        let updated = GarminStatus(offered: true, connected: true, status: "ok",
+                                   lastSyncAt: Date().timeIntervalSince1970 * 1000, workouts: 42, days: 180, skippedFiles: skippedFiles)
+        lock.withLock { garmin = updated }
+        return updated
+    }
+    func disconnectGarmin() async throws { lock.withLock { garmin = .notConnected } }
 
     /// Xert (UI tests: `-xert` offers it, `-xertConnected` starts connected). Signing in succeeds at once.
     var xert: XertStatus?

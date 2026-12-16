@@ -241,6 +241,45 @@ if (!currentWh.exists || (reseed && currentWh.get('sample') === true)) {
     });
   }
 }
+// Sample Garmin Connect export-ZIP records for reviewer testing (scoped only to Garmin).
+const gmnRef = ref.collection('integrations').doc('garmin');
+const currentGmn = await gmnRef.get();
+if (!currentGmn.exists || (reseed && currentGmn.get('sample') === true)) {
+  const now = Date.now();
+  const prevVersion = Number(currentGmn.get('connVersion') ?? 0);
+  const connVersion = prevVersion + 1;
+  const gen = Number((await ref.get()).get('generation') ?? 1);
+  const startMs = Date.parse('2024-03-09T07:00:00Z');
+  const endMs = startMs + 48 * 60_000;
+  await gmnRef.set({
+    provider: 'garmin', connVersion, status: 'ready', generation: gen,
+    workouts: 1, days: 1, skippedFiles: 0, importedWorkoutsInRun: 1, importedDaysInRun: 1,
+    runMinDay: '2024-03-09', runMaxDay: '2024-03-09',
+    lastSyncAt: now, earliestDay: '2024-03-09', latestDay: '2024-03-09', updatedAt: now, sample: true,
+  });
+  if (existsSync(new URL('../lib/sources/store.js', import.meta.url))) {
+    const { FirestoreMeta, GcsBlobs } = await import('../lib/store/firestore.js');
+    const { putRecords, purgeProvider } = await import('../lib/sources/store.js');
+    const sourceDeps = { meta: new FirestoreMeta(db), data: new GcsBlobs(getStorage().bucket(`${project}-data`)), now: () => now };
+    if (prevVersion > 0) await purgeProvider(sourceDeps, uid, 'garmin', prevVersion);
+    await putRecords(sourceDeps, {
+      uid, provider: 'garmin', label: 'Garmin Connect', connVersion, generation: gen,
+      window: { start: Date.parse('2024-01-01T00:00:00Z'), end: now },
+      days: [{
+        day: '2024-03-09',
+        m: {
+          steps: 10420, restingHr: 49, activeKcal: 610, basalKcal: 1680, hrvRmssd: 58, vo2max: 53,
+          garmin_body_battery_high: 92, garmin_body_battery_low: 28, garmin_load_acute: 640,
+        },
+      }],
+      workouts: [{
+        providerId: 'sample-run-1', s: startMs, e: endMs, actName: 'Running', sport: 'running',
+        dur: 2880, dist: 10200, en: 645, hrAvg: 152, hrMax: 174, tz: TZ,
+        metrics: { garmin_ascent_m: 95, garmin_cadence_avg_spm: 176, garmin_training_effect_aerobic: 3.4 },
+      }],
+    });
+  }
+}
 const bucket = getStorage().bucket(`${project}-incoming`);
 for (const lines of fixtures) {
   const gz = gzipSync(lines.map((line) => JSON.stringify(line)).join('\n'));
