@@ -179,7 +179,13 @@ export function createXertClient(fetchImpl: typeof fetch = fetch): XertClient {
         body: body.toString(),
       });
       const json = await readJson(res);
-      if (!res.ok) throw mapHttpError(res.status, json, res.headers.get('retry-after'));
+      if (!res.ok) {
+        if (res.status === 400) {
+          const obj = json && typeof json === 'object' ? json as Record<string, unknown> : {};
+          throw new XertError('unauthorized', 'Xert refresh token rejected.', typeof obj.error === 'string' ? obj.error : 'invalid_grant');
+        }
+        throw mapHttpError(res.status, json, res.headers.get('retry-after'));
+      }
       return parseTokenResponse(json, now, refreshToken);
     },
 

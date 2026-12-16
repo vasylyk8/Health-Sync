@@ -38,6 +38,23 @@ struct XertSheet: View {
                             Text(Copy.Xert.someWorkouts).tag("types")
                         }
                         .accessibilityIdentifier("xertSendMode")
+                        if xt.send.mode == "types" {
+                            ForEach(["Cycling", "Running", "Walking", "Hiking", "Swimming", "Rowing", "Strength Training"], id: \.self) { sport in
+                                Toggle(sport, isOn: Binding(
+                                    get: { xt.send.types.contains(sport) },
+                                    set: { on in
+                                        var next = xt.send
+                                        if on {
+                                            if !next.types.contains(sport) { next.types.append(sport) }
+                                        } else {
+                                            next.types.removeAll { $0 == sport }
+                                        }
+                                        Task { await model.setXertSettings(next) }
+                                    }
+                                ))
+                                .tint(Self.ok)
+                            }
+                        }
                     } footer: {
                         Text(Copy.Xert.selectTypesFooter)
                     }

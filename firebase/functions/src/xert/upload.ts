@@ -18,7 +18,8 @@ const DAY = 86_400_000;
 const REFRESH_MARGIN_MS = 5 * 60_000;
 export const CLAIM_STALE_MS = 10 * 60_000;
 export const AGAIN_STATES: ReadonlySet<DeliveryState> = new Set(['processed', 'duplicate', 'already_there', 'failed', 'delivery_unknown']);
-const RETRY_STATES: ReadonlySet<DeliveryState> = new Set(['delivery_unknown']);
+/** Never auto-resend delivery_unknown; user can explicitly tap "Sync again" via AGAIN_STATES. */
+const RETRY_STATES: ReadonlySet<DeliveryState> = new Set();
 
 export type SkipWhy = 'before_connect' | 'type_not_selected' | 'too_old' | 'strava_origin' | 'manual_entry' | 'unknown_source' | 'unsupported_type' | 'file_rejected';
 
@@ -132,22 +133,24 @@ export async function relayXertUpload(deps: XertUploadDeps, uid: string, value: 
   const externalId = `krok-${req.workoutId}`;
   let uploadRes: XertUploadStatus;
   try {
-    uploadRes = await uploadWithRefreshRetry(deps, guard, uid, tokens, req.fit, externalId, target.actName);
+    uploadRes = await deps.client.uploadFit(tokens.accessToken, req.fit, { externalId, name: target.actName });
   } catch (err) {
-    const code = err instanceof XertError ? err.code : 'internal';
-    if (code === 'unauthorized' || code === 'forbidden' || code === 'rate_limited' || code === 'conflict') {
-      await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
-      if (code === 'conflict') return { result: 'retry', why: 'busy', afterMs: 60_000 };
-      return failedBeforeSending(deps, guard, uid, err);
+    if (err instanceof XertError && err.code === 'unauthorized') {
+      // Xert rejected the access token before accepting the file: refresh once, then retry upload.
+      try {
+        tokens = await refreshAndPersist(deps, guard, uid, tokens);
+      } catch (refreshErr) {
+        await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
+        return failedBeforeSending(deps, guard, uid, refreshErr);
+      }
+      try {
+        uploadRes = await deps.client.uploadFit(tokens.accessToken, req.fit, { externalId, name: target.actName });
+      } catch (retryErr) {
+        return handleUploadError(deps, guard, uid, req.workoutId, handedAt, settle, retryErr);
+      }
+    } else {
+      return handleUploadError(deps, guard, uid, req.workoutId, handedAt, settle, err);
     }
-    if (code === 'rejected') {
-      await settle({ state: 'failed', reason: 'rejected', handedAt });
-      log.info('xert upload', { uid, state: 'failed' });
-      return { result: 'sent', state: 'failed' };
-    }
-    await settle({ state: 'delivery_unknown', reason: 'timeout', handedAt });
-    log.warn('xert problem', { uid, job: 'xertUpload', check: 'delivery_unknown', code });
-    return { result: 'sent', state: 'delivery_unknown' };
   }
 
   // Poll briefly if Xert hasn't finished processing synchronously.
@@ -174,6 +177,31 @@ export async function relayXertUpload(deps: XertUploadDeps, uid: string, value: 
   return { result: 'sent', state };
 }
 
+async function handleUploadError(
+  deps: XertUploadDeps,
+  guard: XertGuard,
+  uid: string,
+  workoutId: string,
+  handedAt: number,
+  settle: (patch: Partial<XertDelivery>) => Promise<boolean>,
+  err: unknown,
+): Promise<XertAnswer> {
+  const code = err instanceof XertError ? err.code : 'internal';
+  if (code === 'unauthorized' || code === 'forbidden' || code === 'rate_limited' || code === 'conflict') {
+    await deps.store.releaseDelivery(guard, workoutId).catch(() => false);
+    if (code === 'conflict') return { result: 'retry', why: 'busy', afterMs: 60_000 };
+    return failedBeforeSending(deps, guard, uid, err);
+  }
+  if (code === 'rejected') {
+    await settle({ state: 'failed', reason: 'rejected', handedAt });
+    log.info('xert upload', { uid, state: 'failed' });
+    return { result: 'sent', state: 'failed' };
+  }
+  await settle({ state: 'delivery_unknown', reason: 'timeout', handedAt });
+  log.warn('xert problem', { uid, job: 'xertUpload', check: 'delivery_unknown', code });
+  return { result: 'sent', state: 'delivery_unknown' };
+}
+
 async function refreshAndPersist(deps: XertUploadDeps, guard: XertGuard, uid: string, tokens: XertTokenSet): Promise<XertTokenSet> {
   const secret = await deps.clientSecret();
   const next = await deps.client.refreshToken({
@@ -185,29 +213,6 @@ async function refreshAndPersist(deps: XertUploadDeps, guard: XertGuard, uid: st
   const encrypted = await deps.crypter.encrypt(uid, JSON.stringify(next));
   await deps.store.update(guard, { tokens: encrypted, updatedAt: deps.now() });
   return next;
-}
-
-async function uploadWithRefreshRetry(
-  deps: XertUploadDeps,
-  guard: XertGuard,
-  uid: string,
-  tokens: XertTokenSet,
-  fit: Buffer,
-  externalId: string,
-  name: string,
-): Promise<XertUploadStatus> {
-  try {
-    return await deps.client.uploadFit(tokens.accessToken, fit, { externalId, name });
-  } catch (err) {
-    if (err instanceof XertError && err.code === 'unauthorized') {
-      const refreshed = await refreshAndPersist(deps, guard, uid, tokens);
-      tokens.accessToken = refreshed.accessToken;
-      tokens.refreshToken = refreshed.refreshToken;
-      tokens.expiresAtMs = refreshed.expiresAtMs;
-      return await deps.client.uploadFit(refreshed.accessToken, fit, { externalId, name });
-    }
-    throw err;
-  }
 }
 
 async function failedBeforeSending(deps: XertUploadDeps, guard: XertGuard, uid: string, err: unknown): Promise<XertAnswer> {

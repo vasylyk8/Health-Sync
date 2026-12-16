@@ -228,5 +228,55 @@ describe('Xert OAuth and FIT upload', () => {
     const client429 = createXertClient(async () => new Response(JSON.stringify({ error: 'rate_limited' }), { status: 429, headers: { 'Retry-After': '120' } }));
     await expect(client429.uploadFit('tok', Buffer.from([1, 2]), { externalId: 'krok-1', name: 'Ride' }))
       .rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 120_000 });
+
+    const client400Refresh = createXertClient(async () => new Response(JSON.stringify({ error: 'invalid_grant' }), { status: 400 }));
+    await expect(client400Refresh.refreshToken({ clientId: 'cid', clientSecret: 'sec', refreshToken: 'bad', now }))
+      .rejects.toMatchObject({ code: 'unauthorized', detail: 'invalid_grant' });
+  });
+
+  it('handles reactive 401 refresh retry, transient refresh failure, and 409 conflict cleanly', async () => {
+    const store = new MemoryXertStore();
+    const tokens: XertTokenSet = { accessToken: 'acc-1', refreshToken: 'ref-1', expiresAtMs: now + 99_000_000, scope: 'activities:write' };
+    await store.saveConnected('u1', await fakeCrypter.encrypt('u1', JSON.stringify(tokens)), now - 60_000);
+
+    // 1. Reactive 401 -> refresh -> retry succeeds.
+    let calls = 0;
+    const clientOk = makeClient({
+      uploadFit: vi.fn(async () => {
+        calls++;
+        if (calls === 1) throw new XertError('unauthorized', 'expired');
+        return { path: 'act-2', url: null, status: 'completed', reason: null };
+      }),
+    });
+    const r1 = await relayXertUpload({
+      store, crypter: fakeCrypter, client: clientOk, clientId: 'cid', clientSecret: async () => 'sec',
+      lookup: { find: async () => ({ target }) }, now: () => now + 4_000_000, pollDelayMs: 0,
+    }, 'u1', { workoutId, connVersion: 1, startHint: workoutStart, fitGzip: makeFitPayload(workoutStart, workoutEnd), manual: false, again: false });
+    expect(r1).toEqual({ result: 'sent', state: 'processed' });
+
+    // 2. Reactive 401 -> transient network error during refresh -> releases claim + retry (NOT delivery_unknown).
+    const w2 = '22222222-2222-4333-8444-555555555555';
+    const clientNetErr = makeClient({
+      uploadFit: vi.fn(async () => { throw new XertError('unauthorized', 'expired'); }),
+      refreshToken: vi.fn(async () => { throw new XertError('network', 'offline'); }),
+    });
+    const r2 = await relayXertUpload({
+      store, crypter: fakeCrypter, client: clientNetErr, clientId: 'cid', clientSecret: async () => 'sec',
+      lookup: { find: async () => ({ target: { ...target, id: w2 } }) }, now: () => now + 4_000_000, pollDelayMs: 0,
+    }, 'u1', { workoutId: w2, connVersion: 1, startHint: workoutStart, fitGzip: makeFitPayload(workoutStart, workoutEnd), manual: false, again: false });
+    expect(r2).toEqual({ result: 'retry', why: 'xert_unavailable', afterMs: 10 * 60_000 });
+    expect(await store.getDelivery('u1', w2)).toBeNull();
+
+    // 3. HTTP 409 conflict -> releases claim + retry/busy.
+    const w3 = '33333333-2222-4333-8444-555555555555';
+    const clientConflict = makeClient({
+      uploadFit: vi.fn(async () => { throw new XertError('conflict', 'already receiving'); }),
+    });
+    const r3 = await relayXertUpload({
+      store, crypter: fakeCrypter, client: clientConflict, clientId: 'cid', clientSecret: async () => 'sec',
+      lookup: { find: async () => ({ target: { ...target, id: w3 } }) }, now: () => now + 4_000_000, pollDelayMs: 0,
+    }, 'u1', { workoutId: w3, connVersion: 1, startHint: workoutStart, fitGzip: makeFitPayload(workoutStart, workoutEnd), manual: false, again: false });
+    expect(r3).toEqual({ result: 'retry', why: 'busy', afterMs: 60_000 });
+    expect(await store.getDelivery('u1', w3)).toBeNull();
   });
 });

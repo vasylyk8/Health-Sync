@@ -347,16 +347,19 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
     }
 
     func xertConnectStart() async throws -> XertConnectStart {
-        let data = try await call("xertConnectStart", [:])
-        guard let urlStr = data["url"] as? String, let url = URL(string: urlStr), let attempt = data["attempt"] as? String else {
+        guard let data = try await call("xertConnectStart", [:]) as? [String: Any],
+              let urlStr = data["url"] as? String, let url = URL(string: urlStr), url.scheme == "https",
+              let attempt = data["attempt"] as? String else {
             throw BackendError.badResponse
         }
         return XertConnectStart(url: url, attempt: attempt)
     }
 
     func xertConnectResult(attempt: String) async throws -> XertConnectResult {
-        let data = try await call("xertConnectResult", ["attempt": attempt])
-        guard let outcome = data["outcome"] as? String else { throw BackendError.badResponse }
+        guard let data = try await call("xertConnectResult", ["attempt": attempt]) as? [String: Any],
+              let outcome = data["outcome"] as? String else {
+            throw BackendError.badResponse
+        }
         return XertConnectResult(outcome: outcome)
     }
 

@@ -20,9 +20,9 @@
 - **IAM & Provisioning:** Dedicated KMS key `xert-token`, decrypt-only SA `krok-xert-push` (runs only `xertUpload` and `xertRevokeTask`), Secret Manager `xert-client-secret`, Firebase Hosting rewrite `/connect/xert/callback`, TTL policy on `xertAttempts`.
 
 ## 3. iOS Architecture (`ios/HealthSync/`)
-- Reuses `StravaPush` with `PushDestination.xert(backend)` and `FileStravaPushStore(name: "xert-push.json")` for automatic background push, route-waiting, retries, and manual "Recent workouts" sync.
+- Reuses `StravaPush` with `PushDestination.xert(backend)` and `FileStravaPushStore(folder: "xert")` for automatic background push, route-waiting, and retries.
 - `ServiceCatalog.swift`: wires `xert` row to `.xert` sheet (`BUILT_SERVICES` updated in `analytics/contract.ts`).
-- `XertSheet.swift`: connect/disconnect, "All workouts" vs "Some workouts" type picker, reconnect banner, recent workouts list, and plain-language footer.
+- `XertSheet.swift`: connect/disconnect, "All workouts" vs "Only selected types" with per-sport toggles, reconnect banner, and plain-language footer.
 - `Logo-xert.imageset`, `XertStatusTests.swift`, `ScreenshotUITests.swift` (`testXertSheet`).
 
 ## 4. Legal, Terms & Pre-launch
