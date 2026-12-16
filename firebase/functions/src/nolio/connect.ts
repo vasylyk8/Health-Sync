@@ -102,31 +102,35 @@ export async function startNolioConnect(deps: NolioConnectDeps, uid: string, off
 
 export async function handleNolioCallback(
   deps: NolioConnectDeps,
-  query: { state?: string; code?: string; error?: string },
+  query: { state?: unknown; code?: unknown; error?: unknown },
 ): Promise<{ status: number; outcome: 'ok' | 'cancelled' | 'missing_scope' | 'expired' | 'error' }> {
   const state = typeof query.state === 'string' ? query.state : '';
   const dot = state.indexOf('.');
   if (dot <= 0) return { status: 400, outcome: 'error' };
   const attemptId = state.slice(0, dot);
   if (!/^[a-f0-9]{32}$/.test(attemptId)) return { status: 400, outcome: 'error' };
-  const attempt = await deps.store.getAttempt(attemptId);
-  if (!attempt) return { status: 400, outcome: 'expired' };
 
-  const expected = Buffer.from(attempt.stateHash, 'hex');
-  const actual = Buffer.from(sha256(state), 'hex');
-  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-    return { status: 400, outcome: 'error' };
+  const claimed = await deps.store.claimAttempt(attemptId, (a) => {
+    const expected = Buffer.from(a.stateHash, 'hex');
+    const actual = Buffer.from(sha256(state), 'hex');
+    return expected.length === actual.length && timingSafeEqual(expected, actual);
+  }, deps.now());
+
+  if (claimed.state === 'not_found') return { status: 400, outcome: 'expired' };
+  if (claimed.state === 'bad_state') return { status: 400, outcome: 'error' };
+  if (claimed.state === 'expired') return { status: 200, outcome: 'expired' };
+  if (claimed.state === 'done') {
+    const outcome = claimed.outcome === 'processing' || claimed.outcome === 'pending' ? 'error' : claimed.outcome;
+    return { status: 200, outcome };
   }
-  if (attempt.outcome !== 'pending') return { status: 200, outcome: attempt.outcome };
-  if (deps.now() > attempt.expiresAt) {
-    await deps.store.finishAttempt(attemptId, 'expired');
-    return { status: 200, outcome: 'expired' };
-  }
+
+  const attempt = claimed.attempt;
   if (query.error === 'access_denied') {
     await deps.store.finishAttempt(attemptId, 'cancelled');
     return { status: 200, outcome: 'cancelled' };
   }
-  if (query.error || !query.code) {
+  const code = typeof query.code === 'string' && query.code.length > 0 ? query.code : null;
+  if (query.error || !code) {
     await deps.store.finishAttempt(attemptId, 'error');
     return { status: 200, outcome: 'error' };
   }
@@ -136,7 +140,7 @@ export async function handleNolioCallback(
     const tokens = await deps.client.exchangeCode({
       clientId: deps.clientId,
       clientSecret: secret,
-      code: query.code,
+      code,
       redirectUri: deps.redirectUri,
       codeVerifier: attempt.codeVerifier,
       now: deps.now(),
@@ -153,8 +157,8 @@ export async function handleNolioCallback(
     log.info('nolio connected', { uid: attempt.uid });
     return { status: 200, outcome: 'ok' };
   } catch (err) {
-    const code = err instanceof NolioError ? err.code : 'internal';
-    log.warn('nolio problem', { uid: attempt.uid, job: 'nolioCallback', check: code });
+    const errCode = err instanceof NolioError ? err.code : 'internal';
+    log.warn('nolio problem', { uid: attempt.uid, job: 'nolioCallback', check: errCode });
     await deps.store.finishAttempt(attemptId, 'error');
     return { status: 200, outcome: 'error' };
   }
@@ -166,7 +170,7 @@ export async function getNolioConnectResult(store: NolioStore, uid: string, atte
   }
   const attempt = await store.getAttempt(attemptId);
   if (!attempt || attempt.uid !== uid) throw new AccountError('not-found', 'Sign-in attempt not found.');
-  return { outcome: attempt.outcome };
+  return { outcome: attempt.outcome === 'processing' ? 'pending' : attempt.outcome };
 }
 
 export async function setNolioSendSettings(store: NolioStore, uid: string, value: unknown, now: number): Promise<void> {
@@ -188,11 +192,14 @@ export async function disconnectNolio(deps: Pick<NolioConnectDeps, 'store' | 'en
   log.info('nolio disconnected', { uid });
 }
 
+const defaultRevokeSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export async function runNolioRevoke(
-  deps: Pick<NolioConnectDeps, 'client' | 'crypter' | 'clientId' | 'clientSecret' | 'now'>,
+  deps: Pick<NolioConnectDeps, 'client' | 'crypter' | 'clientId' | 'clientSecret' | 'now'> & { sleep?: (ms: number) => Promise<void> },
   uid: string,
   encryptedTokens: string,
 ): Promise<void> {
+  const sleep = deps.sleep ?? defaultRevokeSleep;
   const raw = await deps.crypter.decrypt(uid, encryptedTokens);
   const tokens = JSON.parse(raw) as NolioTokenSet;
   let accessToken = tokens.accessToken;
@@ -206,11 +213,26 @@ export async function runNolioRevoke(
         now: deps.now(),
       });
       accessToken = refreshed.accessToken;
-    } catch {
-      // Fall back to existing access token if already invalid/revoked.
+    } catch (err) {
+      if (err instanceof NolioError && (err.code === 'unauthorized' || err.code === 'forbidden')) {
+        log.warn('nolio problem', { uid, job: 'nolioRevokeTask', check: 'revoke_refresh_rejected' });
+        return;
+      }
+      throw err;
     }
   }
   if (!accessToken) return;
-  await deps.client.revokeToken(accessToken);
-  log.info('nolio token revoked', { uid });
+  let lastErr: unknown;
+  for (let i = 0; i < 3; i++) {
+    try {
+      await deps.client.revokeToken(accessToken);
+      log.info('nolio token revoked', { uid });
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (i < 2) await sleep(500 * (i + 1));
+    }
+  }
+  log.warn('nolio problem', { uid, job: 'nolioRevokeTask', check: lastErr instanceof NolioError ? lastErr.code : 'revoke_failed' });
+  throw lastErr;
 }

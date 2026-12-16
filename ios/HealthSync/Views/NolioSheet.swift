@@ -39,7 +39,7 @@ struct NolioSheet: View {
                         }
                         .accessibilityIdentifier("nolioSendMode")
                         if nl.send.mode == "types" {
-                            ForEach(["Running", "Cycling", "Walking", "Hiking", "Swimming", "Rowing", "Strength Training"], id: \.self) { sport in
+                            ForEach(["Running", "Cycling", "Walking", "Hiking", "Swimming", "Rowing", "Traditional Strength Training", "Functional Strength Training", "HIIT", "Yoga"], id: \.self) { sport in
                                 Toggle(sport, isOn: Binding(
                                     get: { nl.send.types.contains(sport) },
                                     set: { on in

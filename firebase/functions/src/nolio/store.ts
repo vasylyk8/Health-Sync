@@ -28,13 +28,15 @@ export interface NolioConnection {
   refreshLeaseUntil?: number;
 }
 
+export type NolioAttemptOutcome = 'pending' | 'processing' | 'ok' | 'cancelled' | 'missing_scope' | 'expired' | 'error';
+
 export interface NolioAttempt {
   uid: string;
   stateHash: string;
   codeVerifier: string;
   expiresAt: number;
   expireAt: Date;
-  outcome: 'pending' | 'ok' | 'cancelled' | 'missing_scope' | 'expired' | 'error';
+  outcome: NolioAttemptOutcome;
   createdAt: number;
 }
 
@@ -54,18 +56,25 @@ export type ClaimRefreshResult =
   | { state: 'busy' }
   | { state: 'gone' };
 
+export type ClaimAttemptResult =
+  | { state: 'claimed'; attempt: NolioAttempt }
+  | { state: 'done'; outcome: NolioAttemptOutcome }
+  | { state: 'expired' }
+  | { state: 'not_found' };
+
 export interface NolioStore {
   get(uid: string): Promise<NolioConnection | null>;
   current(uid: string): Promise<{ guard: NolioGuard; conn: NolioConnection } | null>;
   saveConnected(uid: string, encryptedTokens: string, now: number): Promise<NolioConnection>;
-  update(guard: NolioGuard, patch: Partial<Pick<NolioConnection, 'status' | 'errorCode' | 'tokens' | 'updatedAt' | 'refreshLeaseUntil'>>): Promise<boolean>;
+  update(guard: NolioGuard, patch: Partial<Pick<NolioConnection, 'status' | 'errorCode' | 'tokens' | 'updatedAt' | 'refreshLeaseUntil'>>, expectedTokens?: string): Promise<boolean>;
   claimRefresh(guard: NolioGuard, expectedTokens: string, now: number, leaseMs: number): Promise<ClaimRefreshResult>;
   updateSend(uid: string, send: SendSettings, now: number): Promise<boolean>;
   startDisconnect(uid: string, now: number): Promise<{ connVersion: number; tokens: string | null } | null>;
   finishDisconnect(uid: string, connVersion: number): Promise<void>;
   createAttempt(id: string, attempt: NolioAttempt): Promise<void>;
   getAttempt(id: string): Promise<NolioAttempt | null>;
-  finishAttempt(id: string, outcome: NolioAttempt['outcome']): Promise<void>;
+  claimAttempt(id: string, checkState: (attempt: NolioAttempt) => boolean, now: number): Promise<ClaimAttemptResult | { state: 'bad_state' }>;
+  finishAttempt(id: string, outcome: Exclude<NolioAttemptOutcome, 'pending' | 'processing'>): Promise<void>;
   getDelivery(uid: string, workoutId: string): Promise<NolioDelivery | null>;
   claimDelivery(guard: NolioGuard, record: NolioDelivery, replace: ReadonlySet<DeliveryState>, staleMs: number): Promise<{ claimed: true } | { claimed: false; existing: NolioDelivery } | null>;
   updateDelivery(guard: NolioGuard, workoutId: string, patch: Partial<NolioDelivery>): Promise<boolean>;
@@ -111,13 +120,14 @@ export function createFirestoreNolioStore(db: Firestore): NolioStore {
       });
     },
 
-    async update(guard, patch) {
+    async update(guard, patch, expectedTokens) {
       return db.runTransaction(async (tx) => {
         const ref = connDoc(guard.uid);
         const snap = await tx.get(ref);
         if (!snap.exists) return false;
         const cur = snap.data() as NolioConnection;
         if (cur.connVersion !== guard.connVersion) return false;
+        if (expectedTokens !== undefined && cur.tokens !== expectedTokens) return false;
         tx.update(ref, patch);
         return true;
       });
@@ -187,8 +197,32 @@ export function createFirestoreNolioStore(db: Firestore): NolioStore {
       return snap.exists ? (snap.data() as NolioAttempt) : null;
     },
 
+    async claimAttempt(id, checkState, now) {
+      return db.runTransaction(async (tx) => {
+        const ref = attempts().doc(id);
+        const snap = await tx.get(ref);
+        if (!snap.exists) return { state: 'not_found' as const };
+        const attempt = snap.data() as NolioAttempt;
+        if (!checkState(attempt)) return { state: 'bad_state' as const };
+        if (attempt.outcome !== 'pending') return { state: 'done' as const, outcome: attempt.outcome };
+        if (now > attempt.expiresAt) {
+          tx.update(ref, { outcome: 'expired', codeVerifier: '' });
+          return { state: 'expired' as const };
+        }
+        tx.update(ref, { outcome: 'processing' });
+        return { state: 'claimed' as const, attempt };
+      });
+    },
+
     async finishAttempt(id, outcome) {
-      await attempts().doc(id).set({ outcome, codeVerifier: '' }, { merge: true });
+      await db.runTransaction(async (tx) => {
+        const ref = attempts().doc(id);
+        const snap = await tx.get(ref);
+        if (!snap.exists) return;
+        const cur = snap.data() as NolioAttempt;
+        if (cur.outcome !== 'pending' && cur.outcome !== 'processing') return;
+        tx.update(ref, { outcome, codeVerifier: '' });
+      });
     },
 
     async getDelivery(uid, workoutId) {

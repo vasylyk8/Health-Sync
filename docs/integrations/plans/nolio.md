@@ -24,7 +24,7 @@
 
 ## 2. Server Architecture (`firebase/functions/src/nolio/`)
 - `client.ts`: OAuth 2.0 + PKCE authorize URL, token exchange/refresh/deauthorize, paginated realized trainings & competitions readers, JSON base64 FIT import, typed `NolioError`.
-- `store.ts`: Firestore `users/{uid}/integrations/nolio`, `users/{uid}/nolioDeliveries/{workoutId}`, `nolioAttempts/{attemptId}` (1-day TTL via `expireAt`), serialized refresh lease `claimRefresh`, atomic delivery claim. Encrypted tokens use KMS key `nolio-token` (purpose `krok-nolio`, bound to `uid`); decrypt-only SA `krok-nolio-push`.
+- `store.ts`: Firestore `users/{uid}/integrations/nolio`, `users/{uid}/nolioDeliveries/{workoutId}`, `nolioAttempts/{attemptId}` (1-day TTL via `expireAt`), serialized refresh lease `claimRefresh`, atomic delivery claim. Encrypted tokens use KMS key `nolio-token` (purpose `krok-nolio`, bound to `uid`); only `krok-nolio-push` can decrypt (granted `CryptoKeyEncrypterDecrypter` so `nolioUpload` can re-encrypt rotated refresh tokens while runtime stays encrypt-only).
 - `connect.ts`: `nolioConnectStart`, `nolioCallback` (`/connect/nolio/callback`), `nolioConnectResult`, `setNolioSettings`, `disconnectNolio`, `nolioStatus`, wired into `beforeDelete`.
 - `upload.ts`: reuses `parseUploadRequest`, `classifySource`, `fitSport`, `checkFit`, `tzOffsetMs`, `RECENT_DAYS`; `decideNolio`; serialized refresh; pre-upload duplicate check; FIT import.
 - **Monitoring:** `nolio problem` log metric `hs_nolio_problem` and alert policy `"Nolio push needs attention"`.

@@ -133,12 +133,21 @@ function parseEventRows(raw: unknown): { rows: NolioExistingEvent[]; hasMore: bo
   const rows: NolioExistingEvent[] = [];
   let lastId: string | null = null;
   for (const item of obj.data) {
-    if (!item || typeof item !== 'object') continue;
+    if (!item || typeof item !== 'object') {
+      throw new NolioError('changed', 'Unexpected Nolio realized event item shape.');
+    }
     const row = item as Record<string, unknown>;
-    if (typeof row.id !== 'string' || !row.id || typeof row.date_start !== 'string') continue;
-    lastId = row.id;
+    const rawId = typeof row.id === 'string' && row.id
+      ? row.id
+      : typeof row.id === 'number' && Number.isFinite(row.id)
+        ? String(row.id)
+        : null;
+    if (!rawId || typeof row.date_start !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date_start)) {
+      throw new NolioError('changed', 'Unexpected Nolio realized event row fields.');
+    }
+    lastId = rawId;
     rows.push({
-      id: row.id,
+      id: rawId,
       dateStart: row.date_start,
       hourStart: typeof row.hour_start === 'string' && row.hour_start ? row.hour_start : null,
       durationSec: toDurationSeconds(row.duration),
@@ -148,7 +157,7 @@ function parseEventRows(raw: unknown): { rows: NolioExistingEvent[]; hasMore: bo
 }
 
 export function hasRequiredNolioScopes(scope: string): boolean {
-  if (!scope.trim()) return true;
+  if (!scope.trim()) return false;
   const granted = new Set(scope.trim().split(/[\s,]+/));
   return NOLIO_SCOPES.every((s) => granted.has(s));
 }
@@ -185,10 +194,11 @@ export function createNolioClient(fetchImpl: typeof fetch = fetch): NolioClient 
       if (!res.ok) throw mapHttpError(res.status, body, res.headers.get('retry-after'));
       const parsed = parseEventRows(body);
       out.push(...parsed.rows);
-      if (!parsed.hasMore || !parsed.lastId) break;
+      if (!parsed.hasMore) return out;
+      if (!parsed.lastId) throw new NolioError('changed', 'Nolio events response missing cursor for next page.');
       startingAfter = parsed.lastId;
     }
-    return out;
+    throw new NolioError('changed', 'Too many Nolio realized events in overlap window.');
   }
 
   return {

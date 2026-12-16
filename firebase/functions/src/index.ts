@@ -639,15 +639,25 @@ let cachedNolioSecret: { value: string; at: number } | undefined;
 async function nolioClientSecret(job: string): Promise<string> {
   if (cachedNolioSecret && Date.now() - cachedNolioSecret.at < 5 * 60_000) return cachedNolioSecret.value;
   const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || '';
-  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${project}/secrets/nolio-client-secret/versions/latest:access`, {
-    headers: { Authorization: `Bearer ${await kmsToken()}` },
-  });
+  let res: Response;
+  try {
+    res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${project}/secrets/nolio-client-secret/versions/latest:access`, {
+      headers: { Authorization: `Bearer ${await kmsToken()}` },
+    });
+  } catch {
+    log.warn('nolio problem', { job, check: 'missing_secret', code: 'network' });
+    throw nolioUnavailable();
+  }
   if (!res.ok) {
     log.warn('nolio problem', { job, check: 'missing_secret', code: `http_${res.status}` });
     throw nolioUnavailable();
   }
   const j = await res.json() as { payload?: { data?: string } };
   const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  if (!value) {
+    log.warn('nolio problem', { job, check: 'missing_secret', code: 'empty' });
+    throw nolioUnavailable();
+  }
   cachedNolioSecret = { value, at: Date.now() };
   return value;
 }

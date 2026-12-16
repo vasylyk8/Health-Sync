@@ -18,7 +18,7 @@ import { DEFAULT_SEND, type DeliveryState, type NolioConnection, type NolioDeliv
 
 const DAY = 86_400_000;
 const REFRESH_MARGIN_MS = 5 * 60_000;
-const REFRESH_LEASE_MS = 30_000;
+const REFRESH_LEASE_MS = 90_000;
 export const CLAIM_STALE_MS = 10 * 60_000;
 export const AGAIN_STATES: ReadonlySet<DeliveryState> = new Set(['processed', 'duplicate', 'already_there', 'failed', 'delivery_unknown']);
 /** Never auto-resend delivery_unknown; user can explicitly tap "Sync again" via AGAIN_STATES. */
@@ -171,11 +171,11 @@ export async function relayNolioUpload(deps: NolioUploadDeps, uid: string, value
         }
       } catch (retryErr) {
         await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
-        return failedBeforeSending(deps, guard, uid, retryErr);
+        return failedBeforeSending(deps, guard, uid, retryErr, encryptedTokens);
       }
     } else {
       await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
-      return failedBeforeSending(deps, guard, uid, err);
+      return failedBeforeSending(deps, guard, uid, err, encryptedTokens);
     }
   }
 
@@ -186,18 +186,19 @@ export async function relayNolioUpload(deps: NolioUploadDeps, uid: string, value
     if (err instanceof NolioError && err.code === 'unauthorized') {
       try {
         const refreshed = await refreshSerialized(deps, guard, uid, encryptedTokens);
+        encryptedTokens = refreshed.encrypted;
         tokens = refreshed.tokens;
       } catch (refreshErr) {
         await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
-        return failedBeforeSending(deps, guard, uid, refreshErr);
+        return failedBeforeSending(deps, guard, uid, refreshErr, encryptedTokens);
       }
       try {
         await deps.client.importFit(tokens.accessToken, req.fit, { title: target.actName });
       } catch (retryErr) {
-        return handleUploadError(deps, guard, uid, req.workoutId, handedAt, settle, retryErr);
+        return handleUploadError(deps, guard, uid, req.workoutId, handedAt, settle, retryErr, encryptedTokens);
       }
     } else {
-      return handleUploadError(deps, guard, uid, req.workoutId, handedAt, settle, err);
+      return handleUploadError(deps, guard, uid, req.workoutId, handedAt, settle, err, encryptedTokens);
     }
   }
 
@@ -214,11 +215,12 @@ async function handleUploadError(
   handedAt: number,
   settle: (patch: Partial<NolioDelivery>) => Promise<boolean>,
   err: unknown,
+  expectedCiphertext: string,
 ): Promise<NolioAnswer> {
   const code = err instanceof NolioError ? err.code : 'internal';
   if (code === 'unauthorized' || code === 'forbidden' || code === 'rate_limited') {
     await deps.store.releaseDelivery(guard, workoutId).catch(() => false);
-    return failedBeforeSending(deps, guard, uid, err);
+    return failedBeforeSending(deps, guard, uid, err, expectedCiphertext);
   }
   if (code === 'rejected') {
     await settle({ state: 'failed', reason: 'rejected', handedAt });
@@ -238,7 +240,7 @@ async function refreshSerialized(
 ): Promise<{ encrypted: string; tokens: NolioTokenSet }> {
   const sleep = deps.sleep ?? defaultSleep;
   let currentCiphertext = expectedCiphertext;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     const claim = await deps.store.claimRefresh(guard, currentCiphertext, deps.now(), REFRESH_LEASE_MS);
     if (claim.state === 'gone') throw new NolioError('unauthorized', 'Nolio connection changed during refresh.');
     if (claim.state === 'refreshed') {
@@ -260,25 +262,41 @@ async function refreshSerialized(
           now: deps.now(),
         });
         const encrypted = await deps.crypter.encrypt(uid, JSON.stringify(next));
-        await deps.store.update(guard, { tokens: encrypted, refreshLeaseUntil: 0, updatedAt: deps.now() });
+        await deps.store.update(guard, { tokens: encrypted, refreshLeaseUntil: 0, updatedAt: deps.now() }, currentCiphertext);
         return { encrypted, tokens: next };
       } catch (err) {
-        await deps.store.update(guard, { refreshLeaseUntil: 0, updatedAt: deps.now() }).catch(() => false);
+        await deps.store.update(guard, { refreshLeaseUntil: 0, updatedAt: deps.now() }, currentCiphertext).catch(() => false);
         throw err;
       }
     }
-    if (attempt < 2) await sleep(500);
+    if (attempt < 9) await sleep(500);
   }
   throw new RefreshBusyError();
 }
 
-async function failedBeforeSending(deps: NolioUploadDeps, guard: NolioGuard, uid: string, err: unknown): Promise<NolioAnswer> {
+async function failedBeforeSending(
+  deps: NolioUploadDeps,
+  guard: NolioGuard,
+  uid: string,
+  err: unknown,
+  expectedCiphertext: string,
+): Promise<NolioAnswer> {
   if (err instanceof RefreshBusyError) {
     return { result: 'retry', why: 'busy', afterMs: 60_000 };
   }
   const code = err instanceof NolioError ? err.code : (err as { name?: string }).name === 'CryptoError' ? 'crypto' : 'internal';
   if (code === 'unauthorized' || code === 'forbidden') {
-    await deps.store.update(guard, { status: 'reconnect', errorCode: code, updatedAt: deps.now() }).catch(() => false);
+    const marked = await deps.store.update(
+      guard,
+      { status: 'reconnect', errorCode: code, updatedAt: deps.now() },
+      expectedCiphertext,
+    ).catch(() => false);
+    if (!marked) {
+      const latest = await deps.store.current(uid).catch(() => null);
+      if (latest && latest.guard.connVersion === guard.connVersion && latest.conn.status === 'ok' && latest.conn.tokens !== expectedCiphertext) {
+        return { result: 'retry', why: 'busy', afterMs: 5_000 };
+      }
+    }
     log.info('nolio upload failed', { uid, code });
     return { result: 'reconnect' };
   }
