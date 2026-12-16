@@ -68,7 +68,7 @@ Any third-party hosted inspector, registry health-check OAuth client, or hosted 
     > - **Workout analysis:** List workouts across Apple Health and connected services (`get_workouts`, `get_workout`), compute exact pace/km/mile splits (`workout_splits`), 5-zone heart-rate breakdown (`workout_hr_zones`), aerobic decoupling / HR drift (`workout_hr_drift`), best efforts (`workout_best_efforts`), elevation profile (`workout_elevation`), raw streams (`get_workout_series`), and privacy-trimmed GPS routes (`get_workout_route`).
     > - **Recovery & training load:** Compare sleep, HRV, resting HR, breathing rate, SpO2, and wrist temperature against personal baselines (`get_recovery`), inspect 42-day CTL / 7-day ATL / TSB (`get_training_load`), daily/weekly/monthly summaries (`get_daily_context`), and hourly series (`get_hourly_series`).
     > - **Training plans & race readiness:** Read synced training plans (`get_planned_workouts`), compare plan vs actual (`compare_plan_to_actual`, `compare_workout_intervals`), inspect race goals (`get_race_goal`), and estimate marathon finish-time readiness (`assess_race_readiness`).
-    > - **Opt-in nutrition & profile:** Read timed nutrition logs (`get_nutrition_log`) and profile age/sex (`get_profile`) only when enabled in the KROK app.
+    > - **Opt-in nutrition, profile & account:** Read timed nutrition logs (`get_nutrition_log`), profile age/sex (`get_profile`) only when enabled in the KROK app, and account identity/enabled scopes (`get_account`).
     >
     > **Privacy & security:**
     > - Hosted in the EU (Google Cloud `europe-west1` / `eur3`).

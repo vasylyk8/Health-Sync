@@ -77,4 +77,19 @@ describe('MCP registry manifests', () => {
     expect(Array.isArray(GLAMA_JSON.maintainers)).toBe(true);
     expect(GLAMA_JSON.maintainers).toContain('vasylyk8');
   });
+
+  it('draft registry copy uses only support@2ndopinions.ai and avoids prohibited terms', () => {
+    const draft = readFileSync(join(ROOT, 'docs/submission/MCP_REGISTRIES_DRAFT.md'), 'utf8');
+    const combined = `${JSON.stringify(SERVER_JSON)}\n${JSON.stringify(GLAMA_JSON)}\n${draft}`;
+    const emails = combined.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? [];
+    expect(emails.length).toBeGreaterThan(0);
+    for (const email of emails) {
+      expect(email.toLowerCase()).toBe('support@2ndopinions.ai');
+    }
+
+    const lowerDraft = draft.toLowerCase();
+    for (const banned of ['glucose', 'insulin', 'lab result', 'gmail', 'secret']) {
+      expect(lowerDraft).not.toContain(banned);
+    }
+  });
 });
