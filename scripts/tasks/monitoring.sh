@@ -102,6 +102,10 @@ log_policy "Concept2 sync needs attention" hs_concept2_problem 2
 gcloud logging metrics describe hs_lyfta_problem >/dev/null 2>&1 || gcloud logging metrics create hs_lyfta_problem \
   --description="Lyfta sync: API changed, key or identity broken, or queueing failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="lyfta problem"'
 log_policy "Lyfta sync needs attention" hs_lyfta_problem 2
+# Withings (official API, docs/integrations/plans/withings.md): "changed", "crypto", missing secret, enqueue or revoke failed.
+gcloud logging metrics describe hs_withings_problem >/dev/null 2>&1 || gcloud logging metrics create hs_withings_problem \
+  --description="Withings sync: API changed, key or identity broken, or queueing/revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="withings problem"'
+log_policy "Withings sync needs attention" hs_withings_problem 2
 # Strava push: tokens unreadable, revokes not queued, lost upload answers, rate limits near the cap (docs/STRAVA.md).
 gcloud logging metrics describe hs_strava_problem >/dev/null 2>&1 || gcloud logging metrics create hs_strava_problem \
   --description="Strava push: delivery unknown, revoke or queueing failed, rate limit above 70%" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="strava problem"'

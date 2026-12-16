@@ -145,6 +145,48 @@ if (!currentLyfta.exists || (reseed && currentLyfta.get('sample') === true)) {
     });
   }
 }
+// Sample Withings body composition, sleep and workout records (no tokens, never synced) for reviewer testing.
+// Scoped only to Withings; never replaces a real connection or wipes other providers.
+const wtRef = ref.collection('integrations').doc('withings');
+const currentWt = await wtRef.get();
+if (!currentWt.exists || (reseed && currentWt.get('sample') === true)) {
+  const now = Date.now();
+  const prevVersion = Number(currentWt.get('connVersion') ?? 0);
+  const connVersion = prevVersion + 1;
+  const gen = Number((await ref.get()).get('generation') ?? 1);
+  const startMs = Date.parse('2024-03-07T08:00:00Z');
+  const endMs = startMs + 35 * 60_000;
+  await wtRef.set({
+    provider: 'withings', connVersion, tokens: null, scope: ['user.metrics', 'user.activity', 'user.sleepevents'],
+    status: 'ok', errorCode: null, connectedAt: now, lastSyncAt: now, lastAttemptAt: now, lastFullReconcileAt: now,
+    initialDone: true, notBefore: 0, failures: 0, leaseUntil: 0, workouts: 1, days: 1,
+    knownWorkoutIds: { 'sample-walk-1': endMs }, sample: true,
+  });
+  if (existsSync(new URL('../lib/sources/store.js', import.meta.url))) {
+    const { FirestoreMeta, GcsBlobs } = await import('../lib/store/firestore.js');
+    const { putRecords, purgeProvider } = await import('../lib/sources/store.js');
+    const sourceDeps = { meta: new FirestoreMeta(db), data: new GcsBlobs(getStorage().bucket(`${project}-data`)), now: () => now };
+    if (prevVersion > 0) await purgeProvider(sourceDeps, uid, 'withings', prevVersion);
+    await putRecords(sourceDeps, {
+      uid, provider: 'withings', label: 'Withings', connVersion, generation: gen,
+      window: { start: Date.parse('2024-01-01T00:00:00Z'), end: now },
+      days: [{
+        day: '2024-03-07',
+        m: {
+          bodyMassKg: 71.4, bodyFatPct: 16.2, leanMassKg: 59.8, withings_muscle_mass_kg: 56.7,
+          withings_bone_mass_kg: 3.1, withings_hydration_kg: 43.2, withings_visceral_fat: 4,
+          sleepAsleepMin: 452, sleepDeepMin: 98, sleepRemMin: 105, sleepCoreMin: 249,
+          withings_sleep_score: 86, steps: 9420,
+        },
+      }],
+      workouts: [{
+        providerId: 'sample-walk-1', s: startMs, e: endMs, actName: 'Walking', sport: 'walking',
+        dur: 2100, dist: 3100, en: 165, hrAvg: 104, hrMax: 118, tz: TZ,
+        metrics: { steps: 3900, floors_climbed: 8 },
+      }],
+    });
+  }
+}
 const bucket = getStorage().bucket(`${project}-incoming`);
 for (const lines of fixtures) {
   const gz = gzipSync(lines.map((line) => JSON.stringify(line)).join('\n'));

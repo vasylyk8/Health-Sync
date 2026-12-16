@@ -19,6 +19,7 @@ the owner through "A KROK check failed" instead (`.github/workflows/check-alerts
 | Final Surge sync needs attention | More than 2 Final Surge problems in 10 minutes (its unofficial API changed, or the login key broke) | `docs/FINAL_SURGE.md` |
 | Concept2 sync needs attention | More than 2 Concept2 problems in 10 minutes (API changed, token key or sync identity broke, or queueing failed) | `docs/integrations/plans/concept2.md` |
 | Lyfta sync needs attention | More than 2 Lyfta problems in 10 minutes (API changed, token key broke, or repeated sync failure) | `docs/integrations/plans/lyfta.md` |
+| Withings sync needs attention | More than 2 Withings problems in 10 minutes (API changed, token key or sync identity broke, or queueing/revoke failed) | `docs/integrations/plans/withings.md` |
 | Strava push needs attention | More than 2 Strava problems in 10 minutes (only while people use the Strava pilot) | `docs/STRAVA.md` |
 | A KROK check failed | A server deploy from `main` failed (a failed iPhone check, `ios-ci`, is not emailed: the agent that merged re-runs or fixes it); the post-deploy sign-in check (`reviewer-provision`) failed; or a scheduled check failed: hourly connector check, nightly daily-metrics check, weekly AI-answer evals, weekly usage cross-check. The email names the check and links the run. | Open the run, fix or re-run |
 

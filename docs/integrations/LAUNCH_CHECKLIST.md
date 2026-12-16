@@ -20,3 +20,13 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] On a real iPhone (TestFlight): open **Connections → Lyfta → Connect Lyfta**, sign in with a real Lyfta account, confirm strength workouts import, and ask your AI about a session (sets, reps, weights, RIR, and Apple Watch overlap).
 - [ ] Confirm disconnect removes all Lyfta workouts from KROK.
 - [ ] Switch `LYFTA_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
+## Withings (PR #257, flag `WITHINGS_ENABLED=false`)
+- [ ] **Required before enabling:** Obtain Withings' written agreement for AI/LLM use under Withings' October 2026 API Terms of Use (§11.2) and submit the Withings API Plans form (https://www.withings.com/en-us/pages/withings-api-plans-form) to lift the 10 Active Users cap (§5.5).
+- [ ] Register KROK's Withings OAuth app in the Withings Developer Dashboard (https://developer.withings.com/) with callback URL `https://krok-1d60a.web.app/connect/withings/callback` and read-only scopes `user.metrics`, `user.activity`, `user.sleepevents` (no `user.info`, no blood pressure/ECG).
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `WITHINGS_CLIENT_ID` and `WITHINGS_CLIENT_SECRET`.
+- [ ] Re-run the **deploy** workflow once so the server picks up the new secrets.
+- [ ] On a real iPhone (TestFlight): open **Connections → Withings → Connect Withings**, sign in with a real Withings account, confirm body composition, sleep, daily activity and workouts import (and blood pressure/ECG do not), and ask your AI about weight/body fat/sleep trends.
+- [ ] Confirm disconnect revokes access at Withings and removes all Withings data from KROK.
+- [ ] Switch `WITHINGS_ENABLED=true` in `scripts/tasks/deploy.sh` only after Withings' written AI-use agreement is in hand.
+

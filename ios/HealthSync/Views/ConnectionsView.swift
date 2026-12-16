@@ -68,6 +68,7 @@ struct ConnectionsView: View {
             case .service(.intervals): IntervalsSheet().environmentObject(model)
             case .service(.concept2): Concept2Sheet().environmentObject(model)
             case .service(.lyfta): LyftaSheet().environmentObject(model)
+            case .service(.withings): WithingsSheet().environmentObject(model)
             }
         }
         .task {
@@ -132,7 +133,9 @@ struct ConnectionsView: View {
         case .connected: return service.role
         case .syncing:
             if service.section == .dataOut { return Copy.Connections.sending }
-            return service.sheet == .concept2 ? Copy.Connections.syncingWorkouts : Copy.Connections.syncing
+            if service.sheet == .concept2 { return Copy.Connections.syncingWorkouts }
+            if service.sheet == .withings { return Copy.Connections.syncingData }
+            return Copy.Connections.syncing
         case .needsYou(let why): return why
         case .notConnected: return service.limitation
         default: return nil
