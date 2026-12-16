@@ -96,6 +96,12 @@
 - **Risk: duplicate uploads.** Mitigation: `external_id = "krok-<workoutId>"` idempotency and Xert's `duplicate` status, plus atomic delivery claim per workout.
 - **Open:** owner approval of Privacy Policy and DPIA wording and Partner App registration before turning `XERT_ENABLED` on.
 
+### Ride with GPS push connection (draft — awaiting owner approval before launch)
+- **What:** Send-only OAuth 2.0 (API v1) FIT upload of completed Apple Health workouts to the user's Ride with GPS account (Ride with GPS Inc., United States — transfer on explicit consent under GDPR Art. 9(2)(a) & Art. 49(1)(a)). KROK never reads Ride with GPS data.
+- **Risk: holding OAuth tokens.** Mitigation: dedicated Cloud KMS key (`rwgps-token`, purpose `krok-rwgps`, bound to `uid`), decrypt-only service account (`krok-rwgps-push`), revoked via `POST /oauth/revoke.json` on disconnect or account deletion.
+- **Risk: duplicate uploads.** Mitigation: atomic delivery claim per workout, Ride with GPS server-side duplicate error handling, and `delivery_unknown` is never automatically re-sent.
+- **Open:** owner approval of Privacy Policy and DPIA wording and Ride with GPS OAuth app registration before turning `RWGPS_ENABLED` on.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

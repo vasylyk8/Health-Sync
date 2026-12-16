@@ -78,6 +78,10 @@ import { createXertClient } from './xert/client.js';
 import { createFirestoreXertStore } from './xert/store.js';
 import { disconnectXert as disconnectXT, getXertConnectResult, handleXertCallback, runXertRevoke, setXertSendSettings, startXertConnect, xertOfferedTo, xertStatus } from './xert/connect.js';
 import { relayXertUpload } from './xert/upload.js';
+import { createRwgpsClient } from './rwgps/client.js';
+import { createFirestoreRwgpsStore } from './rwgps/store.js';
+import { disconnectRwgps as disconnectRG, getRwgpsConnectResult, handleRwgpsCallback, runRwgpsRevoke, rwgpsOfferedTo, rwgpsStatus, setRwgpsSendSettings, startRwgpsConnect } from './rwgps/connect.js';
+import { relayRwgpsUpload } from './rwgps/upload.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
@@ -227,6 +231,14 @@ const XERT_SA = defineString('XERT_SA');
 const XERT_CLIENT_ID = defineString('XERT_CLIENT_ID', { default: '' });
 const XERT_REDIRECT_URI = defineString('XERT_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/xert/callback' });
 const xertOffered = (uid: string) => xertOfferedTo(uid, XERT_ENABLED.value(), XERT_TESTERS.value());
+/** Ride with GPS push destination (docs/integrations/plans/ride-with-gps.md), official OAuth 2.0 (API v1). */
+const RWGPS_ENABLED = defineBoolean('RWGPS_ENABLED', { default: false });
+const RWGPS_TESTERS = defineString('RWGPS_TESTERS', { default: '' });
+const RWGPS_KMS_KEY = defineString('RWGPS_KMS_KEY', { default: '' });
+const RWGPS_SA = defineString('RWGPS_SA');
+const RWGPS_CLIENT_ID = defineString('RWGPS_CLIENT_ID', { default: '' });
+const RWGPS_REDIRECT_URI = defineString('RWGPS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/rwgps/callback' });
+const rwgpsOffered = (uid: string) => rwgpsOfferedTo(uid, RWGPS_ENABLED.value(), RWGPS_TESTERS.value());
 /**
  * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
  * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
@@ -518,6 +530,7 @@ async function beforeDelete(uid: string): Promise<void> {
   await googleHealthBeforeDelete({ store: ghStore(), enqueueRevokeToken: (u, tokens) => enqueueGoogleHealth({ uid: u, revokeTokens: tokens }) }, uid);
   await wahooBeforeDelete({ store: whStore(), enqueueRevokeToken: (u, tokens) => enqueueWahoo({ uid: u, revokeTokens: tokens }) }, uid);
   await disconnectXT({ store: xertStore(), enqueueRevoke: enqueueXertRevoke, now: Date.now }, uid);
+  await disconnectRG({ store: rwgpsStore(), enqueueRevoke: enqueueRwgpsRevoke, now: Date.now }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
 
@@ -547,6 +560,34 @@ async function xertClientSecret(job: string): Promise<string> {
 const XERT_REVOKE_QUEUE = `locations/${REGION}/functions/xertRevokeTask`;
 const enqueueXertRevoke = async (uid: string, encryptedTokens: string) => {
   await getFunctions().taskQueue(XERT_REVOKE_QUEUE).enqueue({ uid, encryptedTokens });
+};
+
+let cachedRwgps: ReturnType<typeof createFirestoreRwgpsStore> | undefined;
+const rwgpsStore = () => (cachedRwgps ??= createFirestoreRwgpsStore(deps().db));
+const rwgpsUnavailable = () => new AccountError('unavailable', 'Ride with GPS is not available right now.');
+const rwgpsCrypter = () => {
+  try { return new KmsCrypter(RWGPS_KMS_KEY.value(), kmsToken, fetch, 'krok-rwgps'); }
+  catch { throw rwgpsUnavailable(); }
+};
+let cachedRwgpsSecret: { value: string; at: number } | undefined;
+async function rwgpsClientSecret(job: string): Promise<string> {
+  if (cachedRwgpsSecret && Date.now() - cachedRwgpsSecret.at < 5 * 60_000) return cachedRwgpsSecret.value;
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || '';
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${project}/secrets/rwgps-client-secret/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` },
+  });
+  if (!res.ok) {
+    log.warn('rwgps problem', { job, check: 'missing_secret', code: `http_${res.status}` });
+    throw rwgpsUnavailable();
+  }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  cachedRwgpsSecret = { value, at: Date.now() };
+  return value;
+}
+const RWGPS_REVOKE_QUEUE = `locations/${REGION}/functions/rwgpsRevokeTask`;
+const enqueueRwgpsRevoke = async (uid: string, encryptedTokens: string) => {
+  await getFunctions().taskQueue(RWGPS_REVOKE_QUEUE).enqueue({ uid, encryptedTokens });
 };
 
 const FINAL_SURGE_QUEUE = `locations/${REGION}/functions/finalSurgeSyncTask`;
@@ -678,7 +719,7 @@ export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(w
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, xert, topUser, watch] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, xert, rwgps, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -690,10 +731,11 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     googleHealthStatus(ghStore(), uid, googleHealthOffered(uid)),
     wahooStatus(whStore(), uid, wahooOffered(uid)),
     xertStatus(xertStore(), uid, xertOffered(uid)),
+    rwgpsStatus(rwgpsStore(), uid, rwgpsOffered(uid)),
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, xert, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, xert, rwgps, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -1843,6 +1885,73 @@ export const xertRevokeTask = onTaskDispatched(
       crypter: xertCrypter(),
       clientId: XERT_CLIENT_ID.value(),
       clientSecret: () => xertClientSecret('xertRevokeTask'),
+    }, data.uid, data.encryptedTokens);
+  },
+);
+
+const rwgpsConnectDeps = () => ({
+  store: rwgpsStore(),
+  client: createRwgpsClient(),
+  crypter: rwgpsCrypter(),
+  clientId: RWGPS_CLIENT_ID.value(),
+  clientSecret: () => rwgpsClientSecret('rwgpsConnect'),
+  redirectUri: RWGPS_REDIRECT_URI.value(),
+  enqueueRevoke: enqueueRwgpsRevoke,
+  now: Date.now,
+});
+
+export const rwgpsConnectStart = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startRwgpsConnect(rwgpsConnectDeps(), uid, rwgpsOffered(uid));
+}));
+
+export const rwgpsConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return getRwgpsConnectResult(rwgpsStore(), uid, (req.data as { attempt?: unknown })?.attempt);
+}));
+
+export const setRwgpsSettings = onCall(callableOpts, wrap((req) => setRwgpsSendSettings(rwgpsStore(), uidOf(req), req.data, Date.now())));
+
+export const disconnectRwgps = onCall(callableOpts, wrap((req) => disconnectRG({ store: rwgpsStore(), enqueueRevoke: enqueueRwgpsRevoke, now: Date.now }, uidOf(req))));
+
+/** Ride with GPS sends the browser here after the user approves or declines (hosting: /connect/rwgps/callback). */
+export const rwgpsCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let outcome = 'error';
+  try {
+    const r = await handleRwgpsCallback(rwgpsConnectDeps(), req.query as { state?: string; code?: string; error?: string });
+    outcome = r.outcome;
+  } catch (err) {
+    log.warn('rwgps problem', { job: 'rwgpsCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, `krok-connect://rwgps?status=${encodeURIComponent(outcome)}`);
+});
+
+/** Sends one workout (FIT file built on the phone) to Ride with GPS. Runs as RWGPS_SA, the only identity that can decrypt Ride with GPS tokens. */
+export const rwgpsUpload = onCall({ ...callableOpts, serviceAccount: RWGPS_SA, memory: '1GiB', timeoutSeconds: 60, maxInstances: 10 }, wrap(async (req) => {
+  const d = deps();
+  return relayRwgpsUpload({
+    store: rwgpsStore(),
+    crypter: rwgpsCrypter(),
+    client: createRwgpsClient(),
+    lookup: new SyncedWorkoutLookup((u) => ({ uid: u, meta: d.meta, data: d.data, now: Date.now, tz: 'UTC' })),
+    now: Date.now,
+  }, uidOf(req), req.data);
+}));
+
+/** Revokes a disconnected user's Ride with GPS access token. Runs as RWGPS_SA. */
+export const rwgpsRevokeTask = onTaskDispatched(
+  { serviceAccount: RWGPS_SA, retryConfig: { maxAttempts: 5, minBackoffSeconds: 60 }, rateLimits: { maxConcurrentDispatches: 4 }, memory: '256MiB', timeoutSeconds: 30 },
+  async (req) => {
+    const data = (req.data ?? {}) as { uid?: unknown; encryptedTokens?: unknown };
+    if (typeof data.uid !== 'string' || !data.uid || typeof data.encryptedTokens !== 'string') return;
+    await runRwgpsRevoke({
+      client: createRwgpsClient(),
+      crypter: rwgpsCrypter(),
+      clientId: RWGPS_CLIENT_ID.value(),
+      clientSecret: () => rwgpsClientSecret('rwgpsRevokeTask'),
     }, data.uid, data.encryptedTokens);
   },
 );

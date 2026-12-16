@@ -104,7 +104,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 10 | [TrainAsONE](trainasone.md) | Out | Applied | Connections screen | send queue |  |
 | 11 | [AI Endurance](ai-endurance.md) | Out | Declined for now | Connections screen | send queue | building its own Apple Health integration |
 | 12 | [Xert](xert.md) | Out | Built behind `XERT_ENABLED=false` (PR #270, 16 Dec 2026); [plan](plans/xert.md) | Connections screen | — | Official OAuth (`activities:write`) + v2 FIT upload (`external_id`); awaiting Partner App registration & real-account check |
-| 13 | [Ride with GPS](ride-with-gps.md) | Out | Not started | Connections screen | send queue |  |
+| 13 | [Ride with GPS](ride-with-gps.md) | Out | Built behind `RWGPS_ENABLED=false` (PR #271, 16 Dec 2026); [plan](plans/ride-with-gps.md) | Connections screen | — | Official OAuth 2.0 + API v1 FIT upload (`POST /api/v1/trips.json` + task poll); awaiting OAuth credentials & real-account check |
 | 14 | [Cycling Analytics](cycling-analytics.md) | Out | Applied | Connections screen | send queue |  |
 | 15 | [Selfloops](selfloops.md) | Out | Applied | Connections screen | send queue |  |
 | 16 | [2PEAK](2peak.md) | Out | Applied | Connections screen | send queue |  |

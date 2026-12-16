@@ -31,6 +31,7 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var googleHealth: GoogleHealthStatus? = nil
     var wahoo: WahooStatus? = nil
     var xert: XertStatus? = nil
+    var rwgps: RideWithGPSStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
@@ -351,6 +352,35 @@ struct XertConnectResult: Equatable, Sendable {
     var outcome: String
 }
 
+/// The Ride with GPS push connection as the server sees it (docs/integrations/plans/ride-with-gps.md).
+struct RideWithGPSStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var connectedAt: Double?
+    var connVersion: Int
+    var send: IntervalsStatus.SendSettings
+    var recent: [StravaStatus.Delivery]
+    var recentDays: Int?
+    var recentMax: Int?
+
+    static let notConnected = RideWithGPSStatus(offered: true, connected: false, status: nil, errorCode: nil,
+                                                connectedAt: nil, connVersion: 0, send: .defaults, recent: [],
+                                                recentDays: 365, recentMax: 200)
+
+    var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+struct RideWithGPSConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+struct RideWithGPSConnectResult: Equatable, Sendable {
+    var outcome: String
+}
+
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
 struct StravaStatus: Decodable, Equatable, Sendable {
     struct Settings: Codable, Equatable, Sendable {
@@ -525,6 +555,12 @@ protocol Backend: Uploader {
     func disconnectXert() async throws
     func setXertSettings(_ settings: IntervalsStatus.SendSettings) async throws
     func xertUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
+    /// Ride with GPS OAuth 2.0 sign-in page (API v1).
+    func rwgpsConnectStart() async throws -> RideWithGPSConnectStart
+    func rwgpsConnectResult(attempt: String) async throws -> RideWithGPSConnectResult
+    func disconnectRwgps() async throws
+    func setRwgpsSettings(_ settings: IntervalsStatus.SendSettings) async throws
+    func rwgpsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -578,6 +614,11 @@ extension Backend {
     func disconnectXert() async throws { throw BackendError.notConfigured }
     func setXertSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
     func xertUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
+    func rwgpsConnectStart() async throws -> RideWithGPSConnectStart { throw BackendError.notConfigured }
+    func rwgpsConnectResult(attempt: String) async throws -> RideWithGPSConnectResult { throw BackendError.notConfigured }
+    func disconnectRwgps() async throws { throw BackendError.notConfigured }
+    func setRwgpsSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
+    func rwgpsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }

@@ -88,3 +88,11 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Review and approve the draft Xert wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`.
 - [ ] On a real iPhone (TestFlight, with your test account in `XERT_TESTERS`): open **Connections → Xert → Connect Xert**, sign in with a real Xert account (with active subscription/trial), complete a workout, confirm the FIT file appears on Xert without duplicates, and confirm disconnect revokes access.
 - [ ] Switch `XERT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
+## Ride with GPS (PR #271, flag `RWGPS_ENABLED=false`)
+- [ ] Register a Ride with GPS OAuth 2.0 app (`https://ridewithgps.com/api`) with redirect URI `https://krok-1d60a.web.app/connect/rwgps/callback` and note the Client ID and Client Secret.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `RWGPS_CLIENT_ID` and `RWGPS_CLIENT_SECRET`.
+- [ ] Re-run the **deploy** workflow once so the server provisions `rwgps-token` KMS key, `krok-rwgps-push` SA, and `rwgps-client-secret`.
+- [ ] Review and approve the draft Ride with GPS wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md` (including the US transfer notice).
+- [ ] On a real iPhone (TestFlight, with your test account in `RWGPS_TESTERS`): open **Connections → Ride with GPS → Connect Ride with GPS**, sign in with a real Ride with GPS account, complete a ride, confirm the FIT file appears on Ride with GPS without duplicates, and confirm disconnect revokes access.
+- [ ] Switch `RWGPS_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.

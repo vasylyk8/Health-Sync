@@ -73,6 +73,7 @@ struct ConnectionsView: View {
             case .service(.googleHealth): GoogleHealthSheet().environmentObject(model)
             case .service(.wahoo): WahooSheet().environmentObject(model)
             case .service(.xert): XertSheet().environmentObject(model)
+            case .service(.rideWithGPS): RideWithGPSSheet().environmentObject(model)
             }
         }
         .task {

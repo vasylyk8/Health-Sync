@@ -179,6 +179,9 @@ struct PushDestination: Sendable {
     static func xert(_ backend: Backend) -> PushDestination {
         PushDestination(key: "xert", asksNewTypes: false) { try await backend.xertUpload(workoutId: $0, connVersion: $1, startHint: $2, fitGzip: $3, manual: $4, again: $5) }
     }
+    static func rideWithGPS(_ backend: Backend) -> PushDestination {
+        PushDestination(key: "ride_with_gps", asksNewTypes: false) { try await backend.rwgpsUpload(workoutId: $0, connVersion: $1, startHint: $2, fitGzip: $3, manual: $4, again: $5) }
+    }
 }
 
 /// Persisted state of the push. Kept on the phone only, excluded from backups.
