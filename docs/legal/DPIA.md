@@ -79,6 +79,11 @@
 - **Risk: OAuth tokens leak or unauthorized webhook spoofing.** Mitigation: dedicated Cloud KMS key (`wahoo-token`, purpose `krok-wahoo`, bound to uid), decrypt-only sync identity (`krok-wahoo-sync`), webhook token verified with `timingSafeEqual` against Secret Manager, permissions revoked (`DELETE /v1/permissions`) and all imported data purged immediately on disconnect or account deletion (fenced by atomic `connVersion` increment).
 - **Retention:** kept until disconnect, workout deletion at Wahoo (reconciled within 3 h for recent 90 days and weekly for full 2-year history), account deletion, or 1-year inactivity auto-deletion.
 
+### Daily wellness export to Intervals.icu (draft — awaiting owner approval before launch)
+- **What:** optional outbound sync of daily Apple Health resting heart rate (`restingHR`), HRV SDNN (`hrvSDNN`), and blood oxygen (`spO2`) to the athlete's Intervals.icu account via `PUT /api/v1/athlete/0/wellness/{date}` (`WELLNESS:WRITE` scope). All three switches start **off** by default. Glucose, ECG, blood pressure, reproductive health, and medications are never sent.
+- **Roles and basis:** Intervals.icu acts as an independent controller for the user's account; KROK transmits only the metrics the user explicitly toggled on, under explicit consent (Art. 9(2)(a)).
+- **Risk: unintended transmission or overwriting existing coach/user wellness entries.** Mitigation: feature-flagged off (`WELLNESS_EXPORT_ENABLED=false`), all per-metric switches off by default, omits disabled/missing fields (never sends `null`), uses Apple Health `daily` rows only (never `ext.*` sources), and hashes each sent payload (`wellnessSent`) to avoid redundant writes.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

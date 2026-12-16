@@ -196,6 +196,10 @@ A service KROK reads itself never writes into the phone's types: the phone's his
 - Field-by-field mapping into `ext.wahoo.workout` (`src = "Wahoo"`, `id = "wahoo:<w.id>"`): `s = Date.parse(starts)`, `dur = duration_active_accum` (s; fallback `duration_total_accum`, then `minutes * 60`), `e = s + duration_total_accum * 1000`, `dist = distance_accum` (m), `en = calories_accum` (kcal), `hrAvg = heart_rate_avg` (bpm), `tz = time_zone`, `actName` + `sport` from Wahoo `workout_type_id`, `metrics` (`wahoo_ascent_m`, `wahoo_cadence_avg_rpm`, `wahoo_power_avg_w`, `wahoo_power_np_w`, `wahoo_power_tss`, `wahoo_speed_avg_mps`, `wahoo_work_kj` from `work_accum / 1000`, `wahoo_duration_paused_s`, `wahoo_manual`, `wahoo_edited`).
 - Field-by-field mapping into `ext.wahoo.daily` (`src = "Wahoo"`, `id = YYYY-MM-DD` from `updated_at`): latest cycling power zone (`workout_type_family_id === 0` preferred) → `wahoo_ftp_w`, `wahoo_critical_power_w`, `wahoo_power_zone_count`, `wahoo_power_zone_1_w`..`wahoo_power_zone_7_w`.
 
+#### Daily wellness export to Intervals.icu (`docs/integrations/plans/wellness-to-coach-platforms.md`)
+- Stored on `users/{uid}/integrations/intervals`: `wellness: { restingHr, hrv, spo2 }` (all `false` by default), `wellnessSent: Record<YYYY-MM-DD, sha256>` (capped at 14 days), `lastWellnessSyncAt`.
+- Reads Apple Health `daily` rows (`core` category, last 3 days) only — never `ext.*` provider rows. Maps `restingHr` → `restingHR` (int bpm, `20..220`), `hrv` (SDNN ms) → `hrvSDNN` (1 dp ms, `1..500`; never RMSSD `hrv`), `spo2Avg` (%) → `spO2` (1 dp %, `50..100`). Omits disabled or missing keys (never sends `null`).
+
 ### Visible vs accepted
 The phone's upload ack only means **accepted**. "Synced" in the app and every tool's coverage come from `visibleAt`/coverage, set only when the manifest is published.
 

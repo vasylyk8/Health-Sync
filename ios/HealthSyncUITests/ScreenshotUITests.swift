@@ -414,4 +414,19 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-wahoo-connected")
         app.terminate()
     }
+
+    /// Intervals.icu sheet with Daily wellness switches (off by default).
+    func testIntervalsWellnessSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-intervalsWellness"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.intervals"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.switches["intervalsWellnessRestingHr"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-intervals-wellness")
+        app.terminate()
+    }
 }

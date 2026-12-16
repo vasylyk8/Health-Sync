@@ -17,13 +17,15 @@ import { AccountError } from '../account.js';
 import { isReviewerUid } from '../config.js';
 import type { Crypter } from '../finalsurge/crypto.js';
 import { IntervalsClient, IntervalsError } from './client.js';
-import { ATTEMPT_MS, canReadPlan, canSend, DEFAULT_SEND, READ_SCOPE, SEND_SCOPE, type SendSettings, type DeliveryState, type AttemptStatus, type IntervalsStatus, type IntervalsStore, type IntervalsSyncError } from './store.js';
+import { ATTEMPT_MS, canReadPlan, canSend, canSendWellness, DEFAULT_SEND, DEFAULT_WELLNESS, READ_SCOPE, SEND_SCOPE, WELLNESS_SCOPE, type SendSettings, type WellnessSettings, type DeliveryState, type AttemptStatus, type IntervalsStatus, type IntervalsStore, type IntervalsSyncError } from './store.js';
 import { RECENT_DAYS, RECENT_MAX } from '../strava/store.js';
 import { parseSendSettings } from './upload.js';
+import { hasAnyWellnessEnabled, parseWellnessSettings } from './wellness.js';
 import { log } from '../log.js';
 
 /** Read the coach's plan; send workouts (WRITE implies read: used only for the duplicate check before sending). */
 export const SCOPE = `${READ_SCOPE},${SEND_SCOPE}`;
+export const SCOPE_WITH_WELLNESS = `${READ_SCOPE},${SEND_SCOPE},${WELLNESS_SCOPE}`;
 export const AUTHORIZE_URL = 'https://intervals.icu/oauth/authorize';
 export const APP_RETURN = 'krok-connect://intervals';
 
@@ -39,6 +41,11 @@ export interface IntervalsStatusView {
   /** Which halves the athlete allowed at sign-in. */
   canReadPlan?: boolean;
   canSend?: boolean;
+  /** Daily wellness export (docs/integrations/plans/wellness-to-coach-platforms.md). */
+  wellnessOffered?: boolean;
+  canSendWellness?: boolean;
+  wellness?: WellnessSettings;
+  lastWellnessSyncAt?: number | null;
   /** Only workouts that ended after this are sent automatically. */
   connectedAt?: number;
   /** Sent with each upload, so a send for an older connection is refused. */
@@ -73,7 +80,7 @@ export interface StartDeps {
   random?: (n: number) => Buffer;
 }
 
-export async function startIntervalsConnect(deps: StartDeps, uid: string, offered: boolean): Promise<{ authorizeUrl: string; attempt: string; expiresAt: number }> {
+export async function startIntervalsConnect(deps: StartDeps, uid: string, offered: boolean, wellnessOffered = false): Promise<{ authorizeUrl: string; attempt: string; expiresAt: number }> {
   if (!offered) throw new AccountError('failed-precondition', 'Intervals.icu is not available yet.');
   if (!deps.config.clientId || !deps.config.redirectUri) throw new AccountError('unavailable', 'Intervals.icu is not set up yet.');
   if (!(await deps.hit(`intervals_connect_${uid}`, 20, 3_600_000))) throw new AccountError('resource-exhausted', 'Too many attempts. Try again in an hour.');
@@ -85,7 +92,7 @@ export async function startIntervalsConnect(deps: StartDeps, uid: string, offere
   const h = stateHash(state);
   await deps.store.createAttempt(h, { uid, verifier, createdAt: now, expiresAt: now + ATTEMPT_MS, status: 'pending', error: null });
   const qs = new URLSearchParams({
-    client_id: deps.config.clientId, redirect_uri: deps.config.redirectUri, scope: SCOPE, state,
+    client_id: deps.config.clientId, redirect_uri: deps.config.redirectUri, scope: wellnessOffered ? SCOPE_WITH_WELLNESS : SCOPE, state,
     code_challenge: challenge, code_challenge_method: 'S256', response_type: 'code',
   });
   log.info('intervals connect started', { uid });
@@ -134,8 +141,8 @@ export async function intervalsCallback(deps: CallbackDeps, query: Record<string
     await finish('error', 'try_again');
     return back('error');
   }
-  // At least one of the two halves must be allowed; the granted list decides what KROK does with the connection.
-  if (!canReadPlan({ scope: grant.scope }) && !canSend({ scope: grant.scope })) {
+  // At least one of the features must be allowed; the granted list decides what KROK does with the connection.
+  if (!canReadPlan({ scope: grant.scope }) && !canSend({ scope: grant.scope }) && !canSendWellness({ scope: grant.scope })) {
     log.info('intervals connect failed', { uid, code: 'wrong_scope' });
     await deps.client.revoke(grant.accessToken).catch(() => undefined);
     await finish('error', 'wrong_scope');
@@ -162,13 +169,13 @@ export async function intervalsCallback(deps: CallbackDeps, query: Record<string
 }
 
 /** The result of a sign-in the app started; only the account that started it can read it. */
-export async function intervalsConnectResult(store: IntervalsStore, uid: string, value: unknown, offered: boolean): Promise<{ status: AttemptStatus | 'expired'; error: string | null; intervals: IntervalsStatusView }> {
+export async function intervalsConnectResult(store: IntervalsStore, uid: string, value: unknown, offered: boolean, wellnessOffered = false): Promise<{ status: AttemptStatus | 'expired'; error: string | null; intervals: IntervalsStatusView }> {
   const attempt = (value as { attempt?: unknown } | null)?.attempt;
   if (typeof attempt !== 'string' || !/^[0-9a-f]{64}$/.test(attempt)) throw new AccountError('invalid-argument', 'attempt is required.');
   const a = await store.getAttempt(attempt);
   if (!a || a.uid !== uid) throw new AccountError('not-found', 'No such sign-in.');
   const status = a.status === 'pending' && a.expiresAt < Date.now() ? 'expired' : a.status;
-  return { status, error: a.error, intervals: await intervalsStatus(store, uid, offered) };
+  return { status, error: a.error, intervals: await intervalsStatus(store, uid, offered, wellnessOffered) };
 }
 
 export async function disconnectIntervals(deps: { store: IntervalsStore; enqueueRevoke: (uid: string) => Promise<void>; now?: () => number }, uid: string): Promise<{ ok: true }> {
@@ -188,6 +195,28 @@ export async function setIntervalsSettings(store: IntervalsStore, uid: string, v
   return { ok: true, send };
 }
 
+/** Saves which daily wellness metrics (RHR, HRV SDNN, SpO2) are sent to Intervals.icu (all off by default). */
+export async function setIntervalsWellness(
+  deps: { store: IntervalsStore; enqueueSync?: (uid: string) => Promise<void>; now?: () => number },
+  uid: string,
+  value: unknown,
+  wellnessOffered: boolean,
+): Promise<{ ok: true; wellness: WellnessSettings }> {
+  if (!wellnessOffered) throw new AccountError('failed-precondition', 'Daily wellness export is not available yet.');
+  const wellness = parseWellnessSettings(value);
+  const now = (deps.now ?? Date.now)();
+  if (!(await deps.store.setWellnessSettings(uid, wellness, now))) {
+    throw new AccountError('failed-precondition', 'Intervals.icu is not connected.');
+  }
+  log.info('intervals wellness settings', { uid, rhr: wellness.restingHr, hrv: wellness.hrv, spo2: wellness.spo2 });
+  if (hasAnyWellnessEnabled(wellness) && deps.enqueueSync) {
+    await deps.enqueueSync(uid).catch((err: { code?: string }) =>
+      log.warn('intervals problem', { uid, job: 'setIntervalsWellness', check: 'enqueue_failed', code: err.code ?? 'internal' }),
+    );
+  }
+  return { ok: true, wellness };
+}
+
 /**
  * Account deletion (runs before the purge): queue the revoke at Intervals.icu with the encrypted token, because the
  * connection is deleted with the account. Throws when it cannot be queued, so the purge retries and the token stays.
@@ -199,12 +228,17 @@ export async function intervalsBeforeDelete(deps: { store: IntervalsStore; enque
   log.info('intervals revoke queued for deletion', { uid });
 }
 
-export async function intervalsStatus(store: IntervalsStore, uid: string, offered: boolean): Promise<IntervalsStatusView> {
+export async function intervalsStatus(store: IntervalsStore, uid: string, offered: boolean, wellnessOffered = false): Promise<IntervalsStatusView> {
   const c = await store.getConnection(uid);
-  if (!c || c.status === 'disconnecting') return { offered, connected: false, status: null, errorCode: null, lastSyncAt: null, planned: 0 };
+  if (!c || c.status === 'disconnecting') return { offered, connected: false, status: null, errorCode: null, lastSyncAt: null, planned: 0, wellnessOffered };
   return {
     offered: true, connected: true, status: c.status, errorCode: c.errorCode, lastSyncAt: c.lastSyncAt, planned: c.planned,
-    canReadPlan: canReadPlan(c), canSend: canSend(c), connectedAt: c.connectedAt, connVersion: c.connVersion, send: c.send ?? DEFAULT_SEND,
+    canReadPlan: canReadPlan(c), canSend: canSend(c),
+    wellnessOffered,
+    canSendWellness: canSendWellness(c),
+    wellness: c.wellness ?? DEFAULT_WELLNESS,
+    lastWellnessSyncAt: c.lastWellnessSyncAt ?? null,
+    connectedAt: c.connectedAt, connVersion: c.connVersion, send: c.send ?? DEFAULT_SEND,
     recentDays: RECENT_DAYS, recentMax: RECENT_MAX,
     recent: (await store.recentDeliveries(uid, 20)).map((d) => ({ workoutId: d.workoutId, state: d.state, reason: d.reason, handedAt: d.handedAt, updatedAt: d.updatedAt })),
   };

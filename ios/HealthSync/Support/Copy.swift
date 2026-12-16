@@ -215,13 +215,19 @@ enum Copy {
         static let official = "Connected through Intervals.icu’s official sign-in. KROK reads your calendar and adds your workouts; you can also remove it in Intervals.icu under Settings."
 
         /// The footer says only what the person allowed on Intervals.icu's page.
-        static func connectedFooter(readsPlan: Bool, sends: Bool) -> String {
-            let what = switch (readsPlan, sends) {
-            case (true, true): "KROK reads your calendar and adds your workouts"
-            case (true, false): "KROK reads your calendar"
-            default: "KROK adds your workouts"
+        static func connectedFooter(readsPlan: Bool, sends: Bool, sendsWellness: Bool = false) -> String {
+            var parts: [String] = []
+            if readsPlan { parts.append("reads your calendar") }
+            if sends { parts.append("adds your workouts") }
+            if sendsWellness { parts.append("sends daily wellness") }
+            let what: String
+            switch parts.count {
+            case 0: what = "is connected"
+            case 1: what = parts[0]
+            case 2: what = "\(parts[0]) and \(parts[1])"
+            default: what = "\(parts[0]), \(parts[1]) and \(parts[2])"
             }
-            return "Connected through Intervals.icu’s official sign-in. \(what); you can also remove it in Intervals.icu under Settings."
+            return "Connected through Intervals.icu’s official sign-in. KROK \(what); you can also remove it in Intervals.icu under Settings."
         }
         static let disconnect = "Disconnect Intervals.icu"
         static let disconnectConfirm = "Disconnect"
@@ -235,6 +241,12 @@ enum Copy {
         /// Shown when the person unticked one half on Intervals.icu's page.
         static let sendOff = "Sending is off: you didn’t allow it on Intervals.icu."
         static let planOff = "Your plan isn’t read: you didn’t allow it on Intervals.icu."
+        static let wellnessTitle = "Daily wellness"
+        static let wellnessOff = "Daily wellness is off: you didn’t allow wellness access on Intervals.icu."
+        static let wellnessRestingHr = "Resting heart rate"
+        static let wellnessHrv = "HRV (SDNN)"
+        static let wellnessSpo2 = "Blood oxygen (SpO2)"
+        static let wellnessFooter = "Sent once a day from Apple Health to Intervals.icu. All metrics start off until you turn them on."
         static let skipLine = "Workouts Intervals.icu already has (from your watch, Strava or another app) are skipped."
         static let alreadyThere = "Already on Intervals.icu"
         static let skipped = "Skipped"

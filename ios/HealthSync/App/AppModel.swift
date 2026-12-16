@@ -1327,6 +1327,24 @@ final class AppModel: ObservableObject {
         return StravaRowStatus.of(row, delivery: delivery, sending: intervalsSending.contains(row.id))
     }
 
+    var intervalsWellness: IntervalsStatus.WellnessSettings { intervals?.wellness ?? .defaults }
+
+    @discardableResult
+    func setIntervalsWellness(_ next: IntervalsStatus.WellnessSettings) async -> Bool {
+        guard next != intervalsWellness else { return true }
+        let previous = intervalsWellness
+        status.intervals?.wellness = next
+        do {
+            try await backend.setIntervalsWellness(next)
+            await refreshStatus()
+            return true
+        } catch {
+            status.intervals?.wellness = previous
+            errorMessage = friendly(error)
+            return false
+        }
+    }
+
     /// Returns false when the server refused the change (the message is in `errorMessage`).
     @discardableResult
     func setIntervalsSend(_ next: IntervalsStatus.SendSettings) async -> Bool {

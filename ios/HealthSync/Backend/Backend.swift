@@ -81,6 +81,10 @@ struct IntervalsStatus: Decodable, Equatable, Sendable {
     /// What the person allowed at sign-in (nil: an older server, which only read the plan).
     var canReadPlan: Bool? = nil
     var canSend: Bool? = nil
+    var wellnessOffered: Bool? = nil
+    var canSendWellness: Bool? = nil
+    var wellness: WellnessSettings? = nil
+    var lastWellnessSyncAt: Double? = nil
     var connectedAt: Double? = nil
     /// Sent with each workout, so one meant for an earlier connection is refused.
     var connVersion: Int? = nil
@@ -97,11 +101,20 @@ struct IntervalsStatus: Decodable, Equatable, Sendable {
         static let defaults = SendSettings(mode: "all", types: [])
     }
 
+    struct WellnessSettings: Codable, Equatable, Sendable {
+        var restingHr: Bool
+        var hrv: Bool
+        var spo2: Bool
+        static let defaults = WellnessSettings(restingHr: false, hrv: false, spo2: false)
+    }
+
     static let notConnected = IntervalsStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, planned: 0)
     var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
     var needsReconnect: Bool { connected && status == "reconnect" }
     var readsPlan: Bool { canReadPlan ?? true }
     var sends: Bool { canSend ?? false }
+    var offersWellness: Bool { wellnessOffered ?? false }
+    var sendsWellness: Bool { canSendWellness ?? false }
 }
 
 /// What `startIntervalsConnect` answers: Intervals.icu's sign-in page and the id to ask about the result afterwards.
@@ -482,6 +495,8 @@ protocol Backend: Uploader {
     func intervalsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
     /// Which new workouts go to Intervals.icu.
     func setIntervalsSettings(_ settings: IntervalsStatus.SendSettings) async throws
+    /// Which daily wellness metrics (RHR, HRV SDNN, SpO2) go to Intervals.icu.
+    func setIntervalsWellness(_ settings: IntervalsStatus.WellnessSettings) async throws
     /// Planned workouts the assistant asked to put on (or take off) the Apple Watch.
     func watchQueue(timeZone: String) async throws -> WatchQueue
     /// What the phone did with each of them (fixed codes only).
@@ -521,6 +536,7 @@ extension Backend {
     func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func intervalsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func setIntervalsSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
+    func setIntervalsWellness(_ settings: IntervalsStatus.WellnessSettings) async throws { throw BackendError.notConfigured }
     func watchQueue(timeZone: String) async throws -> WatchQueue { WatchQueue(offered: false, items: []) }
     func reportWatchQueue(_ results: [WatchQueueResult]) async throws {}
     func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {}

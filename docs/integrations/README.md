@@ -78,7 +78,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 5 | [WHOOP](whoop.md) | In | Applied: support pointed to App Approval (needs a WHOOP device) | Foundation, Connections screen | AI tools | only with WHOOP's written OK on AI use |
 | 6 | [Oura](oura.md) | In | Applied: written agreement requested via developer portal (blocked until Oura agrees) | Foundation, Connections screen | AI tools | only with Oura's written OK |
 | 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Applied | Connections screen | send queue |  |
-| 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Not started | Intervals.icu | send queue | with the first coach-platform approval |
+| 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Built for Intervals.icu behind `WELLNESS_EXPORT_ENABLED` (off by default); [plan](plans/wellness-to-coach-platforms.md) | Intervals.icu | send queue | RHR, HRV (SDNN), SpO2, all off by default; awaiting legal review & real-account check |
 | 9 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval requested | Foundation, Connections screen | AI tools |  |
 | 10 | [Amazfit (Zepp)](amazfit.md) | In | Applied | Foundation, Connections screen | shared data model |  |
 | 11 | [Wahoo](wahoo.md) | In | Built behind `WAHOO_ENABLED` (off by default); [plan](plans/wahoo.md) | Foundation, Connections screen | — | Production app approved; awaiting Wahoo secrets, webhook config & real-account check |

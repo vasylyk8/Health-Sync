@@ -127,6 +127,13 @@ final class FakeBackend: Backend, @unchecked Sendable {
             intervals = s
         }
     }
+    func setIntervalsWellness(_ settings: IntervalsStatus.WellnessSettings) async throws {
+        try lock.withLock {
+            guard var s = intervals, s.connected else { throw BackendError.badResponse }
+            s.wellness = settings
+            intervals = s
+        }
+    }
 
     /// Polar (UI tests: `-polar`, `-polarConnected`, `-polarPartial`, `-polarReconnect`).
     var polar: PolarStatus?

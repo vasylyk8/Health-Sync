@@ -43,6 +43,12 @@ export interface IntervalsConnection {
   sample?: boolean;
   /** Which new workouts are sent (missing on connections made before sending existed: all). */
   send?: SendSettings;
+  /** Daily wellness metrics the athlete opted in to send (all off by default). */
+  wellness?: WellnessSettings;
+  /** Date YYYY-MM-DD -> payload hash for the last 14 days sent to Intervals.icu. */
+  wellnessSent?: Record<string, string>;
+  /** Last time daily wellness was sent to Intervals.icu, epoch ms. */
+  lastWellnessSyncAt?: number | null;
 }
 
 export type SendMode = 'all' | 'types';
@@ -53,14 +59,24 @@ export interface SendSettings {
 }
 export const DEFAULT_SEND: SendSettings = { mode: 'all', types: [] };
 
+export interface WellnessSettings {
+  restingHr: boolean;
+  hrv: boolean;
+  spo2: boolean;
+}
+export const DEFAULT_WELLNESS: WellnessSettings = { restingHr: false, hrv: false, spo2: false };
+
 /** The scopes KROK asks for, and what each one turns on. */
 export const READ_SCOPE = 'CALENDAR:READ';
 export const SEND_SCOPE = 'ACTIVITY:WRITE';
+export const WELLNESS_SCOPE = 'WELLNESS:WRITE';
 const has = (c: Pick<IntervalsConnection, 'scope'>, ...any: string[]) => (c.scope ?? []).some((s) => any.includes(s.toUpperCase()));
 /** Reading the calendar was allowed (CALENDAR:WRITE implies read). */
 export const canReadPlan = (c: Pick<IntervalsConnection, 'scope'>) => has(c, READ_SCOPE, 'CALENDAR:WRITE');
 /** Adding activities was allowed. */
 export const canSend = (c: Pick<IntervalsConnection, 'scope'>) => has(c, SEND_SCOPE);
+/** Sending daily wellness was allowed. */
+export const canSendWellness = (c: Pick<IntervalsConnection, 'scope'>) => has(c, WELLNESS_SCOPE);
 
 /**
  * KROK's record of one workout sent to Intervals.icu. States:
@@ -123,6 +139,7 @@ export interface IntervalsStore {
   /** The connection and a guard for writes, without taking the sync lease (sending runs beside the sync). */
   current(uid: string): Promise<{ guard: SyncGuard; conn: IntervalsConnection } | null>;
   setSendSettings(uid: string, s: SendSettings, now: number): Promise<boolean>;
+  setWellnessSettings(uid: string, w: WellnessSettings, now: number): Promise<boolean>;
   getDelivery(uid: string, workoutId: string): Promise<IcuDelivery | null>;
   /**
    * Claims a workout for sending. Claimed when there is no record, the record is for another athlete, its state is in
@@ -193,8 +210,10 @@ export class FirestoreIntervalsStore implements IntervalsStore {
         connectedAt: now, lastSyncAt: null, lastAttemptAt: null, initialDone: false, notBefore: 0, failures: 0, leaseUntil: 0, planned: 0, readFrom: null, readTo: null,
       };
       const sameAthlete = prev?.athleteId === init.athleteId && prev.status !== 'disconnecting';
-      // Signing in again keeps the athlete's choice of workouts: it must never widen what is sent.
+      // Signing in again keeps the athlete's choice of workouts and wellness: it must never widen what is sent.
       if (sameAthlete && prev?.send) conn.send = prev.send;
+      if (sameAthlete && prev?.wellness) conn.wellness = prev.wellness;
+      if (sameAthlete && prev?.wellnessSent) conn.wellnessSent = prev.wellnessSent;
       tx.set(this.connRef(uid), conn);
       return { guard: { uid, generation: (user.data() as UserDoc).generation, connVersion }, sameAthlete };
     });
@@ -298,6 +317,16 @@ export class FirestoreIntervalsStore implements IntervalsStore {
       const c = snap.data() as IntervalsConnection | undefined;
       if (!c || c.status === 'disconnecting') return false;
       tx.update(this.connRef(uid), { send, sendUpdatedAt: now });
+      return true;
+    });
+  }
+
+  async setWellnessSettings(uid: string, wellness: WellnessSettings, now: number) {
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(this.connRef(uid));
+      const c = snap.data() as IntervalsConnection | undefined;
+      if (!c || c.status === 'disconnecting') return false;
+      tx.update(this.connRef(uid), { wellness, wellnessUpdatedAt: now });
       return true;
     });
   }

@@ -68,3 +68,9 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] On a real iPhone (TestFlight): open **Connections → Wahoo → Connect Wahoo**, sign in with a real Wahoo account, confirm rides and power zones import (and no GPS/FIT data is stored), and ask your AI about a ride's power, NP, TSS and FTP.
 - [ ] Confirm disconnect revokes access at Wahoo and removes all Wahoo data from KROK.
 - [ ] Switch `WAHOO_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone. (Optional later: email `partnerships@wahoofitness.com` for the Wahoo Plans entitlement if training plans are wanted.)
+
+## Daily wellness to coach platforms — Intervals.icu (PR #266, flag `WELLNESS_EXPORT_ENABLED=false`)
+- [ ] Review and approve the draft Daily wellness wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md` (and confirm `NSHealthShareUsageDescription` in `ios/project.yml` covers sending daily wellness when enabled).
+- [ ] On a real iPhone (TestFlight, with your test account in `WELLNESS_EXPORT_TESTERS`): open **Connections → Intervals.icu**, reconnect so `WELLNESS:WRITE` is granted, confirm **Resting heart rate**, **HRV (SDNN)**, and **Blood oxygen (SpO2)** all start **off**.
+- [ ] Turn on one or more metrics, tap **Save**, and confirm the values appear on your Intervals.icu calendar under the matching date (`restingHR`, `hrvSDNN`, `spO2`) without overwriting other fields.
+- [ ] Switch `WELLNESS_EXPORT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
