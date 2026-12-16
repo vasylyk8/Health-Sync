@@ -38,7 +38,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           # main after a merge: nobody waits on it, and the laptop is kept for that merge's TestFlight build.
-          PREFER_GITHUB: ${{ github.event_name == 'push' }}
+          # Always GitHub's Macs (free for this public repo), never the laptop: two simulators at once on the 8 GB laptop
+          # failed checks over and over, and each failure cost another 40 min on GitHub (16 Dec 2026, docs/MAC_RUNNER.md).
+          PREFER_GITHUB: 'true'
           MAC_RULE: online
         run: python3 scripts/ci/pick-mac.py
   # Moves this check to the other kind of Mac if it waits for one: after 5 minutes on the laptop, or as soon as a laptop

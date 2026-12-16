@@ -1,5 +1,7 @@
 # Faster iPhone checks: the KROK laptop runner and CI rules
 
+**16 Dec 2026: pull-request checks (`ios-ci`, `daily-check`) run on GitHub's Macs only; the laptop runs quick builds and TestFlight.** Two simulators at once on the 8 GB laptop kept failing checks with UI timeouts (Polar, 16 Dec: both checks failed after 33 and 43 min, then re-ran on GitHub), so the laptop's speed never paid off. GitHub's Macs take about 40–50 min, are free for this public repo, and failed for machine reasons far less often than the laptop this week. The rest of this page describes the laptop routing for checks, which no longer applies to them.
+
 Why: on 10 Dec 2026 a Strava release took 3.5+ hours from "go". Real test time was ~45 min. The rest: GitHub had no
 Mac free (jobs cancelled after 15 min, three times), a TestFlight upload refused for an already-approved version, a
 deploy missing two new settings, Mac jobs cancelled by new pushes, a 6-Mac check on every merge that made TestFlight
