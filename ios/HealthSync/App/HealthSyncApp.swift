@@ -61,6 +61,11 @@ struct HealthSyncApp: App {
             }
             if uiTesting && args.contains("-googleHealth") { fake.googleHealth = .notConnected }
             if uiTesting && args.contains("-googleHealthConnected") { fake.googleHealth = FakeBackend.googleHealthConnected }
+            if uiTesting && args.contains("-wahoo") { fake.wahoo = .notConnected }
+            if uiTesting && args.contains("-wahooConnected") { fake.wahoo = FakeBackend.wahooConnected }
+            if uiTesting && args.contains("-wahooReconnect") {
+                fake.wahoo = WahooStatus(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, workouts: 0, days: 0)
+            }
             if uiTesting && args.contains("-finalSurgeSyncing") {
                 fake.finalSurge = FinalSurgeStatus(offered: true, connected: true, status: "syncing", errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: true)
             }

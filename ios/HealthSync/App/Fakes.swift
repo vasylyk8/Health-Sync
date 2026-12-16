@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, topUserAsk: topUserAsk, connections: connections)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, wahoo: wahoo, topUserAsk: topUserAsk, connections: connections)
         }
     }
 
@@ -214,6 +214,19 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { GoogleHealthConnectResult(status: "ok", error: nil, googleHealth: googleHealth) }
     }
     func disconnectGoogleHealth() async throws { lock.withLock { googleHealth = .notConnected } }
+
+    /// Wahoo (UI tests: `-wahoo` offers it, `-wahooConnected` starts connected). Signing in succeeds at once.
+    var wahoo: WahooStatus?
+    static let wahooConnected = WahooStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                            lastSyncAt: Date().timeIntervalSince1970 * 1000, workouts: 24, days: 1)
+    func startWahooConnect() async throws -> WahooConnectStart {
+        lock.withLock { wahoo = Self.wahooConnected }
+        return WahooConnectStart(url: URL(string: "krok-connect://wahoo?status=ok")!, attempt: String(repeating: "e", count: 64))
+    }
+    func wahooConnectResult(attempt: String) async throws -> WahooConnectResult {
+        lock.withLock { WahooConnectResult(status: "ok", error: nil, wahoo: wahoo) }
+    }
+    func disconnectWahoo() async throws { lock.withLock { wahoo = .notConnected } }
 
     /// Strava (UI tests: `-strava` offers it, `-stravaFull` makes the pilot full). Connecting succeeds at once.
     var strava: StravaStatus?

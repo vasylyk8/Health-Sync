@@ -395,4 +395,23 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-google-health-connected")
         app.terminate()
     }
+
+    /// Wahoo connect sheet: not connected (setup) and connected states.
+    func testWahooSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-wahoo"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.wahoo"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["wahooConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-wahoo-setup")
+        app.buttons["wahooConnect"].tap()
+        XCTAssertTrue(app.buttons["wahooDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-wahoo-connected")
+        app.terminate()
+    }
 }

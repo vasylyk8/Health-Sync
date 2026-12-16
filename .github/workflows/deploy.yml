@@ -40,6 +40,9 @@ jobs:
       # Google Health OAuth client (docs/integrations/plans/google-health.md). Empty until the owner creates it; the feature stays off.
       GOOGLE_HEALTH_CLIENT_ID: ${{ secrets.GOOGLE_HEALTH_CLIENT_ID }}
       GOOGLE_HEALTH_CLIENT_SECRET: ${{ secrets.GOOGLE_HEALTH_CLIENT_SECRET }}
+      WAHOO_CLIENT_ID: ${{ secrets.WAHOO_CLIENT_ID }}
+      WAHOO_CLIENT_SECRET: ${{ secrets.WAHOO_CLIENT_SECRET }}
+      WAHOO_WEBHOOK_TOKEN: ${{ secrets.WAHOO_WEBHOOK_TOKEN }}
       STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
       STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
     steps:

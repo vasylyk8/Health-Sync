@@ -81,7 +81,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Not started | Intervals.icu | send queue | with the first coach-platform approval |
 | 9 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval requested | Foundation, Connections screen | AI tools |  |
 | 10 | [Amazfit (Zepp)](amazfit.md) | In | Applied | Foundation, Connections screen | shared data model |  |
-| 11 | [Wahoo](wahoo.md) | In | Approved: Production app (14 Dec 2026) | Foundation, Connections screen | shared data model | ready in its turn, after the foundation |
+| 11 | [Wahoo](wahoo.md) | In | Built behind `WAHOO_ENABLED` (off by default); [plan](plans/wahoo.md) | Foundation, Connections screen | — | Production app approved; awaiting Wahoo secrets, webhook config & real-account check |
 | 12 | [Runalyze](runalyze.md) | In + out | Applied | Foundation, Connections screen | send queue |  |
 | 13 | [ROUVY](rouvy.md) | In | Applied | Foundation, Connections screen | shared data model |  |
 | 14 | [COROS](coros.md) | Out | Applied | Connections screen | send queue |  |
