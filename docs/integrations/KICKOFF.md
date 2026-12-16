@@ -12,7 +12,7 @@ You are starting KROK's integrations buildout. KROK is an iPhone app that mirror
 - This repo is public: never copy competitor wording, screenshots, user numbers or client IDs into it.
 
 ## Outside audits (how they work)
-- **Codex (ChatGPT Plus) reviews every pull request automatically** and follows the "Code Review Rules" in `AGENTS.md`. It runs on the owner's ChatGPT plan, not paid API usage. If it doesn't review a draft PR by itself, comment `@codex review` on the PR. Read its review comments, fix what holds up, and note in the PR what you rejected and why.
+- **Reviews:** until Codex usage returns (owner, 16 Dec 2026), each build is reviewed by a separate agent of the builder's own kind under the "Code Review Rules" in `AGENTS.md` (route: `BUILD_PROMPT.md` §2). After that, Codex (ChatGPT Plus, the owner's plan, not paid API usage) again: comment `@codex review` on the PR. Either way, read the findings, fix what holds up, and note in the PR what you rejected and why.
 - Codex can only see this repo. Put any evidence it needs from the private research into the plan in your own words, without competitor wording.
 - If Codex hasn't reviewed within about 30 minutes, or the owner's plan limit is hit, run a separate Claude agent as the auditor. Give it only the PR, the docs, and the AGENTS.md review rules, not your reasoning. Say which auditor was used.
 - Gemini: there is no automatic route on the owner's plan. Skip it unless the owner pastes a Gemini review into the chat.
