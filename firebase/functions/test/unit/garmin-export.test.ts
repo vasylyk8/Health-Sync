@@ -379,4 +379,47 @@ describe('Garmin export-ZIP server importer', () => {
     expect(res.notes.some((n) => n.includes('wahoo') && n.includes('checks connected services by itself'))).toBe(true);
     expect(res.notes.find((n) => n.includes('checks connected services by itself'))).not.toContain('garmin');
   });
+
+  it('transitions abandoned importing runs after 10 minutes to error and enforces lap allowlist & Body Battery cap', async () => {
+    const startMs = Date.UTC(2026, 11, 16, 12, 0, 0);
+    const { deps } = makeDeps(startMs);
+    const uid = 'u1';
+
+    await startGarminImport(deps, uid, true);
+    expect((await garminStatus(deps.store, uid, true, startMs + 60_000)).status).toBe('syncing');
+    expect((await garminStatus(deps.store, uid, true, startMs + 11 * 60_000)).status).toBe('error');
+
+    // Disallowed lap key rejected
+    await expect(
+      uploadGarminExportBatch(
+        deps,
+        uid,
+        {
+          connVersion: 1,
+          workouts: [{
+            providerId: 'lap-test',
+            s: startMs - 3600_000,
+            e: startMs - 60_000,
+            actName: 'Running',
+            sport: 'running',
+            laps: [{ lapIndex: 1, secretNote: 'nope' }],
+          }],
+        },
+        true,
+      ),
+    ).rejects.toThrow(AccountError);
+
+    // Body Battery chargedValue > 100 (up to 500) accepted
+    await expect(
+      uploadGarminExportBatch(
+        deps,
+        uid,
+        {
+          connVersion: 1,
+          days: [{ day: '2026-12-16', m: { garmin_body_battery_charged: 145, garmin_body_battery_drained: 130 } }],
+        },
+        true,
+      ),
+    ).resolves.toEqual({ writtenWorkouts: 0, writtenDays: 1 });
+  });
 });

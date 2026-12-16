@@ -275,7 +275,7 @@ if (!currentGmn.exists || (reseed && currentGmn.get('sample') === true)) {
       workouts: [{
         providerId: 'sample-run-1', s: startMs, e: endMs, actName: 'Running', sport: 'running',
         dur: 2880, dist: 10200, en: 645, hrAvg: 152, hrMax: 174, tz: TZ,
-        metrics: { garmin_ascent_m: 95, garmin_cadence_avg_spm: 176, garmin_training_effect_aerobic: 3.4 },
+        metrics: { garmin_ascent_m: 95, garmin_cadence_avg: 176, garmin_training_effect_aerobic: 3.4 },
       }],
     });
   }

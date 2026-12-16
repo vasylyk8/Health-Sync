@@ -21,19 +21,30 @@ export function garminExportOfferedTo(uid: string, enabled: boolean, testers: st
     .some((prefix) => uid.startsWith(prefix));
 }
 
-function viewOf(doc: GarminDoc | null, offered: boolean): GarminStatusView {
+const STALE_IMPORT_MS = 10 * 60_000;
+
+function viewOf(doc: GarminDoc | null, offered: boolean, nowMs: number = Date.now()): GarminStatusView {
   if (!doc || doc.status === 'disconnecting') {
     return { offered, connected: false, status: null, lastSyncAt: null, workouts: 0, days: 0, skippedFiles: 0 };
   }
-  const hasCommittedData = doc.lastSyncAt !== null;
-  if (doc.status === 'importing' && !hasCommittedData) {
-    return { offered, connected: false, status: 'syncing', lastSyncAt: null, workouts: 0, days: 0, skippedFiles: 0 };
+  const staleImport = doc.status === 'importing' && nowMs - doc.updatedAt > STALE_IMPORT_MS;
+  if (doc.status === 'importing' && doc.lastSyncAt === null) {
+    return {
+      offered,
+      connected: false,
+      status: staleImport ? 'error' : 'syncing',
+      lastSyncAt: null,
+      workouts: 0,
+      days: 0,
+      skippedFiles: 0,
+    };
   }
+  const effective = staleImport ? 'error' : doc.status;
   const mappedStatus: GarminStatusView['status'] =
-    doc.status === 'ready' ? 'ok' : doc.status === 'importing' ? 'syncing' : 'error';
+    effective === 'ready' ? 'ok' : effective === 'importing' ? 'syncing' : 'error';
   return {
     offered,
-    connected: hasCommittedData,
+    connected: doc.lastSyncAt !== null,
     status: mappedStatus,
     lastSyncAt: doc.lastSyncAt,
     workouts: doc.workouts,
@@ -44,8 +55,13 @@ function viewOf(doc: GarminDoc | null, offered: boolean): GarminStatusView {
   };
 }
 
-export async function garminStatus(store: GarminStore, uid: string, offered: boolean): Promise<GarminStatusView> {
-  return viewOf(await store.getConnection(uid), offered);
+export async function garminStatus(
+  store: GarminStore,
+  uid: string,
+  offered: boolean,
+  nowMs: number = Date.now(),
+): Promise<GarminStatusView> {
+  return viewOf(await store.getConnection(uid), offered, nowMs);
 }
 
 export async function startGarminImport(

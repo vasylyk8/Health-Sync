@@ -35,6 +35,24 @@ struct ZipLimits: Sendable {
     )
 }
 
+final class ZipBudget: @unchecked Sendable {
+    let maxTotalBytes: Int
+    private var used: Int = 0
+    private let lock = NSLock()
+
+    init(maxTotalBytes: Int) {
+        self.maxTotalBytes = maxTotalBytes
+    }
+
+    func consume(_ delta: Int) -> Bool {
+        lock.withLock {
+            if delta < 0 || used > maxTotalBytes - delta { return false }
+            used += delta
+            return true
+        }
+    }
+}
+
 private protocol ZipByteSource {
     var totalLength: UInt64 { get }
     func readBytes(offset: UInt64, length: Int) throws -> Data
@@ -47,10 +65,10 @@ private final class DataByteSource: ZipByteSource {
 
     func readBytes(offset: UInt64, length: Int) throws -> Data {
         guard length >= 0, offset <= totalLength else { throw ZipArchiveError.invalidArchive }
+        let remaining = totalLength - offset
+        guard UInt64(length) <= remaining else { throw ZipArchiveError.invalidArchive }
         let start = Int(offset)
-        let end = start + length
-        guard end >= start, end <= data.count else { throw ZipArchiveError.invalidArchive }
-        return data.subdata(in: start..<end)
+        return data.subdata(in: start..<(start + length))
     }
 }
 
@@ -81,18 +99,20 @@ private final class FileByteSource: ZipByteSource {
 final class ZipArchive {
     private let source: ZipByteSource
     let limits: ZipLimits
+    let budget: ZipBudget
     let entries: [ZipEntry]
-    private var totalInflated: Int = 0
 
-    init(url: URL, limits: ZipLimits = .default) throws {
+    init(url: URL, limits: ZipLimits = .default, budget: ZipBudget? = nil) throws {
         self.source = try FileByteSource(url: url)
         self.limits = limits
+        self.budget = budget ?? ZipBudget(maxTotalBytes: limits.maxTotalBytes)
         self.entries = try Self.parseCentralDirectory(source: self.source, limits: limits)
     }
 
-    init(data: Data, limits: ZipLimits = .default) throws {
+    init(data: Data, limits: ZipLimits = .default, budget: ZipBudget? = nil) throws {
         self.source = DataByteSource(data)
         self.limits = limits
+        self.budget = budget ?? ZipBudget(maxTotalBytes: limits.maxTotalBytes)
         self.entries = try Self.parseCentralDirectory(source: self.source, limits: limits)
     }
 
@@ -102,20 +122,31 @@ final class ZipArchive {
         if entry.uncompressedSize > UInt64(entryCap) { throw ZipArchiveError.entryTooLarge }
         if entry.compressedSize > source.totalLength { throw ZipArchiveError.invalidArchive }
 
+        guard entry.localHeaderOffset <= source.totalLength,
+              source.totalLength - entry.localHeaderOffset >= 30 else {
+            throw ZipArchiveError.invalidArchive
+        }
         let localHdr = try source.readBytes(offset: entry.localHeaderOffset, length: 30)
         guard le32(localHdr, 0) == 0x0403_4B50 else { throw ZipArchiveError.invalidArchive }
-        let nameLen = Int(le16(localHdr, 26))
-        let extraLen = Int(le16(localHdr, 28))
-        let dataOffset = entry.localHeaderOffset + 30 + UInt64(nameLen) + UInt64(extraLen)
-        guard entry.compressedSize <= UInt64(limits.maxTotalBytes) else { throw ZipArchiveError.archiveTooLarge }
+        let nameLen = UInt64(le16(localHdr, 26))
+        let extraLen = UInt64(le16(localHdr, 28))
+        let afterHeader = entry.localHeaderOffset + 30
+        guard source.totalLength - afterHeader >= nameLen,
+              source.totalLength - (afterHeader + nameLen) >= extraLen else {
+            throw ZipArchiveError.invalidArchive
+        }
+        let dataOffset = afterHeader + nameLen + extraLen
+        guard entry.compressedSize <= source.totalLength - dataOffset,
+              entry.compressedSize <= UInt64(limits.maxTotalBytes) else {
+            throw ZipArchiveError.archiveTooLarge
+        }
         let compressed = try source.readBytes(offset: dataOffset, length: Int(entry.compressedSize))
 
         let output: Data
         switch entry.method {
         case 0:
             guard compressed.count <= entryCap else { throw ZipArchiveError.entryTooLarge }
-            guard totalInflated + compressed.count <= limits.maxTotalBytes else { throw ZipArchiveError.archiveTooLarge }
-            totalInflated += compressed.count
+            guard budget.consume(compressed.count) else { throw ZipArchiveError.archiveTooLarge }
             output = compressed
         case 8:
             output = try inflateRawDeflate(compressed, entryCap: entryCap)
@@ -161,7 +192,7 @@ final class ZipArchive {
                         failure = .entryTooLarge
                         break
                     }
-                    if totalInflated + output.count + produced > limits.maxTotalBytes {
+                    if !budget.consume(produced) {
                         failure = .archiveTooLarge
                         break
                     }
@@ -178,7 +209,6 @@ final class ZipArchive {
             return Data()
         }
         if let failure { throw failure }
-        totalInflated += output.count
         return output
     }
 
@@ -214,7 +244,7 @@ final class ZipArchive {
             let loc = try source.readBytes(offset: eocdAbsOffset - 20, length: 20)
             guard le32(loc, 0) == 0x0706_4B50 else { throw ZipArchiveError.invalidArchive }
             let z64Offset = le64(loc, 8)
-            guard z64Offset + 56 <= fileLen else { throw ZipArchiveError.invalidArchive }
+            guard fileLen >= 56, z64Offset <= fileLen - 56 else { throw ZipArchiveError.invalidArchive }
             let z64 = try source.readBytes(offset: z64Offset, length: 56)
             guard le32(z64, 0) == 0x0606_4B50 else { throw ZipArchiveError.invalidArchive }
             entryCount = le64(z64, 32)

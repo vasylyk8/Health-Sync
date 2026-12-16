@@ -103,8 +103,8 @@ const DAILY_BOUNDS: Record<string, [number, number]> = {
   garmin_stress_max: [0, 100],
   garmin_body_battery_high: [0, 100],
   garmin_body_battery_low: [0, 100],
-  garmin_body_battery_charged: [0, 100],
-  garmin_body_battery_drained: [0, 100],
+  garmin_body_battery_charged: [0, 500],
+  garmin_body_battery_drained: [0, 500],
   garmin_sleep_score: [0, 100],
   garmin_sleep_stress_avg: [0, 100],
   garmin_skin_temp_c: [-15, 45],
@@ -113,6 +113,19 @@ const DAILY_BOUNDS: Record<string, [number, number]> = {
   garmin_load_chronic: [0, 50_000],
   garmin_acwr: [0, 10],
 };
+
+const ALLOWED_LAP_KEYS = new Set<string>([
+  'lapIndex',
+  'startTimeMs',
+  'durationSec',
+  'distanceM',
+  'caloriesKcal',
+  'avgHrBpm',
+  'maxHrBpm',
+  'avgPowerW',
+  'avgSpeedMps',
+  'totalAscentM',
+]);
 
 function bad(msg: string): never {
   throw new AccountError('invalid-argument', msg);
@@ -138,19 +151,10 @@ function sanitizeLap(raw: unknown): Record<string, unknown> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) bad('Workout lap must be an object.');
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (isProhibitedGarminKey(k)) bad(`Excluded category in lap key "${k}".`);
+    if (isProhibitedGarminKey(k) || !ALLOWED_LAP_KEYS.has(k)) bad(`Disallowed lap key "${k}".`);
     if (v === null || v === undefined) continue;
-    if (typeof v === 'number') {
-      if (!Number.isFinite(v)) bad(`Non-finite lap metric "${k}".`);
-      out[k] = v;
-    } else if (typeof v === 'boolean') {
-      out[k] = v;
-    } else if (typeof v === 'string') {
-      if (v.length > 64 || isProhibitedGarminKey(v)) bad(`Invalid lap value for "${k}".`);
-      out[k] = v;
-    } else {
-      bad(`Unsupported lap value type for "${k}".`);
-    }
+    if (typeof v !== 'number' || !Number.isFinite(v)) bad(`Lap metric "${k}" must be a finite number.`);
+    out[k] = v;
   }
   return out;
 }

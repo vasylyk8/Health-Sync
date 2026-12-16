@@ -166,10 +166,10 @@ enum GarminExportParser {
         return try parseArchive(archive)
     }
 
-    static func parse(zipData: Data) throws -> GarminParseResult {
+    static func parse(zipData: Data, limits: ZipLimits = .default) throws -> GarminParseResult {
         let archive: ZipArchive
         do {
-            archive = try ZipArchive(data: zipData)
+            archive = try ZipArchive(data: zipData, limits: limits)
         } catch {
             throw GarminExportError.corruptArchive
         }
@@ -215,12 +215,16 @@ enum GarminExportParser {
             case .summarizedActivities:
                 rawActivities.append(contentsOf: extractSummarizedActivities(entryData))
             case .uploadedFitZip:
-                // Enforce single inner archive depth (.fit files inside nested .zip only)
-                let inner = try ZipArchive(data: entryData, limits: ZipLimits(
-                    maxEntries: 10_000,
-                    maxEntryBytes: 32 * 1024 * 1024,
-                    maxTotalBytes: 256 * 1024 * 1024
-                ))
+                // Enforce single inner archive depth (.fit files inside nested .zip only) and shared 512 MiB budget.
+                let inner = try ZipArchive(
+                    data: entryData,
+                    limits: ZipLimits(
+                        maxEntries: 10_000,
+                        maxEntryBytes: 32 * 1024 * 1024,
+                        maxTotalBytes: archive.limits.maxTotalBytes
+                    ),
+                    budget: archive.budget
+                )
                 for fitEntry in inner.entries {
                     if isProhibitedPath(fitEntry.path) {
                         skippedFiles += 1
@@ -274,7 +278,7 @@ enum GarminExportParser {
         )
     }
 
-    // MARK: - Path filtering (allowlist + denylist)
+    // MARK: - Path & field filtering (allowlist + denylist)
 
     static func isProhibitedPath(_ path: String) -> Bool {
         let lower = path.lowercased()
@@ -285,6 +289,14 @@ enum GarminExportParser {
             "global_profile", "user_profile", "personal_info", "account_details", "social",
         ]
         return banned.contains { lower.contains($0) }
+    }
+
+    static func isProhibitedText(_ value: String) -> Bool {
+        let ciPattern = "ecg|electrocardiogram|blood.?pressure|systolic|diastolic|glucose|insulin|diabet|menstrua|pregnan|ovulat|fertile|reproduct|medicat|drug|email|phone|address|birth|first.?name|last.?name|full.?name|latitude|longitude|location.?name|nec_|swc_|start_position|end_position|gps|coords?|coordinates|(?:^|[._-])(lat|lon|lng)(?:$|[._-])"
+        if value.range(of: ciPattern, options: [.regularExpression, .caseInsensitive]) != nil {
+            return true
+        }
+        return value.range(of: "[a-z](?:Lat|Lon|Lng)(?:$|[A-Z0-9._-])", options: [.regularExpression]) != nil
     }
 
     private static func relativeUnderDIConnect(_ path: String) -> String? {
@@ -372,10 +384,10 @@ enum GarminExportParser {
                     }
                 }
             }
-            if let charged = finiteNum(bb["chargedValue"]), charged >= 0, charged <= 100 {
+            if let charged = finiteNum(bb["chargedValue"]), charged >= 0, charged <= 500 {
                 b.uds["garmin_body_battery_charged"] = .number(round2(charged))
             }
-            if let drained = finiteNum(bb["drainedValue"]), drained >= 0, drained <= 100 {
+            if let drained = finiteNum(bb["drainedValue"]), drained >= 0, drained <= 500 {
                 b.uds["garmin_body_battery_drained"] = .number(round2(drained))
             }
         }
@@ -505,7 +517,7 @@ enum GarminExportParser {
             b.metrics["garmin_acwr"] = .number(round2(acwr))
         }
         if let status = (o["acwrStatus"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !status.isEmpty, status.count <= 32, !isProhibitedPath(status) {
+           !status.isEmpty, status.count <= 32, !isProhibitedText(status) {
             b.metrics["garmin_acwr_status"] = .string(status)
         }
         map[day] = b
@@ -547,8 +559,12 @@ enum GarminExportParser {
 
         for a in rawActivities {
             guard let built = mapSummarizedActivity(a) else { continue }
-            byIdIndex[built.providerId] = activities.count
-            activities.append(PendingActivity(providerId: built.providerId, startMs: built.s, workout: built))
+            if let existingIdx = byIdIndex[built.providerId] {
+                activities[existingIdx] = PendingActivity(providerId: built.providerId, startMs: built.s, workout: built)
+            } else {
+                byIdIndex[built.providerId] = activities.count
+                activities.append(PendingActivity(providerId: built.providerId, startMs: built.s, workout: built))
+            }
         }
 
         var usedFitIndices = Set<Int>()
@@ -682,27 +698,35 @@ enum GarminExportParser {
 
     private static func enrich(_ workout: inout GarminParsedWorkout, with fit: FITDecodedActivity) {
         if fit.sessions.count == 1, let s = fit.sessions.first {
-            if let cal = s.totalCaloriesKcal, cal > 0, cal < 100_000 {
+            if let cal = s.totalCaloriesKcal, cal > 0, cal <= 100_000.0 {
                 workout.en = round2(cal)
             }
-            if workout.dur == nil, let dur = s.durationSec ?? s.elapsedSec { workout.dur = round2(dur) }
-            if workout.dist == nil, let d = s.distanceM { workout.dist = round2(d) }
-            if workout.hrAvg == nil, let hr = s.avgHrBpm { workout.hrAvg = round2(hr) }
-            if workout.hrMax == nil, let hr = s.maxHrBpm { workout.hrMax = round2(hr) }
+            if workout.dur == nil, let dur = s.durationSec ?? s.elapsedSec, dur > 0, dur <= 14.0 * 86_400.0 {
+                workout.dur = round2(dur)
+            }
+            if workout.dist == nil, let d = s.distanceM, d >= 0, d <= 5_000_000.0 {
+                workout.dist = round2(d)
+            }
+            if workout.hrAvg == nil, let hr = s.avgHrBpm, hr >= 20, hr <= 260 {
+                workout.hrAvg = round2(hr)
+            }
+            if workout.hrMax == nil, let hr = s.maxHrBpm, hr >= 20, hr <= 260 {
+                workout.hrMax = round2(hr)
+            }
         }
         if !fit.laps.isEmpty {
             workout.laps = fit.laps.enumerated().prefix(500).map { idx, lap in
                 GarminParsedLap(
                     lapIndex: idx + 1,
                     startTimeMs: lap.startTimeMs,
-                    durationSec: (lap.durationSec ?? lap.elapsedSec).map(round2),
-                    distanceM: lap.distanceM.map(round2),
-                    caloriesKcal: lap.caloriesKcal.map(round2),
-                    avgHrBpm: lap.avgHrBpm.map(round2),
-                    maxHrBpm: lap.maxHrBpm.map(round2),
-                    avgPowerW: lap.avgPowerW.map(round2),
-                    avgSpeedMps: lap.avgSpeedMps.map(round2),
-                    totalAscentM: lap.totalAscentM.map(round2)
+                    durationSec: (lap.durationSec ?? lap.elapsedSec).flatMap { ($0 >= 0 && $0 <= 14.0 * 86_400.0) ? round2($0) : nil },
+                    distanceM: lap.distanceM.flatMap { ($0 >= 0 && $0 <= 5_000_000.0) ? round2($0) : nil },
+                    caloriesKcal: lap.caloriesKcal.flatMap { ($0 >= 0 && $0 <= 100_000.0) ? round2($0) : nil },
+                    avgHrBpm: lap.avgHrBpm.flatMap { ($0 >= 20 && $0 <= 260) ? round2($0) : nil },
+                    maxHrBpm: lap.maxHrBpm.flatMap { ($0 >= 20 && $0 <= 260) ? round2($0) : nil },
+                    avgPowerW: lap.avgPowerW.flatMap { ($0 >= 0 && $0 <= 5_000.0) ? round2($0) : nil },
+                    avgSpeedMps: lap.avgSpeedMps.flatMap { ($0 >= 0 && $0 <= 100.0) ? round2($0) : nil },
+                    totalAscentM: lap.totalAscentM.flatMap { ($0 >= 0 && $0 <= 100_000.0) ? round2($0) : nil }
                 )
             }
         }
@@ -796,7 +820,7 @@ enum GarminExportParser {
             return ("Multisport", "triathlon")
         default:
             let safeSport = raw.replacingOccurrences(of: " ", with: "_")
-            return ("Other", safeSport.isEmpty || isProhibitedPath(safeSport) ? "garmin_workout" : String(safeSport.prefix(64)))
+            return ("Other", safeSport.isEmpty || isProhibitedText(safeSport) ? "garmin_workout" : String(safeSport.prefix(64)))
         }
     }
 
@@ -818,7 +842,7 @@ enum GarminExportParser {
         let allowed = CharacterSet(charactersIn: "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._-")
         let filtered = String(raw.unicodeScalars.filter { allowed.contains($0) })
         let capped = String(filtered.prefix(64))
-        return isProhibitedPath(capped) ? "" : capped
+        return isProhibitedText(capped) ? "" : capped
     }
 
     private static func extractActivityIdFromFilename(_ path: String) -> String? {
@@ -858,7 +882,9 @@ enum GarminExportParser {
     private static func validDate(_ value: String?) -> String? {
         guard let v = value, v.count == 10 else { return nil }
         let bytes = Array(v.utf8)
-        guard bytes[4] == 45, bytes[7] == 45, parseDateMs(v) != nil else { return nil }
+        guard bytes[4] == 45, bytes[7] == 45, let ms = parseDateMs(v) else { return nil }
+        let maxAllowedMs = Date().timeIntervalSince1970 * 1000.0 + 7.0 * 86_400_000.0
+        guard ms >= 946_684_800_000.0, ms <= maxAllowedMs else { return nil }
         return v
     }
 
