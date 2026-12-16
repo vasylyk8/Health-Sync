@@ -60,17 +60,17 @@ Each monthly Parquet file costs about 2.7 KB of fixed overhead, which the 6-hour
 | Ingestion: a workout is ~8 object writes and ~10 Firestore operations, once | < $0.001 per workout |
 | Daily-context uploads (a small batch on each sync) | ~$0.02 / month |
 | AI queries (a few dozen a month, each 40–120 ms compute) | < $0.01 |
-| Product analytics (hourly scan of the last 2 days, one daily scan of the last 40 days plus the stored-data snapshot, ~80 writes) | Fractions of a cent per user; the October 2026 bill showed the earlier hourly 90-day scan costing $14.25 (25.3 M reads) |
+| Product analytics (hourly scan of today, one daily scan of the last 40 days plus the stored-data snapshot, ~80 writes) | Fractions of a cent per user; the October 2026 bill showed the earlier hourly 90-day scan costing $14.25 (25.3 M reads) |
 | **Total** | **well under $0.10 per user per month** |
 
 The previous design sent ~7,000 small uploads a month per Apple Watch user (about $0.15/user). This design sends one upload per workout plus small context uploads: daily rows when they change (at most every 15 minutes), hourly series about once an hour, and a combined "checked, nothing new" status at most hourly. That is roughly 20–60 uploads a day for an active Watch user. It is still cheaper per user even though each workout carries far more data; the spending tracker's cost per 1,000 uploads measures it.
 
-Fixed costs: ~$0–20/month (no always-on instance unless cold starts prove a problem), plus weekly evals (~$1–5/month).
+Fixed costs: ~$0–20/month (no always-on instance unless cold starts prove a problem), plus weekly evals (Claude Sonnet 5.5 since 16 Dec 2026, about 60% cheaper than Opus 5; there is no separate Opus run; set `CLAUDE_EVAL_MODEL` to change; ~$1–2/month).
 
 ## Cost levers
 1. Done: the daily context is sent only when its content changed and at most every 15 minutes; hourly series about once an hour.
 2. Keep raw route/series data only for the last N years (a retention setting), if storage ever matters.
-3. Analytics recomputes a 40-day window once a day and only today and yesterday hourly (it was hourly over 90 days until Nov 2026; the hourly 2-day scan reads about 1/45 of that). If daily reads ever become material, replace the scan with incremental counters; the MCP contract and rollup documents do not need to change.
+3. Analytics recomputes a 40-day window once a day and only today hourly (yesterday too at 00:07) (it was hourly over 90 days until Nov 2026; the hourly 2-day scan reads about 1/45 of that). If daily reads ever become material, replace the scan with incremental counters; the MCP contract and rollup documents do not need to change.
 
 ## What drove the October 2026 bill ($18.33 for one user)
 - 25.3 M Firestore reads ($14.25): the hourly analytics rescan of a 90-day log. Now a daily 40-day scan.

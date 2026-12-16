@@ -94,7 +94,7 @@ The install funnel counts the two Health steps as reached when an install's firs
 
 ## Schedule
 
-The rollup job runs every hour at minute 7 (UTC). Hourly runs rewrite today and yesterday (usage is at most an hour old); the 03:07 run rewrites the last 40 days (retention matures, older installs progress through the funnel) and reports yesterday's checks. Checks that mean lost data, a broken promise or impossible numbers (`records_not_stored`, `batches_rejected`, `uploads_missing`, `past_deletion_date`, `counts_inconsistent`), and a failed run, log `analytics problem`, which raises the "Analytics numbers need attention" alert. Days written before this version (no `version: 2`) counted installs as users and included test traffic; answers that include them say so.
+The rollup job runs every hour at minute 7 (UTC). Hourly runs rewrite today (usage is at most an hour old; the 00:07 run also finishes yesterday); the 03:07 run rewrites the last 40 days (retention matures, older installs progress through the funnel) and reports yesterday's checks. Checks that mean lost data, a broken promise or impossible numbers (`records_not_stored`, `batches_rejected`, `uploads_missing`, `past_deletion_date`, `counts_inconsistent`), and a failed run, log `analytics problem`, which raises the "Analytics numbers need attention" alert. Days written before this version (no `version: 2`) counted installs as users and included test traffic; answers that include them say so.
 
 ## Weekly cross-check
 

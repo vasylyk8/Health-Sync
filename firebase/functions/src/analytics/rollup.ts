@@ -420,8 +420,18 @@ export function computeDailyRollups(users: AnalyticsUser[], access: AccessRow[],
  * when the day ends, and W4 retention (the longest window) is settled 35 days after activation, so 40 days covers it with margin.
  */
 export const ROLLUP_WINDOW_DAYS = 40;
-/** Days rewritten by the hourly run (today and yesterday): usage stays fresh without re-reading 40 days of logs every hour. */
+/** Days rewritten by the hourly run at 00:07 UTC (yesterday is finished there, then left alone until the 03:07 run). */
 export const HOURLY_WINDOW_DAYS = 2;
+/**
+ * Days re-read by the other hourly runs: today only. Yesterday's rollup and day sets were finished at 00:07 and are
+ * read back as stored; the 03:07 run rewrites 40 days anyway. Halves the hourly reads (the batch log is the biggest part).
+ */
+export const HOURLY_TODAY_WINDOW_DAYS = 1;
+/** How many days the run at this UTC hour re-reads. */
+export function rollupWindowDays(hourUtc: number): number {
+  if (hourUtc === 3) return ROLLUP_WINDOW_DAYS;
+  return hourUtc === 0 ? HOURLY_WINDOW_DAYS : HOURLY_TODAY_WINDOW_DAYS;
+}
 const DAYSET_TTL_MS = 90 * DAY;
 
 const docIdDate = (id: string) => /^\d{4}-\d{2}-\d{2}$/.test(id);

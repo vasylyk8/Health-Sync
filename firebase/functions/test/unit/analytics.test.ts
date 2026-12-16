@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseProductEvent } from '../../src/analytics/events.js';
-import { addNumbers, computeDailyRollups, computeRollups, isInternal, numericContribution, personSince, ROLLUP_WINDOW_DAYS, SENSITIVE_TYPE_LABEL, type AccessRow, type AnalyticsUser, type DailyRollup } from '../../src/analytics/rollup.js';
+import { addNumbers, computeDailyRollups, computeRollups, isInternal, numericContribution, personSince, ROLLUP_WINDOW_DAYS, rollupWindowDays, SENSITIVE_TYPE_LABEL, type AccessRow, type AnalyticsUser, type DailyRollup } from '../../src/analytics/rollup.js';
 import type { ProductEvent } from '../../src/analytics/contract.js';
 
 const DAY = 86_400_000;
@@ -211,5 +211,13 @@ describe('people-based rollups', () => {
     expect(personSince({ analytics: { appleLinkedAt: 9, activatedAt: 5 } })).toBe(5);
     expect(personSince({ analytics: { appleLinkedAt: 9, restoredAt: 9 } })).toBeNull();
     expect(isInternal({ uid: 'x', analytics: { channel: 'debug' } })).toBe(true);
+  });
+});
+
+describe('hourly rollup window', () => {
+  it('reads today only, except 00:07 (finishes yesterday) and 03:07 (the full window)', () => {
+    expect(rollupWindowDays(0)).toBe(2);
+    expect(rollupWindowDays(3)).toBe(ROLLUP_WINDOW_DAYS);
+    for (const h of [1, 2, 4, 12, 23]) expect(rollupWindowDays(h)).toBe(1);
   });
 });

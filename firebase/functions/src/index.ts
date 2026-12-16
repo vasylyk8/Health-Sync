@@ -30,7 +30,7 @@ import { FirestoreOAuthStore } from './auth/oauth-store.js';
 import { createOAuthRouter } from './auth/oauth-router.js';
 import { DemandStore, createDemandRouter } from './demand/demand.js';
 import { AnalyticsEventError, recordProductEvent as recordAnalyticsEvent } from './analytics/events.js';
-import { ALERT_CHECKS, HOURLY_WINDOW_DAYS, ROLLUP_WINDOW_DAYS, rebuildAnalyticsRollups } from './analytics/rollup.js';
+import { ALERT_CHECKS, rebuildAnalyticsRollups, rollupWindowDays } from './analytics/rollup.js';
 import { handleAnalyticsMcp } from './analytics/mcp.js';
 import { releasePendingRestores } from './analytics/archive.js';
 import { buildWorkoutAreas } from './insights/areas.js';
@@ -1662,7 +1662,7 @@ export const compactFragmented = onSchedule({ schedule: 'every 6 hours', timeZon
 });
 
 /**
- * Hourly: today and yesterday are rewritten so usage numbers are at most an hour old (a few thousand reads).
+ * Hourly: today is rewritten so usage numbers are at most an hour old (a few thousand reads); the 00:07 run also finishes yesterday.
  * At 03:07 UTC the last 40 days are rewritten (retention cohorts mature, funnel steps of older installs progress)
  * and yesterday's checks are reported: a problem that means lost data or a broken promise raises an alert.
  */
@@ -1672,7 +1672,7 @@ export const rollupProductAnalytics = onSchedule({ schedule: '7 * * * *', timeZo
   try {
     // Reinstall shares nobody claimed within a day are added first (see analytics/archive.ts).
     await releasePendingRestores(deps().db, now);
-    const result = await rebuildAnalyticsRollups(deps().db, now, daily ? ROLLUP_WINDOW_DAYS : HOURLY_WINDOW_DAYS);
+    const result = await rebuildAnalyticsRollups(deps().db, now, rollupWindowDays(new Date(now).getUTCHours()));
     log.info('analytics rollup', { job: 'rollupProductAnalytics', count: result.days, records: result.access + result.events + result.batches });
     if (daily) {
       const yesterday = result.rollups.at(-2), today = result.rollups.at(-1);
