@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, wahoo: wahoo, xert: xert, topUserAsk: topUserAsk, connections: connections, export: export)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, wahoo: wahoo, xert: xert, rwgps: rwgps, topUserAsk: topUserAsk, connections: connections, export: export)
         }
     }
 
@@ -254,6 +254,26 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { xert?.send = settings }
     }
     func xertUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        .sent("processed")
+    }
+
+    /// Ride with GPS (UI tests: `-rwgps` offers it, `-rwgpsConnected` starts connected). Signing in succeeds at once.
+    var rwgps: RideWithGPSStatus?
+    static let rwgpsConnected = RideWithGPSStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                                  connectedAt: Date().timeIntervalSince1970 * 1000, connVersion: 1,
+                                                  send: .defaults, recent: [], recentDays: 365, recentMax: 200)
+    func rwgpsConnectStart() async throws -> RideWithGPSConnectStart {
+        lock.withLock { rwgps = Self.rwgpsConnected }
+        return RideWithGPSConnectStart(url: URL(string: "krok-connect://rwgps?status=ok")!, attempt: String(repeating: "e", count: 32))
+    }
+    func rwgpsConnectResult(attempt: String) async throws -> RideWithGPSConnectResult {
+        RideWithGPSConnectResult(outcome: "ok")
+    }
+    func disconnectRwgps() async throws { lock.withLock { rwgps = .notConnected } }
+    func setRwgpsSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        lock.withLock { rwgps?.send = settings }
+    }
+    func rwgpsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
         .sent("processed")
     }
 

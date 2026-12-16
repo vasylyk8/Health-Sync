@@ -75,8 +75,11 @@ final class AppModel: ObservableObject {
     private let xertStore: StravaPushStore
     /// The same queue for Xert (docs/integrations/plans/xert.md).
     private(set) var xertPush: StravaPush?
+    private let rwgpsStore: StravaPushStore
+    /// The same queue for Ride with GPS (docs/integrations/plans/ride-with-gps.md).
+    private(set) var rwgpsPush: StravaPush?
     /// Every destination's queue, in the order they run (the server checks each one against KROK's synced copy).
-    private var pushes: [StravaPush] { [stravaPush, intervalsPush, xertPush].compactMap { $0 } }
+    private var pushes: [StravaPush] { [stravaPush, intervalsPush, xertPush, rwgpsPush].compactMap { $0 } }
     /// Data categories switched on (core is always on).
     @Published private(set) var enabledCategories: Set<String> = ["core"]
     private var started = false
@@ -155,12 +158,13 @@ final class AppModel: ObservableObject {
     private var goals: RaceGoalStore { RaceGoalStore(defaults: defaults) }
 
     init(backend: Backend, source: HealthSource, outbox: Outbox, scope: SyncScope, telemetry: Telemetry, defaults: UserDefaults = .standard,
-         stravaHealth: StravaHealth? = nil, stravaStore: StravaPushStore? = nil, intervalsStore: StravaPushStore? = nil, xertStore: StravaPushStore? = nil) {
+         stravaHealth: StravaHealth? = nil, stravaStore: StravaPushStore? = nil, intervalsStore: StravaPushStore? = nil, xertStore: StravaPushStore? = nil, rwgpsStore: StravaPushStore? = nil) {
         self.backend = backend
         self.stravaHealth = stravaHealth ?? NoStravaHealth()
         self.stravaStore = stravaStore ?? MemoryStravaPushStore()
         self.intervalsStore = intervalsStore ?? MemoryStravaPushStore()
         self.xertStore = xertStore ?? MemoryStravaPushStore()
+        self.rwgpsStore = rwgpsStore ?? MemoryStravaPushStore()
         self.source = source
         self.outbox = outbox
         self.scope = scope
@@ -208,6 +212,7 @@ final class AppModel: ObservableObject {
                                 })
         intervalsPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.intervalsStore, destination: .intervals(backend))
         xertPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.xertStore, destination: .xert(backend))
+        rwgpsPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.rwgpsStore, destination: .rideWithGPS(backend))
     }
 
     /// The first sync only makes progress while the phone is unlocked (HealthKit data is unreadable
@@ -766,6 +771,7 @@ final class AppModel: ObservableObject {
         await applyStravaStatus()
         await applyIntervalsStatus()
         await applyXertStatus()
+        await applyRwgpsStatus()
         noteConnections(seed: true)
         // The workout reminder runs in background wake-ups without the model: it reads which assistant to name from here.
         let names = providers.filter { s.setUp[$0.id] == true }.map(\.name)
@@ -980,6 +986,8 @@ final class AppModel: ObservableObject {
             return wahoo.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .xert:
             return xert.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .rideWithGPS:
+            return rwgps.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         }
     }
 
@@ -1631,6 +1639,75 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Ride with GPS (docs/integrations/plans/ride-with-gps.md)
+
+    var rwgps: RideWithGPSStatus? { status.rwgps }
+    var rwgpsOffered: Bool { rwgps?.offered == true || rwgps?.connected == true }
+
+    private func applyRwgpsStatus() async {
+        guard let push = rwgpsPush else { return }
+        var config: StravaPushConfig?
+        if let s = status.rwgps, s.connected, let at = s.connectedAt {
+            config = StravaPushConfig(connGen: s.connVersion, connectedAtMs: Int64(at), mode: s.send.mode, types: s.send.types,
+                                      insightsOn: false, needsReconnect: s.needsReconnect, recentDays: s.recentDays, recentMax: s.recentMax)
+        }
+        await push.update(config: config)
+        if config != nil { observeStravaRoutes() }
+    }
+
+    func connectRideWithGPS() async {
+        reportAction("ride_with_gps_connect")
+        reportStarted("ride_with_gps")
+        busy = true
+        defer { busy = false }
+        var outcome = "error"
+        do {
+            let start = try await backend.rwgpsConnectStart()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let res = try await backend.rwgpsConnectResult(attempt: start.attempt)
+            outcome = res.outcome
+        } catch is CancellationError {
+            outcome = "cancelled"
+        } catch {
+            telemetry.nonFatal("rwgps_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if outcome == "ok" { telemetry.event("rwgps_connected", [:]) }
+        await refreshStatus()
+        switch outcome {
+        case "ok": break
+        case "cancelled": errorMessage = Copy.RideWithGPS.denied
+        case "expired": errorMessage = Copy.RideWithGPS.expired
+        default: errorMessage = Copy.RideWithGPS.failed
+        }
+    }
+
+    func setRideWithGPSSettings(_ settings: IntervalsStatus.SendSettings) async {
+        do {
+            try await backend.setRwgpsSettings(settings)
+            status.rwgps?.send = settings
+            await applyRwgpsStatus()
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    func disconnectRideWithGPS() async {
+        reportAction("ride_with_gps_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectRwgps()
+            status.rwgps = .notConnected
+            await applyRwgpsStatus()
+            telemetry.event("rwgps_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
     /// The server's own words for "Too many attempts" and "not available yet" (nil for anything else).
     nonisolated static func serverMessage(for error: Error) -> String? {
         let ns = error as NSError
@@ -1700,10 +1777,12 @@ final class AppModel: ObservableObject {
         intervalsRecent = []
         let icu = intervalsPush
         let xt = xertPush
+        let rg = rwgpsPush
         Task {
             await push?.update(config: nil)
             await icu?.update(config: nil)
             await xt?.update(config: nil)
+            await rg?.update(config: nil)
         }
     }
 

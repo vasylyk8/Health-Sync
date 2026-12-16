@@ -484,6 +484,33 @@ enum Copy {
         static let failed = "Couldn't finish connecting to Xert. Try again."
     }
 
+    enum RideWithGPS {
+        static let title = "Ride with GPS"
+        static let name = "Ride with GPS"
+        static let done = "Done"
+        static let intro = "Automatically send completed Apple Health workouts to your Ride with GPS account as FIT files."
+        static let pointSignIn = "Sign in on Ride with GPS's own page. KROK never sees your Ride with GPS password."
+        static let pointSend = "Sends completed workouts (GPS route, heart rate, power, cadence and distance) as FIT files."
+        static let pointPushOnly = "Send-only: KROK never reads your Ride with GPS data or sends it to AI assistants."
+        static let connect = "Connect Ride with GPS"
+        static let connecting = "Connecting…"
+        static let reconnect = "Sign in to Ride with GPS again"
+        static let connected = "Connected to Ride with GPS"
+        static let connectedLine = "New workouts are sent automatically as FIT files."
+        static let reconnectNeeded = "Sign in again to keep sending workouts to Ride with GPS."
+        static let whatToSend = "What to send"
+        static let allWorkouts = "All workouts"
+        static let someWorkouts = "Only selected types"
+        static let selectTypesFooter = "Choose whether every completed workout or only selected sports (such as Cycling) are sent to Ride with GPS."
+        static let disconnect = "Disconnect Ride with GPS"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "KROK will revoke its Ride with GPS access immediately. Rides already sent stay in Ride with GPS."
+        static let official = "Connected using Ride with GPS's official sign-in. KROK is not affiliated with Ride with GPS."
+        static let denied = "Sign-in was cancelled on Ride with GPS."
+        static let expired = "That sign-in took too long. Try again."
+        static let failed = "Couldn't finish connecting to Ride with GPS. Try again."
+    }
+
     enum Wahoo {
         static let name = "Wahoo"
         static let title = "Wahoo"

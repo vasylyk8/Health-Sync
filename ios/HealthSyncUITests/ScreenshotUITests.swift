@@ -465,4 +465,25 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-xert-connected")
         app.terminate()
     }
+
+    /// Ride with GPS push sheet: setup and connected states.
+    func testRideWithGPSSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-rwgps"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.ride_with_gps"]
+        if !row.exists { app.swipeUp() }
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["rwgpsConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-rwgps-setup")
+        app.buttons["rwgpsConnect"].tap()
+        XCTAssertTrue(app.buttons["rwgpsDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-rwgps-connected")
+        app.terminate()
+    }
 }
