@@ -1,23 +1,37 @@
 import SwiftUI
 
+/// Suunto Cloud workouts, FIT laps, and 24/7 sleep/recovery (docs/integrations/plans/suunto.md):
+/// connect through Suunto's own sign-in page (official OAuth 2.0), see sync status, or disconnect.
+/// Tokens stay on KROK's server; the phone never sees them or the user's password.
 struct SuuntoSheet: View {
-    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    @State private var confirmDisconnect = false
     @State private var error: String?
+    @State private var confirmDisconnect = false
+    private static let ok = Color.green
 
-    private var status: SuuntoStatus? { model.suunto }
-    private var connected: Bool { status?.connected == true }
+    private var su: SuuntoStatus { model.suunto ?? .notConnected }
+    private var showConnect: Bool { !su.connected || su.needsReconnect }
 
     var body: some View {
         NavigationStack {
             Form {
-                if let s = status, s.connected {
-                    statusSection(s)
-                    if s.needsReconnect { reconnectSection }
-                    disconnectSection
-                } else {
-                    connectSection
+                Section {
+                    if su.connected {
+                        statusRow
+                    } else {
+                        Text(Copy.Suunto.intro).smallText().foregroundStyle(Theme.muted).plainFormRow()
+                    }
+                }
+                if showConnect { connectSection }
+                if su.connected {
+                    Section {
+                        Button(Copy.Suunto.disconnect, role: .destructive) { confirmDisconnect = true }
+                            .disabled(model.busy)
+                            .accessibilityIdentifier("suuntoDisconnect")
+                    } footer: {
+                        Text(Copy.Suunto.official)
+                    }
                 }
             }
             .navigationTitle(Copy.Suunto.title)
@@ -27,130 +41,98 @@ struct SuuntoSheet: View {
                     Button(Copy.Suunto.done) { dismiss() }.accessibilityIdentifier("suuntoDone")
                 }
             }
-            .alert(Copy.Errors.title, isPresented: .init(get: { error != nil }, set: { if !$0 { error = nil } })) {
-                Button(Copy.Common.ok, role: .cancel) { error = nil }
+            .confirmationDialog(Copy.Suunto.disconnect, isPresented: $confirmDisconnect, titleVisibility: .visible) {
+                Button(Copy.Suunto.disconnectConfirm, role: .destructive) { Task { await model.disconnectSuunto() } }
             } message: {
-                Text(error ?? "")
+                Text(Copy.Suunto.disconnectMessage)
             }
-            .onChange(of: model.errorMessage) { _, msg in
-                if let msg { error = msg; model.errorMessage = nil }
-            }
-            .task {
-                model.reportScreen("suunto")
-                await model.refreshStatus()
-            }
+        }
+        .onChange(of: model.errorMessage) { _, message in
+            guard let message else { return }
+            error = message
+            model.errorMessage = nil
+        }
+        .task {
+            model.reportScreen("suunto")
+            await model.refreshStatus()
         }
     }
 
-    private func statusSection(_ s: SuuntoStatus) -> some View {
-        Section {
-            HStack(spacing: 12) {
-                if s.needsReconnect {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                } else if s.status == "syncing" {
-                    ProgressView().controlSize(.small)
-                } else if s.status == "error" {
-                    Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
-                } else {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(statusTitle(s)).font(.body.weight(.semibold))
-                    if let line = statusSubtitle(s) {
-                        Text(line).font(.footnote).foregroundStyle(.secondary)
-                    }
+    private var statusRow: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: su.needsReconnect ? "exclamationmark.triangle.fill" : su.status == "error" ? "arrow.clockwise" : "checkmark.circle.fill")
+                .foregroundStyle(su.needsReconnect ? Color.orange : (su.status == "error" ? Color.secondary : Self.ok))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(su.needsReconnect ? Copy.Suunto.name : Copy.Suunto.connected).bodyText(.semibold)
+                Text(statusLine).smallText().foregroundStyle(Theme.muted)
+                if !showConnect, let error {
+                    Text(error)
+                        .captionText()
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("suuntoError")
                 }
             }
-            .padding(.vertical, 4)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("suuntoStatus")
+        .plainFormRow()
     }
 
-    private func statusTitle(_ s: SuuntoStatus) -> String {
-        if s.needsReconnect { return Copy.Suunto.reconnect }
-        switch s.status {
-        case "syncing": return Copy.Suunto.syncing
-        case "error": return Copy.Suunto.problem
-        default: return Copy.Suunto.connected
-        }
+    private var statusLine: String {
+        if su.needsReconnect { return Copy.Suunto.reconnectNeeded }
+        if su.status == "error" { return Copy.Suunto.problem }
+        if su.status == "syncing" || su.lastSyncDate == nil { return Copy.Suunto.syncing }
+        let ago = su.lastSyncDate.map { SyncStatus.ago($0, now: Date()) } ?? ""
+        return Copy.Suunto.summary(workouts: su.workouts, days: su.days) + " · " + Copy.Suunto.updated(ago)
     }
 
-    private func statusSubtitle(_ s: SuuntoStatus) -> String? {
-        if s.needsReconnect { return Copy.Suunto.reconnectNeeded }
-        if s.status == "error" { return Copy.Suunto.problem }
-        var parts = [Copy.Suunto.summary(workouts: s.workouts, days: s.days)]
-        if let date = s.lastSyncDate {
-            let rel = RelativeDateTimeFormatter()
-            rel.unitsStyle = .abbreviated
-            parts.append(Copy.Suunto.updated(rel.localizedString(for: date, relativeTo: Date())))
+    @ViewBuilder private var connectSection: some View {
+        if !su.connected {
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    point(Copy.Suunto.pointSignIn)
+                    point(Copy.Suunto.pointRead)
+                    point(Copy.Suunto.pointCloudOnly)
+                }
+                .plainFormRow()
+            }
         }
-        return parts.joined(separator: " · ")
-    }
-
-    private var reconnectSection: some View {
         Section {
-            Button {
-                Task { await model.connectSuunto() }
-            } label: {
-                if model.busy { ProgressView().tint(.white) } else { Text(Copy.Suunto.reconnect) }
+            Button(action: connect) {
+                HStack(spacing: 10) {
+                    Text(model.busy ? Copy.Suunto.connecting : su.needsReconnect ? Copy.Suunto.reconnect : Copy.Suunto.connect)
+                    if model.busy { ProgressView().tint(Theme.buttonText) }
+                }
             }
             .buttonStyle(PillButtonStyle())
             .disabled(model.busy)
-            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-            .listRowBackground(Color.clear)
+            .plainFormRow()
+            .listRowInsets(EdgeInsets())
             .accessibilityIdentifier("suuntoConnect")
-        }
-    }
-
-    private var connectSection: some View {
-        Group {
-            Section {
-                Text(Copy.Suunto.intro).font(.subheadline).foregroundStyle(.secondary)
-            }
-            Section {
-                pointRow(Copy.Suunto.pointSignIn)
-                pointRow(Copy.Suunto.pointRead)
-                pointRow(Copy.Suunto.pointCloudOnly)
-            }
-            Section {
-                Button {
-                    Task { await model.connectSuunto() }
-                } label: {
-                    if model.busy { ProgressView().tint(.white) } else { Text(Copy.Suunto.connect) }
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                if let error {
+                    Text(error)
+                        .captionText()
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("suuntoError")
                 }
-                .buttonStyle(PillButtonStyle())
-                .disabled(model.busy)
-                .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                .listRowBackground(Color.clear)
-                .accessibilityIdentifier("suuntoConnect")
-            } footer: {
                 Text(Copy.Suunto.official)
             }
         }
     }
 
-    private func pointRow(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text("•").foregroundStyle(.secondary)
-            Text(text).font(.subheadline)
+    private func point(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("•").accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 2)
+        .smallText()
     }
 
-    private var disconnectSection: some View {
-        Section {
-            Button(Copy.Suunto.disconnect, role: .destructive) { confirmDisconnect = true }
-                .disabled(model.busy)
-                .accessibilityIdentifier("suuntoDisconnect")
-                .confirmationDialog(Copy.Suunto.disconnect, isPresented: $confirmDisconnect, titleVisibility: .visible) {
-                    Button(Copy.Suunto.disconnectConfirm, role: .destructive) {
-                        Task { await model.disconnectSuunto() }
-                    }
-                    Button(Copy.Common.cancel, role: .cancel) {}
-                } message: {
-                    Text(Copy.Suunto.disconnectMessage)
-                }
-        } footer: {
-            Text(Copy.Suunto.official)
-        }
+    private func connect() {
+        error = nil
+        Task { await model.connectSuunto() }
     }
 }

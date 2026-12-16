@@ -24,9 +24,9 @@ import type {
 } from './types.js';
 
 const LEASE_MS = 3 * 60_000;
-const ROUTINE_INTERVAL_MS = 3 * 3_600_000;
+const ROUTINE_INTERVAL_MS = 6 * 3_600_000;
 const FULL_RECONCILE_MS = 7 * 86_400_000;
-const ROUTINE_WORKOUT_WINDOW_MS = 90 * 86_400_000;
+const ROUTINE_OVERLAP_MS = 24 * 3_600_000;
 const INITIAL_247_WINDOW_MS = 90 * 86_400_000;
 const ROUTINE_247_WINDOW_MS = 14 * 86_400_000;
 const REFRESH_SKEW_MS = 10 * 60_000;
@@ -108,7 +108,7 @@ export async function syncSuuntoUser(deps: SyncDeps, uid: string): Promise<'ok' 
   }
 
   const fullReconcile = !conn.initialDone || !conn.lastFullReconcileAt || now - conn.lastFullReconcileAt >= FULL_RECONCILE_MS;
-  const workoutSinceMs = fullReconcile ? 0 : Math.max(0, now - ROUTINE_WORKOUT_WINDOW_MS);
+  const workoutSinceMs = fullReconcile ? 0 : Math.max(0, (conn.lastSyncAt ?? now) - ROUTINE_OVERLAP_MS);
 
   try {
     if (grant.expiresAt <= now + REFRESH_SKEW_MS) {
@@ -147,10 +147,11 @@ export async function syncSuuntoUser(deps: SyncDeps, uid: string): Promise<'ok' 
       }
     }
 
-    // 2. Best-effort FIT enrichment for up to MAX_FIT_PER_SYNC recent workouts (never exhausts Dev tier quota).
+    // 2. Best-effort FIT enrichment for up to MAX_FIT_PER_SYNC un-fetched recent workouts (preserves Dev tier quota).
     const fitThresholdMs = now - FIT_ELIGIBLE_AGE_MS;
+    const nextFitIds: Record<string, 0 | 1> = { ...(conn.fitWorkoutIds ?? {}) };
     const fitCandidates = [...rawByKey.entries()]
-      .filter(([, w]) => typeof w.startTime === 'number' && w.startTime >= fitThresholdMs)
+      .filter(([key, w]) => nextFitIds[key] === undefined && typeof w.startTime === 'number' && w.startTime >= fitThresholdMs)
       .sort((a, b) => (b[1].startTime ?? 0) - (a[1].startTime ?? 0))
       .slice(0, MAX_FIT_PER_SYNC);
 
@@ -160,28 +161,41 @@ export async function syncSuuntoUser(deps: SyncDeps, uid: string): Promise<'ok' 
         const bytes = await deps.client.fetchWorkoutFit(grant.accessToken, deps.subscriptionKey, key);
         if (bytes) {
           const decoded = decodeSuuntoFit(bytes);
-          if (decoded) fitByKey.set(key, decoded);
+          if (decoded) {
+            fitByKey.set(key, decoded);
+            nextFitIds[key] = 1;
+          } else {
+            nextFitIds[key] = 0;
+          }
+        } else {
+          nextFitIds[key] = 0;
         }
       } catch (err) {
-        if (err instanceof SuuntoForbiddenEndpointError) continue;
+        if (err instanceof SuuntoForbiddenEndpointError) break;
         throw err;
       }
     }
 
     const workouts: SourceWorkout[] = [];
     const seenIds = new Set<string>();
+    const nextKnown: Record<string, number> = { ...conn.knownWorkoutIds };
     for (const [key, raw] of rawByKey) {
-      const mapped = mapSuuntoWorkout(raw, fitByKey.get(key) ?? null, now);
-      if (mapped && !seenIds.has(mapped.providerId)) {
-        seenIds.add(mapped.providerId);
-        workouts.push(mapped);
-      }
+      const fit = fitByKey.get(key) ?? null;
+      const mapped = mapSuuntoWorkout(raw, fit, now);
+      if (!mapped || seenIds.has(mapped.providerId)) continue;
+      seenIds.add(mapped.providerId);
+      nextKnown[mapped.providerId] = mapped.s;
+      // Preserve previously FIT-enriched Parquet rows instead of overwriting with JSON-only summaries.
+      if (conn.fitWorkoutIds?.[key] === 1 && !fit) continue;
+      workouts.push(mapped);
     }
 
-    // 3. Best-effort 24/7 sleep, recovery & daily activity (gracefully skip 403/404 optional endpoints).
+    // 3. Best-effort 24/7 sleep, recovery & daily activity snapped to UTC midnight to prevent partial boundary overwrites.
     const win247Ms = fullReconcile ? INITIAL_247_WINDOW_MS : ROUTINE_247_WINDOW_MS;
-    const start247Ms = now - win247Ms;
-    const sleepSamples = await fetchChunked(start247Ms, now, SLEEP_RECOVERY_CHUNK_MS, async (from, to) => {
+    const start247Day = new Date(now - win247Ms).toISOString().slice(0, 10);
+    const start247Ms = Date.parse(`${start247Day}T00:00:00Z`);
+    const sleepRecoveryFromMs = Math.max(0, start247Ms - 86_400_000);
+    const sleepSamples = await fetchChunked(sleepRecoveryFromMs, now, SLEEP_RECOVERY_CHUNK_MS, async (from, to) => {
       try {
         return await deps.client.fetchSleep(grant!.accessToken, deps.subscriptionKey, from, to);
       } catch (err) {
@@ -189,7 +203,7 @@ export async function syncSuuntoUser(deps: SyncDeps, uid: string): Promise<'ok' 
         throw err;
       }
     });
-    const recoverySamples = await fetchChunked(start247Ms, now, SLEEP_RECOVERY_CHUNK_MS, async (from, to) => {
+    const recoverySamples = await fetchChunked(sleepRecoveryFromMs, now, SLEEP_RECOVERY_CHUNK_MS, async (from, to) => {
       try {
         return await deps.client.fetchRecovery(grant!.accessToken, deps.subscriptionKey, from, to);
       } catch (err) {
@@ -211,33 +225,48 @@ export async function syncSuuntoUser(deps: SyncDeps, uid: string): Promise<'ok' 
       recovery: recoverySamples,
       activity: activitySamples,
       nowMs: now,
-    });
+    }).filter((d) => d.day >= start247Day);
 
     // Tombstone workouts removed on Suunto ONLY when full history (since=0) completed without truncation.
     const removedIds: string[] = [];
-    const nextKnown: Record<string, number> = { ...conn.knownWorkoutIds };
-    for (const w of workouts) nextKnown[w.providerId] = w.s;
     if (fullReconcile && reachedEnd) {
       for (const id of Object.keys(conn.knownWorkoutIds)) {
         if (!seenIds.has(id)) {
           removedIds.push(id);
           delete nextKnown[id];
+          delete nextFitIds[id];
         }
       }
     }
     const cappedKnown = capKnownIds(nextKnown, MAX_KNOWN_IDS);
+    const cappedFitIds = Object.fromEntries(
+      Object.entries(nextFitIds).filter(([k]) => Object.hasOwn(cappedKnown, k)),
+    ) as Record<string, 0 | 1>;
 
-    const putRes = await putRecords(deps.sources, {
+    const putWorkout = await putRecords(deps.sources, {
       uid,
       provider: 'suunto',
       label: 'Suunto',
       connVersion: guard.connVersion,
       generation: guard.generation,
       workouts,
-      days: days.length ? days : undefined,
       removedIds: removedIds.length ? removedIds : undefined,
+      window: reachedEnd ? { start: workoutSinceMs, end: now } : undefined,
     });
-    if (putRes.workout === 'discarded' || putRes.daily === 'discarded') return 'skipped';
+    if (putWorkout.workout === 'discarded') return 'skipped';
+
+    if (days.length > 0 || conn.days > 0) {
+      const putDaily = await putRecords(deps.sources, {
+        uid,
+        provider: 'suunto',
+        label: 'Suunto',
+        connVersion: guard.connVersion,
+        generation: guard.generation,
+        days,
+        window: { start: start247Ms, end: now },
+      });
+      if (putDaily.daily === 'discarded') return 'skipped';
+    }
 
     const workoutCount = Object.keys(cappedKnown).length;
     const dayCount = days.length ? Math.max(conn.days, days.length) : conn.days;
@@ -254,6 +283,7 @@ export async function syncSuuntoUser(deps: SyncDeps, uid: string): Promise<'ok' 
       workouts: workoutCount,
       days: dayCount,
       knownWorkoutIds: cappedKnown,
+      fitWorkoutIds: cappedFitIds,
     });
     log.info('suunto synced', { uid, workouts: workouts.length, fits: fitByKey.size, removed: removedIds.length, days: days.length, fullReconcile });
     return 'ok';

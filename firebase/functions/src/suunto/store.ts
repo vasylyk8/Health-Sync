@@ -1,5 +1,5 @@
 import { Firestore } from 'firebase-admin/firestore';
-import type { SuuntoAttempt, SuuntoConnection, SyncGuard } from './types.js';
+import type { SuuntoAttempt, SuuntoAttemptStatus, SuuntoConnection, SyncGuard } from './types.js';
 
 interface UserDoc {
   generation: number;
@@ -9,7 +9,9 @@ interface UserDoc {
 export interface SuuntoStore {
   userExists(uid: string): Promise<boolean>;
   createAttempt(a: SuuntoAttempt): Promise<void>;
-  takeAttempt(hash: string, uid: string, now: number): Promise<SuuntoAttempt | null>;
+  takeAttempt(hash: string, now: number): Promise<SuuntoAttempt | null>;
+  finishAttempt(hash: string, status: SuuntoAttemptStatus, error: string | null): Promise<void>;
+  getAttempt(hash: string): Promise<SuuntoAttempt | null>;
   connect(uid: string, init: {
     providerUserId: string | null;
     tokens: string;
@@ -37,18 +39,27 @@ export class FirestoreSuuntoStore implements SuuntoStore {
   }
 
   async createAttempt(a: SuuntoAttempt): Promise<void> {
-    await this.attemptRef(a.hash).set({ ...a, deleteAt: new Date(a.expiresAt + 86_400_000) });
+    await this.attemptRef(a.hash).create({ ...a, deleteAt: new Date(a.expiresAt + 86_400_000) });
   }
 
-  async takeAttempt(hash: string, uid: string, now: number): Promise<SuuntoAttempt | null> {
+  async takeAttempt(hash: string, now: number): Promise<SuuntoAttempt | null> {
     return this.db.runTransaction(async (tx) => {
       const ref = this.attemptRef(hash);
       const snap = await tx.get(ref);
       const a = snap.data() as SuuntoAttempt | undefined;
-      if (!a || a.used || a.expiresAt < now || (uid && a.uid !== uid)) return null;
-      tx.update(ref, { used: true });
+      if (!a || a.status !== 'pending' || a.expiresAt < now) return null;
+      tx.update(ref, { status: 'used' });
       return a;
     });
+  }
+
+  async finishAttempt(hash: string, status: SuuntoAttemptStatus, error: string | null): Promise<void> {
+    await this.attemptRef(hash).update({ status, error }).catch(() => undefined);
+  }
+
+  async getAttempt(hash: string): Promise<SuuntoAttempt | null> {
+    const snap = await this.attemptRef(hash).get();
+    return snap.exists ? (snap.data() as SuuntoAttempt) : null;
   }
 
   async getConnection(uid: string): Promise<SuuntoConnection | null> {
@@ -87,6 +98,7 @@ export class FirestoreSuuntoStore implements SuuntoStore {
         workouts: 0,
         days: 0,
         knownWorkoutIds: {},
+        fitWorkoutIds: {},
       };
       tx.set(this.connRef(uid), conn);
       return { guard: { uid, generation: (user.data() as UserDoc).generation, connVersion }, prevVersion };
@@ -107,6 +119,7 @@ export class FirestoreSuuntoStore implements SuuntoStore {
         providerUserId: null,
         tokens: hasTokens ? c.tokens : null,
         knownWorkoutIds: {},
+        fitWorkoutIds: {},
         workouts: 0,
         days: 0,
         notBefore: now,
@@ -137,6 +150,7 @@ export class FirestoreSuuntoStore implements SuuntoStore {
           providerUserId: null,
           tokens: null,
           knownWorkoutIds: {},
+          fitWorkoutIds: {},
           workouts: 0,
           days: 0,
           leaseUntil: 0,

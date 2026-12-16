@@ -120,6 +120,7 @@ We share your data only with the recipients below, and only for the reasons give
 - **Strava, Inc.** (United States), only if you connect it: receives the workouts you send, as described under Optional extras. Strava decides how it uses them as an independent controller, and Strava's own privacy policy covers what it holds.
 - **Nolio (draft — awaiting owner approval before launch)** (France, EU/EEA), only if you connect it: KROK checks your recent realized Nolio session times right before uploading to skip duplicates, and sends the completed Apple Health workouts you authorize. KROK never stores Nolio data and never shares it with AI assistants. Nolio's own privacy policy covers what it holds.
 - **Train Xhale Limited (draft — awaiting owner approval before launch)** (United Kingdom, covered by EU UK adequacy), only if you connect it: receives the completed Apple Health workouts you authorize as FIT files. KROK never reads Train xHale data or shares it with AI assistants. Train xHale's own privacy policy covers what it holds.
+- **Suunto Oy (draft — awaiting partner and owner approval before launch)** (Finland, EU/EEA), only if you connect it: KROK connects read-only to your Suunto Cloud account via OAuth 2.0 to read the workouts, FIT laps, sleep, recovery and daily steps/energy you authorize (never GPS routes, raw usernames, ECG, blood pressure, cycle or glucose data) and never changes anything in your Suunto account. Suunto's own privacy policy covers what it holds.
 
 - **Apple and Google (Firebase Cloud Messaging)** deliver notifications. Notification text never contains your health data.
 
@@ -130,6 +131,7 @@ We keep your health data until you delete it (**••• menu → Delete All My
 
 - App diagnostics and access logs (which tool was used and when, with no health values) are kept for 90 days. One-time setup milestones are deleted with your account. Daily usage totals are counts and durations only, with no account identifiers.
 - If you connect Polar, KROK stores your encrypted Polar access tokens and a scrambled, one-way form of your Polar Live sync user ID (to receive Polar's live update notices) while connected. Disconnecting Polar deletes all imported Polar data and tokens immediately.
+- If you connect Suunto (draft), KROK stores your encrypted Suunto OAuth tokens and a scrambled, one-way form of your Suunto username (for webhook routing) while connected. Disconnecting Suunto or deleting your account deletes all imported Suunto records and tokens immediately.
 - If you import a Garmin Connect export ZIP (draft), removing Garmin data in KROK or deleting your account deletes all imported Garmin Connect records immediately without changing your Garmin account.
 - If you connect Strava, KROK keeps a record of which workouts it sent and when (no measurements), so it never sends one twice, until you delete your account. Strava's upload status for a workout is deleted within 7 days. While you're connected, KROK also keeps a scrambled, one-way form of your Strava account number, so it can tell when you remove KROK in Strava's own settings. It is deleted when you disconnect or delete your account.
 

@@ -23,16 +23,21 @@ export interface SuuntoConnection {
   workouts: number;
   days: number;
   knownWorkoutIds: Record<string, number>;
+  /** Map of workoutKey -> 1 (FIT enriched) or 0 (FIT unavailable/404), avoids re-fetching FIT every sync. */
+  fitWorkoutIds?: Record<string, 0 | 1>;
   revokeAttempts?: number;
   sample?: boolean;
 }
+
+export type SuuntoAttemptStatus = 'pending' | 'used' | 'ok' | 'denied' | 'error';
 
 export interface SuuntoAttempt {
   hash: string;
   uid: string;
   createdAt: number;
   expiresAt: number;
-  used: boolean;
+  status: SuuntoAttemptStatus;
+  error: string | null;
 }
 
 export interface SuuntoTokenGrant {

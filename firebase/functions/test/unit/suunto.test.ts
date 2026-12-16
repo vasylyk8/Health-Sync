@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { describe, it } from 'vitest';
 import { encodeFit } from '../../src/strava/fit.js';
 import type { Crypter } from '../../src/finalsurge/crypto.js';
 import { extType, putRecords } from '../../src/sources/store.js';
 import { getDailyContext } from '../../src/query/health.js';
+import { sourcesComplete } from '../../src/query/sources.js';
 import { getWorkout, getWorkouts } from '../../src/query/workouts.js';
 import {
   authorizeUrl,
@@ -31,7 +32,7 @@ import { decodeSuuntoFit } from '../../src/suunto/fit.js';
 import { mapSuuntoDays, mapSuuntoWorkout } from '../../src/suunto/map.js';
 import type { SuuntoStore } from '../../src/suunto/store.js';
 import { revokeSuuntoUser, syncSuuntoUser } from '../../src/suunto/sync.js';
-import type { SuuntoAttempt, SuuntoConnection } from '../../src/suunto/types.js';
+import type { SuuntoAttempt, SuuntoAttemptStatus, SuuntoConnection } from '../../src/suunto/types.js';
 import { DirBlobs, MemoryMeta } from '../helpers/memory.js';
 
 function fakeCrypter(): Crypter {
@@ -59,11 +60,18 @@ class MemorySuuntoStore implements SuuntoStore {
 
   async userExists(uid: string) { return this.generations.has(uid); }
   async createAttempt(a: SuuntoAttempt) { this.attempts.set(a.hash, { ...a }); }
-  async takeAttempt(hash: string, uid: string, now: number) {
+  async takeAttempt(hash: string, now: number) {
     const a = this.attempts.get(hash);
-    if (!a || a.used || a.expiresAt < now || (uid && a.uid !== uid)) return null;
-    this.attempts.set(hash, { ...a, used: true });
+    if (!a || a.status !== 'pending' || a.expiresAt < now) return null;
+    this.attempts.set(hash, { ...a, status: 'used' });
     return a;
+  }
+  async finishAttempt(hash: string, status: SuuntoAttemptStatus, error: string | null) {
+    const a = this.attempts.get(hash);
+    if (a) this.attempts.set(hash, { ...a, status, error });
+  }
+  async getAttempt(hash: string) {
+    return this.attempts.get(hash) ?? null;
   }
   async getConnection(uid: string) { return this.conns.get(uid) ?? null; }
   async connect(uid: string, init: { providerUserId: string | null; tokens: string; scope: string }, now: number) {
@@ -91,6 +99,7 @@ class MemorySuuntoStore implements SuuntoStore {
       workouts: 0,
       days: 0,
       knownWorkoutIds: {},
+      fitWorkoutIds: {},
     });
     this.meta?.connections.set(`${uid}/suunto`, connVersion);
     return { guard: { uid, generation, connVersion }, prevVersion };
@@ -108,6 +117,7 @@ class MemorySuuntoStore implements SuuntoStore {
       providerUserId: null,
       tokens: hasTokens ? c.tokens : null,
       knownWorkoutIds: {},
+      fitWorkoutIds: {},
       workouts: 0,
       days: 0,
       notBefore: now,
@@ -132,6 +142,7 @@ class MemorySuuntoStore implements SuuntoStore {
         providerUserId: null,
         tokens: null,
         knownWorkoutIds: {},
+        fitWorkoutIds: {},
         workouts: 0,
         days: 0,
         leaseUntil: 0,
@@ -172,9 +183,11 @@ class MemorySuuntoStore implements SuuntoStore {
 }
 
 describe('Suunto OAuth, mapping, FIT decoding, sync, webhooks & MCP queries', () => {
-  it('gates offering away from reviewer/synthetic accounts and builds authorize URL without scope=', () => {
+  it('gates offering away from reviewer/synthetic accounts via sha256 tester label and builds authorize URL without scope=', () => {
+    const tag = createHash('sha256').update('u1').digest('hex').slice(0, 8);
     assert.equal(suuntoOfferedTo('u1', false, ''), false);
-    assert.equal(suuntoOfferedTo('u1', false, 'u1,u2'), true);
+    assert.equal(suuntoOfferedTo('u1', false, 'u1'), false);
+    assert.equal(suuntoOfferedTo('u1', false, `${tag},deadbeef`), true);
     assert.equal(suuntoOfferedTo('u1', true, ''), true);
     assert.equal(suuntoOfferedTo('synthetic-monitor', true, 'synthetic-monitor'), false);
 
@@ -393,6 +406,7 @@ describe('Suunto OAuth, mapping, FIT decoding, sync, webhooks & MCP queries', ()
       },
     ];
     let deauthCalled = false;
+    let fitFetchCount = 0;
 
     const fakeFetch: typeof fetch = async (input, init) => {
       const url = String(input);
@@ -410,8 +424,14 @@ describe('Suunto OAuth, mapping, FIT decoding, sync, webhooks & MCP queries', ()
       }
       const hdrs = init?.headers as Record<string, string>;
       assert.equal(hdrs['Ocp-Apim-Subscription-Key'], 'sub-key-1');
-      if (url.includes('/v3/workouts/su-w1/fit')) return new Response(fitBytes, { status: 200 });
-      if (url.includes('/v3/workouts/su-w2/fit')) return new Response('', { status: 404 });
+      if (url.includes('/v3/workouts/su-w1/fit')) {
+        fitFetchCount++;
+        return new Response(fitBytes, { status: 200 });
+      }
+      if (url.includes('/v3/workouts/su-w2/fit')) {
+        fitFetchCount++;
+        return new Response('', { status: 404 });
+      }
       if (url.includes('/v3/workouts/')) return new Response(JSON.stringify({ payload: workoutsList }), { status: 200 });
       if (url.includes('/247samples/sleep')) {
         return new Response(JSON.stringify([{ IsNap: false, BedtimeEnd: '2026-10-12T06:30:00Z', SleepDuration: 27_000, AvgHRV: 61 }]), { status: 200 });
@@ -431,7 +451,7 @@ describe('Suunto OAuth, mapping, FIT decoding, sync, webhooks & MCP queries', ()
       now: () => now,
     }, 'u1', true);
     const state = new URL(start.url).searchParams.get('state')!;
-    assert.equal(start.attempt, state);
+    assert.equal(start.attempt, createHash('sha256').update(state).digest('hex'));
 
     const cb = await suuntoCallback({
       store,
@@ -449,7 +469,7 @@ describe('Suunto OAuth, mapping, FIT decoding, sync, webhooks & MCP queries', ()
     assert.equal(connAfterCb?.providerUserId, hashSuuntoUser('suuntorunner99'));
     assert.equal((connAfterCb?.tokens ?? '').includes('SuuntoRunner99'), false);
 
-    const res = await suuntoConnectResult(store, 'u1', { attempt: start.attempt }, true);
+    const res = await suuntoConnectResult(store, 'u1', { attempt: start.attempt }, true, () => now);
     assert.equal(res.status, 'ok');
 
     const syncRes = await syncSuuntoUser({
@@ -463,12 +483,22 @@ describe('Suunto OAuth, mapping, FIT decoding, sync, webhooks & MCP queries', ()
       now: () => now,
     }, 'u1');
     assert.equal(syncRes, 'ok');
+    const fitsAfterInitial = fitFetchCount;
+    assert.equal(fitsAfterInitial, 2);
 
     const st = await suuntoStatus(store, 'u1', true);
     assert.equal(st.connected, true);
     assert.equal(st.status, 'ok');
     assert.equal(st.workouts, 2);
     assert.equal(st.days, 2);
+
+    // Coverage intervals allow MCP completeness checks to succeed for Suunto
+    const wMan = await meta.getManifest('u1', extType('suunto', 'workout'));
+    const dMan = await meta.getManifest('u1', extType('suunto', 'daily'));
+    assert.ok(wMan && wMan.coverage.intervals.length > 0);
+    assert.ok(dMan && dMan.coverage.intervals.length > 0);
+    assert.equal(sourcesComplete([[extType('suunto', 'workout'), wMan]], Date.parse('2026-10-09T00:00:00Z'), Date.parse('2026-10-14T00:00:00Z'), now), true);
+    assert.equal(sourcesComplete([[extType('suunto', 'daily'), dMan]], Date.parse('2026-10-11T00:00:00Z'), Date.parse('2026-10-13T00:00:00Z'), now), true);
 
     // MCP queries expose Suunto data cleanly
     const q = { meta, data: blobs, uid: 'u1', tz: 'UTC', now: () => now };
@@ -480,7 +510,7 @@ describe('Suunto OAuth, mapping, FIT decoding, sync, webhooks & MCP queries', ()
     const ctx = await getDailyContext(q, { start_date: '2026-10-11', end_date: '2026-10-12' });
     assert.ok(ctx.other_sources?.some((s) => s.source === 'Suunto'));
 
-    // Full reconcile 8 days later detects deleted su-w2 cleanly
+    // Full reconcile 8 days later detects deleted su-w2 without re-downloading FIT or downgrading su-w1
     const later = now + 8 * 86_400_000;
     workoutsList = [workoutsList[0]!];
     await store.update({ uid: 'u1', generation: 1, connVersion: connAfterCb!.connVersion }, { notBefore: 0 });
@@ -495,8 +525,11 @@ describe('Suunto OAuth, mapping, FIT decoding, sync, webhooks & MCP queries', ()
       now: () => later,
     }, 'u1');
     assert.equal(sync2, 'ok');
+    assert.equal(fitFetchCount, fitsAfterInitial);
     const wsAfterDelete = await getWorkouts(q, { start_date: '2026-10-09', end_date: '2026-10-13' });
     assert.equal(wsAfterDelete.workouts.map((w) => w.id).join(','), 'suunto:su-w1');
+    const w1AfterReconcile = await getWorkout(q, { workout_id: 'suunto:su-w1' });
+    assert.equal((w1AfterReconcile.workout as { active_kcal: number | null }).active_kcal, 390);
 
     // Webhook routing matches hashed username with HMAC-SHA256 hex/base64, ignores ROUTE_CREATED, fails closed on missing secret
     const webhookBody = Buffer.from(JSON.stringify({ type: 'WORKOUT_CREATED', username: 'SuuntoRunner99', workout: { workoutKey: 'su-w3' } }));
@@ -583,5 +616,123 @@ describe('Suunto OAuth, mapping, FIT decoding, sync, webhooks & MCP queries', ()
       uid: 'u1', provider: 'suunto', label: 'Suunto', connVersion: 1, generation: 1, workouts: [], days: [{ day: '2026-10-11', m: { steps: 100 } }],
     });
     assert.ok(await meta.getManifest('u1', extType('suunto', 'daily')));
+  });
+
+  it('tracks OAuth attempt outcomes for initial deny/error and reconnect deny without overwriting active connection', async () => {
+    const meta = new MemoryMeta();
+    meta.addUser('u1');
+    const store = new MemorySuuntoStore(meta);
+    store.generations.set('u1', 1);
+    const blobs = new DirBlobs();
+    const crypter = fakeCrypter();
+    const now = Date.parse('2026-10-12T12:00:00Z');
+    const client = new SuuntoClient(async () => new Response('', { status: 404 }), () => now, 'https://auth.test', 'https://api.test');
+    const cfg = { clientId: 'cid', clientSecret: 'csec', redirectUri: 'https://krok-1d60a.web.app/connect/suunto/callback', authBase: 'https://auth.test' };
+
+    // 1. Initial connect denied -> suuntoConnectResult returns denied (never pending) and consumes state
+    const startDenied = await startSuuntoConnect({ store, config: cfg, hit: async () => true, now: () => now }, 'u1', true);
+    const deniedState = new URL(startDenied.url).searchParams.get('state')!;
+    const cbDenied = await suuntoCallback(
+      { store, sources: { meta, data: blobs, now: () => now }, crypter, client, config: cfg, enqueueSync: async () => undefined, now: () => now },
+      { error: 'access_denied', state: deniedState },
+    );
+    assert.equal(cbDenied, 'denied');
+    const resDenied = await suuntoConnectResult(store, 'u1', { attempt: startDenied.attempt }, true, () => now);
+    assert.equal(resDenied.status, 'denied');
+    assert.equal(resDenied.suunto.connected, false);
+    const replayDenied = await suuntoCallback(
+      { store, sources: { meta, data: blobs, now: () => now }, crypter, client, config: cfg, enqueueSync: async () => undefined, now: () => now },
+      { state: deniedState, code: 'late-code' },
+    );
+    assert.equal(replayDenied, 'error');
+
+    // 2. Non-access_denied OAuth error -> consumes state and returns error
+    const startErr = await startSuuntoConnect({ store, config: cfg, hit: async () => true, now: () => now }, 'u1', true);
+    const errState = new URL(startErr.url).searchParams.get('state')!;
+    const cbErr = await suuntoCallback(
+      { store, sources: { meta, data: blobs, now: () => now }, crypter, client, config: cfg, enqueueSync: async () => undefined, now: () => now },
+      { error: 'server_error', state: errState },
+    );
+    assert.equal(cbErr, 'error');
+    const resErr = await suuntoConnectResult(store, 'u1', { attempt: startErr.attempt }, true, () => now);
+    assert.equal(resErr.status, 'error');
+    const replayErr = await suuntoCallback(
+      { store, sources: { meta, data: blobs, now: () => now }, crypter, client, config: cfg, enqueueSync: async () => undefined, now: () => now },
+      { state: errState, code: 'late-code' },
+    );
+    assert.equal(replayErr, 'error');
+
+    // 3. Reconnect denied when active connection exists -> suuntoConnectResult returns denied (NEVER ok)
+    const tokens = await crypter.encrypt('u1', JSON.stringify({ accessToken: 't', refreshToken: 'r', expiresAt: now + 3_600_000 }));
+    await store.connect('u1', { providerUserId: hashSuuntoUser('runner1'), tokens, scope: 'workout' }, now);
+    const startRe = await startSuuntoConnect({ store, config: cfg, hit: async () => true, now: () => now }, 'u1', true);
+    const reState = new URL(startRe.url).searchParams.get('state')!;
+    const cbRe = await suuntoCallback(
+      { store, sources: { meta, data: blobs, now: () => now }, crypter, client, config: cfg, enqueueSync: async () => undefined, now: () => now },
+      { error: 'access_denied', state: reState },
+    );
+    assert.equal(cbRe, 'denied');
+    const resRe = await suuntoConnectResult(store, 'u1', { attempt: startRe.attempt }, true, () => now);
+    assert.equal(resRe.status, 'denied');
+    assert.equal(resRe.suunto.connected, true);
+  });
+
+  it('snaps 24/7 sync window to UTC midnight so mid-day syncs never erase boundary-day sleep', async () => {
+    const meta = new MemoryMeta();
+    meta.addUser('u1');
+    const store = new MemorySuuntoStore(meta);
+    store.generations.set('u1', 1);
+    const blobs = new DirBlobs();
+    const crypter = fakeCrypter();
+    const now = Date.parse('2026-10-12T12:00:00Z');
+    const tokens = await crypter.encrypt('u1', JSON.stringify({ accessToken: 't', refreshToken: 'r', expiresAt: now + 3_600_000 }));
+    const { guard } = (await store.connect('u1', { providerUserId: hashSuuntoUser('bob'), tokens, scope: 'workout' }, now - 86_400_000))!;
+    await store.update(guard, { initialDone: true, lastSyncAt: now - 6 * 3_600_000, lastFullReconcileAt: now - 86_400_000 });
+
+    let sleepFromSeen: number | null = null;
+    let activityStartSeen: string | null = null;
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.includes('/v3/workouts/')) return new Response(JSON.stringify({ payload: [] }), { status: 200 });
+      if (url.pathname.includes('/247samples/sleep')) {
+        sleepFromSeen = Number(url.searchParams.get('from'));
+        return new Response(JSON.stringify([
+          // Prior day before boundary -> must be filtered out so 2026-09-27 isn't overwritten as partial
+          { IsNap: false, BedtimeEnd: '2026-09-27T06:00:00Z', SleepDuration: 24_000 },
+          // Boundary morning sleep at 06:30Z on 2026-09-28 -> must be kept even when sync runs at 12:00Z
+          { IsNap: false, BedtimeEnd: '2026-09-28T06:30:00Z', SleepDuration: 27_000, AvgHRV: 62 },
+        ]), { status: 200 });
+      }
+      if (url.pathname.includes('/247samples/recovery')) return new Response(JSON.stringify([]), { status: 200 });
+      if (url.pathname.includes('/247/daily-activity-statistics')) {
+        activityStartSeen = activityStartSeen ?? url.searchParams.get('startdate');
+        return new Response(JSON.stringify([{ date: '2026-09-28', stepcount: 8100, energyconsumption: 8_368_000 }]), { status: 200 });
+      }
+      return new Response('', { status: 404 });
+    };
+
+    const client = new SuuntoClient(fakeFetch, () => now, 'https://auth.test', 'https://api.test');
+    const res = await syncSuuntoUser({
+      store,
+      sources: { meta, data: blobs, now: () => now },
+      crypter,
+      client,
+      clientId: 'cid',
+      clientSecret: 'csec',
+      subscriptionKey: 'sub-key-1',
+      now: () => now,
+    }, 'u1');
+    assert.equal(res, 'ok');
+    // 14 days before 2026-10-12 is 2026-09-28; sleep queries back to 2026-09-27T00:00:00Z, activity starts at 2026-09-28
+    assert.equal(sleepFromSeen, Date.parse('2026-09-27T00:00:00Z'));
+    assert.equal(activityStartSeen, '2026-09-28');
+
+    const ctx = await getDailyContext({ meta, data: blobs, uid: 'u1', tz: 'UTC', now: () => now }, { start_date: '2026-09-27', end_date: '2026-09-28' });
+    const suuntoSrc = (ctx.other_sources as { source: string; days: Record<string, unknown>[] }[] | undefined)?.find((s) => s.source === 'Suunto');
+    assert.ok(suuntoSrc);
+    assert.deepEqual(suuntoSrc.days.map((d) => d.date), ['2026-09-28']);
+    assert.equal(suuntoSrc.days[0]?.sleepAsleepMin, 450);
+    assert.equal(suuntoSrc.days[0]?.steps, 8100);
+    assert.equal(suuntoSrc.days[0]?.hrvRmssd, 62);
   });
 });

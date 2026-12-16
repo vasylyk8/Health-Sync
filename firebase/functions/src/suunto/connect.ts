@@ -5,7 +5,7 @@ import type { Crypter } from '../finalsurge/crypto.js';
 import { purgeProvider, type SourceStoreDeps } from '../sources/store.js';
 import { authorizeUrl, hashSuuntoUser, SuuntoClient } from './client.js';
 import type { SuuntoStore } from './store.js';
-import type { SuuntoStatus, SuuntoSyncStatus } from './types.js';
+import type { SuuntoAttemptStatus, SuuntoStatus, SuuntoSyncStatus } from './types.js';
 import { log } from '../log.js';
 
 const ATTEMPT_TTL_MS = 10 * 60_000;
@@ -49,7 +49,8 @@ export function suuntoOfferedTo(uid: string, enabled: boolean, testers: string):
   if (isReviewerUid(uid) || uid.startsWith('synthetic-')) return false;
   if (enabled) return true;
   if (!testers) return false;
-  return testers.split(/[\s,]+/).filter(Boolean).includes(uid);
+  const label = hash(uid).slice(0, 8);
+  return testers.split(/[\s,]+/).filter(Boolean).includes(label);
 }
 
 function asStatus(s: string): SuuntoSyncStatus | null {
@@ -65,15 +66,17 @@ export async function startSuuntoConnect(deps: StartDeps, uid: string, offered: 
     throw new AccountError('resource-exhausted', 'Too many Suunto sign-in attempts. Please wait a bit.');
   }
   const state = token();
+  const h = hash(state);
   await deps.store.createAttempt({
-    hash: hash(state),
+    hash: h,
     uid,
     createdAt: now,
     expiresAt: now + ATTEMPT_TTL_MS,
-    used: false,
+    status: 'pending',
+    error: null,
   });
   return {
-    attempt: state,
+    attempt: h,
     url: authorizeUrl({
       clientId: deps.config.clientId,
       redirectUri: deps.config.redirectUri,
@@ -90,16 +93,28 @@ export async function suuntoCallback(
   const errParam = str(query.error);
   const state = str(query.state);
   const code = str(query.code);
+  if (!state || state.length > 200) return 'error';
+  const now = (deps.now ?? Date.now)();
+  const h = hash(state);
+  const attempt = await deps.store.takeAttempt(h, now);
+  if (!attempt) {
+    log.info('suunto connect failed', { code: 'state' });
+    return 'error';
+  }
+  const finish = async (status: Exclude<SuuntoAttemptStatus, 'pending' | 'used'>, error: string | null) => {
+    await deps.store.finishAttempt(h, status, error);
+  };
   if (errParam === 'access_denied') {
-    if (state) await deps.store.takeAttempt(hash(state), '', (deps.now ?? Date.now)()).catch(() => null);
+    await finish('denied', 'denied');
     return 'denied';
   }
-  if (!state || !code) return 'error';
-  const now = (deps.now ?? Date.now)();
-  const attempt = await deps.store.takeAttempt(hash(state), '', now);
-  if (!attempt) return 'error';
+  if (errParam || !code || code.length > 500) {
+    await finish('error', 'try_again');
+    return 'error';
+  }
   if (!deps.config.clientId || !deps.config.clientSecret) {
     log.warn('suunto problem', { uid: attempt.uid, job: 'suuntoCallback', check: 'config' });
+    await finish('error', 'try_again');
     return 'error';
   }
 
@@ -113,6 +128,7 @@ export async function suuntoCallback(
     });
   } catch (err) {
     log.warn('suunto problem', { uid: attempt.uid, job: 'suuntoCallback', check: 'token_exchange', note: (err as Error).message });
+    await finish('error', 'try_again');
     return 'error';
   }
 
@@ -127,6 +143,7 @@ export async function suuntoCallback(
     }));
   } catch {
     log.warn('suunto problem', { uid: attempt.uid, job: 'suuntoCallback', check: 'crypto' });
+    await finish('error', 'try_again');
     return 'error';
   }
 
@@ -135,7 +152,10 @@ export async function suuntoCallback(
     tokens: encrypted,
     scope: 'workout',
   }, now);
-  if (!connected) return 'error';
+  if (!connected) {
+    await finish('error', 'account');
+    return 'error';
+  }
 
   if (connected.prevVersion > 0) {
     await purgeProvider(deps.sources, attempt.uid, 'suunto', connected.prevVersion).catch((err: { code?: string }) =>
@@ -146,6 +166,7 @@ export async function suuntoCallback(
   await deps.enqueueSync(attempt.uid).catch((err: { code?: string }) =>
     log.warn('suunto problem', { uid: attempt.uid, job: 'suuntoCallback', check: 'enqueue', code: err.code ?? 'internal' }),
   );
+  await finish('ok', null);
   log.info('suunto connected', { uid: attempt.uid });
   return 'ok';
 }
@@ -153,14 +174,18 @@ export async function suuntoCallback(
 export async function suuntoConnectResult(
   store: SuuntoStore,
   uid: string,
-  _input: unknown,
+  input: unknown,
   offered: boolean,
-): Promise<{ status: 'ok' | 'pending' | 'error'; suunto?: SuuntoStatus }> {
-  const c = await store.getConnection(uid);
-  if (!c || c.status === 'disconnected' || c.status === 'disconnecting') {
-    return offered ? { status: 'pending' } : { status: 'error' };
+  now: () => number = Date.now,
+): Promise<{ status: SuuntoAttemptStatus | 'expired'; error: string | null; suunto: SuuntoStatus }> {
+  const attempt = (input as { attempt?: unknown } | null)?.attempt;
+  if (typeof attempt !== 'string' || !/^[0-9a-f]{64}$/.test(attempt)) {
+    throw new AccountError('invalid-argument', 'attempt is required.');
   }
-  return { status: 'ok', suunto: await suuntoStatus(store, uid, offered) };
+  const a = await store.getAttempt(attempt);
+  if (!a || a.uid !== uid) throw new AccountError('not-found', 'No such sign-in.');
+  const status = a.status === 'pending' && a.expiresAt < now() ? 'expired' : a.status;
+  return { status, error: a.error, suunto: await suuntoStatus(store, uid, offered) };
 }
 
 export async function disconnectSuunto(deps: DisconnectDeps, uid: string): Promise<{ ok: true }> {
