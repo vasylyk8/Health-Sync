@@ -65,7 +65,15 @@ struct RideWithGPSSheet: View {
                             .disabled(model.busy)
                             .accessibilityIdentifier("rwgpsDisconnect")
                     } footer: {
-                        Text(Copy.RideWithGPS.official)
+                        VStack(alignment: .leading, spacing: 6) {
+                            if !showConnect, let error {
+                                Text(error)
+                                    .captionText()
+                                    .foregroundStyle(.red)
+                                    .accessibilityIdentifier("rwgpsError")
+                            }
+                            Text(Copy.RideWithGPS.official)
+                        }
                     }
                 }
             }

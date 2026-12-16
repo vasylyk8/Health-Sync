@@ -218,4 +218,73 @@ describe('Ride with GPS OAuth and FIT upload', () => {
     const client429 = createRwgpsClient(async () => new Response('{}', { status: 429, headers: { 'Retry-After': '90' } }));
     await expect(client429.taskStatus('tok', 77)).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 90_000 });
   });
+
+  it('never auto-resends delivery_unknown when again is false, only when again is true', async () => {
+    const store = new MemoryRwgpsStore();
+    const wId = '44444444-2222-4333-8444-555555555555';
+    await store.saveConnected('u1', await fakeCrypter.encrypt('u1', JSON.stringify({ accessToken: 'tok', userId: 7 })), now);
+    const wTarget: WorkoutFacts = { ...target, id: wId };
+
+    // Polling never completes -> delivery_unknown persisted immediately
+    const uploadMock = vi.fn(async (): Promise<RwgpsTaskStatus> => ({ id: 601, status: 'pending', tripId: null, duplicate: false, errorCode: null }));
+    const pollMock = vi.fn(async (): Promise<RwgpsTaskStatus> => ({ id: 601, status: 'pending', tripId: null, duplicate: false, errorCode: null }));
+    const client = makeClient({ uploadTrip: uploadMock, taskStatus: pollMock });
+    const first = await relayRwgpsUpload({
+      store, crypter: fakeCrypter, client, lookup: { find: async () => ({ target: wTarget }) },
+      now: () => now + 4_000_000, pollAttempts: 1, pollDelayMs: 0,
+    }, 'u1', { workoutId: wId, connVersion: 1, startHint: workoutStart, fitGzip: makeFitPayload(workoutStart, workoutEnd), manual: false, again: false });
+    expect(first).toEqual({ result: 'sent', state: 'delivery_unknown' });
+    expect(uploadMock).toHaveBeenCalledTimes(1);
+
+    // Automatic retry (again: false) must NOT re-upload
+    const second = await relayRwgpsUpload({
+      store, crypter: fakeCrypter, client, lookup: { find: async () => ({ target: wTarget }) },
+      now: () => now + 5_000_000, pollAttempts: 1, pollDelayMs: 0,
+    }, 'u1', { workoutId: wId, connVersion: 1, startHint: workoutStart, fitGzip: makeFitPayload(workoutStart, workoutEnd), manual: false, again: false });
+    expect(second).toEqual({ result: 'already', state: 'delivery_unknown' });
+    expect(uploadMock).toHaveBeenCalledTimes(1);
+
+    // Explicit user retry (again: true) IS allowed to re-upload
+    const pollComplete = vi.fn(async (): Promise<RwgpsTaskStatus> => ({ id: 601, status: 'completed', tripId: 9001, duplicate: false, errorCode: null }));
+    const third = await relayRwgpsUpload({
+      store, crypter: fakeCrypter, client: makeClient({ uploadTrip: uploadMock, taskStatus: pollComplete }),
+      lookup: { find: async () => ({ target: wTarget }) },
+      now: () => now + 6_000_000, pollAttempts: 1, pollDelayMs: 0,
+    }, 'u1', { workoutId: wId, connVersion: 1, startHint: workoutStart, fitGzip: makeFitPayload(workoutStart, workoutEnd), manual: true, again: true });
+    expect(third).toEqual({ result: 'sent', state: 'processed' });
+    expect(uploadMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects malformed, tampered, expired, and denied OAuth callbacks', async () => {
+    const store = new MemoryRwgpsStore();
+    const getAttemptSpy = vi.spyOn(store, 'getAttempt');
+    let clock = 1_765_000_000_000;
+    const deps = {
+      store, client: makeClient(), crypter: fakeCrypter, clientId: 'cid', clientSecret: async () => 'sec',
+      redirectUri: 'https://krok-1d60a.web.app/connect/rwgps/callback', enqueueRevoke: vi.fn(async () => {}), now: () => clock,
+    };
+
+    // Malformed attemptId with slash must be rejected BEFORE Firestore lookup
+    const badPath = await handleRwgpsCallback(deps, { state: 'a/b.nonce', code: 'x' });
+    expect(badPath).toEqual({ status: 400, outcome: 'error' });
+    expect(getAttemptSpy).not.toHaveBeenCalled();
+
+    // Tampered nonce
+    const started = await startRwgpsConnect(deps, 'u1', true);
+    const state = new URL(started.url).searchParams.get('state')!;
+    const attemptId = state.split('.')[0];
+    const tampered = await handleRwgpsCallback(deps, { state: `${attemptId}.wrongnonce`, code: 'x' });
+    expect(tampered).toEqual({ status: 400, outcome: 'error' });
+
+    // access_denied
+    const denied = await handleRwgpsCallback(deps, { state, error: 'access_denied' });
+    expect(denied).toEqual({ status: 200, outcome: 'cancelled' });
+
+    // Expired attempt
+    const started2 = await startRwgpsConnect(deps, 'u1', true);
+    const state2 = new URL(started2.url).searchParams.get('state')!;
+    clock += 20 * 60_000;
+    const expired = await handleRwgpsCallback(deps, { state: state2, code: 'x' });
+    expect(expired).toEqual({ status: 200, outcome: 'expired' });
+  });
 });

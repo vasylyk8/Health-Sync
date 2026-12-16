@@ -146,12 +146,18 @@ export async function relayRwgpsUpload(deps: RwgpsUploadDeps, uid: string, value
     return { result: 'sent', state: 'delivery_unknown' };
   }
 
+  // Persist delivery_unknown immediately once Ride with GPS accepts the upload (HTTP 202),
+  // so a timeout or crash during polling can never leave the workout in reclaimable 'claimed' state.
+  await settle({ state: 'delivery_unknown', reason: null, handedAt, tripId: task.tripId });
+
   const pollAttempts = deps.pollAttempts ?? 4;
   const pollDelayMs = deps.pollDelayMs ?? 2_500;
+  const pollDeadline = deps.now() + 15_000;
   const sleep = deps.sleep ?? defaultSleep;
   let finalTask = task;
-  for (let i = 0; i < pollAttempts && finalTask.status === 'pending'; i++) {
+  for (let i = 0; i < pollAttempts && finalTask.status === 'pending' && deps.now() < pollDeadline; i++) {
     if (pollDelayMs > 0) await sleep(pollDelayMs);
+    if (deps.now() >= pollDeadline) break;
     try {
       finalTask = await deps.client.taskStatus(tokens.accessToken, finalTask.id);
     } catch {

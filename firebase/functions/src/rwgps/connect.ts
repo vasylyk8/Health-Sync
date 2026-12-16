@@ -105,6 +105,7 @@ export async function handleRwgpsCallback(
   const dot = state.indexOf('.');
   if (dot <= 0) return { status: 400, outcome: 'error' };
   const attemptId = state.slice(0, dot);
+  if (!/^[a-f0-9]{32}$/.test(attemptId)) return { status: 400, outcome: 'error' };
   const attempt = await deps.store.getAttempt(attemptId);
   if (!attempt) return { status: 400, outcome: 'expired' };
 
