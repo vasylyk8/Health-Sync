@@ -508,6 +508,35 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         try StravaUploadAnswer.parse(await call("xhaleUpload", ["workoutId": workoutId, "connVersion": connVersion, "startHint": startHint, "fitGzip": fitGzip, "manual": manual, "again": again]))
     }
 
+    func mmtConnectStart() async throws -> MapMyTracksConnectStart {
+        guard let data = try await call("mmtConnectStart", [:]) as? [String: Any],
+              let urlStr = data["url"] as? String, let url = URL(string: urlStr), url.scheme == "https",
+              let attempt = data["attempt"] as? String else {
+            throw BackendError.badResponse
+        }
+        return MapMyTracksConnectStart(url: url, attempt: attempt)
+    }
+
+    func mmtConnectResult(attempt: String) async throws -> MapMyTracksConnectResult {
+        guard let data = try await call("mmtConnectResult", ["attempt": attempt]) as? [String: Any],
+              let outcome = data["outcome"] as? String else {
+            throw BackendError.badResponse
+        }
+        return MapMyTracksConnectResult(outcome: outcome)
+    }
+
+    func disconnectMmt() async throws {
+        _ = try await call("disconnectMmt", [:])
+    }
+
+    func setMmtSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        _ = try await call("setMmtSettings", ["mode": settings.mode, "types": settings.types])
+    }
+
+    func mmtUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        try StravaUploadAnswer.parse(await call("mmtUpload", ["workoutId": workoutId, "connVersion": connVersion, "startHint": startHint, "fitGzip": fitGzip, "manual": manual, "again": again]))
+    }
+
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {
         guard let data else { throw BackendError.badResponse }
         return try JSONDecoder().decode(FinalSurgeStatus.self, from: JSONSerialization.data(withJSONObject: data))

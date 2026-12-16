@@ -632,6 +632,33 @@ enum Copy {
         }
     }
 
+    enum MapMyTracks {
+        static let name = "Map My Tracks"
+        static let title = "Map My Tracks"
+        static let intro = "Send your completed Apple Watch workouts to Map My Tracks as FIT files, automatically or one by one."
+        static let official = "Compatible with Map My Tracks."
+        static let connect = "Connect Map My Tracks"
+        static let connecting = "Connecting…"
+        static let reconnect = "Connect again"
+        static let disconnect = "Disconnect Map My Tracks"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "Ends KROK’s access at Map My Tracks. Workouts already on Map My Tracks stay there."
+        static let reconnectNeeded = "Map My Tracks ended KROK’s access. Connect again to resume sending workouts."
+        static let connected = "Connected"
+        static let connectedLine = "Sending completed workouts to your private Map My Tracks feed."
+        static let whatToSend = "What to send"
+        static let allWorkouts = "All workouts"
+        static let someWorkouts = "Some workouts"
+        static let selectTypesFooter = "Sent automatically after each Apple Watch workout finishes with its GPS route, heart rate and stats as a private Map My Tracks activity."
+        static let pointSignIn = "You sign in directly on Map My Tracks. KROK never sees your Map My Tracks password."
+        static let pointSend = "Each completed workout goes to Tinderhouse Ltd (Map My Tracks, UK) as a private FIT file."
+        static let pointPushOnly = "KROK only sends workouts — it never reads your Map My Tracks data or shares it with AI assistants."
+        static let denied = "You didn’t allow KROK on Map My Tracks, so nothing was connected."
+        static let expired = "That took too long. Please try connecting again."
+        static let failed = "Couldn’t connect to Map My Tracks. Please try again."
+        static let done = "Done"
+    }
+
     enum Garmin {
         static let name = "Garmin Connect"
         static let title = "Garmin Connect"

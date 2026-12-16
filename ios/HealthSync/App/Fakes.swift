@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, garmin: garmin, xert: xert, rwgps: rwgps, nolio: nolio, xhale: xhale, topUserAsk: topUserAsk, connections: connections, export: export)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, garmin: garmin, xert: xert, rwgps: rwgps, nolio: nolio, xhale: xhale, mmt: mmt, topUserAsk: topUserAsk, connections: connections, export: export)
         }
     }
 
@@ -340,6 +340,26 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { xhale?.send = settings }
     }
     func xhaleUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
+        .sent("processed")
+    }
+
+    /// Map My Tracks (UI tests: `-mmt` offers it, `-mmtConnected` starts connected). Signing in succeeds at once.
+    var mmt: MapMyTracksStatus?
+    static let mmtConnected = MapMyTracksStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                                connectedAt: Date().timeIntervalSince1970 * 1000, connVersion: 1,
+                                                send: .defaults, recent: [], recentDays: 365, recentMax: 200)
+    func mmtConnectStart() async throws -> MapMyTracksConnectStart {
+        lock.withLock { mmt = Self.mmtConnected }
+        return MapMyTracksConnectStart(url: URL(string: "krok-connect://map_my_tracks?status=ok")!, attempt: String(repeating: "m", count: 32))
+    }
+    func mmtConnectResult(attempt: String) async throws -> MapMyTracksConnectResult {
+        MapMyTracksConnectResult(outcome: "ok")
+    }
+    func disconnectMmt() async throws { lock.withLock { mmt = .notConnected } }
+    func setMmtSettings(_ settings: IntervalsStatus.SendSettings) async throws {
+        lock.withLock { mmt?.send = settings }
+    }
+    func mmtUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer {
         .sent("processed")
     }
 
