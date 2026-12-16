@@ -139,6 +139,21 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         return try JSONDecoder().decode(ServerStatus.self, from: json)
     }
 
+    func watchQueue(timeZone: String) async throws -> WatchQueue {
+        let data = try await call("getWatchQueue", ["tz": timeZone])
+        return try JSONDecoder().decode(WatchQueue.self, from: JSONSerialization.data(withJSONObject: data ?? [:]))
+    }
+
+    func reportWatchQueue(_ results: [WatchQueueResult]) async throws {
+        guard !results.isEmpty else { return }
+        let list: [[String: Any]] = results.map { r in
+            var d: [String: Any] = ["id": r.id, "hash": r.hash, "outcome": r.outcome]
+            if let code = r.code { d["code"] = code }
+            return d
+        }
+        _ = try await call("reportWatchQueue", ["results": list])
+    }
+
     func connectFinalSurge(email: String, password: String) async throws -> FinalSurgeStatus {
         try Self.decodeFinalSurge(await call("connectFinalSurge", ["email": email, "password": password]))
     }

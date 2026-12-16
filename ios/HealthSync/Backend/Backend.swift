@@ -31,6 +31,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
     var connections: ConnectionsStatus? = nil
+    /// Planned workouts waiting to go on (or off) the Apple Watch (older servers do not report this).
+    var watch: WatchQueueStatus? = nil
 
     static let empty = ServerStatus(registered: false, deleting: false, setUp: [:], lastVisibleAt: nil, historySyncedBackTo: nil, typesWithData: 0)
 
@@ -405,6 +407,10 @@ protocol Backend: Uploader {
     func intervalsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
     /// Which new workouts go to Intervals.icu.
     func setIntervalsSettings(_ settings: IntervalsStatus.SendSettings) async throws
+    /// Planned workouts the assistant asked to put on (or take off) the Apple Watch.
+    func watchQueue(timeZone: String) async throws -> WatchQueue
+    /// What the phone did with each of them (fixed codes only).
+    func reportWatchQueue(_ results: [WatchQueueResult]) async throws
 }
 
 extension Backend {
@@ -434,6 +440,8 @@ extension Backend {
     func stravaUpload(workoutId: String, connGen: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func intervalsUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func setIntervalsSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
+    func watchQueue(timeZone: String) async throws -> WatchQueue { WatchQueue(offered: false, items: []) }
+    func reportWatchQueue(_ results: [WatchQueueResult]) async throws {}
     func setInsightsConsent(answer: String, noticeVersion: String?, appVersion: String) async throws {}
     func setPushSettings(token: String?, clearToken: Bool, sync: Bool, workout: Bool, news: Bool) async throws {}
     func sendFeedback(kind: String, text: String, appVersion: String) async throws -> String { throw BackendError.notConfigured }
