@@ -540,6 +540,34 @@ enum Copy {
         static let failed = "Couldn't finish connecting to Ride with GPS. Try again."
     }
 
+    enum Nolio {
+        static let title = "Nolio"
+        static let name = "Nolio"
+        static let done = "Done"
+        static let intro = "Automatically send completed Apple Health workouts to your Nolio account as FIT files."
+        static let pointSignIn = "Sign in on Nolio's own page and allow read & upload access. KROK never sees your Nolio password."
+        static let pointSend = "Sends completed workouts (GPS route, heart rate, power, cadence and distance) as FIT files."
+        static let pointPushOnly = "Checks recent Nolio sessions only to skip duplicates. Never imports Nolio data or sends it to AI assistants."
+        static let connect = "Connect Nolio"
+        static let connecting = "Connecting…"
+        static let reconnect = "Sign in to Nolio again"
+        static let connected = "Connected to Nolio"
+        static let connectedLine = "New workouts are sent automatically as FIT files."
+        static let reconnectNeeded = "Sign in again to keep sending workouts to Nolio."
+        static let whatToSend = "What to send"
+        static let allWorkouts = "All workouts"
+        static let someWorkouts = "Only selected types"
+        static let selectTypesFooter = "Choose whether every completed workout or only selected sports (such as Running or Cycling) are sent to Nolio."
+        static let disconnect = "Disconnect Nolio"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "KROK will revoke its Nolio access immediately. Workouts already sent stay in Nolio."
+        static let official = "Compatible with Nolio. Connected using Nolio's official sign-in; KROK is not affiliated with Nolio."
+        static let denied = "Sign-in was cancelled on Nolio."
+        static let missingScope = "Please allow both reading realized workouts and uploading workouts on Nolio so KROK can skip duplicates."
+        static let expired = "That sign-in took too long. Try again."
+        static let failed = "Couldn't finish connecting to Nolio. Try again."
+    }
+
     enum Wahoo {
         static let name = "Wahoo"
         static let title = "Wahoo"

@@ -86,6 +86,10 @@ import { createRwgpsClient } from './rwgps/client.js';
 import { createFirestoreRwgpsStore } from './rwgps/store.js';
 import { disconnectRwgps as disconnectRG, getRwgpsConnectResult, handleRwgpsCallback, runRwgpsRevoke, rwgpsOfferedTo, rwgpsStatus, setRwgpsSendSettings, startRwgpsConnect } from './rwgps/connect.js';
 import { relayRwgpsUpload } from './rwgps/upload.js';
+import { createNolioClient } from './nolio/client.js';
+import { createFirestoreNolioStore } from './nolio/store.js';
+import { disconnectNolio as disconnectNL, getNolioConnectResult, handleNolioCallback, nolioOfferedTo, nolioStatus, runNolioRevoke, setNolioSendSettings, startNolioConnect, type NolioConnectDeps } from './nolio/connect.js';
+import { relayNolioUpload } from './nolio/upload.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
@@ -253,6 +257,14 @@ const RWGPS_SA = defineString('RWGPS_SA');
 const RWGPS_CLIENT_ID = defineString('RWGPS_CLIENT_ID', { default: '' });
 const RWGPS_REDIRECT_URI = defineString('RWGPS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/rwgps/callback' });
 const rwgpsOffered = (uid: string) => rwgpsOfferedTo(uid, RWGPS_ENABLED.value(), RWGPS_TESTERS.value());
+/** Nolio push destination (docs/integrations/plans/nolio.md), official OAuth 2.0 + PKCE (API v2). */
+const NOLIO_ENABLED = defineBoolean('NOLIO_ENABLED', { default: false });
+const NOLIO_TESTERS = defineString('NOLIO_TESTERS', { default: '' });
+const NOLIO_KMS_KEY = defineString('NOLIO_KMS_KEY', { default: '' });
+const NOLIO_SA = defineString('NOLIO_SA');
+const NOLIO_CLIENT_ID = defineString('NOLIO_CLIENT_ID', { default: '' });
+const NOLIO_REDIRECT_URI = defineString('NOLIO_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/nolio/callback' });
+const nolioOffered = (uid: string) => nolioOfferedTo(uid, NOLIO_ENABLED.value(), NOLIO_TESTERS.value());
 /**
  * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
  * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
@@ -556,6 +568,7 @@ async function beforeDelete(uid: string): Promise<void> {
   await wahooBeforeDelete({ store: whStore(), enqueueRevokeToken: (u, tokens) => enqueueWahoo({ uid: u, revokeTokens: tokens }) }, uid);
   await disconnectXT({ store: xertStore(), enqueueRevoke: enqueueXertRevoke, now: Date.now }, uid);
   await disconnectRG({ store: rwgpsStore(), enqueueRevoke: enqueueRwgpsRevoke, now: Date.now }, uid);
+  await disconnectNL({ store: nolioStore(), enqueueRevoke: enqueueNolioRevoke, now: Date.now }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
 
@@ -613,6 +626,44 @@ async function rwgpsClientSecret(job: string): Promise<string> {
 const RWGPS_REVOKE_QUEUE = `locations/${REGION}/functions/rwgpsRevokeTask`;
 const enqueueRwgpsRevoke = async (uid: string, encryptedTokens: string) => {
   await getFunctions().taskQueue(RWGPS_REVOKE_QUEUE).enqueue({ uid, encryptedTokens });
+};
+
+let cachedNolio: ReturnType<typeof createFirestoreNolioStore> | undefined;
+const nolioStore = () => (cachedNolio ??= createFirestoreNolioStore(deps().db));
+const nolioUnavailable = () => new AccountError('unavailable', 'Nolio is not available right now.');
+const nolioCrypter = () => {
+  try { return new KmsCrypter(NOLIO_KMS_KEY.value(), kmsToken, fetch, 'krok-nolio'); }
+  catch { throw nolioUnavailable(); }
+};
+let cachedNolioSecret: { value: string; at: number } | undefined;
+async function nolioClientSecret(job: string): Promise<string> {
+  if (cachedNolioSecret && Date.now() - cachedNolioSecret.at < 5 * 60_000) return cachedNolioSecret.value;
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || '';
+  let res: Response;
+  try {
+    res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${project}/secrets/nolio-client-secret/versions/latest:access`, {
+      headers: { Authorization: `Bearer ${await kmsToken()}` },
+    });
+  } catch {
+    log.warn('nolio problem', { job, check: 'missing_secret', code: 'network' });
+    throw nolioUnavailable();
+  }
+  if (!res.ok) {
+    log.warn('nolio problem', { job, check: 'missing_secret', code: `http_${res.status}` });
+    throw nolioUnavailable();
+  }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  if (!value) {
+    log.warn('nolio problem', { job, check: 'missing_secret', code: 'empty' });
+    throw nolioUnavailable();
+  }
+  cachedNolioSecret = { value, at: Date.now() };
+  return value;
+}
+const NOLIO_REVOKE_QUEUE = `locations/${REGION}/functions/nolioRevokeTask`;
+const enqueueNolioRevoke = async (uid: string, encryptedTokens: string) => {
+  await getFunctions().taskQueue(NOLIO_REVOKE_QUEUE).enqueue({ uid, encryptedTokens });
 };
 
 const FINAL_SURGE_QUEUE = `locations/${REGION}/functions/finalSurgeSyncTask`;
@@ -744,7 +795,7 @@ export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(w
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rwgps, topUser, watch] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rwgps, nolio, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -758,10 +809,11 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     wahooStatus(whStore(), uid, wahooOffered(uid)),
     xertStatus(xertStore(), uid, xertOffered(uid)),
     rwgpsStatus(rwgpsStore(), uid, rwgpsOffered(uid)),
+    nolioStatus(nolioStore(), uid, nolioOffered(uid)),
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rwgps, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rwgps, nolio, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -1978,6 +2030,78 @@ export const rwgpsRevokeTask = onTaskDispatched(
       crypter: rwgpsCrypter(),
       clientId: RWGPS_CLIENT_ID.value(),
       clientSecret: () => rwgpsClientSecret('rwgpsRevokeTask'),
+    }, data.uid, data.encryptedTokens);
+  },
+);
+
+// ---- Nolio push destination (docs/integrations/plans/nolio.md) ---------------------------------------------------
+
+const nolioConnectDeps = (): NolioConnectDeps => ({
+  store: nolioStore(),
+  client: createNolioClient(),
+  crypter: nolioCrypter(),
+  clientId: NOLIO_CLIENT_ID.value(),
+  clientSecret: () => nolioClientSecret('nolioConnect'),
+  redirectUri: NOLIO_REDIRECT_URI.value(),
+  enqueueRevoke: enqueueNolioRevoke,
+  now: Date.now,
+});
+
+export const nolioConnectStart = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startNolioConnect(nolioConnectDeps(), uid, nolioOffered(uid));
+}));
+
+export const nolioConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return getNolioConnectResult(nolioStore(), uid, (req.data as { attempt?: unknown })?.attempt);
+}));
+
+export const setNolioSettings = onCall(callableOpts, wrap((req) => setNolioSendSettings(nolioStore(), uidOf(req), req.data, Date.now())));
+
+export const disconnectNolio = onCall(callableOpts, wrap((req) => disconnectNL({ store: nolioStore(), enqueueRevoke: enqueueNolioRevoke, now: Date.now }, uidOf(req))));
+
+/** Nolio sends the browser here after the user approves or declines (hosting: /connect/nolio/callback). */
+export const nolioCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let outcome = 'error';
+  try {
+    const r = await handleNolioCallback(nolioConnectDeps(), req.query as { state?: string; code?: string; error?: string });
+    outcome = r.outcome;
+  } catch (err) {
+    log.warn('nolio problem', { job: 'nolioCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, `krok-connect://nolio?status=${encodeURIComponent(outcome)}`);
+});
+
+/** Sends one workout (FIT file built on the phone) to Nolio. Runs as NOLIO_SA, the only identity that can decrypt Nolio tokens. */
+export const nolioUpload = onCall({ ...callableOpts, serviceAccount: NOLIO_SA, memory: '1GiB', timeoutSeconds: 60, maxInstances: 10 }, wrap(async (req) => {
+  const d = deps();
+  return relayNolioUpload({
+    store: nolioStore(),
+    crypter: nolioCrypter(),
+    client: createNolioClient(),
+    clientId: NOLIO_CLIENT_ID.value(),
+    clientSecret: () => nolioClientSecret('nolioUpload'),
+    lookup: new SyncedWorkoutLookup((u) => ({ uid: u, meta: d.meta, data: d.data, now: Date.now, tz: 'UTC' })),
+    now: Date.now,
+  }, uidOf(req), req.data);
+}));
+
+/** Revokes a disconnected user's Nolio access token. Runs as NOLIO_SA. */
+export const nolioRevokeTask = onTaskDispatched(
+  { serviceAccount: NOLIO_SA, retryConfig: { maxAttempts: 5, minBackoffSeconds: 60 }, rateLimits: { maxConcurrentDispatches: 4 }, memory: '256MiB', timeoutSeconds: 30 },
+  async (req) => {
+    const data = (req.data ?? {}) as { uid?: unknown; encryptedTokens?: unknown };
+    if (typeof data.uid !== 'string' || !data.uid || typeof data.encryptedTokens !== 'string') return;
+    await runNolioRevoke({
+      client: createNolioClient(),
+      crypter: nolioCrypter(),
+      clientId: NOLIO_CLIENT_ID.value(),
+      clientSecret: () => nolioClientSecret('nolioRevokeTask'),
+      now: Date.now,
     }, data.uid, data.encryptedTokens);
   },
 );

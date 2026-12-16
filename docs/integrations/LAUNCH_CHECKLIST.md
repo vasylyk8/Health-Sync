@@ -104,3 +104,12 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Ask a session to add your tester label to `AIRTHINGS_TESTERS`. On your iPhone (TestFlight): **Connections → Airthings**, create the API client in your Airthings dashboard, paste Client ID and Secret, and check that your rooms show with radon, CO2, temperature and humidity (a session checks the server side against the live API: field names, units, paging). Enter a wrong secret once to see the error. Disconnect and check the readings are gone.
 - [ ] Optional: add the Airthings logo after checking their brand rules (the row shows a letter until then; then take `airthings` out of `logoAwaitingBrandCheck` in `ios/HealthSyncTests/ConnectionsTests.swift`).
 - [ ] Switch `AIRTHINGS_ENABLED=true` in `scripts/tasks/deploy.sh` only after Airthings' OK.
+
+## Nolio (PR #275, flag `NOLIO_ENABLED=false`)
+- [ ] **Partner App & Connector exception (API Terms §3.3):** Create a Nolio account, register a v2 Partner App at `https://www.nolio.io/customize/?show=27` with redirect URI `https://krok-1d60a.web.app/connect/nolio/callback`, enable scopes `real:read` and `real:write`, and request Nolio's Connector exception (§3.3). Keep `NOLIO_ENABLED=false` until approved.
+- [ ] **Branding / media kit (§13.3–13.4):** Verify KROK's Nolio logo asset (`Logo-nolio.imageset`) and the `"Compatible with Nolio."` wording against Nolio's media-kit rules before enabling publicly.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `NOLIO_CLIENT_ID` and `NOLIO_CLIENT_SECRET`.
+- [ ] Re-run the **deploy** workflow once so the server provisions `nolio-token` KMS key, `krok-nolio-push` SA, and `nolio-client-secret`.
+- [ ] Review and approve the draft Nolio wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish the policy.
+- [ ] On a real iPhone (TestFlight, with your test account in `NOLIO_TESTERS`): open **Connections → Nolio → Connect Nolio**, verify both `real:read` and `real:write` scopes, complete a workout, confirm the FIT workout imports into Nolio without duplicates, and confirm disconnect revokes access.
+- [ ] Switch `NOLIO_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.

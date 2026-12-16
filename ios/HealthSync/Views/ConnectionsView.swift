@@ -75,6 +75,7 @@ struct ConnectionsView: View {
             case .service(.wahoo): WahooSheet().environmentObject(model)
             case .service(.xert): XertSheet().environmentObject(model)
             case .service(.rideWithGPS): RideWithGPSSheet().environmentObject(model)
+            case .service(.nolio): NolioSheet().environmentObject(model)
             }
         }
         .task {
