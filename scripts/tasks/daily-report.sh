@@ -68,7 +68,7 @@ for (const d of users) {
   const okc = r.filter((x) => x.ok && x.complete !== undefined);
   const types = await db.collection("users").doc(d.id).collection("types").select("files").get();
   const bytes = types.docs.reduce((t, x) => t + Object.values(x.get("files") ?? {}).flat().reduce((y, f) => y + (f.bytes ?? 0), 0), 0);
-  console.log("ROW " + JSON.stringify({ label: label(d.id), insightsLabel: shareOn ? d.get("insights.label") : null, signedUp: dkey(s), tz: d.get("tz") ?? null,
+  console.log("ROW " + JSON.stringify({ label: label(d.id), insightsLabel: shareOn ? d.get("insights.label") : null, signedUp: dkey(s), tz: (d.get("tz") === "Europe/Kiev" ? "Europe/Kyiv" : d.get("tz")) ?? null,
     channel: a.channel ?? null, firstVersion: a.appVersion ?? null, currentVersion: ver.get(d.id)?.v ?? a.appVersion ?? null, ai: Object.keys(d.get("connections") ?? {}),
     q7: qStarts.filter((t) => dkey(t) >= keys[6]).length, qTotal: qStarts.length,
     qYesterday: qStarts.filter((t) => dkey(t) === yesterday).length, qDayBefore: qStarts.filter((t) => dkey(t) === dayBefore).length,
