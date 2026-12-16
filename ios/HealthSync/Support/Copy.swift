@@ -215,13 +215,19 @@ enum Copy {
         static let official = "Connected through Intervals.icu’s official sign-in. KROK reads your calendar and adds your workouts; you can also remove it in Intervals.icu under Settings."
 
         /// The footer says only what the person allowed on Intervals.icu's page.
-        static func connectedFooter(readsPlan: Bool, sends: Bool) -> String {
-            let what = switch (readsPlan, sends) {
-            case (true, true): "KROK reads your calendar and adds your workouts"
-            case (true, false): "KROK reads your calendar"
-            default: "KROK adds your workouts"
+        static func connectedFooter(readsPlan: Bool, sends: Bool, sendsWellness: Bool = false) -> String {
+            var parts: [String] = []
+            if readsPlan { parts.append("reads your calendar") }
+            if sends { parts.append("adds your workouts") }
+            if sendsWellness { parts.append("sends daily wellness") }
+            let what: String
+            switch parts.count {
+            case 0: what = "is connected"
+            case 1: what = parts[0]
+            case 2: what = "\(parts[0]) and \(parts[1])"
+            default: what = "\(parts[0]), \(parts[1]) and \(parts[2])"
             }
-            return "Connected through Intervals.icu’s official sign-in. \(what); you can also remove it in Intervals.icu under Settings."
+            return "Connected through Intervals.icu’s official sign-in. KROK \(what); you can also remove it in Intervals.icu under Settings."
         }
         static let disconnect = "Disconnect Intervals.icu"
         static let disconnectConfirm = "Disconnect"

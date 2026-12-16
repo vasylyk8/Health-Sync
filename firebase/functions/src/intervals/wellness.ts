@@ -30,8 +30,17 @@ export interface WellnessSyncDeps {
   store: IntervalsStore;
   crypter: Crypter;
   client: IntervalsClient;
-  readRecentDaily: (uid: string, fromDay: string, toDay: string) => Promise<DailyMetricRow[]>;
+  readRecentDaily: (uid: string, fromDay: string, toDay: string, tz: string) => Promise<DailyMetricRow[]>;
+  getUserTz?: (uid: string) => Promise<string>;
   now?: () => number;
+}
+
+export function localDayInTz(ms: number, tz: string): string {
+  try {
+    const s = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  } catch { /* fall back to UTC */ }
+  return new Date(ms).toISOString().slice(0, 10);
 }
 
 export function parseWellnessSettings(value: unknown): WellnessSettings {
@@ -110,12 +119,13 @@ export async function syncIntervalsWellness(
     return { outcome: 'skipped', sent: 0 };
   }
 
-  const today = new Date(now).toISOString().slice(0, 10);
-  const fromDay = new Date(now - (LOOKBACK_DAYS - 1) * DAY_MS).toISOString().slice(0, 10);
+  const tz = (await deps.getUserTz?.(uid).catch(() => 'UTC')) || 'UTC';
+  const today = localDayInTz(now, tz);
+  const fromDay = localDayInTz(now - (LOOKBACK_DAYS - 1) * DAY_MS, tz);
 
   try {
     const token = await deps.crypter.decrypt(uid, live.token);
-    const rows = await deps.readRecentDaily(uid, fromDay, today);
+    const rows = await deps.readRecentDaily(uid, fromDay, today, tz);
     const prevSent = live.wellnessSent ?? {};
     const nextSent: Record<string, string> = { ...prevSent };
     let sent = 0;
@@ -140,8 +150,8 @@ export async function syncIntervalsWellness(
     if (sent > 0) log.info('intervals wellness synced', { uid, count: sent });
     return { outcome: 'ok', sent };
   } catch (err) {
-    if (err instanceof IntervalsError && err.code === 'unauthorized') {
-      await deps.store.update(guard, { leaseUntil: 0, status: 'reconnect', errorCode: 'unauthorized' }).catch(() => false);
+    if (err instanceof IntervalsError && (err.code === 'unauthorized' || err.code === 'forbidden')) {
+      await deps.store.update(guard, { leaseUntil: 0, status: 'reconnect', errorCode: err.code }).catch(() => false);
       return { outcome: 'reconnect', sent: 0 };
     }
     const code = err instanceof IntervalsError ? err.code : (err as { name?: string }).name === 'CryptoError' ? 'crypto' : 'internal';
@@ -155,7 +165,7 @@ export async function syncIntervalsWellness(
   }
 }
 
-function pruneSentMap(map: Record<string, string>, maxDays: number): Record<string, string> {
+export function pruneSentMap(map: Record<string, string>, maxDays: number): Record<string, string> {
   const entries = Object.entries(map);
   if (entries.length <= maxDays) return map;
   entries.sort((a, b) => b[0].localeCompare(a[0]));

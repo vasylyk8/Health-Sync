@@ -166,7 +166,7 @@ describe('intervals daily wellness export', () => {
     assert.equal(rOff.outcome, 'skipped');
   });
 
-  it('marks reconnect on 401 during wellness PUT', async () => {
+  it('marks reconnect on 401 and 403 during wellness PUT', async () => {
     const fs = new MemoryPlanStore();
     fs.addUser('u2');
     const store = new MemoryIntervalsStore(fs);
@@ -177,12 +177,68 @@ describe('intervals daily wellness export', () => {
     await store.setWellnessSettings('u2', { restingHr: true, hrv: false, spo2: false });
 
     const client401 = new IntervalsClient(async () => new Response('unauthorized', { status: 401 }));
-    const res = await syncIntervalsWellness(
+    const res401 = await syncIntervalsWellness(
       { store, crypter, client: client401, readRecentDaily: async () => [{ day: '2026-12-15', m: { restingHr: 55 } }], now: () => now },
       'u2',
       true,
     );
-    assert.equal(res.outcome, 'reconnect');
+    assert.equal(res401.outcome, 'reconnect');
     assert.equal((await store.getConnection('u2'))?.status, 'reconnect');
+
+    // Reconnect and test 403 forbidden -> also marks reconnect
+    await store.connect('u2', { token: tok, athleteId: 'i999', scope: ['WELLNESS:WRITE'] }, now + 1000);
+    await store.setWellnessSettings('u2', { restingHr: true, hrv: false, spo2: false });
+    const client403 = new IntervalsClient(async () => new Response('forbidden', { status: 403 }));
+    const res403 = await syncIntervalsWellness(
+      { store, crypter, client: client403, readRecentDaily: async () => [{ day: '2026-12-15', m: { restingHr: 55 } }], now: () => now + 1000 },
+      'u2',
+      true,
+    );
+    assert.equal(res403.outcome, 'reconnect');
+    assert.equal((await store.getConnection('u2'))?.status, 'reconnect');
+    assert.equal((await store.getConnection('u2'))?.errorCode, 'forbidden');
+  });
+
+  it('resolves athlete local timezone for morning UTC+ users and rejects setIntervalsWellness when flag is off or disconnected', async () => {
+    const fs = new MemoryPlanStore();
+    fs.addUser('u3');
+    const store = new MemoryIntervalsStore(fs);
+    const crypter = fakeCrypter();
+    // 2026-12-15T22:30:00Z is already 2026-12-16 07:30 in Asia/Tokyo
+    const now = Date.parse('2026-12-15T22:30:00Z');
+
+    await assert.rejects(() => setIntervalsWellness({ store }, 'u3', { restingHr: true }, false));
+    await assert.rejects(() => setIntervalsWellness({ store }, 'u3', { restingHr: true }, true));
+
+    const tok = await crypter.encrypt('u3', 'tok-3');
+    await store.connect('u3', { token: tok, athleteId: 'i333', scope: ['WELLNESS:WRITE'] }, now);
+    await store.setWellnessSettings('u3', { restingHr: true, hrv: false, spo2: false });
+
+    const seenArgs: { fromDay: string; toDay: string; tz: string }[] = [];
+    const seenUrls: string[] = [];
+    const client = new IntervalsClient(async (input) => {
+      seenUrls.push(String(input));
+      return new Response('{}', { status: 200 });
+    });
+
+    const out = await syncIntervalsWellness(
+      {
+        store,
+        crypter,
+        client,
+        getUserTz: async () => 'Asia/Tokyo',
+        readRecentDaily: async (_u, fromDay, toDay, tz) => {
+          seenArgs.push({ fromDay, toDay, tz });
+          return [{ day: '2026-12-16', m: { restingHr: 49 } }];
+        },
+        now: () => now,
+      },
+      'u3',
+      true,
+    );
+    assert.equal(out.outcome, 'ok');
+    assert.equal(out.sent, 1);
+    assert.deepEqual(seenArgs, [{ fromDay: '2026-12-14', toDay: '2026-12-16', tz: 'Asia/Tokyo' }]);
+    assert.equal(seenUrls[0], 'https://intervals.icu/api/v1/athlete/0/wellness/2026-12-16?localDate=2026-12-16');
   });
 });

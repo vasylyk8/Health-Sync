@@ -693,11 +693,12 @@ export const intervalsSyncTask = onTaskDispatched(
       const appDeps = deps();
       await syncIntervalsWellness({
         ...d,
-        readRecentDaily: async (u, fromDay, toDay): Promise<DailyMetricRow[]> => {
+        getUserTz: async (u) => (await appDeps.meta.getUser(u))?.tz ?? 'UTC',
+        readRecentDaily: async (u, fromDay, toDay, tz): Promise<DailyMetricRow[]> => {
           const startMs = Date.parse(`${fromDay}T00:00:00Z`) - 86_400_000;
           const endMs = Date.parse(`${toDay}T00:00:00Z`) + 2 * 86_400_000;
           return withDuck(async (c, dir) => {
-            const { byDay } = await dailyMaps(c, dir, { uid: u, meta: appDeps.meta, data: appDeps.data, now: Date.now, tz: 'UTC' }, new Set(['core']), startMs, endMs, fromDay, toDay);
+            const { byDay } = await dailyMaps(c, dir, { uid: u, meta: appDeps.meta, data: appDeps.data, now: Date.now, tz }, new Set(['core']), startMs, endMs, fromDay, toDay);
             const out: DailyMetricRow[] = [];
             for (const [day, raw] of byDay) {
               const m: Record<string, number> = {};
