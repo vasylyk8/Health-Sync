@@ -430,6 +430,21 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// On-device workout export sheet (FIT/GPX/CSV + write-only iOS Calendar), behind `-exportOffered`.
+    func testExportSheet() {
+        let app = launch(["-exportOffered"])
+        XCTAssertTrue(app.buttons["moreMenu"].waitForExistence(timeout: 10))
+        app.buttons["moreMenu"].tap()
+        XCTAssertTrue(app.buttons["settingsMenu"].waitForExistence(timeout: 5))
+        app.buttons["settingsMenu"].tap()
+        XCTAssertTrue(app.buttons["settingsExport"].waitForExistence(timeout: 10))
+        app.buttons["settingsExport"].tap()
+        XCTAssertTrue(app.buttons["exportShareButton"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-export-sheet")
+        app.terminate()
+    }
+
     /// Xert push sheet: setup and connected states.
     func testXertSheet() {
         let app = launch(["-connections", "-claudeSetUp", "-xert"])

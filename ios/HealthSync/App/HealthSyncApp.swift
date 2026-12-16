@@ -83,6 +83,7 @@ struct HealthSyncApp: App {
                 fake.finalSurge = FinalSurgeStatus(offered: true, connected: true, status: "syncing", errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: true)
             }
             if uiTesting && args.contains("-connections") { fake.connections = ConnectionsStatus(offered: true) }
+            if uiTesting && args.contains("-exportOffered") { fake.export = ExportStatus(offered: true) }
             if uiTesting && args.contains("-stravaConnected") {
                 fake.strava = StravaStatus(offered: true, connected: true, status: "ok", connectedAt: Date().timeIntervalSince1970 * 1000, connGen: 1,
                                            settings: .defaults, recent: [])

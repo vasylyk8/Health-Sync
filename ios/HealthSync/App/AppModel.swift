@@ -931,6 +931,22 @@ final class AppModel: ObservableObject {
 
     /// The server's switch for the new Home and the Connections screen; off (or an older server): Home stays as before.
     var connectionsOffered: Bool { status.connections?.offered == true }
+    /// On-device workout file export (FIT/GPX/CSV) and write-only iOS Calendar.
+    var exportOffered: Bool { status.export?.offered == true }
+
+    func recentWorkoutsForExport(days: Int = 30) async -> [StravaWorkout] {
+        let cutoff = Date().addingTimeInterval(-Double(days) * 86_400)
+        let list = (try? await stravaHealth.workouts(endedAfter: cutoff)) ?? []
+        return list.sorted { $0.startMs > $1.startMs }
+    }
+
+    func exportWorkoutFile(_ workout: StravaWorkout, format: ExportFormat, trimRadius: RouteTrimRadius) async throws -> ExportedFile {
+        try await WorkoutExporter.export(workout: workout, format: format, trimRadius: trimRadius, health: stravaHealth)
+    }
+
+    func exportWorkoutToCalendar(_ workout: StravaWorkout) async throws -> CalendarExportResult {
+        try await CalendarExporter.export(workout: workout)
+    }
 
     func requestService(_ service: Service) {
         guard !requestedServices.contains(service.id) else { return }
