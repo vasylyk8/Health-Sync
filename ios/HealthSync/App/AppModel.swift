@@ -927,6 +927,8 @@ final class AppModel: ObservableObject {
             return intervals.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .concept2:
             return concept2.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .lyfta:
+            return lyfta.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .withings:
             return withings.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         }
@@ -1148,6 +1150,50 @@ final class AppModel: ObservableObject {
             telemetry.event("intervals_disconnected", [:])
             intervalsRecent = []
             await applyIntervalsStatus()
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Lyfta strength workouts and sets (docs/integrations/plans/lyfta.md)
+
+    var lyfta: LyftaStatus? { status.lyfta }
+
+    /// Opens Lyfta's OAuth sign-in page, then asks the server how it ended.
+    /// Tokens stay on KROK's server; only "ok", "denied", or "error" reaches the phone.
+    func connectLyfta() async {
+        reportAction("lyfta_connect")
+        reportStarted("lyfta")
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        do {
+            let start = try await backend.startLyftaConnect()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let answer = try await backend.lyftaConnectResult(attempt: start.attempt)
+            if let view = answer.lyfta { status.lyfta = view }
+            result = answer.status
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("lyfta_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if result == "ok" { telemetry.event("lyfta_connected", [:]) }
+        await refreshStatus()
+        if let message = Copy.Lyfta.connectMessage(result) { errorMessage = message }
+    }
+
+    func disconnectLyfta() async {
+        reportAction("lyfta_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectLyfta()
+            status.lyfta = .notConnected
+            telemetry.event("lyfta_disconnected", [:])
         } catch {
             errorMessage = friendly(error)
         }

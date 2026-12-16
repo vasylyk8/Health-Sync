@@ -293,6 +293,38 @@ enum Copy {
             }
         }
     }
+    /// Lyfta: strength workouts, sets, reps and weights (docs/integrations/plans/lyfta.md). Official OAuth (training:read).
+    enum Lyfta {
+        static let name = "Lyfta"
+        static let title = "Lyfta"
+        static let intro = "Bring your strength workouts, sets, reps and weights from Lyfta into KROK so your AI can answer questions Apple Health alone can’t."
+        static let pointSignIn = "Opens Lyfta’s own sign-in page — KROK never sees your password."
+        static let pointRead = "Read-only access to your completed workouts and sets (no profile or contact details)."
+        static let pointSync = "Links with Apple Watch strength workouts so nothing is double-counted."
+        static let connect = "Connect Lyfta"
+        static let reconnect = "Connect Lyfta again"
+        static let connecting = "Connecting…"
+        static let connected = "Connected"
+        static let disconnect = "Disconnect Lyfta"
+        static let disconnectConfirm = "Disconnect"
+        static let disconnectMessage = "KROK deletes all imported Lyfta workouts immediately and stops syncing. Your workouts stay in Lyfta."
+        static let reconnectNeeded = "Lyfta access ended. Connect again to keep syncing."
+        static let syncing = "Importing your workouts…"
+        static let problem = "Couldn’t reach Lyfta. KROK will try again."
+        static let official = "Official Lyfta connection. KROK is not affiliated with Lyfta."
+        static func workouts(_ n: Int) -> String { n == 1 ? "1 workout" : "\(n) workouts" }
+        static func updated(_ ago: String) -> String { "Updated \(ago)" }
+        static let done = "Done"
+
+        static func connectMessage(_ result: String) -> String? {
+            switch result {
+            case "ok", "cancelled": return nil
+            case "denied": return "You didn’t allow KROK on Lyfta, so nothing was connected."
+            case "expired", "pending": return "That took too long. Please try connecting again."
+            default: return "Couldn’t connect to Lyfta. Please try again."
+            }
+        }
+    }
     enum Withings {
         static let name = "Withings"
         static let title = "Withings"
@@ -449,6 +481,8 @@ enum Copy {
         static let bringsPlan = "Brings in your planned workouts"
         static let bringsErgs = "Brings in your erg workouts"
         static let concept2Limit = "Reads workouts in your Online Logbook"
+        static let bringsStrengthSets = "Brings in your strength sets"
+        static let lyftaLimit = "Reads completed workouts and sets"
         static let bringsWithings = "Brings in body, sleep & workouts"
         static let withingsLimit = "Only measurements assigned to your profile"
         static let sendsWorkouts = "Sends your finished workouts"

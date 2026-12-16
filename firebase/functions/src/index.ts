@@ -49,6 +49,11 @@ import { Concept2Client } from './concept2/client.js';
 import { FirestoreConcept2Store } from './concept2/store.js';
 import { concept2Callback as handleConcept2Callback, concept2ConnectResult as c2ConnectResult, concept2OfferedTo, concept2Status, disconnectConcept2 as disconnectC2, startConcept2Connect as startC2 } from './concept2/connect.js';
 import { syncConcept2User } from './concept2/sync.js';
+import { LyftaClient } from './lyfta/client.js';
+import { FirestoreLyftaStore } from './lyfta/store.js';
+import { disconnectLyfta as disconnectLY, lyftaBeforeDelete, lyftaCallback as handleLyftaCallback, lyftaConnectResult as lyConnectResult, lyftaOfferedTo, lyftaStatus, startLyftaConnect as startLY } from './lyfta/connect.js';
+import { revokeLyftaToken, syncLyftaUser } from './lyfta/sync.js';
+import { purgeProvider } from './sources/store.js';
 import { WithingsClient } from './withings/client.js';
 import { FirestoreWithingsStore } from './withings/store.js';
 import { disconnectWithings as disconnectWT, startWithingsConnect as startWT, withingsBeforeDelete, withingsCallback as handleWithingsCallback, withingsConnectResult as wtConnectResult, withingsOfferedTo, withingsStatus } from './withings/connect.js';
@@ -117,6 +122,18 @@ const CONCEPT2_SA = defineString('CONCEPT2_SA');
 const CONCEPT2_CLIENT_ID = defineString('CONCEPT2_CLIENT_ID', { default: '' });
 const CONCEPT2_REDIRECT_URI = defineString('CONCEPT2_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/concept2/callback' });
 const concept2Offered = (uid: string) => concept2OfferedTo(uid, CONCEPT2_ENABLED.value(), CONCEPT2_TESTERS.value());
+/**
+ * Lyfta strength workouts and sets (docs/integrations/plans/lyfta.md), official OAuth 2.0 + PKCE.
+ * Off for everyone until LYFTA_ENABLED; the listed test accounts see it before. LYFTA_KMS_KEY encrypts tokens;
+ * LYFTA_SA is the only identity allowed to decrypt them. Client secret is optional (public PKCE or Secret Manager).
+ */
+const LYFTA_ENABLED = defineBoolean('LYFTA_ENABLED', { default: false });
+const LYFTA_TESTERS = defineString('LYFTA_TESTERS', { default: '' });
+const LYFTA_KMS_KEY = defineString('LYFTA_KMS_KEY', { default: '' });
+const LYFTA_SA = defineString('LYFTA_SA');
+const LYFTA_CLIENT_ID = defineString('LYFTA_CLIENT_ID', { default: '' });
+const LYFTA_REDIRECT_URI = defineString('LYFTA_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/lyfta/callback' });
+const lyftaOffered = (uid: string) => lyftaOfferedTo(uid, LYFTA_ENABLED.value(), LYFTA_TESTERS.value());
 /**
  * Withings body composition, sleep, activity and workouts (docs/integrations/plans/withings.md), official OAuth
  * (read-only, scopes user.metrics,user.activity,user.sleepevents). Off for everyone until WITHINGS_ENABLED (must stay
@@ -218,6 +235,32 @@ async function c2ClientSecret(job: string): Promise<string> {
 const CONCEPT2_QUEUE = `locations/${REGION}/functions/concept2SyncTask`;
 const enqueueConcept2 = (uid: string, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(CONCEPT2_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
+let cachedLyfta: FirestoreLyftaStore | undefined;
+const lyftaStore = () => (cachedLyfta ??= new FirestoreLyftaStore(deps().db));
+const lyftaCrypter = () => {
+  try { return new KmsCrypter(LYFTA_KMS_KEY.value(), kmsToken, fetch, 'krok:lyfta:token:v1'); }
+  catch { throw new AccountError('unavailable', 'Lyfta is not available right now.'); }
+};
+let cachedLyftaSecret: { value: string; at: number } | undefined;
+/** Optional Lyfta client secret from Secret Manager (public PKCE clients need none). Cached 10 minutes. */
+async function lyftaClientSecret(): Promise<string> {
+  if (cachedLyftaSecret && Date.now() - cachedLyftaSecret.at < 600_000) return cachedLyftaSecret.value;
+  try {
+    const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/lyfta-client-secret/versions/latest:access`, {
+      headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) { cachedLyftaSecret = { value: '', at: Date.now() }; return ''; }
+    const j = await res.json() as { payload?: { data?: string } };
+    const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+    cachedLyftaSecret = { value, at: Date.now() };
+    return value;
+  } catch {
+    return '';
+  }
+}
+const LYFTA_QUEUE = `locations/${REGION}/functions/lyftaSyncTask`;
+const enqueueLyfta = (uid: string, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 let cachedWt: FirestoreWithingsStore | undefined;
 const wtStore = () => (cachedWt ??= new FirestoreWithingsStore(deps().db));
 const wtCrypter = () => {
@@ -283,6 +326,7 @@ async function stravaBeforeDelete(uid: string): Promise<void> {
 async function beforeDelete(uid: string): Promise<void> {
   await stravaBeforeDelete(uid);
   await intervalsBeforeDelete({ store: icuStore(), enqueueRevokeToken: (u, token) => getFunctions().taskQueue(INTERVALS_QUEUE).enqueue({ uid: u, token }) }, uid);
+  await lyftaBeforeDelete({ store: lyftaStore(), enqueueRevokeToken: (u, tokens) => getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid: u, revokeTokens: tokens }) }, uid);
   await withingsBeforeDelete({ store: wtStore(), enqueueRevokeToken: (u, tokens) => enqueueWithings({ uid: u, revokeTokens: tokens }) }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
@@ -397,16 +441,17 @@ export const createConnectorLink = onCall(callableOpts, wrap(async (req) => {
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, concept2, withings, topUser] = await Promise.all([
+  const [status, finalSurge, strava, intervals, concept2, lyfta, withings, topUser] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
     intervalsStatus(icuStore(), uid, intervalsOffered(uid)),
     concept2Status(c2Store(), uid, concept2Offered(uid)),
+    lyftaStatus(lyftaStore(), uid, lyftaOffered(uid)),
     withingsStatus(wtStore(), uid, withingsOffered(uid)),
     topUserAsk(deps().db, uid),
   ]);
-  return { ...status, finalSurge, strava, intervals, concept2, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
+  return { ...status, finalSurge, strava, intervals, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -687,6 +732,91 @@ export const concept2Schedule = onSchedule({ schedule: '41 */3 * * *', timeZone:
   log.info('concept2 schedule', { job: 'concept2Schedule', count: queued });
 });
 
+// ---- Lyfta strength workouts (docs/integrations/plans/lyfta.md) ------------------------------
+
+export const startLyftaConnect = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startLY({
+    store: lyftaStore(),
+    config: { clientId: LYFTA_CLIENT_ID.value(), redirectUri: LYFTA_REDIRECT_URI.value() },
+    hit: (k, l, w) => deps().tokens.hit(k, l, w),
+  }, uid, lyftaOffered(uid));
+}));
+
+export const lyftaConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return lyConnectResult(lyftaStore(), uid, req.data, lyftaOffered(uid));
+}));
+
+export const disconnectLyfta = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  const d = deps();
+  return disconnectLY({
+    store: lyftaStore(),
+    sources: { meta: d.meta, data: d.data },
+    enqueueRevokeToken: (u, tokens) => getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid: u, revokeTokens: tokens }),
+  }, uid);
+}));
+
+/** Lyfta sends the browser here after the user approves or declines (hosting: /connect/lyfta/callback). */
+export const lyftaCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let target = 'krok-connect://lyfta?status=error';
+  try {
+    const d = deps();
+    target = await handleLyftaCallback({
+      store: lyftaStore(),
+      crypter: lyftaCrypter(),
+      client: new LyftaClient(),
+      enqueueSync: (u) => enqueueLyfta(u),
+      purgeOld: (u, oldVersion) => purgeProvider({ meta: d.meta, data: d.data }, u, 'lyfta', oldVersion),
+      config: { clientId: LYFTA_CLIENT_ID.value(), clientSecret: await lyftaClientSecret(), redirectUri: LYFTA_REDIRECT_URI.value() },
+    }, req.query as Record<string, unknown>);
+  } catch (err) {
+    log.warn('lyfta problem', { job: 'lyftaCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, target);
+});
+
+/** The only function that can decrypt a Lyfta token (runs as LYFTA_SA): syncs one account or revokes on disconnect/delete. */
+export const lyftaSyncTask = onTaskDispatched(
+  { serviceAccount: LYFTA_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '512MiB', timeoutSeconds: 540 },
+  async (req) => {
+    const uid = (req.data as { uid?: unknown }).uid;
+    if (typeof uid !== 'string' || !uid) return;
+    const d = deps();
+    const config = { clientId: LYFTA_CLIENT_ID.value(), clientSecret: await lyftaClientSecret(), redirectUri: LYFTA_REDIRECT_URI.value() };
+    const crypterInst = new KmsCrypter(LYFTA_KMS_KEY.value(), kmsToken, fetch, 'krok:lyfta:token:v1');
+    const client = new LyftaClient();
+    const revokeTokens = (req.data as { revokeTokens?: unknown }).revokeTokens;
+    if (typeof revokeTokens === 'string') {
+      await revokeLyftaToken({ crypter: crypterInst, client, config }, uid, revokeTokens);
+      return;
+    }
+    await syncLyftaUser({ store: lyftaStore(), sources: { meta: d.meta, data: d.data, now: Date.now }, crypter: crypterInst, client, config }, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync for each Lyfta connection that is due. */
+export const lyftaSchedule = onSchedule({ schedule: '53 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await lyftaStore().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('lyfta schedule waiting for index', { job: 'lyftaSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueueLyfta(uid, 0, `ly-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('lyfta problem', { job: 'lyftaSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
+  }
+  log.info('lyfta schedule', { job: 'lyftaSchedule', count: queued });
+});
+
 // ---- Withings body composition, sleep, activity and workouts (docs/integrations/plans/withings.md) --
 
 export const startWithingsConnect = onCall(callableOpts, wrap((req) => {
@@ -784,7 +914,7 @@ export const withingsSyncTask = onTaskDispatched(
 );
 
 /** Every 3 hours: queues a sync for each Withings connection that is due. */
-export const withingsSchedule = onSchedule({ schedule: '53 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+export const withingsSchedule = onSchedule({ schedule: '58 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
   const now = Date.now();
   let uids: string[];
   try { uids = await wtStore().dueConnections(now, 2000); }

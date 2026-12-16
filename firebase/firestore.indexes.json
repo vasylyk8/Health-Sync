@@ -57,6 +57,8 @@
     { "collectionGroup": "stravaOAuthStates", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "stravaDeliveries", "fieldPath": "upload", "indexes": [] },
     { "collectionGroup": "stravaDeliveries", "fieldPath": "tidyAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
-    { "collectionGroup": "stravaDeliveries", "fieldPath": "claimedAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "DESCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] }
+    { "collectionGroup": "stravaDeliveries", "fieldPath": "claimedAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "DESCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
+    { "collectionGroup": "integrations", "fieldPath": "knownIds", "indexes": [] },
+    { "collectionGroup": "lyftaAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] }
   ]
 }
