@@ -519,7 +519,6 @@ enum Copy {
         static let syncing = "Importing your plan"
         static let syncingData = "Syncing your data"
         static let syncingWorkouts = "Importing your workouts"
-        static let syncingData = "Importing your data"
         static let sending = "Sending your workouts"
         static let bringsPlan = "Brings in your planned workouts"
         static let bringsPolar = "Workouts, sleep and recovery"
