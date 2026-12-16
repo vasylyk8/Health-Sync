@@ -578,7 +578,28 @@ enum Copy {
         static let openSettings = "Open iPhone Settings"
         static let crash = "Share crash reports"
         static let crashFooter = "Helps us fix crashes. Never contains your health data."
+        static let exportButton = "Export workouts"
+        static let exportFooter = "Save a workout as FIT, GPX or CSV, or add it to your iOS Calendar."
         static let done = "Done"
+    }
+
+    enum Export {
+        static let title = "Export workouts"
+        static let done = "Done"
+        static let workoutSection = "Recent workouts"
+        static let emptyWorkouts = "No workouts found in the last 30 days."
+        static let optionsSection = "File export"
+        static let formatLabel = "Format"
+        static let trimLabel = "Trim start & end"
+        static let trimFooter = "Trims GPS points near the start and end of a route so shared files don't reveal your home address."
+        static let shareButton = "Share file"
+        static let shareFooter = "Built on your iPhone and shared only where you choose. Never saved to iCloud Drive."
+        static let calendarSection = "iOS Calendar"
+        static let calendarButton = "Add to Calendar"
+        static let calendarFooter = "Uses write-only calendar access so KROK can add this workout without reading your existing events."
+        static let calendarSaved = "Added to your iOS Calendar."
+        static let calendarDenied = "Calendar access is off. Allow \"Add Events Only\" for KROK in iPhone Settings."
+        static let calendarUnavailable = "No default calendar is set on this iPhone."
     }
 
     enum Menu {

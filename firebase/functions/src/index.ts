@@ -92,6 +92,10 @@ const PUSH_ENABLED = defineBoolean('PUSH_ENABLED', { default: false });
 const CONNECTIONS_ENABLED = defineBoolean('CONNECTIONS_ENABLED', { default: false });
 const CONNECTIONS_TESTERS = defineString('CONNECTIONS_TESTERS', { default: '' });
 const connectionsOffered = (uid: string) => account.featureOfferedTo(uid, CONNECTIONS_ENABLED.value(), CONNECTIONS_TESTERS.value());
+/** On-device workout file export (FIT/GPX/CSV) and write-only iOS Calendar (docs/integrations/plans/export-files-cloud-calendar.md). */
+const EXPORT_ENABLED = defineBoolean('EXPORT_ENABLED', { default: false });
+const EXPORT_TESTERS = defineString('EXPORT_TESTERS', { default: '' });
+const exportOffered = (uid: string) => account.featureOfferedTo(uid, EXPORT_ENABLED.value(), EXPORT_TESTERS.value());
 /**
  * Final Surge planned workouts (docs/FINAL_SURGE.md). Off for everyone until FINAL_SURGE_ENABLED; the listed test accounts
  * (labels, as for INSIGHTS_TESTERS) see it before. FINAL_SURGE_KMS_KEY encrypts the login; FINAL_SURGE_SA is the only
@@ -514,7 +518,7 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     withingsStatus(wtStore(), uid, withingsOffered(uid)),
     topUserAsk(deps().db, uid),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) } };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) } };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */

@@ -66,6 +66,12 @@
 - **Risk: double-counting with Apple Health.** Mitigation: stored in a separate provider area (`ext.withings.daily`, `ext.withings.workout`); daily rows returned under `other_sources` (never merged/averaged with Apple Health); workouts deduplicated at read time (Apple Watch > Withings direct > Withings Apple Health copy), every value source-labelled.
 - **Retention:** kept until disconnect, workout deletion at Withings (reconciled within 3 h for recent 90 days and weekly for full 2-year history), account deletion, or 1-year inactivity auto-deletion.
 
+### On-device workout file export and write-only iOS Calendar (draft — awaiting owner approval before launch)
+- **What:** User-initiated on-device export of a single Apple Health workout as FIT, GPX, or CSV via the native iOS share sheet, or as a summary event added to the user's default iOS Calendar.
+- **Data flow & minimization:** Files are built locally on the iPhone in temporary storage and shared only to the destination chosen by the user in `UIActivityViewController`. Nothing is sent to KROK's servers or saved to iCloud Drive (App Review 5.1.3). Calendar export requests iOS 17+ write-only access (`requestWriteOnlyAccessToEvents`), never reads existing calendar events, and writes only title, start/end time, duration, and distance (no GPS coordinates).
+- **Risk: revealing home/work address in exported GPS routes.** Mitigation: start/end route trimming is built in and defaults to 500 m (configurable: Off, 200 m, 500 m, 1 km).
+- **Open:** owner approval of Privacy Policy and DPIA wording before turning `EXPORT_ENABLED` on.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

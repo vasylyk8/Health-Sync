@@ -38,3 +38,10 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Confirm disconnect revokes access at Withings and removes all Withings data from KROK.
 - [ ] Switch `WITHINGS_ENABLED=true` in `scripts/tasks/deploy.sh` only after Withings' written AI-use agreement is in hand.
 
+## File export and iOS Calendar (PR #267, flag `EXPORT_ENABLED=false`)
+- [ ] Review and approve the draft Privacy Policy (`docs/legal/PRIVACY_POLICY.md`) and DPIA (`docs/legal/DPIA.md`) wording for on-device file export and write-only iOS Calendar.
+- [ ] On a real iPhone (TestFlight, with your test account in `EXPORT_TESTERS`): open **Settings → Export workouts**, pick a recent outdoor workout, export as FIT, GPX, and CSV with 500 m trimming via the iOS share sheet, and confirm the trimmed route hides the start/end area and nothing is written to iCloud Drive.
+- [ ] Tap **Add to Calendar**, confirm iOS asks for **Add Events Only** (write-only), and confirm the workout event appears in Apple Calendar with duration/distance and no GPS coordinates.
+- [ ] Switch `EXPORT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
+

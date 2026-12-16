@@ -31,6 +31,8 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
     var connections: ConnectionsStatus? = nil
+    /// On-device workout file export and write-only iOS Calendar (older servers do not report this).
+    var export: ExportStatus? = nil
 
     static let empty = ServerStatus(registered: false, deleting: false, setUp: [:], lastVisibleAt: nil, historySyncedBackTo: nil, typesWithData: 0)
 
@@ -40,6 +42,11 @@ struct ServerStatus: Decodable, Equatable, Sendable {
 
 /// Whether the Connections screen and new home are switched on for this account (docs/integrations/connections-hub.md).
 struct ConnectionsStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+}
+
+/// Whether on-device workout export (FIT/GPX/CSV and write-only iOS Calendar) is switched on for this account.
+struct ExportStatus: Decodable, Equatable, Sendable {
     var offered: Bool
 }
 

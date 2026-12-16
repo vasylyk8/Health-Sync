@@ -79,7 +79,7 @@ export function stravaCategory(actName: string): (typeof STRAVA_CATEGORIES)[numb
 }
 
 /** The single enum property each of these events carries, and its allowed values. */
-export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'training_plan', 'strava', 'polar', 'concept2', 'lyfta', 'withings', 'message_us', 'top_user', 'history_limited', 'connections', 'your_ai'] as const;
+export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'export', 'training_plan', 'strava', 'polar', 'concept2', 'lyfta', 'withings', 'message_us', 'top_user', 'history_limited', 'connections', 'your_ai'] as const;
 export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
 export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
 export const NOTIFICATION_TYPES = ['sync', 'workout', 'news', 'strava'] as const;
@@ -121,6 +121,7 @@ export const ACTIONS = [
   ...perAssistant('setup_copy_link'), ...perAssistant('setup_share_link'), ...perAssistant('setup_disconnect'),
   // Settings
   'insights_on', 'insights_off', 'notifications_on', 'notifications_off', 'crash_reports_on', 'crash_reports_off', 'open_ios_settings',
+  'open_export', 'export_fit', 'export_gpx', 'export_csv', 'export_calendar',
   // Training-plan and data-in apps
   'final_surge_connect', 'final_surge_disconnect', 'intervals_connect', 'intervals_disconnect', 'polar_connect', 'polar_disconnect', 'concept2_connect', 'concept2_disconnect', 'lyfta_connect', 'lyfta_disconnect', 'withings_connect', 'withings_disconnect',
   // Home and the Connections screen (docs/integrations/connections-hub.md). your_ai_open: app versions before 14 Dec 2026.
