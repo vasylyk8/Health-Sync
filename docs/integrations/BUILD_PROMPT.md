@@ -73,10 +73,10 @@ When the code is done, do two things at once: comment `@codex review` on the dra
 ## 5. Owner review and shipping
 - Once `ios-ci` has run, save the screenshots with `python3 scripts/ci/review-shots.py <branch>` and send the owner the changed screens only (before and after when useful). Say what screenshots can't show (motion, real Health data, the real provider page).
 - If every changed screen matches a mockup the owner already approved, the screenshots are information: don't wait. If a changed screen has no approved mockup, it's a design choice: wait for their OK. No "ship it" is needed: follow "Shipping" in `AGENTS.md` (green checks and any needed owner OK, merge commit, confirm the server deploy and smoke test, confirm the TestFlight upload).
-- Turning the flag on in production, and anything only the owner can check (a real account of the service, their iPhone), go to the owner as a short list of exact taps. Report each check as: not tested / tested and failed / checked in CI or the simulator / checked in production.
+- Turning the flag on in production, and anything only the owner can check (OAuth client registration, a real account of the service, their iPhone), go into [`LAUNCH_CHECKLIST.md`](LAUNCH_CHECKLIST.md) as a short list of exact taps (the owner will do all of them together in one final pre-launch pass, not after each build). Report each check as: not tested / tested and failed / checked in CI or the simulator / checked in production.
 
 ## 6. Close out
-- Update the scope file's Status and Log, and its row in `docs/integrations/README.md` §2.
+- Update the scope file's Status and Log, its row in `docs/integrations/README.md` §2, and append its pre-launch steps to [`LAUNCH_CHECKLIST.md`](LAUNCH_CHECKLIST.md).
 - If this file, the scope file or the README turned out to be wrong, fix it in the same PR so the next chat inherits the fix.
 - Tell the owner it's out, then hand over: the next ready item and its exact line (see "Handing over to a new chat").
 

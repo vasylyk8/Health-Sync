@@ -12,3 +12,11 @@ Built integrations stay behind their feature flags (off by default) until the ow
 
 ## Intervals.icu (PR #240, flag `INTERVALS_ENABLED=false`)
 - See [`intervals-icu.md`](intervals-icu.md) (secrets, Require PKCE, and legal wording already done; reviewer sample plan and real-iPhone check pending for the end-of-build testing pass).
+
+## Lyfta (PR #253, flag `LYFTA_ENABLED=false`)
+- [ ] Register KROK's Lyfta OAuth client once via `POST https://api.lyftadev.com/v2/oauth/register` with redirect URL `https://krok-1d60a.web.app/connect/lyfta/callback`, scope `training:read`, and `token_endpoint_auth_method: "none"` (or `"client_secret_post"`).
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `LYFTA_CLIENT_ID` (and `LYFTA_CLIENT_SECRET` if issued).
+- [ ] Re-run the **deploy** workflow once so the server picks up the new secrets.
+- [ ] On a real iPhone (TestFlight): open **Connections → Lyfta → Connect Lyfta**, sign in with a real Lyfta account, confirm strength workouts import, and ask your AI about a session (sets, reps, weights, RIR, and Apple Watch overlap).
+- [ ] Confirm disconnect removes all Lyfta workouts from KROK.
+- [ ] Switch `LYFTA_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
