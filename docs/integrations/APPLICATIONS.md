@@ -24,10 +24,10 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 | 12 | Ultrahuman (OAuth app created 13 Dec 2026; approval request sent 14 Dec 2026) | email support@ultrahuman.com, or the support button on the developer dashboard | Send §12 to get the written OK for AI use | None |
 | 13 | Runalyze (sent 14 Dec 2026) | email api@runalyze.com | Send §13; attach the KROK icon | None |
 | 14 | Concept2 | nothing to send | Reading needs no approval (see §14) | — |
-| 15 | ROUVY (sent 14 Dec 2026) | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
+| 15 | ROUVY (sent 14 Dec 2026; support redirected to api@rouvy.com 16 Dec 2026: send the §15 proposal there) | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
 | 16 | COROS (sent 14 Dec 2026) | [COROS API application form](https://coros-teams.feishu.cn/share/base/form/shrcnLqSduZsaNhbvDJTO2x0Vlf) and email api@coros.com | Fill the form and send §16 | None |
 | 17 | Komoot (sent 14 Dec 2026; declined 14 Dec 2026) | [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829) | Send §17 | None |
-| 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message. Replies: AI Endurance declined for now; Nolio wants the app partner program form, see §18.9; Train xHale will set up access once it has the redirect URL, see §18.15) | see §18 | One message each | Some need a free account |
+| 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message. Replies: AI Endurance declined for now; Nolio wants the app partner program form, see §18.9; Train xHale issued OAuth credentials 16 Dec 2026, see §18.15; ROUVY asks for a proposal to api@rouvy.com, see §15) | see §18 | One message each | Some need a free account |
 
 ChatGPT and Claude directory submissions are not in this list: they go out only when the owner names them (AGENTS.md red line).
 
@@ -356,6 +356,23 @@ No application. Concept2's documentation says read-only apps can use the live Lo
 > Thanks,
 > KROK (2ndOp Inc) · support@2ndopinions.ai
 
+**Reply (16 Dec 2026):** ROUVY support says integration and API access requests go to its integrations team. Email the proposal to **api@rouvy.com**, subject **Partner API proposal: ROUVY rides in KROK**:
+
+> Hello ROUVY integrations team,
+>
+> ROUVY support suggested we send our proposal here.
+>
+> KROK is an iPhone app by 2ndOp Inc (Toronto, Canada) that turns a person's own health and training data into clear answers. Members connect the AI assistant they already use (Claude, ChatGPT or Gemini) and ask things like "how did my rides change this month?". KROK gives the assistant exact numbers, each labelled with where it came from.
+>
+> Privacy is built in: data is stored in the EU (Google Cloud, Belgium) under GDPR, access tokens are encrypted with a dedicated key, the assistant reads only what a question needs and only after the member approves it on KROK's consent screen, and KROK never trains AI models, never sells data and never shows ads. Disconnecting deletes everything KROK holds from that service.
+>
+> Proposal: ROUVY riders connect their account in KROK through ROUVY's own consent page. KROK reads only their profile and completed activities (with FIT files where available), and every value is credited to ROUVY. Riders can then ask their assistant about their indoor rides and FTP progress next to the rest of their training.
+>
+> What we'd need: partner API documentation, OAuth credentials (redirect URI https://krok-1d60a.web.app/connect/rouvy/callback), and your confirmation that riders may use their own ROUVY data this way with their own AI assistant. We'd be glad to follow ROUVY's branding guidelines and to promote the connection to our members.
+>
+> Thank you,
+> KROK (2ndOp Inc) · support@2ndopinions.ai
+
 ## 16. COROS
 
 **Where:** fill the [COROS API application form](https://coros-teams.feishu.cn/share/base/form/shrcnLqSduZsaNhbvDJTO2x0Vlf), then email api@coros.com.
@@ -628,3 +645,5 @@ Step 4 ("later"): send these after rows 1–17, or wait for user demand. Each me
 > KROK (2ndOp Inc) · support@2ndopinions.ai
 
 Keep the client ID and secret in the password manager; never paste them into the repo or chat.
+
+**Reply (16 Dec 2026):** the owner sent the redirect URL; Train xHale whitelisted it and sent the client ID and a one-time link to the client secret (opens once, expires after 7 days), plus https://trainxhale.com/api/docs/. Next steps are in `LAUNCH_CHECKLIST.md` (Train xHale).
