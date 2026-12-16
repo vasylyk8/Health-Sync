@@ -69,6 +69,29 @@ export async function fcmSender(): Promise<PushSender> {
   };
 }
 
+/**
+ * A silent push (no alert, sound or text): asks the phone to run KROK briefly in the background, for example to pick up
+ * a workout queued for the Apple Watch. iOS decides whether and when to deliver it. Returns false when there is no token
+ * or the token is no longer registered (then it is forgotten).
+ */
+export async function sendSilentWake(db: Firestore, uid: string, kind: 'watch'): Promise<boolean> {
+  const snap = await db.doc(`users/${uid}`).get();
+  const token = (snap.data() as UserDoc | undefined)?.push?.token;
+  if (!token || (snap.data() as UserDoc).deleting) return false;
+  const { getMessaging } = await import('firebase-admin/messaging');
+  try {
+    await getMessaging().send({ token, data: { type: kind }, apns: { headers: { 'apns-push-type': 'background', 'apns-priority': '5' }, payload: { aps: { contentAvailable: true } } } });
+    return true;
+  } catch (err) {
+    const code = (err as { code?: string }).code ?? '';
+    if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') {
+      await db.doc(`users/${uid}`).update({ 'push.token': (await import('firebase-admin/firestore')).FieldValue.delete() });
+      return false;
+    }
+    throw err;
+  }
+}
+
 const eligible = (uid: string, u: UserDoc) => !u.deleting && !!u.push?.token && !isInternal({ uid, analytics: u.analytics });
 
 async function deliver(db: Firestore, sender: PushSender, uid: string, token: string, msg: PushMessage, patch: Record<string, unknown>) {

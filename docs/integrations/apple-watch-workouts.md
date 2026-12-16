@@ -3,7 +3,7 @@
 # Planned workouts to the Apple Watch
 
 - **Direction:** Out (to the Watch)
-- **Status:** Not started (14 Dec 2026)
+- **Status:** Building: built behind `WATCH_WORKOUTS_ENABLED=false` (PR #264, 16 Dec 2026); [plan](plans/apple-watch-workouts.md)
 - **Build order (README §2):** Step 2 (build while waiting) #3: started by asking the AI (approved design); needs a phone-side plan list first (see file)
 - **Official docs (start here):** https://developer.apple.com/documentation/workoutkit
 - **Evidence:** the owner's private integrations research (ask the owner for access), §4.5
@@ -49,3 +49,4 @@ Every item of the shared checklist (README §3), plus: A Final Surge structured 
 - 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
 - 14 Dec 2026 (build order): owner approved the build order; this item is now Step 2 (build while waiting) #3.
 - 14 Dec 2026 (design): owner approved the mockups; sending a planned workout to the Watch is started by asking the AI.
+- 16 Dec 2026 (overnight build, PR #264): server builds the Watch workout and queues it; the iPhone schedules it with WorkoutKit when KROK runs (open, background refresh, or a silent push once `PUSH_ENABLED` is on). Two AI tools, listed only where the flag is on. No planned-workouts list screen and no automatic re-send on coach edits (simplest safe option). Consent, terms and listing wording drafted in the plan, not live; real-Watch check in the launch checklist.

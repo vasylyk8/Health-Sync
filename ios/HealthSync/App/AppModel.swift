@@ -717,10 +717,25 @@ final class AppModel: ObservableObject {
 
     static let refreshTaskId = "app.healthsync.refresh"
 
+    private lazy var watchScheduling = WatchScheduling(backend: backend)
+
+    /// Puts queued planned workouts on the Apple Watch (or takes them off). While KROK is on screen iOS may ask once for
+    /// permission to schedule workouts; in the background a missing permission is reported and asked for on the next open.
+    func runWatchQueue() async {
+        guard phase != .welcome, !isReviewDemo else { return }
+        await watchScheduling.run(interactive: UIApplication.shared.applicationState == .active)
+    }
+
+    /// A silent push from the server: something is waiting for the Watch.
+    func watchWake() async {
+        await runWatchQueue()
+    }
+
     /// What a background refresh does: the same quick catch-up as a wake for new data.
     func runBackgroundRefresh() async {
         guard !benchmarkRunning, !isReviewDemo else { return }
         scheduleBackgroundRefresh()
+        if status.watch?.offered == true { await runWatchQueue() }
         try? await engine.runWorkoutChanges(deadline: Date().addingTimeInterval(25))
         for push in pushes { await push.run(deadline: Date().addingTimeInterval(15)) }
     }
@@ -739,6 +754,10 @@ final class AppModel: ObservableObject {
     func refreshStatus() async {
         guard let s = try? await backend.status() else { return }
         status = s
+        // Planned workouts the assistant asked to put on the Apple Watch (only while the feature is on for this account).
+        if let watch = s.watch, watch.offered, watch.pending > 0 {
+            Task { await self.runWatchQueue() }
+        }
         await applyStravaStatus()
         await applyIntervalsStatus()
         noteConnections(seed: true)
