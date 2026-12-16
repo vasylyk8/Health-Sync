@@ -1,0 +1,157 @@
+[
+  {
+    "version": 1,
+    "displayName": "Track 5x1k",
+    "activity": "running",
+    "location": "outdoor",
+    "date": "2026-12-17",
+    "hour": 6,
+    "minute": 0,
+    "warmup": {
+      "goal": {
+        "type": "time",
+        "seconds": 600
+      }
+    },
+    "blocks": [
+      {
+        "iterations": 5,
+        "steps": [
+          {
+            "purpose": "work",
+            "goal": {
+              "type": "distance",
+              "meters": 1000
+            },
+            "alert": {
+              "type": "heart_rate",
+              "low": 165,
+              "high": 175
+            }
+          },
+          {
+            "purpose": "recovery",
+            "goal": {
+              "type": "time",
+              "seconds": 120
+            }
+          }
+        ]
+      }
+    ],
+    "cooldown": {
+      "goal": {
+        "type": "open"
+      }
+    }
+  },
+  {
+    "version": 1,
+    "displayName": "Sweet spot",
+    "activity": "cycling",
+    "location": "indoor",
+    "date": "2026-12-17",
+    "hour": 7,
+    "minute": 30,
+    "warmup": {
+      "goal": {
+        "type": "time",
+        "seconds": 600
+      },
+      "alert": {
+        "type": "power",
+        "low": 120,
+        "high": 150
+      }
+    },
+    "blocks": [
+      {
+        "iterations": 3,
+        "steps": [
+          {
+            "purpose": "work",
+            "goal": {
+              "type": "time",
+              "seconds": 480
+            },
+            "alert": {
+              "type": "power",
+              "low": 230,
+              "high": 245
+            }
+          },
+          {
+            "purpose": "recovery",
+            "goal": {
+              "type": "time",
+              "seconds": 240
+            },
+            "alert": {
+              "type": "cadence",
+              "low": 80,
+              "high": 90
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "displayName": "Progression",
+    "activity": "running",
+    "location": "outdoor",
+    "date": "2026-12-17",
+    "hour": 6,
+    "minute": 0,
+    "blocks": [
+      {
+        "iterations": 1,
+        "steps": [
+          {
+            "purpose": "work",
+            "goal": {
+              "type": "distance",
+              "meters": 5000
+            },
+            "alert": {
+              "type": "speed",
+              "low": 3.226,
+              "high": 3.448
+            }
+          },
+          {
+            "purpose": "work",
+            "goal": {
+              "type": "distance",
+              "meters": 2000
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "displayName": "Long walk",
+    "activity": "walking",
+    "location": "outdoor",
+    "date": "2026-12-17",
+    "hour": 6,
+    "minute": 0,
+    "blocks": [
+      {
+        "iterations": 1,
+        "steps": [
+          {
+            "purpose": "work",
+            "goal": {
+              "type": "time",
+              "seconds": 5400
+            }
+          }
+        ]
+      }
+    ]
+  }
+]
