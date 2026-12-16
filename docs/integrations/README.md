@@ -98,7 +98,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 4 | [Nightscout](nightscout.md) | In | Blocked: KROK doesn't read glucose | — | — | blocked: KROK doesn't read glucose |
 | 5 | [Perplexity](ai-perplexity.md) | AI/MCP | Blocked (redirect not allowed) | — | AI sign-in | only if users ask |
 | 6 | [Grok (incl. Grok Bot)](ai-grok.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in | only if users ask |
-| 7 | [MCP registries (Official MCP Registry, Glama, PulseMCP, Smithery)](ai-mcp-registries.md) | AI/MCP | Not listed (not checked) | — | AI sign-in |  |
+| 7 | [MCP registries (Official MCP Registry, Glama, PulseMCP, Smithery)](ai-mcp-registries.md) | AI/MCP | Built: `server.json` and draft listing copy prepared (PR #278, not submitted); [plan](plans/ai-mcp-registries.md) | — | — | Smithery proxy/API shut down 31 Oct 2026 (skipped); PulseMCP form paused Sep 2026 (auto-ingests Official Registry); publish only when owner names it |
 | 8 | [File export, cloud drives and iOS Calendar](export-files-cloud-calendar.md) | Out | Built behind `EXPORT_ENABLED=false` (PR #267, 16 Dec 2026); [plan](plans/export-files-cloud-calendar.md) | — | — | Share-sheet FIT/GPX/CSV (with home-location trim) + write-only iOS Calendar; automatic cloud sync skipped for now |
 | 9 | [Smashrun](smashrun.md) | Out | Applied | Connections screen | send queue |  |
 | 10 | [TrainAsONE](trainasone.md) | Out | Applied | Connections screen | send queue |  |
