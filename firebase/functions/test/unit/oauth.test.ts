@@ -258,5 +258,35 @@ describe('Antigravity OAuth', () => {
     await store.set('users/tester', { ...tester, oauthEpochs: { ...((tester?.oauthEpochs as Record<string, number> | undefined) ?? {}), antigravity: 1 } });
     await expect(provider.verifyAccessToken(tokens.access_token)).rejects.toThrow();
   });
+
+  it('completes Remote Agents confidential authorization and verifies Antigravity provider claim', async () => {
+    const store = new MemoryOAuthStore();
+    const now = 1_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now);
+    await store.set('users/tester', { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} });
+    const remoteClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [remoteUri],
+      client_name: 'Antigravity Remote',
+      token_endpoint_auth_method: 'client_secret_basic',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(remoteClient.client_secret).toBeTruthy();
+
+    let csrf = '';
+    let location = '';
+    await provider.authorize(
+      remoteClient,
+      { state: 'remote-st', scopes: [...DEFAULT_SCOPES], codeChallenge: pkceChallenge(generateToken()), redirectUri: remoteUri },
+      {
+        cookie(_key: string, value: string) { csrf = value; },
+        redirect(_status: number, url: string) { location = url; },
+      } as unknown as Response,
+    );
+    const requestId = new URL(location).searchParams.get('request')!;
+    const approved = await provider.finishConsent(requestId, csrf, 'tester', true);
+    const code = new URL(approved).searchParams.get('code')!;
+    const tokens = await provider.exchangeAuthorizationCode(remoteClient, code, undefined, remoteUri);
+    const verified = await provider.verifyAccessToken(tokens.access_token);
+    expect(verified.extra?.provider).toBe('antigravity');
+  });
 });
 

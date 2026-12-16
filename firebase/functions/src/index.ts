@@ -303,7 +303,7 @@ const stravaOffered = (uid: string) => stravaOfferedTo(uid, STRAVA_ENABLED.value
 const ANTIGRAVITY_ENABLED = defineBoolean('ANTIGRAVITY_ENABLED', { default: false });
 const ANTIGRAVITY_TESTERS = defineString('ANTIGRAVITY_TESTERS', { default: '' });
 const antigravityAllowed = (uid: string) =>
-  ANTIGRAVITY_ENABLED.value() || isReviewerUid(uid) || account.featureOfferedTo(uid, false, ANTIGRAVITY_TESTERS.value());
+  isReviewerUid(uid) || account.featureOfferedTo(uid, ANTIGRAVITY_ENABLED.value(), ANTIGRAVITY_TESTERS.value());
 
 initializeApp();
 installReadCounter();
