@@ -377,6 +377,59 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Google Health connect sheet: not connected (setup) and connected states.
+    func testGoogleHealthSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-googleHealth"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.google_health"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["googleHealthConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-google-health-setup")
+        app.buttons["googleHealthConnect"].tap()
+        XCTAssertTrue(app.buttons["googleHealthDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-google-health-connected")
+        app.terminate()
+    }
+
+    /// Wahoo connect sheet: not connected (setup) and connected states.
+    func testWahooSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-wahoo"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.wahoo"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["wahooConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-wahoo-setup")
+        app.buttons["wahooConnect"].tap()
+        XCTAssertTrue(app.buttons["wahooDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-wahoo-connected")
+        app.terminate()
+    }
+
+    /// Intervals.icu sheet with Daily wellness switches (off by default).
+    func testIntervalsWellnessSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-intervalsWellness"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.intervals"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.switches["intervalsWellnessRestingHr"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-intervals-wellness")
+        app.terminate()
+    }
+
     /// On-device workout export sheet (FIT/GPX/CSV + write-only iOS Calendar), behind `-exportOffered`.
     func testExportSheet() {
         let app = launch(["-exportOffered"])

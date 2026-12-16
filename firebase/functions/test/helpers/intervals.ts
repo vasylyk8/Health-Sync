@@ -89,6 +89,12 @@ export class MemoryIntervalsStore implements IntervalsStore {
     c.send = structuredClone(send);
     return true;
   }
+  async setWellnessSettings(uid: string, wellness: { restingHr: boolean; hrv: boolean; spo2: boolean }) {
+    const c = this.conns.get(uid);
+    if (!c || c.status === 'disconnecting') return false;
+    c.wellness = structuredClone(wellness);
+    return true;
+  }
   async getDelivery(uid: string, workoutId: string) { const d = this.deliveries.get(`${uid}/${workoutId}`); return d ? structuredClone(d) : null; }
   async claimDelivery(g: SyncGuard, d: IcuDelivery, replace: ReadonlySet<DeliveryState>, staleMs: number) {
     this.beforeWrite?.();

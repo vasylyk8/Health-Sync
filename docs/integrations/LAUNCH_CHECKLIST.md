@@ -48,6 +48,33 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Optional: with notifications on and `PUSH_ENABLED=true`, check it reaches the Watch without opening KROK.
 - [ ] Switch `WATCH_WORKOUTS_ENABLED=true` in `scripts/tasks/deploy.sh` when ready. Directory resubmission (new non-read-only tools) only when you name it.
 
+## Google Health (flag `GOOGLE_HEALTH_ENABLED=false`)
+- [ ] **Decide (cost):** Google's restricted health scopes need a yearly CASA security assessment (about $500–4,500 a year) as part of verification. Without verification KROK stays in testing mode: at most 100 test users, and their access expires every 7 days (they would have to reconnect weekly).
+- [ ] **Approve the drafted wording** in `docs/legal/PRIVACY_POLICY.md` (Google Health paragraph, Google LLC recipient line, Limited Use statement) and `docs/legal/DPIA.md`, then publish the policy.
+- [ ] Google Cloud console (project `krok-1d60a`) → **APIs & Services → Library**: enable the **Google Health API**.
+- [ ] **APIs & Services → OAuth consent screen**: add the three scopes `googlehealth.activity_and_fitness.readonly`, `googlehealth.health_metrics_and_measurements.readonly`, `googlehealth.sleep.readonly`; add yourself as a test user.
+- [ ] **APIs & Services → Credentials → Create credentials → OAuth client ID → Web application**, redirect URI `https://krok-1d60a.web.app/connect/googlehealth/callback`.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `GOOGLE_HEALTH_CLIENT_ID` and `GOOGLE_HEALTH_CLIENT_SECRET`; re-run the **deploy** workflow once.
+- [ ] Ask a session to add your tester label to `GOOGLE_HEALTH_TESTERS`, then on your iPhone (TestFlight): **Connections → Google Health → Connect Google Health**, approve at Google, and check that workouts, sleep, resting heart rate, HRV, SpO2, weight and steps arrive (a session checks the server side, including the filter syntax and page sizes on live data). Untick one box once to check the "only some of your data" line. Disconnect and check everything is gone.
+- [ ] **Blocking: submit KROK for Google's OAuth verification** (only when you name it): the review must accept that KROK passes the user's Google Health data to the AI assistant the user connects (Limited Use, "user-facing features"). Keep `GOOGLE_HEALTH_ENABLED` off until it passes.
+- [ ] Optional: add the Google Health logo to the Connections row after checking Google's brand rules (the row shows a "G" until then; when the logo is added, take `google_health` out of `logoAwaitingBrandCheck` in `ios/HealthSyncTests/ConnectionsTests.swift`).
+- [ ] Switch `GOOGLE_HEALTH_ENABLED=true` in `scripts/tasks/deploy.sh` only after verification has passed.
+
+## Wahoo (PR #265, flag `WAHOO_ENABLED=false`)
+- [ ] In Wahoo Developer Portal (https://developers.wahooligan.com/applications), open KROK's approved Production app and confirm Redirect URI `https://krok-1d60a.web.app/connect/wahoo/callback`, scopes `user_read`, `workouts_read`, `power_zones_read`, `offline_data`, and enable Webhooks with URL `https://krok-1d60a.web.app/connect/wahoo/webhook` and a random secret Webhook Token.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `WAHOO_CLIENT_ID`, `WAHOO_CLIENT_SECRET`, and `WAHOO_WEBHOOK_TOKEN`.
+- [ ] Re-run the **deploy** workflow once so the server picks up the new secrets and provisions the KMS key (`wahoo-token`) and sync service account (`krok-wahoo-sync`).
+- [ ] Review and approve the draft Wahoo wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`.
+- [ ] On a real iPhone (TestFlight): open **Connections → Wahoo → Connect Wahoo**, sign in with a real Wahoo account, confirm rides and power zones import (and no GPS/FIT data is stored), and ask your AI about a ride's power, NP, TSS and FTP.
+- [ ] Confirm disconnect revokes access at Wahoo and removes all Wahoo data from KROK.
+- [ ] Switch `WAHOO_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone. (Optional later: email `partnerships@wahoofitness.com` for the Wahoo Plans entitlement if training plans are wanted.)
+
+## Daily wellness to coach platforms — Intervals.icu (PR #266, flag `WELLNESS_EXPORT_ENABLED=false`)
+- [ ] Review and approve the draft Daily wellness wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md` (and confirm `NSHealthShareUsageDescription` in `ios/project.yml` covers sending daily wellness when enabled).
+- [ ] On a real iPhone (TestFlight, with your test account in `WELLNESS_EXPORT_TESTERS`): open **Connections → Intervals.icu**, reconnect so `WELLNESS:WRITE` is granted, confirm **Resting heart rate**, **HRV (SDNN)**, and **Blood oxygen (SpO2)** all start **off**.
+- [ ] Turn on one or more metrics, tap **Save**, and confirm the values appear on your Intervals.icu calendar under the matching date (`restingHR`, `hrvSDNN`, `spO2`) without overwriting other fields.
+- [ ] Switch `WELLNESS_EXPORT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
 ## File export and iOS Calendar (PR #267, flag `EXPORT_ENABLED=false`)
 - [ ] Review and approve the draft Privacy Policy (`docs/legal/PRIVACY_POLICY.md`) and DPIA (`docs/legal/DPIA.md`) wording for on-device file export and write-only iOS Calendar.
 - [ ] On a real iPhone (TestFlight, with your test account in `EXPORT_TESTERS`): open **Settings → Export workouts**, pick a recent outdoor workout, export as FIT, GPX, and CSV with 500 m trimming via the iOS share sheet, and confirm the trimmed route hides the start/end area and nothing is written to iCloud Drive.

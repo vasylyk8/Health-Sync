@@ -271,6 +271,48 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectWithings", [:])
     }
 
+    func startGoogleHealthConnect() async throws -> GoogleHealthConnectStart {
+        let d = try await call("startGoogleHealthConnect", [:]) as? [String: Any]
+        guard let text = d?["authorizeUrl"] as? String, let url = URL(string: text), url.scheme == "https",
+              let attempt = d?["attempt"] as? String else { throw BackendError.badResponse }
+        return GoogleHealthConnectStart(url: url, attempt: attempt)
+    }
+
+    func googleHealthConnectResult(attempt: String) async throws -> GoogleHealthConnectResult {
+        let d = try await call("googleHealthConnectResult", ["attempt": attempt]) as? [String: Any]
+        guard let status = d?["status"] as? String else { throw BackendError.badResponse }
+        var view: GoogleHealthStatus?
+        if let raw = d?["googleHealth"] as? [String: Any] {
+            view = try? JSONDecoder().decode(GoogleHealthStatus.self, from: JSONSerialization.data(withJSONObject: raw))
+        }
+        return GoogleHealthConnectResult(status: status, error: d?["error"] as? String, googleHealth: view)
+    }
+
+    func disconnectGoogleHealth() async throws {
+        _ = try await call("disconnectGoogleHealth", [:])
+    }
+
+    func startWahooConnect() async throws -> WahooConnectStart {
+        let d = try await call("startWahooConnect", [:]) as? [String: Any]
+        guard let text = d?["authorizeUrl"] as? String, let url = URL(string: text), url.scheme == "https",
+              let attempt = d?["attempt"] as? String else { throw BackendError.badResponse }
+        return WahooConnectStart(url: url, attempt: attempt)
+    }
+
+    func wahooConnectResult(attempt: String) async throws -> WahooConnectResult {
+        let d = try await call("wahooConnectResult", ["attempt": attempt]) as? [String: Any]
+        guard let status = d?["status"] as? String else { throw BackendError.badResponse }
+        var wahoo: WahooStatus?
+        if let view = d?["wahoo"] as? [String: Any] {
+            wahoo = try? JSONDecoder().decode(WahooStatus.self, from: JSONSerialization.data(withJSONObject: view))
+        }
+        return WahooConnectResult(status: status, error: d?["error"] as? String, wahoo: wahoo)
+    }
+
+    func disconnectWahoo() async throws {
+        _ = try await call("disconnectWahoo", [:])
+    }
+
     func stravaConnectStart() async throws -> StravaConnectStart {
         let d = try await call("stravaConnectStart", [:]) as? [String: Any]
         if d?["blocked"] as? String == "capacity_full" { return .capacityFull }
@@ -298,6 +340,10 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
 
     func setIntervalsSettings(_ settings: IntervalsStatus.SendSettings) async throws {
         _ = try await call("setIntervalsSettings", ["mode": settings.mode, "types": settings.types])
+    }
+
+    func setIntervalsWellness(_ settings: IntervalsStatus.WellnessSettings) async throws {
+        _ = try await call("setIntervalsWellness", ["restingHr": settings.restingHr, "hrv": settings.hrv, "spo2": settings.spo2])
     }
 
     private static func decodeFinalSurge(_ data: Any?) throws -> FinalSurgeStatus {

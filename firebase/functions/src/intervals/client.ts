@@ -150,6 +150,19 @@ export class IntervalsClient {
     });
   }
 
+  /** Updates one day's wellness metrics (restingHR, hrvSDNN, spO2). Never sends null fields. */
+  async putWellness(token: string, date: string, payload: WellnessPayload, localDate?: string): Promise<void> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new IntervalsError('rejected', 'Invalid wellness date.', undefined, 'bad_date');
+    const qs = localDate && /^\d{4}-\d{2}-\d{2}$/.test(localDate) ? `?${new URLSearchParams({ localDate })}` : '';
+    const res = await this.request(`/api/v1/athlete/0/wellness/${encodeURIComponent(date)}${qs}`, {
+      method: 'PUT',
+      auth: `Bearer ${token}`,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.status >= 400) throw new IntervalsError('rejected', 'Intervals.icu did not accept the wellness update.', undefined, `HTTP ${res.status}`);
+  }
+
   /** Revokes KROK's token at Intervals.icu. An already revoked token counts as done. */
   async revoke(token: string): Promise<void> {
     try {
@@ -160,4 +173,10 @@ export class IntervalsClient {
       throw err;
     }
   }
+}
+
+export interface WellnessPayload {
+  restingHR?: number;
+  hrvSDNN?: number;
+  spO2?: number;
 }

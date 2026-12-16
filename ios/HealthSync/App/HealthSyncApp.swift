@@ -30,6 +30,13 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-strava") { fake.strava = .notConnected }
             if uiTesting && args.contains("-intervals") { fake.intervals = .notConnected }
             if uiTesting && args.contains("-intervalsConnected") { fake.intervals = FakeBackend.intervalsConnected }
+            if uiTesting && args.contains("-intervalsWellness") {
+                var s = FakeBackend.intervalsConnected
+                s.wellnessOffered = true
+                s.canSendWellness = true
+                s.wellness = .defaults
+                fake.intervals = s
+            }
             if uiTesting && args.contains("-lyfta") { fake.lyfta = .notConnected }
             if uiTesting && args.contains("-lyftaConnected") { fake.lyfta = FakeBackend.lyftaConnected }
             if uiTesting && args.contains("-intervalsSendOff") {
@@ -58,6 +65,13 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-withingsConnected") { fake.withings = FakeBackend.withingsConnected }
             if uiTesting && args.contains("-withingsReconnect") {
                 fake.withings = WithingsStatus(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, workouts: 0, days: 0)
+            }
+            if uiTesting && args.contains("-googleHealth") { fake.googleHealth = .notConnected }
+            if uiTesting && args.contains("-googleHealthConnected") { fake.googleHealth = FakeBackend.googleHealthConnected }
+            if uiTesting && args.contains("-wahoo") { fake.wahoo = .notConnected }
+            if uiTesting && args.contains("-wahooConnected") { fake.wahoo = FakeBackend.wahooConnected }
+            if uiTesting && args.contains("-wahooReconnect") {
+                fake.wahoo = WahooStatus(offered: true, connected: true, status: "reconnect", errorCode: nil, lastSyncAt: nil, workouts: 0, days: 0)
             }
             if uiTesting && args.contains("-finalSurgeSyncing") {
                 fake.finalSurge = FinalSurgeStatus(offered: true, connected: true, status: "syncing", errorCode: nil, lastSyncAt: nil, planned: 0, shareWithAI: true)

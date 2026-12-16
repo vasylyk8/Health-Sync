@@ -15,6 +15,14 @@
         { "fieldPath": "provider", "order": "ASCENDING" },
         { "fieldPath": "notBefore", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "integrations",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "provider", "order": "ASCENDING" },
+        { "fieldPath": "providerUserId", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": [
@@ -56,11 +64,13 @@
     { "collectionGroup": "polarAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "concept2Attempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "withingsAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "wahooAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "stravaOAuthStates", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "stravaDeliveries", "fieldPath": "upload", "indexes": [] },
     { "collectionGroup": "stravaDeliveries", "fieldPath": "tidyAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
     { "collectionGroup": "stravaDeliveries", "fieldPath": "claimedAt", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }, { "order": "DESCENDING", "queryScope": "COLLECTION" }, { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
     { "collectionGroup": "integrations", "fieldPath": "knownIds", "indexes": [] },
-    { "collectionGroup": "lyftaAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "lyftaAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "googleHealthAttempts", "fieldPath": "deleteAt", "ttl": true, "indexes": [] }
   ]
 }

@@ -43,9 +43,12 @@ import { connectFinalSurge as connectFS, disconnectFinalSurge as disconnectFS, f
 import { syncUser } from './finalsurge/sync.js';
 import { IntervalsClient } from './intervals/client.js';
 import { FirestoreIntervalsStore } from './intervals/store.js';
-import { disconnectIntervals as disconnectICU, intervalsBeforeDelete, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, setIntervalsSettings as setICUSettings, startIntervalsConnect as startICU } from './intervals/connect.js';
+import { disconnectIntervals as disconnectICU, intervalsBeforeDelete, intervalsCallback as handleIntervalsCallback, intervalsConnectResult as icuConnectResult, intervalsOfferedTo, intervalsStatus, setIntervalsSettings as setICUSettings, setIntervalsWellness as setICUWellness, startIntervalsConnect as startICU } from './intervals/connect.js';
 import { relayIntervalsUpload } from './intervals/upload.js';
+import { syncIntervalsWellness, type DailyMetricRow } from './intervals/wellness.js';
 import { revokeIntervalsToken, revokeIntervalsUser, syncIntervalsUser } from './intervals/sync.js';
+import { dailyMaps } from './query/health.js';
+import { withDuck } from './query/duck.js';
 import { PolarClient } from './polar/client.js';
 import { FirestorePolarStore } from './polar/store.js';
 import { disconnectPolar as disconnectPL, handlePolarWebhook, polarCallback as handlePolarCallback, polarConnectResult as plConnectResult, polarOfferedTo, polarStatus, startPolarConnect as startPL } from './polar/connect.js';
@@ -63,6 +66,14 @@ import { WithingsClient } from './withings/client.js';
 import { FirestoreWithingsStore } from './withings/store.js';
 import { disconnectWithings as disconnectWT, startWithingsConnect as startWT, withingsBeforeDelete, withingsCallback as handleWithingsCallback, withingsConnectResult as wtConnectResult, withingsOfferedTo, withingsStatus } from './withings/connect.js';
 import { revokeWithingsToken, revokeWithingsUser, syncWithingsUser } from './withings/sync.js';
+import { GoogleHealthClient } from './googlehealth/client.js';
+import { FirestoreGoogleHealthStore } from './googlehealth/store.js';
+import { disconnectGoogleHealth as disconnectGH, googleHealthBeforeDelete, googleHealthCallback as handleGoogleHealthCallback, googleHealthConnectResult as ghConnectResult, googleHealthOfferedTo, googleHealthStatus, startGoogleHealthConnect as startGH } from './googlehealth/connect.js';
+import { revokeGoogleHealthToken, syncGoogleHealthUser } from './googlehealth/sync.js';
+import { WahooClient } from './wahoo/client.js';
+import { FirestoreWahooStore } from './wahoo/store.js';
+import { disconnectWahoo as disconnectWH, startWahooConnect as startWH, wahooBeforeDelete, wahooCallback as handleWahooCallback, wahooConnectResult as whConnectResult, wahooOfferedTo, wahooStatus } from './wahoo/connect.js';
+import { handleWahooWebhook, revokeWahooToken, revokeWahooUser, syncWahooUser } from './wahoo/sync.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
@@ -127,6 +138,10 @@ const INTERVALS_SA = defineString('INTERVALS_SA');
 const INTERVALS_CLIENT_ID = defineString('INTERVALS_CLIENT_ID', { default: '' });
 const INTERVALS_REDIRECT_URI = defineString('INTERVALS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/intervals/callback' });
 const intervalsOffered = (uid: string) => intervalsOfferedTo(uid, INTERVALS_ENABLED.value(), INTERVALS_TESTERS.value());
+/** Daily wellness export to coach platforms (docs/integrations/plans/wellness-to-coach-platforms.md). Off by default. */
+const WELLNESS_EXPORT_ENABLED = defineBoolean('WELLNESS_EXPORT_ENABLED', { default: false });
+const WELLNESS_EXPORT_TESTERS = defineString('WELLNESS_EXPORT_TESTERS', { default: '' });
+const wellnessExportOffered = (uid: string) => intervalsOfferedTo(uid, WELLNESS_EXPORT_ENABLED.value(), WELLNESS_EXPORT_TESTERS.value());
 /**
  * Polar AccessLink data-in (docs/integrations/plans/polar.md), both v4 (Full history) and v3 (Live sync).
  * Off for everyone until POLAR_ENABLED; listed test accounts see it before. POLAR_KMS_KEY encrypts tokens;
@@ -176,6 +191,30 @@ const WITHINGS_SA = defineString('WITHINGS_SA');
 const WITHINGS_CLIENT_ID = defineString('WITHINGS_CLIENT_ID', { default: '' });
 const WITHINGS_REDIRECT_URI = defineString('WITHINGS_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/withings/callback' });
 const withingsOffered = (uid: string) => withingsOfferedTo(uid, WITHINGS_ENABLED.value(), WITHINGS_TESTERS.value());
+/**
+ * Google Health (Fitbit, Pixel Watch) exercise, sleep and daily values (docs/integrations/plans/google-health.md),
+ * Google OAuth + PKCE with three read-only scopes. Off for everyone until GOOGLE_HEALTH_ENABLED (must stay off until
+ * Google's verification, including the Limited Use review of sending data to the user's AI assistant, has passed).
+ */
+const GOOGLE_HEALTH_ENABLED = defineBoolean('GOOGLE_HEALTH_ENABLED', { default: false });
+const GOOGLE_HEALTH_TESTERS = defineString('GOOGLE_HEALTH_TESTERS', { default: '' });
+const GOOGLE_HEALTH_KMS_KEY = defineString('GOOGLE_HEALTH_KMS_KEY', { default: '' });
+const GOOGLE_HEALTH_SA = defineString('GOOGLE_HEALTH_SA');
+const GOOGLE_HEALTH_CLIENT_ID = defineString('GOOGLE_HEALTH_CLIENT_ID', { default: '' });
+const GOOGLE_HEALTH_REDIRECT_URI = defineString('GOOGLE_HEALTH_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/googlehealth/callback' });
+const googleHealthOffered = (uid: string) => googleHealthOfferedTo(uid, GOOGLE_HEALTH_ENABLED.value(), GOOGLE_HEALTH_TESTERS.value());
+/**
+ * Wahoo Cloud API workouts and power zones (docs/integrations/plans/wahoo.md), official OAuth 2.0
+ * (read-only scopes: user_read workouts_read power_zones_read offline_data). Off for everyone until WAHOO_ENABLED;
+ * listed test accounts see it before. WAHOO_KMS_KEY encrypts tokens; WAHOO_SA is the only identity that decrypts them.
+ */
+const WAHOO_ENABLED = defineBoolean('WAHOO_ENABLED', { default: false });
+const WAHOO_TESTERS = defineString('WAHOO_TESTERS', { default: '' });
+const WAHOO_KMS_KEY = defineString('WAHOO_KMS_KEY', { default: '' });
+const WAHOO_SA = defineString('WAHOO_SA');
+const WAHOO_CLIENT_ID = defineString('WAHOO_CLIENT_ID', { default: '' });
+const WAHOO_REDIRECT_URI = defineString('WAHOO_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/wahoo/callback' });
+const wahooOffered = (uid: string) => wahooOfferedTo(uid, WAHOO_ENABLED.value(), WAHOO_TESTERS.value());
 /**
  * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
  * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
@@ -331,6 +370,34 @@ async function lyftaClientSecret(): Promise<string> {
   }
 }
 const LYFTA_QUEUE = `locations/${REGION}/functions/lyftaSyncTask`;
+let cachedGh: FirestoreGoogleHealthStore | undefined;
+const ghStore = () => (cachedGh ??= new FirestoreGoogleHealthStore(deps().db));
+const GH_PURPOSE = 'krok:googlehealth:token:v1';
+const ghCrypter = () => {
+  try { return new KmsCrypter(GOOGLE_HEALTH_KMS_KEY.value(), kmsToken, fetch, GH_PURPOSE); }
+  catch { throw new AccountError('unavailable', 'Google Health is not available right now.'); }
+};
+let cachedGhSecret: { value: string; at: number } | undefined;
+/** Google Health OAuth client secret from Secret Manager (cached 10 minutes); '' when not set up. */
+async function ghClientSecret(job: string): Promise<string> {
+  if (cachedGhSecret && Date.now() - cachedGhSecret.at < 600_000) return cachedGhSecret.value;
+  try {
+    const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/googlehealth-client-secret/versions/latest:access`, {
+      headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) { log.warn('googlehealth problem', { job, check: 'client_secret', code: String(res.status) }); return ''; }
+    const j = (await res.json()) as { payload?: { data?: string } };
+    const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+    cachedGhSecret = { value, at: Date.now() };
+    return value;
+  } catch {
+    log.warn('googlehealth problem', { job, check: 'client_secret', code: 'network' });
+    return '';
+  }
+}
+const GOOGLE_HEALTH_QUEUE = `locations/${REGION}/functions/googleHealthSyncTask`;
+const enqueueGoogleHealth = (data: { uid: string; revokeTokens?: string }, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(GOOGLE_HEALTH_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 const enqueueLyfta = (uid: string, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 let cachedWt: FirestoreWithingsStore | undefined;
@@ -354,6 +421,39 @@ async function wtClientSecret(job: string): Promise<string> {
 const WITHINGS_QUEUE = `locations/${REGION}/functions/withingsSyncTask`;
 const enqueueWithings = (data: { uid: string; revoke?: boolean; revokeTokens?: string }, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(WITHINGS_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
+let cachedWh: FirestoreWahooStore | undefined;
+const whStore = () => (cachedWh ??= new FirestoreWahooStore(deps().db));
+const whCrypter = () => {
+  try { return new KmsCrypter(WAHOO_KMS_KEY.value(), kmsToken, fetch, 'krok-wahoo'); }
+  catch { throw new AccountError('unavailable', 'Wahoo is not available right now.'); }
+};
+let cachedWhSecret: { value: string; at: number } | undefined;
+async function whClientSecret(job: string): Promise<string> {
+  if (cachedWhSecret && Date.now() - cachedWhSecret.at < 600_000) return cachedWhSecret.value;
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/wahoo-client-secret/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) { log.warn('wahoo problem', { job, check: 'client_secret', code: String(res.status) }); return ''; }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  cachedWhSecret = { value, at: Date.now() };
+  return value;
+}
+let cachedWhWebhook: { value: string; at: number } | undefined;
+async function whWebhookToken(job: string): Promise<string> {
+  if (cachedWhWebhook && Date.now() - cachedWhWebhook.at < 600_000) return cachedWhWebhook.value;
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/wahoo-webhook-token/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) { log.warn('wahoo problem', { job, check: 'webhook_token', code: String(res.status) }); return ''; }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  cachedWhWebhook = { value, at: Date.now() };
+  return value;
+}
+const WAHOO_QUEUE = `locations/${REGION}/functions/wahooSyncTask`;
+const enqueueWahoo = (data: { uid: string; disconnectVersion?: number; revokeTokens?: string }, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(WAHOO_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 let cachedStrava: FirestoreStravaStore | undefined;
 const stravaStore = () => (cachedStrava ??= new FirestoreStravaStore(deps().db));
 const stravaUnavailable = () => new AccountError('unavailable', 'Strava is not available right now.');
@@ -403,6 +503,8 @@ async function beforeDelete(uid: string): Promise<void> {
   }, uid);
   await lyftaBeforeDelete({ store: lyftaStore(), enqueueRevokeToken: (u, tokens) => getFunctions().taskQueue(LYFTA_QUEUE).enqueue({ uid: u, revokeTokens: tokens }) }, uid);
   await withingsBeforeDelete({ store: wtStore(), enqueueRevokeToken: (u, tokens) => enqueueWithings({ uid: u, revokeTokens: tokens }) }, uid);
+  await googleHealthBeforeDelete({ store: ghStore(), enqueueRevokeToken: (u, tokens) => enqueueGoogleHealth({ uid: u, revokeTokens: tokens }) }, uid);
+  await wahooBeforeDelete({ store: whStore(), enqueueRevokeToken: (u, tokens) => enqueueWahoo({ uid: u, revokeTokens: tokens }) }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
 
@@ -535,19 +637,21 @@ export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(w
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUser, watch] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
-    intervalsStatus(icuStore(), uid, intervalsOffered(uid)),
+    intervalsStatus(icuStore(), uid, intervalsOffered(uid), wellnessExportOffered(uid)),
     polarStatus(polarStore(), uid, polarOffered(uid)),
     concept2Status(c2Store(), uid, concept2Offered(uid)),
     lyftaStatus(lyftaStore(), uid, lyftaOffered(uid)),
     withingsStatus(wtStore(), uid, withingsOffered(uid)),
+    googleHealthStatus(ghStore(), uid, googleHealthOffered(uid)),
+    wahooStatus(whStore(), uid, wahooOffered(uid)),
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -656,14 +760,19 @@ export const finalSurgeSchedule = onSchedule({ schedule: '41 */3 * * *', timeZon
 export const startIntervalsConnect = onCall(callableOpts, wrap((req) => {
   const uid = uidOf(req);
   return startICU({ store: icuStore(), config: { clientId: INTERVALS_CLIENT_ID.value(), clientSecret: '', redirectUri: INTERVALS_REDIRECT_URI.value() }, hit: (k, l, w) => deps().tokens.hit(k, l, w) },
-    uid, intervalsOffered(uid));
+    uid, intervalsOffered(uid), wellnessExportOffered(uid));
 }));
 
-export const intervalsConnectResult = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return icuConnectResult(icuStore(), uid, req.data, intervalsOffered(uid)); }));
+export const intervalsConnectResult = onCall(callableOpts, wrap((req) => { const uid = uidOf(req); return icuConnectResult(icuStore(), uid, req.data, intervalsOffered(uid), wellnessExportOffered(uid)); }));
 
 export const disconnectIntervals = onCall(callableOpts, wrap((req) => disconnectICU({ store: icuStore(), enqueueRevoke: (u) => enqueueIntervals(u) }, uidOf(req))));
 
 export const setIntervalsSettings = onCall(callableOpts, wrap((req) => setICUSettings(icuStore(), uidOf(req), req.data)));
+
+export const setIntervalsWellness = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return setICUWellness({ store: icuStore(), enqueueSync: (u) => enqueueIntervals(u) }, uid, req.data, wellnessExportOffered(uid));
+}));
 
 /** Sends one workout (a FIT file the phone built) to the person's Intervals.icu. Runs as the only identity that can decrypt its token. */
 export const intervalsUpload = onCall({ ...callableOpts, serviceAccount: INTERVALS_SA, memory: '1GiB', timeoutSeconds: 60, maxInstances: 10 }, wrap(async (req) => {
@@ -693,7 +802,7 @@ export const intervalsCallback = onRequest({ memory: '256MiB', invoker: 'public'
 
 /** The only function that can decrypt an Intervals.icu token (it runs as INTERVALS_SA): syncs one account, or revokes after a disconnect. */
 export const intervalsSyncTask = onTaskDispatched(
-  { serviceAccount: INTERVALS_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '256MiB', timeoutSeconds: 540 },
+  { serviceAccount: INTERVALS_SA, retryConfig: { maxAttempts: 3, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '1GiB', timeoutSeconds: 540 },
   async (req) => {
     const uid = (req.data as { uid?: unknown }).uid;
     if (typeof uid !== 'string' || !uid) return;
@@ -710,6 +819,27 @@ export const intervalsSyncTask = onTaskDispatched(
       return;
     }
     await syncIntervalsUser(d, uid);
+    if (wellnessExportOffered(uid)) {
+      const appDeps = deps();
+      await syncIntervalsWellness({
+        ...d,
+        getUserTz: async (u) => (await appDeps.meta.getUser(u))?.tz ?? 'UTC',
+        readRecentDaily: async (u, fromDay, toDay, tz): Promise<DailyMetricRow[]> => {
+          const startMs = Date.parse(`${fromDay}T00:00:00Z`) - 86_400_000;
+          const endMs = Date.parse(`${toDay}T00:00:00Z`) + 2 * 86_400_000;
+          return withDuck(async (c, dir) => {
+            const { byDay } = await dailyMaps(c, dir, { uid: u, meta: appDeps.meta, data: appDeps.data, now: Date.now, tz }, new Set(['core']), startMs, endMs, fromDay, toDay);
+            const out: DailyMetricRow[] = [];
+            for (const [day, raw] of byDay) {
+              const m: Record<string, number> = {};
+              for (const [k, v] of Object.entries(raw)) if (typeof v === 'number' && Number.isFinite(v)) m[k] = v;
+              out.push({ day, m });
+            }
+            return out.sort((a, b) => a.day.localeCompare(b.day));
+          }, { memoryLimit: '384MB' });
+        },
+      }, uid, true);
+    }
   },
 );
 
@@ -1138,6 +1268,140 @@ export const withingsSchedule = onSchedule({ schedule: '58 */3 * * *', timeZone:
   log.info('withings schedule', { job: 'withingsSchedule', count: queued });
 });
 
+// ---- Wahoo rides, power and zones (docs/integrations/plans/wahoo.md) ------------------------------
+
+export const startWahooConnect = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startWH(
+    {
+      store: whStore(),
+      config: { clientId: WAHOO_CLIENT_ID.value(), clientSecret: '', redirectUri: WAHOO_REDIRECT_URI.value() },
+      hit: (k, l, w) => deps().tokens.hit(k, l, w),
+    },
+    uid,
+    wahooOffered(uid),
+  );
+}));
+
+export const wahooConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return whConnectResult(whStore(), uid, req.data, wahooOffered(uid));
+}));
+
+export const disconnectWahoo = onCall(callableOpts, wrap((req) => {
+  const d = deps();
+  return disconnectWH({
+    store: whStore(),
+    sources: { meta: d.meta, data: d.data },
+    enqueueRevoke: (u, disconnectVersion) => enqueueWahoo({ uid: u, disconnectVersion }),
+  }, uidOf(req));
+}));
+
+/** Wahoo sends the browser here after the user approves or declines (hosting: /connect/wahoo/callback). */
+export const wahooCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let target = 'krok-connect://wahoo?status=error';
+  try {
+    const d = deps();
+    target = await handleWahooCallback({
+      store: whStore(),
+      sources: { meta: d.meta, data: d.data },
+      crypter: whCrypter(),
+      client: new WahooClient(),
+      enqueueSync: (u) => enqueueWahoo({ uid: u }),
+      config: {
+        clientId: WAHOO_CLIENT_ID.value(),
+        clientSecret: await whClientSecret('wahooCallback'),
+        redirectUri: WAHOO_REDIRECT_URI.value(),
+      },
+    }, req.query as Record<string, unknown>);
+  } catch (err) {
+    log.warn('wahoo problem', { job: 'wahooCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, target);
+});
+
+/** Wahoo sends workout_summary webhook notifications here (hosting: /connect/wahoo/webhook). */
+export const wahooWebhook = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.method !== 'POST') { res.status(405).end(); return; }
+  try {
+    const status = await handleWahooWebhook({
+      store: whStore(),
+      expectedToken: await whWebhookToken('wahooWebhook'),
+      enqueueSync: (u) => enqueueWahoo({ uid: u }),
+    }, req.body);
+    res.status(status).json(status === 200 ? { ok: true } : { error: 'unauthorized' });
+  } catch (err) {
+    log.warn('wahoo problem', { job: 'wahooWebhook', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+    res.status(500).json({ error: 'internal' });
+  }
+});
+
+/** The only function that can decrypt Wahoo tokens (runs as WAHOO_SA): syncs or revokes one account. */
+export const wahooSyncTask = onTaskDispatched(
+  {
+    serviceAccount: WAHOO_SA,
+    retryConfig: { maxAttempts: 5, minBackoffSeconds: 300 },
+    rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 },
+    memory: '1GiB',
+    timeoutSeconds: 540,
+  },
+  async (req) => {
+    const data = req.data as { uid?: unknown; disconnectVersion?: unknown; revokeTokens?: unknown };
+    const uid = data.uid;
+    if (typeof uid !== 'string' || !uid) return;
+    const crypter = new KmsCrypter(WAHOO_KMS_KEY.value(), kmsToken, fetch, 'krok-wahoo');
+    const client = new WahooClient();
+    const clientId = WAHOO_CLIENT_ID.value();
+    const clientSecret = await whClientSecret('wahooSyncTask');
+    if (typeof data.revokeTokens === 'string' && data.revokeTokens) {
+      const outcome = await revokeWahooToken({ crypter, client, clientId, clientSecret }, uid, data.revokeTokens);
+      if (outcome === 'retry') throw new Error('wahoo revoke retry');
+      return;
+    }
+    const d = deps();
+    const syncDeps = {
+      store: whStore(),
+      sources: { meta: d.meta, data: d.data, now: Date.now },
+      crypter,
+      client,
+      clientId,
+      clientSecret,
+    };
+    if (typeof data.disconnectVersion === 'number' && Number.isInteger(data.disconnectVersion)) {
+      const outcome = await revokeWahooUser(syncDeps, uid, data.disconnectVersion);
+      if (outcome === 'retry') throw new Error('wahoo revoke retry');
+      return;
+    }
+    await syncWahooUser(syncDeps, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync for each Wahoo connection that is due. */
+export const wahooSchedule = onSchedule({ schedule: '14 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await whStore().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('wahoo schedule waiting for index', { job: 'wahooSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueueWahoo({ uid }, 0, `wh-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) {
+      if ((err as { code?: string }).code !== 'functions/task-already-exists') {
+        log.warn('wahoo problem', { job: 'wahooSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' });
+      }
+    }
+  }
+  log.info('wahoo schedule', { job: 'wahooSchedule', count: queued });
+});
+
 // ---- Strava push (docs/STRAVA.md) ----------------------------------------------------------
 
 export const stravaConnectStart = onCall(callableOpts, wrap(async (req) => {
@@ -1385,3 +1649,89 @@ export const diagnosticProbe = onCall({ enforceAppCheck: ENFORCE_APP_CHECK, memo
   try { return await probeBatch(uid, req.data, user); }
   catch (error) { if (error instanceof DiagnosticProbeError) throw new HttpsError('failed-precondition', error.message); throw new HttpsError('internal', 'Diagnostic ingestion/readback failed.'); }
 }));
+
+// ---- Google Health exercise, sleep and daily values (docs/integrations/plans/google-health.md) --------------------
+
+export const startGoogleHealthConnect = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startGH({
+    store: ghStore(),
+    config: { clientId: GOOGLE_HEALTH_CLIENT_ID.value(), redirectUri: GOOGLE_HEALTH_REDIRECT_URI.value() },
+    hit: (k, l, w) => deps().tokens.hit(k, l, w),
+  }, uid, googleHealthOffered(uid));
+}));
+
+export const googleHealthConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return ghConnectResult(ghStore(), uid, req.data, googleHealthOffered(uid));
+}));
+
+export const disconnectGoogleHealth = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  const d = deps();
+  return disconnectGH({
+    store: ghStore(),
+    sources: { meta: d.meta, data: d.data },
+    enqueueRevokeToken: (u, tokens) => enqueueGoogleHealth({ uid: u, revokeTokens: tokens }),
+  }, uid);
+}));
+
+/** Google sends the browser here after the user approves or declines (hosting: /connect/googlehealth/callback). */
+export const googleHealthCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let target = 'krok-connect://googlehealth?status=error';
+  try {
+    const d = deps();
+    target = await handleGoogleHealthCallback({
+      store: ghStore(),
+      crypter: ghCrypter(),
+      client: new GoogleHealthClient(),
+      enqueueSync: (u) => enqueueGoogleHealth({ uid: u }),
+      purgeOld: (u, oldVersion) => purgeProvider({ meta: d.meta, data: d.data }, u, 'googlehealth', oldVersion),
+      config: { clientId: GOOGLE_HEALTH_CLIENT_ID.value(), clientSecret: await ghClientSecret('googleHealthCallback'), redirectUri: GOOGLE_HEALTH_REDIRECT_URI.value() },
+    }, req.query as Record<string, unknown>);
+  } catch (err) {
+    log.warn('googlehealth problem', { job: 'googleHealthCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, target);
+});
+
+/** The only function that can decrypt Google Health tokens (runs as GOOGLE_HEALTH_SA): syncs or revokes one account. */
+export const googleHealthSyncTask = onTaskDispatched(
+  { serviceAccount: GOOGLE_HEALTH_SA, retryConfig: { maxAttempts: 5, minBackoffSeconds: 300 }, rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 }, memory: '512MiB', timeoutSeconds: 540 },
+  async (req) => {
+    const data = req.data as { uid?: unknown; revokeTokens?: unknown };
+    const uid = typeof data.uid === 'string' ? data.uid : '';
+    if (!uid) return;
+    const d = deps();
+    const crypter = new KmsCrypter(GOOGLE_HEALTH_KMS_KEY.value(), kmsToken, fetch, GH_PURPOSE);
+    const client = new GoogleHealthClient();
+    if (typeof data.revokeTokens === 'string') {
+      const outcome = await revokeGoogleHealthToken({ crypter, client }, uid, data.revokeTokens, (req.retryCount ?? 0) >= 4);
+      if (outcome === 'retry') throw new Error('googlehealth revoke retry');
+      return;
+    }
+    const config = { clientId: GOOGLE_HEALTH_CLIENT_ID.value(), clientSecret: await ghClientSecret('googleHealthSyncTask'), redirectUri: GOOGLE_HEALTH_REDIRECT_URI.value() };
+    await syncGoogleHealthUser({ store: ghStore(), sources: { meta: d.meta, data: d.data, now: Date.now }, crypter, client, config }, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync for each Google Health connection that is due. */
+export const googleHealthSchedule = onSchedule({ schedule: '47 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await ghStore().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('googlehealth schedule waiting for index', { job: 'googleHealthSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueueGoogleHealth({ uid }, 0, `gh-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) { if ((err as { code?: string }).code !== 'functions/task-already-exists') log.warn('googlehealth problem', { job: 'googleHealthSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' }); }
+  }
+  log.info('googlehealth schedule', { job: 'googleHealthSchedule', count: queued });
+});

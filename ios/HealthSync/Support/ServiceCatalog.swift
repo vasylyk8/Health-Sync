@@ -6,7 +6,7 @@ import Foundation
 struct Service: Identifiable, Equatable, Sendable {
     enum Section: Equatable, Sendable { case dataIn, dataOut }
     /// The sheet a built service opens. nil: not in KROK yet (the row offers "Request").
-    enum Sheet: Equatable, Sendable { case strava, finalSurge, intervals, polar, concept2, lyfta, withings }
+    enum Sheet: Equatable, Sendable { case strava, finalSurge, intervals, polar, concept2, lyfta, withings, googleHealth, wahoo }
 
     let id: String
     let name: String
@@ -73,13 +73,13 @@ enum ServiceCatalog {
         Service(id: "final_surge", name: "Final Surge", section: .dataIn, sheet: .finalSurge, role: Copy.Connections.bringsPlan, limitation: Copy.Connections.bringsPlan),
         Service(id: "intervals", name: "Intervals.icu", section: .dataIn, sheet: .intervals, role: Copy.Connections.bringsPlan, limitation: Copy.Connections.bringsPlan),
         Service(id: "trainingpeaks", name: "TrainingPeaks", section: .dataIn),
-        Service(id: "wahoo", name: "Wahoo", section: .dataIn),
+        Service(id: "wahoo", name: "Wahoo", section: .dataIn, sheet: .wahoo, role: Copy.Connections.bringsWahoo, limitation: Copy.Connections.wahooLimit),
         Service(id: "amazfit", name: "Amazfit", section: .dataIn),
         Service(id: "runalyze", name: "Runalyze", section: .dataIn),
         Service(id: "rouvy", name: "ROUVY", section: .dataIn),
         Service(id: "lyfta", name: "Lyfta", section: .dataIn, sheet: .lyfta, role: Copy.Connections.bringsStrengthSets, limitation: Copy.Connections.lyftaLimit),
         Service(id: "withings", name: "Withings", section: .dataIn, sheet: .withings, role: Copy.Connections.bringsWithings, limitation: Copy.Connections.withingsLimit),
-        Service(id: "google_health", name: "Google Health", section: .dataIn),
+        Service(id: "google_health", name: "Google Health", section: .dataIn, sheet: .googleHealth, role: Copy.Connections.bringsGoogleHealth, limitation: Copy.Connections.googleHealthLimit),
         Service(id: "airthings", name: "Airthings", section: .dataIn),
         // Data out
         Service(id: "strava", name: "Strava", section: .dataOut, sheet: .strava, role: Copy.Connections.sendsWorkouts, limitation: Copy.Connections.sendsWorkouts),

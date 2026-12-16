@@ -968,6 +968,10 @@ final class AppModel: ObservableObject {
             return lyfta.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .withings:
             return withings.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .googleHealth:
+            return googleHealth.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .wahoo:
+            return wahoo.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         }
     }
 
@@ -1339,6 +1343,24 @@ final class AppModel: ObservableObject {
         return StravaRowStatus.of(row, delivery: delivery, sending: intervalsSending.contains(row.id))
     }
 
+    var intervalsWellness: IntervalsStatus.WellnessSettings { intervals?.wellness ?? .defaults }
+
+    @discardableResult
+    func setIntervalsWellness(_ next: IntervalsStatus.WellnessSettings) async -> Bool {
+        guard next != intervalsWellness else { return true }
+        let previous = intervalsWellness
+        status.intervals?.wellness = next
+        do {
+            try await backend.setIntervalsWellness(next)
+            await refreshStatus()
+            return true
+        } catch {
+            status.intervals?.wellness = previous
+            errorMessage = friendly(error)
+            return false
+        }
+    }
+
     /// Returns false when the server refused the change (the message is in `errorMessage`).
     @discardableResult
     func setIntervalsSend(_ next: IntervalsStatus.SendSettings) async -> Bool {
@@ -1440,6 +1462,93 @@ final class AppModel: ObservableObject {
             try await backend.disconnectWithings()
             status.withings = .notConnected
             telemetry.event("withings_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Google Health (docs/integrations/plans/google-health.md)
+
+    var googleHealth: GoogleHealthStatus? { status.googleHealth }
+
+    func connectGoogleHealth() async {
+        reportAction("google_health_connect")
+        reportStarted("google_health")
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        var reason: String?
+        do {
+            let start = try await backend.startGoogleHealthConnect()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let answer = try await backend.googleHealthConnectResult(attempt: start.attempt)
+            if let view = answer.googleHealth { status.googleHealth = view }
+            result = answer.status
+            reason = answer.error
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("google_health_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if result == "ok" { telemetry.event("google_health_connected", [:]) }
+        await refreshStatus()
+        if let message = Copy.GoogleHealth.connectMessage(result, reason: reason) { errorMessage = message }
+    }
+
+    func disconnectGoogleHealth() async {
+        reportAction("google_health_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectGoogleHealth()
+            status.googleHealth = .notConnected
+            telemetry.event("google_health_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Wahoo (docs/integrations/plans/wahoo.md)
+
+    var wahoo: WahooStatus? { status.wahoo }
+    var wahooOffered: Bool { wahoo?.offered == true || wahoo?.connected == true }
+
+    func connectWahoo() async {
+        reportAction("wahoo_connect")
+        reportStarted("wahoo")
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        do {
+            let start = try await backend.startWahooConnect()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let answer = try await backend.wahooConnectResult(attempt: start.attempt)
+            if let view = answer.wahoo { status.wahoo = view }
+            result = answer.status
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("wahoo_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if result == "ok" { telemetry.event("wahoo_connected", [:]) }
+        await refreshStatus()
+        if let message = Copy.Wahoo.connectMessage(result) { errorMessage = message }
+    }
+
+    func disconnectWahoo() async {
+        reportAction("wahoo_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectWahoo()
+            status.wahoo = .notConnected
+            telemetry.event("wahoo_disconnected", [:])
         } catch {
             errorMessage = friendly(error)
         }

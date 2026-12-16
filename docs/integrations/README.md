@@ -78,10 +78,10 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 5 | [WHOOP](whoop.md) | In | Applied: support pointed to App Approval (needs a WHOOP device) | Foundation, Connections screen | AI tools | only with WHOOP's written OK on AI use |
 | 6 | [Oura](oura.md) | In | Applied: written agreement requested via developer portal (blocked until Oura agrees) | Foundation, Connections screen | AI tools | only with Oura's written OK |
 | 7 | [TrainingPeaks](trainingpeaks.md) | In + out | Applied | Connections screen | send queue |  |
-| 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Not started | Intervals.icu | send queue | with the first coach-platform approval |
+| 8 | [Daily wellness to coach platforms](wellness-to-coach-platforms.md) | Out | Built for Intervals.icu behind `WELLNESS_EXPORT_ENABLED` (off by default); [plan](plans/wellness-to-coach-platforms.md) | Intervals.icu | send queue | RHR, HRV (SDNN), SpO2, all off by default; awaiting legal review & real-account check |
 | 9 | [Ultrahuman](ultrahuman.md) | In | OAuth app created; AI approval requested | Foundation, Connections screen | AI tools |  |
 | 10 | [Amazfit (Zepp)](amazfit.md) | In | Applied | Foundation, Connections screen | shared data model |  |
-| 11 | [Wahoo](wahoo.md) | In | Approved: Production app (14 Dec 2026) | Foundation, Connections screen | shared data model | ready in its turn, after the foundation |
+| 11 | [Wahoo](wahoo.md) | In | Built behind `WAHOO_ENABLED` (off by default); [plan](plans/wahoo.md) | Foundation, Connections screen | — | Production app approved; awaiting Wahoo secrets, webhook config & real-account check |
 | 12 | [Runalyze](runalyze.md) | In + out | Applied | Foundation, Connections screen | send queue |  |
 | 13 | [ROUVY](rouvy.md) | In | Applied | Foundation, Connections screen | shared data model |  |
 | 14 | [COROS](coros.md) | Out | Applied | Connections screen | send queue |  |
@@ -92,9 +92,9 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 
 | # | Integration | Direction | Status | Needs first | Touches | Note |
 |---|---|---|---|---|---|---|
-| 1 | [Google Health (incl. Fitbit, Pixel Watch)](google-health.md) | In | Not started | Foundation, Connections screen | AI tools | needs Google verification before real use |
+| 1 | [Google Health (incl. Fitbit, Pixel Watch)](google-health.md) | In | Building: built behind `GOOGLE_HEALTH_ENABLED` (off by default, 16 Dec 2026); [plan](plans/google-health.md) | Foundation, Connections screen | — | needs Google verification (Limited Use review, CASA) before real use |
 | 2 | [Withings](withings.md) | In | Built behind `WITHINGS_ENABLED` (off by default); [plan](plans/withings.md) | Foundation, Connections screen | — | Oct 2026 API Terms §11.2 require written AI OK & >10-user review before launch |
-| 3 | [Airthings](airthings.md) | In | Not started | Foundation, Connections screen | AI tools |  |
+| 3 | [Airthings](airthings.md) | In | Blocked: terms limit the consumer API to personal use; Airthings' written OK needed ([plan](plans/airthings.md)) | Foundation, Connections screen | AI tools | owner to ask Airthings first |
 | 4 | [Nightscout](nightscout.md) | In | Blocked: KROK doesn't read glucose | — | — | blocked: KROK doesn't read glucose |
 | 5 | [Perplexity](ai-perplexity.md) | AI/MCP | Blocked (redirect not allowed) | — | AI sign-in | only if users ask |
 | 6 | [Grok (incl. Grok Bot)](ai-grok.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in | only if users ask |
