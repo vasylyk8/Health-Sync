@@ -348,10 +348,16 @@ const MUSE_ENABLED = defineBoolean('MUSE_ENABLED', { default: false });
 const MUSE_TESTERS = defineString('MUSE_TESTERS', { default: '' });
 const museAllowed = (uid: string) =>
   isReviewerUid(uid) || account.featureOfferedTo(uid, MUSE_ENABLED.value(), MUSE_TESTERS.value());
+/** Perplexity OAuth sign-in (docs/integrations/plans/ai-perplexity.md). Off until legal text is approved and owner enables it; testers and reviewer accounts can test before. */
+const PERPLEXITY_ENABLED = defineBoolean('PERPLEXITY_ENABLED', { default: false });
+const PERPLEXITY_TESTERS = defineString('PERPLEXITY_TESTERS', { default: '' });
+const perplexityAllowed = (uid: string) =>
+  isReviewerUid(uid) || account.featureOfferedTo(uid, PERPLEXITY_ENABLED.value(), PERPLEXITY_TESTERS.value());
 const isProviderAllowed = (provider: Provider, uid: string): boolean => {
   switch (provider) {
     case 'antigravity': return antigravityAllowed(uid);
     case 'muse': return museAllowed(uid);
+    case 'perplexity': return perplexityAllowed(uid);
     default: return true;
   }
 };

@@ -182,3 +182,9 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] **End-to-end check on your own Muse account** (`be6b008f` is already in `MUSE_TESTERS`): connect KROK in Muse, confirm `"Connect KROK to Muse"` / `"Allow Muse to read your data?"`, ask a training question, then open **Connections → Muse → Disconnect Muse** on your iPhone (TestFlight) and confirm access stops immediately.
 - [ ] **Optional brand asset check:** check Meta's Muse brand guidelines if you want to replace the `"M"` letter tile in iOS with a Muse logo asset (`Logo-muse.imageset`).
 - [ ] **Switch `MUSE_ENABLED=true`** in `scripts/tasks/deploy.sh` once legal wording is live and real-account verification passes.
+
+## Perplexity (PR #288, flag `PERPLEXITY_ENABLED=false`)
+- [ ] **Review and approve the draft legal wording** for Perplexity AI, Inc. (`https://www.perplexity.ai/hub/legal/privacy-notice`, Consumer Health Data disclosure, opt-out/Incognito training note, US transfer + VeraSafe Art. 27 rep) in `docs/legal/PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, and `DPIA.md`, then publish to `firebase/hosting/privacy.html` and `terms.html`.
+- [ ] **End-to-end check on a real Perplexity Pro/Max/Enterprise account** (`be6b008f` is already in `PERPLEXITY_TESTERS`): add KROK (`https://krok-1d60a.firebaseapp.com/mcp`) via Perplexity **Add custom → Connector → Remote**, verify consent shows `"Connect KROK to Perplexity"`, ask a workout question, then open **Connections → Perplexity → Disconnect Perplexity** on your iPhone (TestFlight) and confirm access stops immediately.
+- [ ] **Optional brand asset check:** check Perplexity brand rules if replacing the `"P"` letter tile with `Logo-perplexity.imageset`.
+- [ ] **Switch `PERPLEXITY_ENABLED=true`** in `scripts/tasks/deploy.sh` once legal wording is live and real-account verification passes.

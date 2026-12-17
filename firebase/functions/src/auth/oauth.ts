@@ -43,13 +43,19 @@ const MUSE_CALLBACKS = new Set([
   'https://platform.muse.ai/oauth/credential-test/callback',
   'https://muse.ai/api/hatch/oauth/callback',
 ]);
-const OPTIONAL_RESOURCE_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'antigravity', 'muse']);
+const PERPLEXITY_CALLBACKS = new Set([
+  'https://www.perplexity.ai/rest/connections/oauth_callback',
+  'https://enterprise.perplexity.ai/rest/connections/oauth_callback',
+]);
+const OPTIONAL_RESOURCE_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'antigravity', 'muse', 'perplexity']);
+const CONFIDENTIAL_ALLOWING_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'perplexity']);
 const PROVIDER_DISPLAY_NAME: Record<Provider, string> = {
   claude: 'Claude',
   chatgpt: 'ChatGPT',
   gemini: 'Gemini',
   antigravity: 'Antigravity',
   muse: 'Muse',
+  perplexity: 'Perplexity',
 };
 
 /** Only supported host callbacks and native loopback clients can register.
@@ -66,10 +72,11 @@ export function callbackProvider(uri: string, name = ''): Provider {
   if (GEMINI_CALLBACK_ORIGINS.has(u.origin) && !u.search && /^\/[ra]\/[A-Za-z0-9._-]+$/.test(u.pathname)) return 'gemini';
   if (!u.search && ANTIGRAVITY_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'antigravity';
   if (!u.search && MUSE_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'muse';
+  if (!u.search && PERPLEXITY_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'perplexity';
   if (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && !u.search && ['/callback', '/auth/callback'].includes(u.pathname)) {
     return /claude/i.test(name) ? 'claude' : 'chatgpt';
   }
-  throw new InvalidClientMetadataError('Use a supported ChatGPT, Claude, Gemini, Antigravity, Muse, or native loopback callback.');
+  throw new InvalidClientMetadataError('Use a supported ChatGPT, Claude, Gemini, Antigravity, Muse, Perplexity, or native loopback callback.');
 }
 
 export class KrokOAuth implements OAuthServerProvider {
@@ -105,7 +112,7 @@ export class KrokOAuth implements OAuthServerProvider {
       }
     },
   };
-  /** Gemini (Google Connected Apps) and Antigravity Remote Agents may register confidential clients; Claude, ChatGPT,
+  /** Gemini, Perplexity and Antigravity Remote Agents may register confidential clients; Claude, ChatGPT, Muse,
    * Antigravity local surfaces and loopback clients stay public PKCE clients. PKCE is required for every client.
    * Only a hash of a client secret is stored; the secret is returned once. */
   private async register(client: Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>): Promise<OAuthClientInformationFull> {
@@ -116,7 +123,8 @@ export class KrokOAuth implements OAuthServerProvider {
       // RFC 7591: an omitted method means client_secret_basic.
       const method = client.token_endpoint_auth_method ?? 'client_secret_basic';
       const antigravityRemote = providers[0] === 'antigravity' && client.redirect_uris.every((u) => u === ANTIGRAVITY_REMOTE_CALLBACK);
-      const confidential = (providers[0] === 'gemini' || antigravityRemote) && (method === 'client_secret_basic' || method === 'client_secret_post');
+      const confidential = (CONFIDENTIAL_ALLOWING_PROVIDERS.has(providers[0]!) || antigravityRemote)
+        && (method === 'client_secret_basic' || method === 'client_secret_post');
       if (method !== 'none' && !confidential) throw new InvalidClientMetadataError('Use a public PKCE client (token_endpoint_auth_method=none).');
       if (client.client_name && client.client_name.length > 100) throw new InvalidClientMetadataError('Client name is too long.');
       if (client.grant_types?.some((g) => !['authorization_code', 'refresh_token'].includes(g)) || client.response_types?.some((r) => r !== 'code')) throw new InvalidClientMetadataError('Only authorization code and refresh grants are supported.');
