@@ -60,10 +60,16 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { server.close(); await getAuth().deleteUser('browser-reviewer'); await getAuth().deleteUser('browser-ordinary'); });
 
+const registeredClients = new Map<string, string>();
 async function begin(page: Page, scopes = DEFAULT_SCOPES, name = 'Claude') {
-  const register = await page.request.post(`${base}/register`, { data: { redirect_uris: [callback], token_endpoint_auth_method: 'none', client_name: name } });
-  expect(register.status()).toBe(201);
-  const { client_id } = await register.json();
+  const key = `${callback}\n${name}`;
+  let client_id = registeredClients.get(key);
+  if (!client_id) {
+    const register = await page.request.post(`${base}/register`, { data: { redirect_uris: [callback], token_endpoint_auth_method: 'none', client_name: name } });
+    expect(register.status()).toBe(201);
+    client_id = ((await register.json()) as { client_id: string }).client_id;
+    registeredClients.set(key, client_id);
+  }
   const params = new URLSearchParams({ client_id, response_type: 'code', redirect_uri: callback, resource: oauth.resource,
     code_challenge: 'A'.repeat(43), code_challenge_method: 'S256', scope: scopes.join(' '), state: 'browser-state' });
   await page.goto(`${base}/authorize?${params}`);
