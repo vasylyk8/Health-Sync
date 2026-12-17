@@ -103,12 +103,16 @@ describe('OAuth on real Firestore transactions', () => {
   it('deletion stops access immediately and removes credentials outside the user subtree', async () => {
     const { oauth, credentials } = await oauthCredentials();
     await db.doc('oauthCredentials/other-user-credential').set({ uid: 'other-user' });
+    await db.doc('oauthDeviceCodes/oauth-user-device').set({ uid: 'oauth-user', expireAt: new Date(Date.now() + 60_000) });
+    await db.doc('oauthDeviceCodes/other-user-device').set({ uid: 'other-user', expireAt: new Date(Date.now() + 60_000) });
     await beginDeletion(db, 'oauth-user');
     await expect(oauth.verifyAccessToken(credentials.access_token)).rejects.toThrow(/disconnected/);
     await purgeUserData({ db, incoming: new DirBlobs(), data: new DirBlobs(), deleteAuthUser: async () => undefined }, 'oauth-user');
     expect((await db.collection('oauthCredentials').where('uid', '==', 'oauth-user').get()).empty).toBe(true);
+    expect((await db.collection('oauthDeviceCodes').where('uid', '==', 'oauth-user').get()).empty).toBe(true);
     expect((await db.collection('users/oauth-user/oauthGrants').get()).empty).toBe(true);
     expect((await db.doc('oauthCredentials/other-user-credential').get()).exists).toBe(true);
+    expect((await db.doc('oauthDeviceCodes/other-user-device').get()).exists).toBe(true);
   });
 });
 
@@ -438,7 +442,7 @@ describe('getStatus', () => {
     await db.doc('users/u7').update({ 'connections.claude': { setUpAt: 1, lastUsedAt: 1 }, lastVisibleAt: 5 });
     await db.doc('users/u7/types/HR').set({ coverage: { caughtUp: true, earliest: 100 } });
     await db.doc('users/u7/types/Steps').set({ coverage: { caughtUp: false, earliest: 50 } });
-    expect(await getStatus(db, 'u7')).toEqual({ registered: true, deleting: false, setUp: { claude: true, chatgpt: false, gemini: false, antigravity: false, muse: false, perplexity: false, grok: false, manus: false, notion: false }, lastVisibleAt: 5, historySyncedBackTo: 100, typesWithData: 2, categories: DEFAULT_CATEGORIES, insights: { on: false, offered: false, askAgain: false } });
+    expect(await getStatus(db, 'u7')).toEqual({ registered: true, deleting: false, setUp: { claude: true, chatgpt: false, gemini: false, antigravity: false, muse: false, perplexity: false, grok: false, manus: false, notion: false, codex: false, claudecode: false, cursor: false, geminicli: false, openclaw: false, hermes: false, devagent: false }, lastVisibleAt: 5, historySyncedBackTo: 100, typesWithData: 2, categories: DEFAULT_CATEGORIES, insights: { on: false, offered: false, askAgain: false } });
   });
 });
 

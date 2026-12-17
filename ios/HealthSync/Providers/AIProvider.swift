@@ -70,11 +70,50 @@ struct AIProvider: Identifiable, Hashable {
         privacyURL: URL(string: "https://www.notion.com/trust/privacy-policy")!,
         pluginURL: URL(string: "https://www.notion.so/")!)
 
+    /// Terminal, IDE, and self-hosted developer agents (connected via loopback PKCE, Cloud Agents, or device code).
+    static let codex = AIProvider(
+        id: "codex", name: "Codex", company: "OpenAI",
+        privacyURL: URL(string: "https://openai.com/policies/privacy-policy/")!,
+        pluginURL: URL(string: "https://developers.openai.com/codex/mcp")!)
+
+    static let claudecode = AIProvider(
+        id: "claudecode", name: "Claude Code", company: "Anthropic",
+        privacyURL: URL(string: "https://www.anthropic.com/legal/privacy")!,
+        pluginURL: URL(string: "https://code.claude.com/docs/en/mcp")!)
+
+    static let cursor = AIProvider(
+        id: "cursor", name: "Cursor", company: "Anysphere",
+        privacyURL: URL(string: "https://cursor.com/privacy")!,
+        pluginURL: URL(string: "https://cursor.com/docs/context/mcp")!)
+
+    static let geminicli = AIProvider(
+        id: "geminicli", name: "Gemini CLI", company: "Google",
+        privacyURL: URL(string: "https://policies.google.com/privacy")!,
+        pluginURL: URL(string: "https://geminicli.com/docs/tools/mcp-server/")!)
+
+    static let openclaw = AIProvider(
+        id: "openclaw", name: "OpenClaw", company: "OpenClaw",
+        privacyURL: URL(string: "https://openclaw.ai/privacy")!,
+        pluginURL: URL(string: "https://docs.openclaw.ai/tools/mcp")!)
+
+    static let hermes = AIProvider(
+        id: "hermes", name: "Hermes Agent", company: "Nous Research",
+        privacyURL: URL(string: "https://portal.nousresearch.com/privacy")!,
+        pluginURL: URL(string: "https://hermes-agent.nousresearch.com/")!)
+
+    static let devagent = AIProvider(
+        id: "devagent", name: "Developer Agent", company: "Your local or self-hosted agent",
+        privacyURL: Theme.privacyURL,
+        pluginURL: URL(string: "https://krok-1d60a.firebaseapp.com/setup")!)
+
     /// Shown in this order on Home (ChatGPT first: most people use it).
     static let all: [AIProvider] = [.chatgpt, .claude, .gemini]
 
     /// Assistants connected outside the iPhone app that appear in Connections only while connected.
-    static let connectedOnly: [AIProvider] = [.antigravity, .muse, .perplexity, .grok, .manus, .notion]
+    static let connectedOnly: [AIProvider] = [
+        .antigravity, .muse, .perplexity, .grok, .manus, .notion,
+        .codex, .claudecode, .cursor, .geminicli, .openclaw, .hermes, .devagent,
+    ]
 
     /// Every assistant the server can report in `setUp`.
     static let known: [AIProvider] = all + connectedOnly

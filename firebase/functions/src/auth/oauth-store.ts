@@ -10,6 +10,7 @@ function document(value: object): object {
 export interface OAuthTransaction {
   get<T>(path: string): Promise<T | undefined>;
   set(path: string, value: object): void;
+  delete(path: string): void;
 }
 export interface OAuthStore {
   get<T>(path: string): Promise<T | undefined>;
@@ -30,6 +31,7 @@ export class FirestoreOAuthStore implements OAuthStore {
     return this.db.runTransaction(async (tx) => run({
       get: async <V>(path: string) => (await tx.get(this.db.doc(path))).data() as V | undefined,
       set: (path, value) => tx.set(this.db.doc(path), document(value)),
+      delete: (path) => tx.delete(this.db.doc(path)),
     }));
   }
 }

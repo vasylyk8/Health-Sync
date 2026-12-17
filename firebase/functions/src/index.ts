@@ -368,6 +368,11 @@ const NOTION_ENABLED = defineBoolean('NOTION_ENABLED', { default: false });
 const NOTION_TESTERS = defineString('NOTION_TESTERS', { default: '' });
 const notionAllowed = (uid: string) =>
   isReviewerUid(uid) || account.featureOfferedTo(uid, NOTION_ENABLED.value(), NOTION_TESTERS.value());
+/** Developer agents OAuth sign-in & RFC 8628 device flow (docs/integrations/plans/ai-developer-agents.md). Off until legal text is approved and owner enables it. */
+const DEV_AGENTS_ENABLED = defineBoolean('DEV_AGENTS_ENABLED', { default: false });
+const DEV_AGENTS_TESTERS = defineString('DEV_AGENTS_TESTERS', { default: '' });
+const devAgentsAllowed = (uid: string) =>
+  isReviewerUid(uid) || account.featureOfferedTo(uid, DEV_AGENTS_ENABLED.value(), DEV_AGENTS_TESTERS.value());
 const isProviderAllowed = (provider: Provider, uid: string): boolean => {
   switch (provider) {
     case 'antigravity': return antigravityAllowed(uid);
@@ -376,6 +381,14 @@ const isProviderAllowed = (provider: Provider, uid: string): boolean => {
     case 'grok': return grokAllowed(uid);
     case 'manus': return manusAllowed(uid);
     case 'notion': return notionAllowed(uid);
+    case 'codex':
+    case 'claudecode':
+    case 'cursor':
+    case 'geminicli':
+    case 'openclaw':
+    case 'hermes':
+    case 'devagent':
+      return devAgentsAllowed(uid);
     default: return true;
   }
 };

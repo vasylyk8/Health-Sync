@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import express from 'express';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { KrokOAuth, DEFAULT_SCOPES, OAUTH_SCOPES, pkceChallenge } from '../../src/auth/oauth.js';
+import { KrokOAuth, DEFAULT_SCOPES, OAUTH_SCOPES, DEVICE_GRANT_TYPE, pkceChallenge } from '../../src/auth/oauth.js';
 import { createOAuthRouter } from '../../src/auth/oauth-router.js';
 import { generateToken } from '../../src/auth/tokens.js';
 import { handleMcp, TOOL_NAMES, toolScopes } from '../../src/mcp/server.js';
@@ -12,6 +12,7 @@ import { makeEnv, type Env } from '../helpers/memory.js';
 
 let server: Server, base: string, store: MemoryOAuthStore, oauth: KrokOAuth, env: Env;
 let allowed = true;
+let nowMs = Date.now();
 let router: ReturnType<typeof createOAuthRouter>;
 beforeAll(async () => {
   const app = express();
@@ -28,8 +29,9 @@ beforeAll(async () => {
 });
 afterAll(() => server.close());
 beforeEach(async () => {
-  env = makeEnv(Date.now()); store = new MemoryOAuthStore(); allowed = true;
-  oauth = new KrokOAuth(store, 'https://krok.test');
+  nowMs = Date.now();
+  env = makeEnv(nowMs); store = new MemoryOAuthStore(); allowed = true;
+  oauth = new KrokOAuth(store, 'https://krok.test', () => nowMs);
   router = createOAuthRouter(oauth, async (token) => {
     if (token === 'bad') throw new Error('invalid token');
     return { uid: env.uid, apple: token === 'apple', reviewer: token === 'reviewer' };
@@ -610,5 +612,142 @@ describe('Public OAuth HTTP boundary', () => {
 
     const refreshed = await post('/token', { grant_type: 'refresh_token', client_id, refresh_token });
     expect(refreshed.status).toBe(200);
+  });
+
+  it('advertises device_authorization_endpoint and completes RFC 8628 HTTP flow including rate limits and denial', async () => {
+    const meta = await (await fetch(`${base}/.well-known/oauth-authorization-server`)).json() as {
+      device_authorization_endpoint?: string; grant_types_supported?: string[];
+    };
+    expect(meta.device_authorization_endpoint).toBe('https://krok.test/oauth/device_authorization');
+    expect(meta.grant_types_supported).toContain(DEVICE_GRANT_TYPE);
+
+    const reg = await post('/register', {
+      grant_types: [DEVICE_GRANT_TYPE, 'refresh_token'], token_endpoint_auth_method: 'none', client_name: 'OpenClaw',
+    });
+    expect(reg.status).toBe(201);
+    const { client_id, redirect_uris } = await reg.json() as { client_id: string; redirect_uris: string[] };
+    expect(redirect_uris).toEqual([]);
+
+    const startRes = await fetch(`${base}/oauth/device_authorization`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id, scope: DEFAULT_SCOPES.join(' ') }),
+    });
+    expect(startRes.status).toBe(200);
+    const started = await startRes.json() as { device_code: string; user_code: string };
+
+    // Empty resource string or repeated keys return 400 (never 503).
+    const emptyResource = await post('/oauth/device_authorization', { client_id, resource: '' });
+    expect(emptyResource.status).toBe(400);
+    const duplicateParam = await fetch(`${base}/oauth/device_authorization`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: `client_id=${encodeURIComponent(client_id)}&resource=https://a.test&resource=https://b.test`,
+    });
+    expect(duplicateParam.status).toBe(400);
+
+    const lookup = await fetch(`${base}/oauth/device/request?code=${encodeURIComponent(started.user_code)}`);
+    expect(lookup.status).toBe(200);
+    const cookie = lookup.headers.get('set-cookie')!.split(';')[0]!;
+    expect(await lookup.json()).toMatchObject({ provider: 'openclaw', isLocalClient: true, isDeviceFlow: true });
+
+    const pendingToken = await fetch(`${base}/token`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: DEVICE_GRANT_TYPE, client_id, device_code: started.device_code }),
+    });
+    expect(pendingToken.status).toBe(400);
+    expect((await pendingToken.json() as { error: string }).error).toBe('authorization_pending');
+
+    const slowToken = await fetch(`${base}/token`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: DEVICE_GRANT_TYPE, client_id, device_code: started.device_code }),
+    });
+    expect(slowToken.status).toBe(400);
+    expect((await slowToken.json() as { error: string }).error).toBe('slow_down');
+
+    const consented = await post('/oauth/device/consent', { userCode: started.user_code, approve: true },
+      { origin: 'https://krok.test', cookie, authorization: 'Bearer apple' });
+    expect(consented.status).toBe(200);
+    expect(await consented.json()).toEqual({ ok: true, approved: true });
+
+    nowMs += 15_000;
+    const issued = await fetch(`${base}/token`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: DEVICE_GRANT_TYPE, client_id, device_code: started.device_code }),
+    });
+    expect(issued.status).toBe(200);
+    const tokens = await issued.json() as { access_token: string; refresh_token: string };
+    expect(tokens.access_token).toBeTruthy();
+    expect(tokens.refresh_token).toBeTruthy();
+
+    const replay = await fetch(`${base}/token`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: DEVICE_GRANT_TYPE, client_id, device_code: started.device_code }),
+    });
+    expect(replay.status).toBe(400);
+    expect((await replay.json() as { error: string }).error).toBe('invalid_grant');
+
+    const deniedStart = await (await post('/oauth/device_authorization', { client_id })).json() as { device_code: string; user_code: string };
+    const deniedLookup = await fetch(`${base}/oauth/device/request?code=${encodeURIComponent(deniedStart.user_code)}`);
+    const deniedCookie = deniedLookup.headers.get('set-cookie')!.split(';')[0]!;
+    const deniedConsent = await post('/oauth/device/consent', { userCode: deniedStart.user_code, approve: false },
+      { origin: 'https://krok.test', cookie: deniedCookie });
+    expect(deniedConsent.status).toBe(200);
+    expect(await deniedConsent.json()).toEqual({ ok: true, approved: false });
+    const deniedPoll = await fetch(`${base}/token`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: DEVICE_GRANT_TYPE, client_id, device_code: deniedStart.device_code }),
+    });
+    expect(deniedPoll.status).toBe(400);
+    expect((await deniedPoll.json() as { error: string }).error).toBe('access_denied');
+
+    allowed = false;
+    const rateLimited = await fetch(`${base}/oauth/device/request?code=${encodeURIComponent(started.user_code)}`);
+    expect(rateLimited.status).toBe(429);
+    expect((await rateLimited.json() as { message?: string }).message).toBeTruthy();
+  });
+
+  it('supports Cursor Cloud Agents confidential PKCE registration and token exchange', async () => {
+    const callback = 'https://www.cursor.com/agents/mcp/oauth/callback';
+    const reg = await post('/register', { redirect_uris: [callback], client_name: 'Cursor', token_endpoint_auth_method: 'client_secret_basic' });
+    expect(reg.status).toBe(201);
+    const { client_id, client_secret } = await reg.json() as { client_id: string; client_secret: string };
+    expect(client_secret).toBeTruthy();
+
+    const verifier = generateToken();
+    const authRes = await fetch(`${base}/authorize?${new URLSearchParams({
+      response_type: 'code', client_id, redirect_uri: callback,
+      code_challenge: pkceChallenge(verifier), code_challenge_method: 'S256', state: 'cursor-http',
+    })}`, { redirect: 'manual' });
+    expect(authRes.status).toBe(302);
+    const cookie = authRes.headers.get('set-cookie')!.split(';')[0]!;
+    const requestId = new URL(authRes.headers.get('location')!).searchParams.get('request')!;
+
+    const consent = await post('/oauth/consent', { request: requestId, approve: true, fullRoutes: false },
+      { origin: 'https://krok.test', cookie, authorization: 'Bearer apple' });
+    expect(consent.status).toBe(200);
+    const code = new URL((await consent.json() as { redirect: string }).redirect).searchParams.get('code')!;
+
+    const badSecret = await fetch(`${base}/token`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        authorization: `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(generateToken())}`).toString('base64')}`,
+      },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: callback, code_verifier: verifier }),
+    });
+    expect(badSecret.status).toBe(401);
+    expect((await badSecret.json() as { error: string }).error).toBe('invalid_client');
+
+    const okToken = await fetch(`${base}/token`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        authorization: `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(client_secret)}`).toString('base64')}`,
+      },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: callback, code_verifier: verifier }),
+    });
+    expect(okToken.status).toBe(200);
+    const tokens = await okToken.json() as { access_token: string; refresh_token: string };
+    expect(tokens.access_token).toBeTruthy();
+    expect(tokens.refresh_token).toBeTruthy();
   });
 });

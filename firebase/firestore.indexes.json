@@ -29,6 +29,8 @@
     { "collectionGroup": "oauthRequests", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "oauthCredentials", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "oauthGrants", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "oauthDeviceCodes", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "oauthDeviceUserCodes", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "types", "fieldPath": "type", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
     { "collectionGroup": "types", "fieldPath": "fragmented", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
     { "collectionGroup": "types", "fieldPath": "files", "indexes": [] },

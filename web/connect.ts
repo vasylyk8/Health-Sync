@@ -6,8 +6,32 @@ const status = document.querySelector<HTMLElement>('#status')!;
 const signIn = document.querySelector<HTMLButtonElement>('#sign-in')!;
 const approve = document.querySelector<HTMLButtonElement>('#approve')!;
 const deny = document.querySelector<HTMLButtonElement>('#deny')!;
-const request = new URL(location.href).searchParams.get('request');
+const queryParams = new URL(location.href).searchParams;
+const request = queryParams.get('request');
+const deviceMode = queryParams.get('device') === '1';
+let activeUserCode = queryParams.get('user_code')?.trim() ?? '';
 const newUser = document.querySelector<HTMLElement>('#new-user')!;
+const deviceEntry = document.querySelector<HTMLElement>('#device-entry')!;
+const deviceForm = document.querySelector<HTMLFormElement>('#device-form')!;
+const deviceInput = document.querySelector<HTMLInputElement>('#device-code')!;
+const localWarning = document.querySelector<HTMLElement>('#local-warning')!;
+
+const ASSISTANT_NAMES: Record<string, string> = {
+  claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', antigravity: 'Antigravity',
+  muse: 'Muse', perplexity: 'Perplexity', grok: 'Grok', manus: 'Manus', notion: 'Notion',
+  codex: 'Codex', claudecode: 'Claude Code', cursor: 'Cursor', geminicli: 'Gemini CLI',
+  openclaw: 'OpenClaw', hermes: 'Hermes Agent', devagent: 'Developer Agent',
+};
+
+interface ConsentRequestInfo {
+  clientName: string;
+  provider: string;
+  callbackHost?: string;
+  userCode?: string;
+  scopes: string[];
+  isLocalClient?: boolean;
+  isDeviceFlow?: boolean;
+}
 
 /**
  * New visitors: on a computer, ask which phone they will use; on a phone, go straight to the matching path.
@@ -45,10 +69,10 @@ function showDirectVisit() {
   document.querySelector<HTMLElement>('#come-back')!.textContent = 'When your workouts have synced, start the connection in ChatGPT or Claude.';
   newUser.hidden = false;
 }
-if (!request) showDirectVisit();
+if (!request && !deviceMode) showDirectVisit();
 
 async function start() {
-  if (!request) return;
+  if (!request && !deviceMode) return;
   const configResponse = await fetch('/__/firebase/init.json');
   if (!configResponse.ok) throw new Error('KROK sign-in is not configured. Please try again later.');
   const config = await configResponse.json();
@@ -59,27 +83,14 @@ async function start() {
   let appleRedirectFailed = false;
   try { await getRedirectResult(auth); }
   catch { appleRedirectFailed = true; }
-  const infoResponse = await fetch(`/oauth/request/${encodeURIComponent(request)}`);
-  const info = await infoResponse.json();
-  if (!infoResponse.ok) throw new Error(info.message ?? 'This request expired. Start again in your assistant.');
-  const assistantName = ({ claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', antigravity: 'Antigravity', muse: 'Muse', perplexity: 'Perplexity', grok: 'Grok', manus: 'Manus', notion: 'Notion' } as Record<string, string>)[info.provider] ?? 'your assistant';
-  document.querySelector<HTMLElement>('#assistant')!.textContent = assistantName;
-  document.querySelector<HTMLElement>('#title')!.textContent = `Connect KROK to ${assistantName}`;
-  for (const el of document.querySelectorAll<HTMLElement>('.assistant-name')) el.textContent = assistantName;
-  track(request, 'view');
-  document.querySelector<HTMLElement>('#client')!.textContent = `Connecting ${info.clientName} (${info.callbackHost}).`;
-  // One plain-language sentence; optional sensitive groups are named only when this connection requests them.
-  const scopes = info.scopes as string[];
-  const extras = [scopes.includes('health:events:read') && 'nutrition entries', scopes.includes('health:profile:read') && 'health profile (age, sex)']
-    .filter(Boolean).join(' and ');
-  document.querySelector<HTMLElement>('#permissions')!.textContent =
-    `Reads the Apple Health data you chose to sync in KROK: workouts, daily summaries and GPS routes (first and last 300 m hidden unless you ask for them)${extras ? `, plus ${extras} if you turned them on` : ''}.`;
+
   const consent = document.querySelector<HTMLElement>('#consent')!;
-  consent.hidden = false;
-  signIn.hidden = false;
-  document.querySelector<HTMLElement>('#progress')!.hidden = false;
+  let activeAssistantName = 'your assistant';
+  let loadedConsent = false;
   let wasSignedIn = false;
+
   const updateUser = () => {
+    if (!loadedConsent) return;
     const user = auth.currentUser;
     signIn.hidden = !!user;
     // Signed in means an existing KROK account: the new-visitor setup is no longer needed.
@@ -97,25 +108,127 @@ async function start() {
       : appleRedirectFailed ? 'Apple sign-in did not complete. Try signing in again, or cancel and restart the connection in your assistant. If Apple shows a different app, cancel and contact KROK support.'
       : 'Already use KROK? Sign in with Apple, using the Apple Account from the KROK app. Reviewers: open the test account section below.';
   };
+
+  const renderConsent = (info: ConsentRequestInfo) => {
+    activeAssistantName = ASSISTANT_NAMES[info.provider] ?? 'your assistant';
+    document.querySelector<HTMLElement>('#assistant')!.textContent = activeAssistantName;
+    document.querySelector<HTMLElement>('#title')!.textContent = `Connect KROK to ${activeAssistantName}`;
+    for (const el of document.querySelectorAll<HTMLElement>('.assistant-name')) el.textContent = activeAssistantName;
+    if (info.isDeviceFlow) {
+      document.querySelector<HTMLElement>('#client')!.textContent = `Connecting ${info.clientName} (code ${info.userCode ?? activeUserCode}).`;
+      localWarning.textContent = `Confirm that code ${info.userCode ?? activeUserCode} matches the one shown in your terminal or agent. Any app can send this link — never approve a code you received from someone else.`;
+      localWarning.hidden = false;
+    } else if (info.isLocalClient) {
+      document.querySelector<HTMLElement>('#client')!.textContent = `Connecting ${info.clientName} (${info.callbackHost ?? 'localhost'}).`;
+      localWarning.textContent = `Any program on your computer can call itself "${info.clientName}" and request local access. Only tap Allow access if you just started connecting ${activeAssistantName} yourself.`;
+      localWarning.hidden = false;
+    } else {
+      document.querySelector<HTMLElement>('#client')!.textContent = `Connecting ${info.clientName} (${info.callbackHost ?? ''}).`;
+      localWarning.hidden = true;
+    }
+    const scopes = info.scopes;
+    const extras = [scopes.includes('health:events:read') && 'nutrition entries', scopes.includes('health:profile:read') && 'health profile (age, sex)']
+      .filter(Boolean).join(' and ');
+    document.querySelector<HTMLElement>('#permissions')!.textContent =
+      `Reads the Apple Health data you chose to sync in KROK: workouts, daily summaries and GPS routes (first and last 300 m hidden unless you ask for them)${extras ? `, plus ${extras} if you turned them on` : ''}.`;
+    deviceEntry.hidden = true;
+    consent.hidden = false;
+    document.querySelector<HTMLElement>('#progress')!.hidden = false;
+    loadedConsent = true;
+    updateUser();
+  };
+
   onAuthStateChanged(auth, updateUser);
   signIn.onclick = async () => {
     appleRedirectFailed = false;
+    if (deviceMode && activeUserCode) {
+      const next = new URL(location.href);
+      next.searchParams.set('device', '1');
+      next.searchParams.set('user_code', activeUserCode);
+      history.replaceState(null, '', next.toString());
+    }
     try { await signInWithRedirect(auth, new OAuthProvider('apple.com')); }
     catch { status.textContent = 'Apple sign-in could not start. Try again.'; }
   };
   // New iPhone users who set up the app while this page stayed open can finish here, without going back.
   document.querySelector<HTMLButtonElement>('#set-up-sign-in')!.onclick = () => signIn.click();
   document.querySelector<HTMLButtonElement>('#switch-account')!.onclick = async () => { await signOut(auth); updateUser(); };
+
+  const loadDeviceCode = async (raw: string) => {
+    const cleaned = raw.trim();
+    if (!cleaned) { status.textContent = 'Enter the code shown by your developer agent.'; return; }
+    status.className = '';
+    status.textContent = 'Checking code…';
+    const infoResponse = await fetch(`/oauth/device/request?code=${encodeURIComponent(cleaned)}`);
+    const info = await infoResponse.json();
+    if (!infoResponse.ok) throw new Error(info.message ?? 'This device code is invalid or expired. Start again in your assistant.');
+    activeUserCode = info.userCode ?? cleaned;
+    const next = new URL(location.href);
+    next.searchParams.set('device', '1');
+    next.searchParams.set('user_code', activeUserCode);
+    history.replaceState(null, '', next.toString());
+    renderConsent(info as ConsentRequestInfo);
+  };
+
+  if (request) {
+    const infoResponse = await fetch(`/oauth/request/${encodeURIComponent(request)}`);
+    const info = await infoResponse.json();
+    if (!infoResponse.ok) throw new Error(info.message ?? 'This request expired. Start again in your assistant.');
+    track(request, 'view');
+    renderConsent(info as ConsentRequestInfo);
+  } else if (deviceMode) {
+    deviceForm.onsubmit = async (event) => {
+      event.preventDefault();
+      try { await loadDeviceCode(deviceInput.value); }
+      catch (error) {
+        status.className = '';
+        status.textContent = error instanceof Error ? error.message : 'This device code is invalid or expired. Start again in your assistant.';
+        deviceEntry.hidden = false;
+      }
+    };
+    if (activeUserCode) {
+      deviceInput.value = activeUserCode;
+      try { await loadDeviceCode(activeUserCode); }
+      catch (error) {
+        status.className = '';
+        status.textContent = error instanceof Error ? error.message : 'This device code is invalid or expired. Start again in your assistant.';
+        deviceEntry.hidden = false;
+        deviceInput.focus();
+      }
+    } else {
+      status.className = '';
+      status.textContent = 'Enter the code from your terminal or developer agent to continue.';
+      deviceEntry.hidden = false;
+      deviceInput.focus();
+    }
+  }
+
   const finish = async (accepted: boolean) => {
     approve.disabled = deny.disabled = true;
     try {
       const token = accepted ? await auth.currentUser?.getIdToken(true) : undefined;
-      const response = await fetch('/oauth/consent', { method: 'POST', headers: {
+      if (request) {
+        const response = await fetch('/oauth/consent', { method: 'POST', headers: {
+          'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        }, body: JSON.stringify({ request, approve: accepted }) });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.message ?? 'Could not authorize access. Try again.');
+        location.assign(body.redirect);
+        return;
+      }
+      const response = await fetch('/oauth/device/consent', { method: 'POST', headers: {
         'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      }, body: JSON.stringify({ request, approve: accepted }) });
+      }, body: JSON.stringify({ userCode: activeUserCode, approve: accepted }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message ?? 'Could not authorize access. Try again.');
-      location.assign(body.redirect);
+      consent.hidden = true;
+      signIn.hidden = true;
+      newUser.hidden = true;
+      document.querySelector<HTMLElement>('#progress')!.hidden = true;
+      status.className = body.approved ? 'ok' : '';
+      status.textContent = body.approved
+        ? `Authorized. Return to ${activeAssistantName} in your terminal or editor to continue.`
+        : 'Cancelled. Access was not granted; you can close this page.';
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'Could not connect. Please retry.';
       deny.disabled = false;

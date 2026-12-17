@@ -171,5 +171,7 @@ body.home{max-width:1040px}
 .jump a{width:auto}
 .first-q{font-style:normal;padding:10px 14px;border:1px solid var(--line);border-radius:16px;display:block}
 details.reviewer>summary{font-weight:600;font-size:15px}
+#device-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:22px;letter-spacing:.12em;text-align:center;text-transform:uppercase}
+#local-warning{margin:12px 0;background:var(--background)}
 @media (max-width:899px){.hero-grid{grid-template-columns:1fr;gap:28px}.tiles{grid-template-columns:1fr 1fr}}
 @media (max-width:600px){.hero-grid .hero{font-size:36px}.tiles,.quotes{grid-template-columns:1fr}.action.primary{width:100%;min-width:0}.top nav{gap:12px}.top nav a{font-size:14px}}

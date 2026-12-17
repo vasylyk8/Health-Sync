@@ -136,6 +136,13 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-grokSetUp") { fake.presetSetUp("grok") }
             if uiTesting && args.contains("-manusSetUp") { fake.presetSetUp("manus") }
             if uiTesting && args.contains("-notionSetUp") { fake.presetSetUp("notion") }
+            if uiTesting && args.contains("-codexSetUp") { fake.presetSetUp("codex") }
+            if uiTesting && args.contains("-claudecodeSetUp") { fake.presetSetUp("claudecode") }
+            if uiTesting && args.contains("-cursorSetUp") { fake.presetSetUp("cursor") }
+            if uiTesting && args.contains("-geminicliSetUp") { fake.presetSetUp("geminicli") }
+            if uiTesting && args.contains("-openclawSetUp") { fake.presetSetUp("openclaw") }
+            if uiTesting && args.contains("-hermesSetUp") { fake.presetSetUp("hermes") }
+            if uiTesting && args.contains("-devagentSetUp") { fake.presetSetUp("devagent") }
             if uiTesting && args.contains("-stravaFull") { fake.strava = .notConnected; fake.stravaFull = true }
             backend = fake
             source = FakeHealthSource()

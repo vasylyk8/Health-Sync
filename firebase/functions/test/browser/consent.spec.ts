@@ -6,7 +6,7 @@ import express from 'express';
 import { build } from 'esbuild';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { KrokOAuth, DEFAULT_SCOPES } from '../../src/auth/oauth.js';
+import { KrokOAuth, DEFAULT_SCOPES, DEVICE_GRANT_TYPE } from '../../src/auth/oauth.js';
 import { createOAuthRouter } from '../../src/auth/oauth-router.js';
 import { MemoryOAuthStore } from '../helpers/oauth.js';
 
@@ -513,4 +513,69 @@ test('Notion shows Notion branding on consent and redirects with code and state'
   expect(returned.get('code')).toBeTruthy();
   expect(returned.get('state')).toBe('notion-browser-state');
 });
+
+test('loopback Codex client shows local-spoofing warning and redirects with code', async ({ page }) => {
+  const loopUri = 'http://127.0.0.1:49152/callback';
+  const register = await page.request.post(`${base}/register`, {
+    data: { redirect_uris: [loopUri], token_endpoint_auth_method: 'none', client_name: 'Codex' },
+  });
+  expect(register.status()).toBe(201);
+  const { client_id } = await register.json() as { client_id: string };
+  const params = new URLSearchParams({
+    response_type: 'code', client_id, redirect_uri: loopUri,
+    code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM', code_challenge_method: 'S256',
+    scope: DEFAULT_SCOPES.join(' '), state: 'codex-state',
+  });
+  let redirectedUrl = '';
+  await page.route('http://127.0.0.1:49152/**', async (route) => {
+    redirectedUrl = route.request().url();
+    await route.fulfill({ status: 200, contentType: 'text/plain', body: 'ok' });
+  });
+  await page.goto(`${base}/authorize?${params}`);
+  await expect(page.locator('#consent')).toBeVisible();
+  await expect(page.locator('#local-warning')).toBeVisible();
+  await expect(page.locator('#local-warning')).toContainText('Any program on your computer can call itself "Codex"');
+  await expect(page.locator('body')).toContainText('Connect KROK to Codex');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Allow access' }).click();
+  await expect.poll(() => redirectedUrl).toContain(`${loopUri}?`);
+  const returned = new URL(redirectedUrl).searchParams;
+  expect(returned.get('code')).toBeTruthy();
+  expect(returned.get('state')).toBe('codex-state');
+});
+
+test('RFC 8628 device flow enters user code, enforces warning, approves without redirect, and exchanges tokens', async ({ page }) => {
+  const register = await page.request.post(`${base}/register`, {
+    data: { grant_types: [DEVICE_GRANT_TYPE, 'refresh_token'], token_endpoint_auth_method: 'none', client_name: 'Hermes Agent' },
+  });
+  expect(register.status()).toBe(201);
+  const { client_id } = await register.json() as { client_id: string };
+  const started = await page.request.post(`${base}/oauth/device_authorization`, { data: { client_id } });
+  expect(started.status()).toBe(200);
+  const { device_code, user_code } = await started.json() as { device_code: string; user_code: string };
+
+  await page.goto(`${base}/connect?device=1`);
+  await expect(page.locator('#device-entry')).toBeVisible();
+  await page.locator('#device-code').fill(user_code);
+  await page.locator('#device-continue').click();
+
+  await expect(page.locator('#consent')).toBeVisible();
+  await expect(page.locator('#local-warning')).toBeVisible();
+  await expect(page.locator('#local-warning')).toContainText(user_code);
+  await expect(page.locator('body')).toContainText('Connect KROK to Hermes Agent');
+
+  await signIn(page);
+  await page.getByRole('button', { name: 'Allow access' }).click();
+  await expect(page.locator('#status')).toContainText('Authorized. Return to Hermes Agent');
+  await expect(page.locator('#consent')).toBeHidden();
+
+  const token = await page.request.post(`${base}/token`, {
+    form: { grant_type: DEVICE_GRANT_TYPE, client_id, device_code },
+  });
+  expect(token.status()).toBe(200);
+  const tokens = await token.json() as { access_token: string; refresh_token: string };
+  expect(tokens.access_token).toBeTruthy();
+  expect(tokens.refresh_token).toBeTruthy();
+});
+
 

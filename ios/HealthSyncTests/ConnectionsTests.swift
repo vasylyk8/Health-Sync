@@ -66,6 +66,10 @@ final class ConnectionsTests: XCTestCase {
         XCTAssertTrue(AIProvider.known.map(\.id).contains("manus"))
         XCTAssertFalse(AIProvider.all.map(\.id).contains("notion"))
         XCTAssertTrue(AIProvider.known.map(\.id).contains("notion"))
+        for id in ["codex", "claudecode", "cursor", "geminicli", "openclaw", "hermes", "devagent"] {
+            XCTAssertFalse(AIProvider.all.map(\.id).contains(id), "\(id) stays off Home")
+            XCTAssertTrue(AIProvider.known.map(\.id).contains(id), "\(id) is known in Connections")
+        }
         for p in AIProvider.all {
             guard case .logo(let asset) = p.tile else { return XCTFail("\(p.id) has no logo tile") }
             XCTAssertNotNil(UIImage(named: asset), asset)

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Response } from 'express';
-import { KrokOAuth, DEFAULT_SCOPES, pkceChallenge, callbackProvider } from '../../src/auth/oauth.js';
+import { KrokOAuth, DEFAULT_SCOPES, pkceChallenge, callbackProvider, deviceProvider, DEVICE_GRANT_TYPE, DEV_AGENT_PROVIDERS } from '../../src/auth/oauth.js';
 import { MemoryOAuthStore } from '../helpers/oauth.js';
 import type { OAuthClientInformationFull } from '@modelcontextprotocol/sdk/shared/auth.js';
 import { generateToken, hashToken } from '../../src/auth/tokens.js';
@@ -150,7 +150,9 @@ describe('KROK OAuth identity and credential lifecycle', () => {
     for (const uri of ['https://evil.test/callback', 'javascript:alert(1)', 'https://claude.ai.evil.test/api/mcp/auth_callback', 'https://claude.ai/api/mcp/auth_callback#evil']) {
       await expect(oauth.clientsStore.registerClient({ redirect_uris: [uri], token_endpoint_auth_method: 'none' })).rejects.toThrow();
     }
-    expect(callbackProvider('http://127.0.0.1:4321/callback', 'Claude Code')).toBe('claude');
+    expect(callbackProvider('http://127.0.0.1:4321/callback', 'Claude Code')).toBe('claudecode');
+    expect(callbackProvider('http://127.0.0.1:4321/callback', 'Claude Desktop')).toBe('claude');
+    expect(callbackProvider('http://127.0.0.1:4321/callback', 'ChatGPT')).toBe('chatgpt');
     await expect(oauth.clientsStore.registerClient({ redirect_uris: [callback], token_endpoint_auth_method: 'client_secret_post' })).rejects.toThrow(/public PKCE/);
     await expect(begin(['admin'])).rejects.toThrow(/Unknown/);
   });
@@ -444,6 +446,7 @@ describe('Grok OAuth', () => {
     expect(callbackProvider(grokSlashCallback)).toBe('grok');
     expect(callbackProvider(grokNoSlashCallback)).toBe('grok');
     expect(callbackProvider(grokBotCallback)).toBe('grok');
+    expect(callbackProvider('https://www.cursor.com/agents/mcp/oauth/callback')).toBe('cursor');
     for (const bad of [
       'cursor://bot/mcp/oauth/callback',
       'http://grok.com/connectors-oauth-exchange-code/',
@@ -452,7 +455,6 @@ describe('Grok OAuth', () => {
       'https://grok.com/other/callback',
       'https://grok.com.evil.test/connectors-oauth-exchange-code/',
       'https://cursor.com/bot/mcp/oauth/callback',
-      'https://www.cursor.com/agents/mcp/oauth/callback',
     ]) {
       expect(() => callbackProvider(bad)).toThrow();
     }
@@ -666,6 +668,154 @@ describe('Notion Custom Agents OAuth', () => {
     const tester = await store.get<Record<string, unknown>>('users/notion-tester');
     await store.set('users/notion-tester', { ...tester, oauthEpochs: { ...((tester?.oauthEpochs as Record<string, number> | undefined) ?? {}), notion: 1 } });
     await expect(provider.verifyAccessToken(tokens.access_token)).rejects.toThrow();
+  });
+});
+
+describe('Developer agents and RFC 8628 device flow', () => {
+  it('routes named loopback agents, Cursor Cloud Agents, and rejects traversal/encoding/mixed/cursor:// callbacks', () => {
+    expect(callbackProvider('http://127.0.0.1:8080/callback', 'Codex')).toBe('codex');
+    expect(callbackProvider('http://127.0.0.1:8080/callback/server-seg_1', 'Codex CLI')).toBe('codex');
+    expect(callbackProvider('http://localhost:8787/callback', 'Claude Code')).toBe('claudecode');
+    expect(callbackProvider('http://localhost:8787/callback', 'Cursor')).toBe('cursor');
+    expect(callbackProvider('https://www.cursor.com/agents/mcp/oauth/callback', 'Cursor')).toBe('cursor');
+    expect(callbackProvider('http://[::1]:7777/oauth/callback', 'Gemini CLI')).toBe('geminicli');
+    expect(callbackProvider('http://127.0.0.1:9000/oauth/mcp/callback', 'OpenClaw Gateway')).toBe('openclaw');
+    expect(callbackProvider('http://127.0.0.1:8765/callback', 'Hermes Agent (manual OAuth)')).toBe('hermes');
+    expect(callbackProvider('http://localhost:3333/auth/callback', 'My Custom Local CLI')).toBe('devagent');
+    expect(callbackProvider('http://127.0.0.1:4321/callback', 'Claude')).toBe('claude');
+    expect(callbackProvider('http://localhost:4321/callback', 'ChatGPT Desktop')).toBe('chatgpt');
+
+    expect(deviceProvider('Claude')).toBe('devagent');
+    expect(deviceProvider('ChatGPT')).toBe('devagent');
+    expect(deviceProvider('OpenClaw')).toBe('openclaw');
+    expect(deviceProvider('Hermes Agent')).toBe('hermes');
+
+    for (const bad of [
+      'cursor://anysphere.cursor-mcp/oauth/callback',
+      'http://localhost:8080/callback/%2e%2e/callback/x',
+      'http://localhost:8080/callback/foo/../bar',
+      'http://127.0.0.1:8080/callback\\evil',
+      'http://127.0.0.1:8080/callback?',
+      'http://127.0.0.1:8080/callback#frag',
+      'http://user@127.0.0.1:8080/callback',
+      'http://127.0.0.1:8080/callback//x',
+      'https://cursor.com/agents/mcp/oauth/callback',
+    ]) {
+      expect(() => callbackProvider(bad, 'Codex')).toThrow();
+    }
+  });
+
+  it('enforces client_name sanitization, Cursor Cloud confidential vs loopback rules, and gates dev agents behind flag', async () => {
+    const store = new MemoryOAuthStore();
+    let now = 1_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now, (p, id) => !DEV_AGENT_PROVIDERS.has(p) || id === 'dev-tester');
+    const seed = { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} };
+    await store.set('users/ordinary', seed);
+    await store.set('users/dev-tester', seed);
+
+    for (const badName of ['bad\u0007name', 'spoof\u202ename', 'line\nbreak']) {
+      await expect(provider.clientsStore.registerClient!({
+        redirect_uris: [], grant_types: [DEVICE_GRANT_TYPE, 'refresh_token'], token_endpoint_auth_method: 'none', client_name: badName,
+      } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>)).rejects.toThrow(/Invalid characters/);
+    }
+
+    await expect(provider.clientsStore.registerClient!({
+      redirect_uris: ['https://www.cursor.com/agents/mcp/oauth/callback', 'http://localhost:8787/callback'],
+      token_endpoint_auth_method: 'none', client_name: 'Cursor',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>)).rejects.toThrow(/mix http and https/);
+
+    await expect(provider.clientsStore.registerClient!({
+      redirect_uris: ['https://www.cursor.com/agents/mcp/oauth/callback'],
+      grant_types: ['authorization_code', DEVICE_GRANT_TYPE],
+      token_endpoint_auth_method: 'none', client_name: 'Cursor',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>)).rejects.toThrow(/public native developer/);
+
+    const cursorConf = await provider.clientsStore.registerClient!({
+      redirect_uris: ['https://www.cursor.com/agents/mcp/oauth/callback'],
+      token_endpoint_auth_method: 'client_secret_basic', client_name: 'Cursor',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(cursorConf.client_secret).toBeTruthy();
+    expect(cursorConf.grant_types).toEqual(['authorization_code', 'refresh_token']);
+
+    const codexLoop = await provider.clientsStore.registerClient!({
+      redirect_uris: ['http://127.0.0.1:41234/callback/abc-1'],
+      grant_types: ['authorization_code', 'refresh_token', DEVICE_GRANT_TYPE],
+      token_endpoint_auth_method: 'none', client_name: 'Codex',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(codexLoop.grant_types).toContain(DEVICE_GRANT_TYPE);
+
+    let csrf = '', reqId = '';
+    await provider.authorize(
+      codexLoop,
+      { state: 's1', scopes: [...DEFAULT_SCOPES], codeChallenge: pkceChallenge(generateToken()), redirectUri: 'http://127.0.0.1:41234/callback/abc-1' },
+      { cookie: (_k: string, v: string) => { csrf = v; }, redirect: (_s: number, u: string) => { reqId = new URL(u).searchParams.get('request')!; } } as unknown as Response,
+    );
+    expect((await provider.describeRequest(reqId, csrf)).isLocalClient).toBe(true);
+    await expect(provider.finishConsent(reqId, csrf, 'ordinary', true)).rejects.toThrow(/limited to test accounts/);
+    const okRedirect = await provider.finishConsent(reqId, csrf, 'dev-tester', true);
+    expect(new URL(okRedirect).searchParams.get('code')).toBeTruthy();
+    now += 1000;
+  });
+
+  it('completes full RFC 8628 device flow, persists slow_down, tombstones deny, and supports rotation & revocation', async () => {
+    const store = new MemoryOAuthStore();
+    let now = 10_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now, (p, id) => !DEV_AGENT_PROVIDERS.has(p) || id === 'dev-tester');
+    const seed = { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} };
+    await store.set('users/ordinary', seed);
+    await store.set('users/dev-tester', seed);
+
+    const devClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [], grant_types: [DEVICE_GRANT_TYPE, 'refresh_token'], token_endpoint_auth_method: 'none', client_name: 'Hermes Agent',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(devClient.redirect_uris).toEqual([]);
+    expect(devClient.response_types).toEqual([]);
+
+    const started = await provider.startDeviceAuthorization(devClient.client_id);
+    expect(started.user_code).toMatch(/^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/);
+
+    // First poll returns authorization_pending; immediate second poll triggers persistent slow_down.
+    const poll1 = await provider.exchangeDeviceCode(devClient.client_id, started.device_code);
+    expect(poll1).toMatchObject({ kind: 'error', error: 'authorization_pending' });
+    now += 1000;
+    const poll2 = await provider.exchangeDeviceCode(devClient.client_id, started.device_code);
+    expect(poll2).toMatchObject({ kind: 'error', error: 'slow_down' });
+    now += 6_000; // Bumped interval is now 10_000ms, so +6_000 still hits slow_down.
+    const poll3 = await provider.exchangeDeviceCode(devClient.client_id, started.device_code);
+    expect(poll3).toMatchObject({ kind: 'error', error: 'slow_down' });
+
+    const desc1 = await provider.describeDeviceRequest(started.user_code);
+    expect(desc1.info).toMatchObject({ clientName: 'Hermes Agent', provider: 'hermes', isLocalClient: true, isDeviceFlow: true });
+    const descReload = await provider.describeDeviceRequest(started.user_code, desc1.csrf);
+    expect(descReload.csrf).toBe(desc1.csrf);
+
+    await expect(provider.finishDeviceConsent(started.user_code, 'wrong', 'dev-tester', true)).rejects.toThrow();
+    await expect(provider.finishDeviceConsent(started.user_code, desc1.csrf, 'ordinary', true)).rejects.toThrow(/limited to test accounts/);
+
+    expect(await provider.finishDeviceConsent(started.user_code, desc1.csrf, 'dev-tester', true)).toEqual({ approved: true });
+    await expect(provider.describeDeviceRequest(started.user_code)).rejects.toThrow(/invalid or expired/);
+
+    now += 20_000;
+    const tokensRes = await provider.exchangeDeviceCode(devClient.client_id, started.device_code);
+    expect(tokensRes.kind).toBe('tokens');
+    if (tokensRes.kind !== 'tokens') return;
+    expect((await provider.verifyAccessToken(tokensRes.tokens.access_token)).extra?.provider).toBe('hermes');
+
+    // Replay returns invalid_grant; refresh works without explicit resource; disconnect revokes immediately.
+    const replay = await provider.exchangeDeviceCode(devClient.client_id, started.device_code);
+    expect(replay).toMatchObject({ kind: 'error', error: 'invalid_grant' });
+    const refreshed = await provider.exchangeRefreshToken(devClient, tokensRes.tokens.refresh_token!);
+    expect((await provider.verifyAccessToken(refreshed.access_token)).extra?.provider).toBe('hermes');
+
+    const deniedStart = await provider.startDeviceAuthorization(devClient.client_id);
+    const deniedDesc = await provider.describeDeviceRequest(deniedStart.user_code);
+    expect(await provider.finishDeviceConsent(deniedStart.user_code, deniedDesc.csrf, undefined, false)).toEqual({ approved: false });
+    await expect(provider.describeDeviceRequest(deniedStart.user_code)).rejects.toThrow(/invalid or expired/);
+    expect(await provider.exchangeDeviceCode(devClient.client_id, deniedStart.device_code)).toMatchObject({ kind: 'error', error: 'access_denied' });
+
+    const expStart = await provider.startDeviceAuthorization(devClient.client_id);
+    now += 700_000;
+    expect(await provider.exchangeDeviceCode(devClient.client_id, expStart.device_code)).toMatchObject({ kind: 'error', error: 'expired_token' });
   });
 });
 

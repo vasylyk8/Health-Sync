@@ -798,4 +798,23 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-notion-connected")
         app.terminate()
     }
+
+    /// Developer agents appear in Connections only when connected, keeping unconnected agents hidden and Home unchanged.
+    func testDeveloperAgentsConnected() {
+        let app = launch(["-connections", "-codexSetUp", "-cursorSetUp"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let codexRow = app.buttons["connection.codex"]
+        XCTAssertTrue(codexRow.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["connection.cursor"].exists)
+        XCTAssertFalse(app.buttons["connection.hermes"].exists, "Unconnected developer agents stay hidden until connected")
+        sleep(1)
+        shot("review-devagents-connections")
+        codexRow.tap()
+        XCTAssertTrue(app.buttons["disconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-devagents-connected")
+        app.terminate()
+    }
 }

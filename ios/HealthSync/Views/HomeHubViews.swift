@@ -199,7 +199,7 @@ struct AskHero: View {
 
     /// The order approved on the canvas ("Home C"): Claude, ChatGPT, Gemini.
     private var linkOrder: [AIProvider] {
-        let order = ["claude", "chatgpt", "gemini", "antigravity", "muse", "perplexity", "grok", "manus", "notion"]
+        let order = ["claude", "chatgpt", "gemini", "antigravity", "muse", "perplexity", "grok", "manus", "notion", "codex", "claudecode", "cursor", "geminicli", "openclaw", "hermes", "devagent"]
         return assistants.sorted { (order.firstIndex(of: $0.id) ?? 99) < (order.firstIndex(of: $1.id) ?? 99) }
     }
 
