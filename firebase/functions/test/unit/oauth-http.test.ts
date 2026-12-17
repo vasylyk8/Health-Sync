@@ -521,4 +521,41 @@ describe('Public OAuth HTTP boundary', () => {
     expect(wrongSecret.status).toBe(401);
     expect((await wrongSecret.json() as { error: string }).error).toBe('invalid_client');
   });
+
+  it('allows public and confidential PKCE with optional resource for Manus callback', async () => {
+    const callback = 'https://manus.im/api/webhook/mcp/callback';
+    const pub = await post('/register', { redirect_uris: [callback], client_name: 'Manus', token_endpoint_auth_method: 'none' });
+    expect(pub.status).toBe(201);
+    const { client_id: pubId } = await pub.json() as { client_id: string };
+    const verifier = generateToken();
+    const okParams = new URLSearchParams({
+      response_type: 'code',
+      client_id: pubId,
+      redirect_uri: callback,
+      code_challenge: pkceChallenge(verifier),
+      code_challenge_method: 'S256',
+      state: 'manus-http',
+    });
+    const wrong = await fetch(`${base}/authorize?${okParams}&resource=${encodeURIComponent('https://evil.example/mcp')}`, { redirect: 'manual' });
+    expect(new URL(wrong.headers.get('location')!).searchParams.get('error')).toBe('invalid_request');
+    const started = await fetch(`${base}/authorize?${okParams}`, { redirect: 'manual' });
+    expect(started.status).toBe(302);
+
+    const conf = await post('/register', { redirect_uris: [callback], client_name: 'Manus' });
+    expect(conf.status).toBe(201);
+    const confClient = await conf.json() as { client_id: string; client_secret: string; token_endpoint_auth_method: string };
+    expect(confClient.token_endpoint_auth_method).toBe('client_secret_basic');
+    expect(confClient.client_secret).toBeTruthy();
+
+    const wrongSecret = await fetch(`${base}/token`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        authorization: `Basic ${Buffer.from(`${confClient.client_id}:wrong-secret`).toString('base64')}`,
+      },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code: 'bad', redirect_uri: callback, code_verifier: generateToken() }),
+    });
+    expect(wrongSecret.status).toBe(401);
+    expect((await wrongSecret.json() as { error: string }).error).toBe('invalid_client');
+  });
 });

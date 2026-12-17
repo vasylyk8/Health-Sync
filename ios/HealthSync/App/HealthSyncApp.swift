@@ -134,6 +134,7 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-museSetUp") { fake.presetSetUp("muse") }
             if uiTesting && args.contains("-perplexitySetUp") { fake.presetSetUp("perplexity") }
             if uiTesting && args.contains("-grokSetUp") { fake.presetSetUp("grok") }
+            if uiTesting && args.contains("-manusSetUp") { fake.presetSetUp("manus") }
             if uiTesting && args.contains("-stravaFull") { fake.strava = .notConnected; fake.stravaFull = true }
             backend = fake
             source = FakeHealthSource()

@@ -517,3 +517,79 @@ describe('Grok OAuth', () => {
   });
 });
 
+describe('Manus OAuth', () => {
+  const manusCallback = 'https://manus.im/api/webhook/mcp/callback';
+
+  it('accepts only verified Manus HTTPS callback and rejects spoofs', () => {
+    expect(callbackProvider(manusCallback)).toBe('manus');
+    for (const bad of [
+      'http://manus.im/api/webhook/mcp/callback',
+      'https://www.manus.im/api/webhook/mcp/callback',
+      'https://manus.im/api/webhook/mcp/callback?next=https://evil.test',
+      'https://manus.im/api/webhook/mcp/callback#frag',
+      'https://manus.im/api/webhook/other',
+      'https://manus.im.evil.test/api/webhook/mcp/callback',
+    ]) {
+      expect(() => callbackProvider(bad)).toThrow();
+    }
+  });
+
+  it('rejects mixed callbacks, gates consent, supports public and confidential PKCE, and revokes via oauthEpochs', async () => {
+    const store = new MemoryOAuthStore();
+    const now = 1_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now, (p, id) => p !== 'manus' || id === 'manus-tester');
+    const userSeed = { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} };
+    await store.set('users/ordinary-user', userSeed);
+    await store.set('users/manus-tester', userSeed);
+
+    await expect(provider.clientsStore.registerClient!({
+      redirect_uris: [manusCallback, 'https://claude.ai/api/mcp/auth_callback'],
+      client_name: 'Mixed',
+      token_endpoint_auth_method: 'none',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>)).rejects.toThrow(/Do not mix/);
+
+    const pubClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [manusCallback],
+      client_name: 'Manus',
+      token_endpoint_auth_method: 'none',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(pubClient.client_secret).toBeUndefined();
+
+    const confClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [manusCallback],
+      client_name: 'Manus',
+      token_endpoint_auth_method: 'client_secret_basic',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(confClient.client_secret).toBeTruthy();
+
+    const startAuth = async (client: OAuthClientInformationFull, redirectUri: string) => {
+      const verifier = generateToken();
+      let csrf = '';
+      let location = '';
+      await provider.authorize(
+        client,
+        { state: 'manus-st', scopes: [...DEFAULT_SCOPES], codeChallenge: pkceChallenge(verifier), redirectUri },
+        {
+          cookie(_key: string, value: string) { csrf = value; },
+          redirect(_status: number, url: string) { location = url; },
+        } as unknown as Response,
+      );
+      return { requestId: new URL(location).searchParams.get('request')!, csrf, verifier };
+    };
+
+    const blocked = await startAuth(pubClient, manusCallback);
+    await expect(provider.finishConsent(blocked.requestId, blocked.csrf, 'ordinary-user', true)).rejects.toThrow(/Manus access is currently limited to test accounts/);
+    expect((await store.get<{ used?: boolean }>(`oauthRequests/${hashToken(blocked.requestId)}`))?.used).toBeFalsy();
+
+    const req = await startAuth(confClient, manusCallback);
+    const approved = await provider.finishConsent(req.requestId, req.csrf, 'manus-tester', true);
+    const tokens = await provider.exchangeAuthorizationCode(confClient, new URL(approved).searchParams.get('code')!, undefined, manusCallback);
+    expect((await provider.verifyAccessToken(tokens.access_token)).extra?.provider).toBe('manus');
+    expect((await store.get<{ connections?: Record<string, unknown> }>('users/manus-tester'))?.connections?.manus).toBeDefined();
+
+    const tester = await store.get<Record<string, unknown>>('users/manus-tester');
+    await store.set('users/manus-tester', { ...tester, oauthEpochs: { ...((tester?.oauthEpochs as Record<string, number> | undefined) ?? {}), manus: 1 } });
+    await expect(provider.verifyAccessToken(tokens.access_token)).rejects.toThrow();
+  });
+});
+
