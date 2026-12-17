@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "health": {
+      "url": "https://krok-1d60a.firebaseapp.com/mcp"
+    }
+  }
+}
