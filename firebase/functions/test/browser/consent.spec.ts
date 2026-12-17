@@ -478,3 +478,39 @@ test('Manus shows Manus branding on consent and redirects with code and state', 
   expect(returned.get('state')).toBe('manus-browser-state');
 });
 
+test('Notion shows Notion branding on consent and redirects with code and state', async ({ page }) => {
+  const notionUri = 'https://app.notion.com/workflows/mcp/oauth/callback';
+  const register = await page.request.post(`${base}/register`, {
+    data: { redirect_uris: [notionUri], token_endpoint_auth_method: 'none', client_name: 'Notion' },
+  });
+  expect(register.status()).toBe(201);
+  const { client_id } = await register.json() as { client_id: string };
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id,
+    redirect_uri: notionUri,
+    code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+    code_challenge_method: 'S256',
+    scope: DEFAULT_SCOPES.join(' '),
+    state: 'notion-browser-state',
+    nonce: 'n-browser',
+    prompt: 'consent',
+    notion_user_id: 'nu-1',
+  });
+  let redirectedUrl = '';
+  await page.route('https://app.notion.com/**', async (route) => {
+    redirectedUrl = route.request().url();
+    await route.fulfill({ status: 200, contentType: 'text/plain', body: 'ok' });
+  });
+  await page.goto(`${base}/authorize?${params}`);
+  await expect(page.locator('#consent')).toBeVisible();
+  await expect(page.locator('body')).toContainText('Connect KROK to Notion');
+  await expect(page.locator('body')).toContainText('Allow Notion to read your data?');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Allow access' }).click();
+  await expect.poll(() => redirectedUrl).toContain(`${notionUri}?`);
+  const returned = new URL(redirectedUrl).searchParams;
+  expect(returned.get('code')).toBeTruthy();
+  expect(returned.get('state')).toBe('notion-browser-state');
+});
+

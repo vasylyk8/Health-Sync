@@ -55,7 +55,10 @@ const GROK_CALLBACKS = new Set([
 const MANUS_CALLBACKS = new Set([
   'https://manus.im/api/webhook/mcp/callback',
 ]);
-const OPTIONAL_RESOURCE_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'antigravity', 'muse', 'perplexity', 'grok', 'manus']);
+const NOTION_CALLBACKS = new Set([
+  'https://app.notion.com/workflows/mcp/oauth/callback',
+]);
+const OPTIONAL_RESOURCE_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'antigravity', 'muse', 'perplexity', 'grok', 'manus', 'notion']);
 const CONFIDENTIAL_ALLOWING_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'perplexity', 'grok', 'manus']);
 const PROVIDER_DISPLAY_NAME: Record<Provider, string> = {
   claude: 'Claude',
@@ -66,6 +69,7 @@ const PROVIDER_DISPLAY_NAME: Record<Provider, string> = {
   perplexity: 'Perplexity',
   grok: 'Grok',
   manus: 'Manus',
+  notion: 'Notion',
 };
 
 /** Only supported host callbacks and native loopback clients can register.
@@ -85,10 +89,11 @@ export function callbackProvider(uri: string, name = ''): Provider {
   if (!u.search && PERPLEXITY_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'perplexity';
   if (!u.search && GROK_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'grok';
   if (!u.search && MANUS_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'manus';
+  if (!u.search && NOTION_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'notion';
   if (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && !u.search && ['/callback', '/auth/callback'].includes(u.pathname)) {
     return /claude/i.test(name) ? 'claude' : 'chatgpt';
   }
-  throw new InvalidClientMetadataError('Use a supported ChatGPT, Claude, Gemini, Antigravity, Muse, Perplexity, Grok, Manus, or native loopback callback.');
+  throw new InvalidClientMetadataError('Use a supported ChatGPT, Claude, Gemini, Antigravity, Muse, Perplexity, Grok, Manus, Notion, or native loopback callback.');
 }
 
 export class KrokOAuth implements OAuthServerProvider {
@@ -125,7 +130,7 @@ export class KrokOAuth implements OAuthServerProvider {
     },
   };
   /** Gemini, Perplexity, Grok, Manus and Antigravity Remote Agents may register confidential clients; Claude, ChatGPT, Muse,
-   * Antigravity local surfaces and loopback clients stay public PKCE clients. PKCE is required for every client.
+   * Notion, Antigravity local surfaces and loopback clients stay public PKCE clients. PKCE is required for every client.
    * Only a hash of a client secret is stored; the secret is returned once. */
   private async register(client: Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>): Promise<OAuthClientInformationFull> {
       // Gemini registers six callbacks (3 hosts x /r and /a); each must still pass the allowlist.

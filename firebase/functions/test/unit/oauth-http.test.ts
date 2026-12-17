@@ -558,4 +558,57 @@ describe('Public OAuth HTTP boundary', () => {
     expect(wrongSecret.status).toBe(401);
     expect((await wrongSecret.json() as { error: string }).error).toBe('invalid_client');
   });
+
+  it('requires public PKCE for Notion Custom Agents and accepts extra /authorize query params', async () => {
+    const callback = 'https://app.notion.com/workflows/mcp/oauth/callback';
+    const conf = await post('/register', { redirect_uris: [callback], client_name: 'Notion' });
+    expect(conf.status).toBe(400);
+
+    const pub = await post('/register', { redirect_uris: [callback], client_name: 'Notion', token_endpoint_auth_method: 'none' });
+    expect(pub.status).toBe(201);
+    const { client_id } = await pub.json() as { client_id: string };
+
+    const verifier = generateToken();
+    const okParams = new URLSearchParams({
+      response_type: 'code',
+      client_id,
+      redirect_uri: callback,
+      code_challenge: pkceChallenge(verifier),
+      code_challenge_method: 'S256',
+      state: 'notion-http',
+      nonce: 'notion-nonce-1',
+      prompt: 'consent',
+      notion_user_id: 'notion-user-123',
+    });
+
+    const wrong = await fetch(`${base}/authorize?${okParams}&resource=${encodeURIComponent('https://evil.example/mcp')}`, { redirect: 'manual' });
+    expect(new URL(wrong.headers.get('location')!).searchParams.get('error')).toBe('invalid_request');
+
+    const started = await fetch(`${base}/authorize?${okParams}`, { redirect: 'manual' });
+    expect(started.status).toBe(302);
+    const cookie = started.headers.get('set-cookie')!.split(';')[0]!;
+    const requestId = new URL(started.headers.get('location')!).searchParams.get('request')!;
+
+    const consent = await post('/oauth/consent', { request: requestId, approve: true, fullRoutes: false },
+      { origin: 'https://krok.test', cookie, authorization: 'Bearer apple' });
+    expect(consent.status).toBe(200);
+    const { redirect } = await consent.json() as { redirect: string };
+    const code = new URL(redirect).searchParams.get('code')!;
+    expect(new URL(redirect).searchParams.get('state')).toBe('notion-http');
+
+    const exchanged = await post('/token', {
+      grant_type: 'authorization_code',
+      client_id,
+      code,
+      redirect_uri: callback,
+      code_verifier: verifier,
+    });
+    expect(exchanged.status).toBe(200);
+    const { access_token, refresh_token } = await exchanged.json() as { access_token: string; refresh_token: string };
+    expect(access_token).toBeTruthy();
+    expect(refresh_token).toBeTruthy();
+
+    const refreshed = await post('/token', { grant_type: 'refresh_token', client_id, refresh_token });
+    expect(refreshed.status).toBe(200);
+  });
 });

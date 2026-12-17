@@ -363,6 +363,11 @@ const MANUS_ENABLED = defineBoolean('MANUS_ENABLED', { default: false });
 const MANUS_TESTERS = defineString('MANUS_TESTERS', { default: '' });
 const manusAllowed = (uid: string) =>
   isReviewerUid(uid) || account.featureOfferedTo(uid, MANUS_ENABLED.value(), MANUS_TESTERS.value());
+/** Notion Custom Agents OAuth sign-in (docs/integrations/plans/ai-notion-agents.md). Off until legal text is approved and owner enables it; testers and reviewer accounts can test before. */
+const NOTION_ENABLED = defineBoolean('NOTION_ENABLED', { default: false });
+const NOTION_TESTERS = defineString('NOTION_TESTERS', { default: '' });
+const notionAllowed = (uid: string) =>
+  isReviewerUid(uid) || account.featureOfferedTo(uid, NOTION_ENABLED.value(), NOTION_TESTERS.value());
 const isProviderAllowed = (provider: Provider, uid: string): boolean => {
   switch (provider) {
     case 'antigravity': return antigravityAllowed(uid);
@@ -370,6 +375,7 @@ const isProviderAllowed = (provider: Provider, uid: string): boolean => {
     case 'perplexity': return perplexityAllowed(uid);
     case 'grok': return grokAllowed(uid);
     case 'manus': return manusAllowed(uid);
+    case 'notion': return notionAllowed(uid);
     default: return true;
   }
 };
