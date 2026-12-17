@@ -6,7 +6,7 @@ import Foundation
 struct Service: Identifiable, Equatable, Sendable {
     enum Section: Equatable, Sendable { case dataIn, dataOut }
     /// The sheet a built service opens. nil: not in KROK yet (the row offers "Request").
-    enum Sheet: Equatable, Sendable { case strava, garmin, finalSurge, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rideWithGPS, nolio, trainXhale, mapMyTracks }
+    enum Sheet: Equatable, Sendable { case strava, garmin, finalSurge, intervals, polar, suunto, concept2, lyfta, withings, googleHealth, airthings, wahoo, xert, rideWithGPS, nolio, trainXhale, mapMyTracks }
 
     let id: String
     let name: String
@@ -66,7 +66,7 @@ enum ServiceCatalog {
         Service(id: "oura", name: "Oura", section: .dataIn),
         Service(id: "whoop", name: "WHOOP", section: .dataIn),
         Service(id: "polar", name: "Polar", section: .dataIn, sheet: .polar, role: Copy.Connections.bringsPolar, limitation: Copy.Connections.polarLimitation),
-        Service(id: "suunto", name: "Suunto", section: .dataIn),
+        Service(id: "suunto", name: "Suunto", section: .dataIn, sheet: .suunto, role: Copy.Connections.bringsSuunto, limitation: Copy.Connections.suuntoLimit),
         Service(id: "hevy", name: "Hevy", section: .dataIn),
         Service(id: "ultrahuman", name: "Ultrahuman", section: .dataIn),
         Service(id: "concept2", name: "Concept2", section: .dataIn, sheet: .concept2, role: Copy.Connections.bringsErgs, limitation: Copy.Connections.concept2Limit),

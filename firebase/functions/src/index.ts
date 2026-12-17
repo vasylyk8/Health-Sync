@@ -79,6 +79,10 @@ import { WahooClient } from './wahoo/client.js';
 import { FirestoreWahooStore } from './wahoo/store.js';
 import { disconnectWahoo as disconnectWH, startWahooConnect as startWH, wahooBeforeDelete, wahooCallback as handleWahooCallback, wahooConnectResult as whConnectResult, wahooOfferedTo, wahooStatus } from './wahoo/connect.js';
 import { handleWahooWebhook, revokeWahooToken, revokeWahooUser, syncWahooUser } from './wahoo/sync.js';
+import { SuuntoClient } from './suunto/client.js';
+import { FirestoreSuuntoStore } from './suunto/store.js';
+import { disconnectSuunto as disconnectSU, handleSuuntoWebhook, startSuuntoConnect as startSU, suuntoBeforeDelete, suuntoCallback as handleSuuntoCallback, suuntoConnectResult as suConnectResult, suuntoOfferedTo, suuntoStatus } from './suunto/connect.js';
+import { revokeSuuntoToken, revokeSuuntoUser, syncSuuntoUser } from './suunto/sync.js';
 import { FirestoreGarminStore } from './garmin/store.js';
 import { disconnectGarmin as disconnectGMN, finishGarminImport as finishGMN, garminBeforeDelete, garminExportOfferedTo, garminStatus, startGarminImport as startGMN, uploadGarminExportBatch as uploadGMN } from './garmin/connect.js';
 import { createXertClient } from './xert/client.js';
@@ -252,6 +256,17 @@ const WAHOO_SA = defineString('WAHOO_SA');
 const WAHOO_CLIENT_ID = defineString('WAHOO_CLIENT_ID', { default: '' });
 const WAHOO_REDIRECT_URI = defineString('WAHOO_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/wahoo/callback' });
 const wahooOffered = (uid: string) => wahooOfferedTo(uid, WAHOO_ENABLED.value(), WAHOO_TESTERS.value());
+/**
+ * Suunto Cloud API workouts, FIT laps, sleep, recovery and daily steps/energy (docs/integrations/plans/suunto.md).
+ * Off for everyone until SUUNTO_ENABLED (waits on 2ndOp Inc partner approval); listed test accounts see it before.
+ */
+const SUUNTO_ENABLED = defineBoolean('SUUNTO_ENABLED', { default: false });
+const SUUNTO_TESTERS = defineString('SUUNTO_TESTERS', { default: '' });
+const SUUNTO_KMS_KEY = defineString('SUUNTO_KMS_KEY', { default: '' });
+const SUUNTO_SA = defineString('SUUNTO_SA');
+const SUUNTO_CLIENT_ID = defineString('SUUNTO_CLIENT_ID', { default: '' });
+const SUUNTO_REDIRECT_URI = defineString('SUUNTO_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/suunto/callback' });
+const suuntoOffered = (uid: string) => suuntoOfferedTo(uid, SUUNTO_ENABLED.value(), SUUNTO_TESTERS.value());
 /** Garmin Connect GDPR export-ZIP on-device importer (docs/integrations/plans/garmin-export-zip.md). */
 const GARMIN_EXPORT_ENABLED = defineBoolean('GARMIN_EXPORT_ENABLED', { default: false });
 const GARMIN_EXPORT_TESTERS = defineString('GARMIN_EXPORT_TESTERS', { default: '' });
@@ -562,6 +577,32 @@ async function whWebhookToken(job: string): Promise<string> {
 const WAHOO_QUEUE = `locations/${REGION}/functions/wahooSyncTask`;
 const enqueueWahoo = (data: { uid: string; disconnectVersion?: number; revokeTokens?: string }, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(WAHOO_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
+let cachedSu: FirestoreSuuntoStore | undefined;
+const suStore = () => (cachedSu ??= new FirestoreSuuntoStore(deps().db));
+const suCrypter = () => {
+  try { return new KmsCrypter(SUUNTO_KMS_KEY.value(), kmsToken, fetch, 'krok-suunto'); }
+  catch { throw new AccountError('unavailable', 'Suunto is not available right now.'); }
+};
+async function readSuuntoSecret(secretName: string, check: string, job: string, cache: { value: string; at: number } | undefined, setCache: (v: { value: string; at: number }) => void): Promise<string> {
+  if (cache && Date.now() - cache.at < 600_000) return cache.value;
+  const res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${projectId()}/secrets/${secretName}/versions/latest:access`, {
+    headers: { Authorization: `Bearer ${await kmsToken()}` }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) { log.warn('suunto problem', { job, check, code: String(res.status) }); return ''; }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  setCache({ value, at: Date.now() });
+  return value;
+}
+let cachedSuSecret: { value: string; at: number } | undefined;
+const suClientSecret = (job: string) => readSuuntoSecret('suunto-client-secret', 'client_secret', job, cachedSuSecret, (v) => { cachedSuSecret = v; });
+let cachedSuSubKey: { value: string; at: number } | undefined;
+const suSubscriptionKey = (job: string) => readSuuntoSecret('suunto-subscription-key', 'subscription_key', job, cachedSuSubKey, (v) => { cachedSuSubKey = v; });
+let cachedSuWebhook: { value: string; at: number } | undefined;
+const suWebhookSecret = (job: string) => readSuuntoSecret('suunto-webhook-secret', 'webhook_secret', job, cachedSuWebhook, (v) => { cachedSuWebhook = v; });
+const SUUNTO_QUEUE = `locations/${REGION}/functions/suuntoSyncTask`;
+const enqueueSuunto = (data: { uid: string; disconnectVersion?: number; revokeTokens?: string }, delaySeconds = 0, id?: string) =>
+  getFunctions().taskQueue(SUUNTO_QUEUE).enqueue(data, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
 let cachedStrava: FirestoreStravaStore | undefined;
 const stravaStore = () => (cachedStrava ??= new FirestoreStravaStore(deps().db));
 const stravaUnavailable = () => new AccountError('unavailable', 'Strava is not available right now.');
@@ -614,6 +655,7 @@ async function beforeDelete(uid: string): Promise<void> {
   await googleHealthBeforeDelete({ store: ghStore(), enqueueRevokeToken: (u, tokens) => enqueueGoogleHealth({ uid: u, revokeTokens: tokens }) }, uid);
   await airthingsBeforeDelete(atStore(), uid);
   await wahooBeforeDelete({ store: whStore(), enqueueRevokeToken: (u, tokens) => enqueueWahoo({ uid: u, revokeTokens: tokens }) }, uid);
+  await suuntoBeforeDelete(suStore(), uid, (u, tokens) => enqueueSuunto({ uid: u, revokeTokens: tokens }));
   await garminBeforeDelete(gmnStore(), uid);
   await disconnectXT({ store: xertStore(), enqueueRevoke: enqueueXertRevoke, now: Date.now }, uid);
   await disconnectRG({ store: rwgpsStore(), enqueueRevoke: enqueueRwgpsRevoke, now: Date.now }, uid);
@@ -929,7 +971,7 @@ export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(w
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, garmin, xert, rwgps, nolio, xhale, mmt, topUser, watch] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, suunto, garmin, xert, rwgps, nolio, xhale, mmt, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -941,6 +983,7 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     googleHealthStatus(ghStore(), uid, googleHealthOffered(uid)),
     airthingsStatus(atStore(), uid, airthingsOffered(uid)),
     wahooStatus(whStore(), uid, wahooOffered(uid)),
+    suuntoStatus(suStore(), uid, suuntoOffered(uid)),
     garminStatus(gmnStore(), uid, garminExportOffered(uid)),
     xertStatus(xertStore(), uid, xertOffered(uid)),
     rwgpsStatus(rwgpsStore(), uid, rwgpsOffered(uid)),
@@ -950,7 +993,7 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, garmin, xert, rwgps, nolio, xhale, mmt, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, suunto, garmin, xert, rwgps, nolio, xhale, mmt, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -1699,6 +1742,143 @@ export const wahooSchedule = scheduled({ schedule: '14 */3 * * *', timeZone: 'UT
     }
   }
   log.info('wahoo schedule', { job: 'wahooSchedule', count: queued });
+});
+
+// ---- Suunto Cloud API data-in (docs/integrations/plans/suunto.md) ------------------------------
+
+export const startSuuntoConnect = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startSU(
+    {
+      store: suStore(),
+      config: { clientId: SUUNTO_CLIENT_ID.value(), clientSecret: '', redirectUri: SUUNTO_REDIRECT_URI.value() },
+      hit: (k, l, w) => deps().tokens.hit(k, l, w),
+    },
+    uid,
+    suuntoOffered(uid),
+  );
+}));
+
+export const suuntoConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return suConnectResult(suStore(), uid, req.data, suuntoOffered(uid));
+}));
+
+export const disconnectSuunto = onCall(callableOpts, wrap((req) => {
+  const d = deps();
+  return disconnectSU({
+    store: suStore(),
+    sources: { meta: d.meta, data: d.data, now: Date.now },
+    enqueueRevoke: (u, disconnectVersion) => enqueueSuunto({ uid: u, disconnectVersion }),
+  }, uidOf(req));
+}));
+
+/** Suunto sends the browser here after approval or denial (hosting: /connect/suunto/callback). */
+export const suuntoCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let status: 'ok' | 'denied' | 'error' = 'error';
+  try {
+    const d = deps();
+    status = await handleSuuntoCallback({
+      store: suStore(),
+      sources: { meta: d.meta, data: d.data, now: Date.now },
+      crypter: suCrypter(),
+      client: new SuuntoClient(),
+      enqueueSync: (u) => enqueueSuunto({ uid: u }),
+      config: {
+        clientId: SUUNTO_CLIENT_ID.value(),
+        clientSecret: await suClientSecret('suuntoCallback'),
+        redirectUri: SUUNTO_REDIRECT_URI.value(),
+      },
+    }, req.query as Record<string, unknown>);
+  } catch (err) {
+    log.warn('suunto problem', { job: 'suuntoCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, `krok-connect://suunto?status=${status}`);
+});
+
+/** Suunto sends signed webhook notifications here (hosting: /connect/suunto/webhook). */
+export const suuntoWebhook = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 15 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.method !== 'POST') { res.status(405).end(); return; }
+  try {
+    const secret = await suWebhookSecret('suuntoWebhook');
+    const rawBody = Buffer.isBuffer(req.rawBody) ? req.rawBody : Buffer.from(typeof req.body === 'string' ? req.body : '', 'utf8');
+    const out = await handleSuuntoWebhook({
+      store: suStore(),
+      secret,
+      enqueueSync: (u) => enqueueSuunto({ uid: u }),
+    }, req.headers, rawBody);
+    res.status(out.status).json(out.status === 200 ? { ok: true } : { error: out.body });
+  } catch (err) {
+    log.warn('suunto problem', { job: 'suuntoWebhook', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+    res.status(500).json({ error: 'internal' });
+  }
+});
+
+/** The only function that can decrypt Suunto tokens (runs as SUUNTO_SA): syncs or revokes one account. */
+export const suuntoSyncTask = onTaskDispatched(
+  {
+    serviceAccount: SUUNTO_SA,
+    retryConfig: { maxAttempts: 5, minBackoffSeconds: 300 },
+    rateLimits: { maxConcurrentDispatches: 4, maxDispatchesPerSecond: 1 },
+    memory: '1GiB',
+    timeoutSeconds: 540,
+  },
+  async (req) => {
+    const data = req.data as { uid?: unknown; disconnectVersion?: unknown; revokeTokens?: unknown };
+    const uid = data.uid;
+    if (typeof uid !== 'string' || !uid) return;
+    const crypter = new KmsCrypter(SUUNTO_KMS_KEY.value(), kmsToken, fetch, 'krok-suunto');
+    const client = new SuuntoClient();
+    const clientId = SUUNTO_CLIENT_ID.value();
+    const clientSecret = await suClientSecret('suuntoSyncTask');
+    if (typeof data.revokeTokens === 'string' && data.revokeTokens) {
+      const outcome = await revokeSuuntoToken({ crypter, client, clientId, clientSecret }, uid, data.revokeTokens);
+      if (outcome === 'retry') throw new Error('suunto revoke retry');
+      return;
+    }
+    const d = deps();
+    const syncDeps = {
+      store: suStore(),
+      sources: { meta: d.meta, data: d.data, now: Date.now },
+      crypter,
+      client,
+      clientId,
+      clientSecret,
+      subscriptionKey: await suSubscriptionKey('suuntoSyncTask'),
+    };
+    if (typeof data.disconnectVersion === 'number' && Number.isInteger(data.disconnectVersion)) {
+      const outcome = await revokeSuuntoUser(syncDeps, uid, data.disconnectVersion);
+      if (outcome === 'retry') throw new Error('suunto revoke retry');
+      return;
+    }
+    await syncSuuntoUser(syncDeps, uid);
+  },
+);
+
+/** Every 3 hours: queues a sync for each Suunto connection that is due. */
+export const suuntoSchedule = scheduled({ schedule: '31 */3 * * *', timeZone: 'UTC', memory: '256MiB', timeoutSeconds: 300 }, async () => {
+  const now = Date.now();
+  let uids: string[];
+  try { uids = await suStore().dueConnections(now, 2000); }
+  catch (err) {
+    if ((err as { code?: number }).code === 9) { log.info('suunto schedule waiting for index', { job: 'suuntoSchedule' }); return; }
+    throw err;
+  }
+  const slot = Math.floor(now / (3 * 3_600_000));
+  let queued = 0;
+  for (const uid of uids) {
+    try { await enqueueSuunto({ uid }, 0, `su-${createHash('sha256').update(uid).digest('hex').slice(0, 24)}-${slot}`); queued++; }
+    catch (err) {
+      if ((err as { code?: string }).code !== 'functions/task-already-exists') {
+        log.warn('suunto problem', { job: 'suuntoSchedule', check: 'enqueue_failed', code: (err as { code?: string }).code ?? 'internal' });
+      }
+    }
+  }
+  log.info('suunto schedule', { job: 'suuntoSchedule', count: queued });
 });
 
 // ---- Garmin Connect export-ZIP on-device importer (docs/integrations/plans/garmin-export-zip.md) ----

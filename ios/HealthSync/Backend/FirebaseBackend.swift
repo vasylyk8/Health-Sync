@@ -326,6 +326,28 @@ final class FirebaseBackend: Backend, @unchecked Sendable {
         _ = try await call("disconnectWahoo", [:])
     }
 
+    func startSuuntoConnect() async throws -> SuuntoConnectStart {
+        let d = try await call("startSuuntoConnect", [:]) as? [String: Any]
+        guard let text = (d?["url"] as? String) ?? (d?["authorizeUrl"] as? String),
+              let url = URL(string: text), url.scheme == "https",
+              let attempt = d?["attempt"] as? String else { throw BackendError.badResponse }
+        return SuuntoConnectStart(url: url, attempt: attempt)
+    }
+
+    func suuntoConnectResult(attempt: String) async throws -> SuuntoConnectResult {
+        let d = try await call("suuntoConnectResult", ["attempt": attempt]) as? [String: Any]
+        guard let status = d?["status"] as? String else { throw BackendError.badResponse }
+        var suunto: SuuntoStatus?
+        if let view = d?["suunto"] as? [String: Any] {
+            suunto = try? JSONDecoder().decode(SuuntoStatus.self, from: JSONSerialization.data(withJSONObject: view))
+        }
+        return SuuntoConnectResult(status: status, error: d?["error"] as? String, suunto: suunto)
+    }
+
+    func disconnectSuunto() async throws {
+        _ = try await call("disconnectSuunto", [:])
+    }
+
     func startGarminImport() async throws -> GarminImportStart {
         let d = try await call("startGarminImport", [:]) as? [String: Any]
         guard let v = (d?["connVersion"] as? NSNumber)?.intValue, v >= 1 else { throw BackendError.badResponse }

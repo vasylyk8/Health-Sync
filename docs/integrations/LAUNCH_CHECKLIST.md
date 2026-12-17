@@ -138,6 +138,14 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] **On a real iPhone (TestFlight, with your test account in `GARMIN_EXPORT_TESTERS`):** request/download an export from `garmin.com/account/datamanagement`, open **Connections → Garmin Connect → Import Garmin export ZIP**, verify workout/day counts + excluded-file skipping + re-import replacement + **Remove Garmin data** immediate purge.
 - [ ] **Switch `GARMIN_EXPORT_ENABLED=true`** in `scripts/tasks/deploy.sh` when ready to offer export-ZIP import to all users (live Garmin Health/Activity API still waits on partner approval in `docs/integrations/garmin.md`).
 
+## Suunto read/data-in (PR #283, flag `SUUNTO_ENABLED=false`)
+- [ ] **Wait for 2ndOp Inc partner approval** and sign Suunto's Cloud API Agreement (`apizone.suunto.com`, confirming AI assistant use fits terms; subscribe to Developer API first and Production API before launch).
+- [ ] **Register OAuth & webhook URLs in Suunto API Zone:** redirect URI `https://krok-1d60a.web.app/connect/suunto/callback` and notification URL `https://krok-1d60a.web.app/connect/suunto/webhook`.
+- [ ] **Add GitHub → Settings → Secrets and variables → Actions:** `SUUNTO_CLIENT_ID`, `SUUNTO_CLIENT_SECRET`, `SUUNTO_SUBSCRIPTION_KEY`, and `SUUNTO_WEBHOOK_SECRET`, then run `deploy` once so `provision.sh` creates KMS key `suunto-token`, `krok-suunto-sync`, Secret Manager entries, and `suuntoAttempts` TTL.
+- [ ] **Verify on first live approved Suunto account (with your test account in `SUUNTO_TESTERS`):** inspect real `/v3/workouts/` (`energyConsumption` kcal vs joules and `activityId` values) and `/247samples/sleep`, `/247samples/recovery`, `/247/daily-activity-statistics` field names/units (`hrvRmssd`, sleep durations, daily energy joules) before enabling for all users.
+- [ ] **Review Privacy Policy, DPIA & brand guidelines:** approve draft wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, approve `SuuntoSheet` screenshots, and optionally add `Logo-suunto.imageset` (removing `"suunto"` from `logoAwaitingBrandCheck` in `ConnectionsTests.swift`).
+- [ ] **Switch `SUUNTO_ENABLED=true`** in `scripts/tasks/deploy.sh` once approved and verified live (send queue `suunto_out` stays a separate later PR).
+
 ## Map My Tracks (PR #282, flag `MMT_ENABLED=false`)
 - [ ] Request API v3 OAuth 2.0 client credentials from Tinderhouse Ltd (`support@mapmytracks.com` or `mapmytracks.com/contact`, draft message in `docs/integrations/APPLICATIONS.md` §18.11) with redirect URI `https://krok-1d60a.web.app/connect/mapmytracks/callback`. Keep `MMT_ENABLED=false` until approved.
 - [ ] Confirm on Map My Tracks' live OAuth endpoint whether `/api3/oauth/authorize` expects `redirect_uri` or `redirect_url` once credentials arrive.

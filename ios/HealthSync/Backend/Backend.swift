@@ -32,6 +32,7 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     /// Airthings indoor air readings (older servers do not report this).
     var airthings: AirthingsStatus? = nil
     var wahoo: WahooStatus? = nil
+    var suunto: SuuntoStatus? = nil
     var garmin: GarminStatus? = nil
     var xert: XertStatus? = nil
     var rwgps: RideWithGPSStatus? = nil
@@ -343,6 +344,34 @@ struct WahooConnectResult: Equatable, Sendable {
     var status: String
     var error: String?
     var wahoo: WahooStatus?
+}
+
+/// The Suunto Cloud connection as the server sees it (docs/integrations/plans/suunto.md).
+struct SuuntoStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var lastSyncAt: Double?
+    var workouts: Int
+    var days: Int
+
+    static let notConnected = SuuntoStatus(offered: true, connected: false, status: nil, errorCode: nil, lastSyncAt: nil, workouts: 0, days: 0)
+    var lastSyncDate: Date? { lastSyncAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+/// What `startSuuntoConnect` answers: Suunto's sign-in page and the attempt id.
+struct SuuntoConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+/// How a sign-in on Suunto ended.
+struct SuuntoConnectResult: Equatable, Sendable {
+    var status: String
+    var error: String?
+    var suunto: SuuntoStatus?
 }
 
 /// The Garmin Connect export-ZIP importer state as the server sees it (docs/integrations/plans/garmin-export-zip.md).
@@ -689,6 +718,10 @@ protocol Backend: Uploader {
     func wahooConnectResult(attempt: String) async throws -> WahooConnectResult
     /// Revokes KROK's access at Wahoo and deletes all imported Wahoo data from KROK.
     func disconnectWahoo() async throws
+    /// Suunto Cloud OAuth connection (docs/integrations/plans/suunto.md).
+    func startSuuntoConnect() async throws -> SuuntoConnectStart
+    func suuntoConnectResult(attempt: String) async throws -> SuuntoConnectResult
+    func disconnectSuunto() async throws
     /// On-device Garmin GDPR export-ZIP history importer (docs/integrations/plans/garmin-export-zip.md).
     func startGarminImport() async throws -> GarminImportStart
     func uploadGarminExportBatch(_ batch: GarminImportBatch) async throws
@@ -772,6 +805,9 @@ extension Backend {
     func startWahooConnect() async throws -> WahooConnectStart { throw BackendError.notConfigured }
     func wahooConnectResult(attempt: String) async throws -> WahooConnectResult { throw BackendError.notConfigured }
     func disconnectWahoo() async throws { throw BackendError.notConfigured }
+    func startSuuntoConnect() async throws -> SuuntoConnectStart { throw BackendError.notConfigured }
+    func suuntoConnectResult(attempt: String) async throws -> SuuntoConnectResult { throw BackendError.notConfigured }
+    func disconnectSuunto() async throws { throw BackendError.notConfigured }
     func startGarminImport() async throws -> GarminImportStart { throw BackendError.notConfigured }
     func uploadGarminExportBatch(_ batch: GarminImportBatch) async throws { throw BackendError.notConfigured }
     func finishGarminImport(connVersion: Int, skippedFiles: Int) async throws -> GarminStatus { throw BackendError.notConfigured }

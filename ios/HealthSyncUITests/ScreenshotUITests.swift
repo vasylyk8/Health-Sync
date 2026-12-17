@@ -462,6 +462,25 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Suunto connect sheet: not connected (setup) and connected states.
+    func testSuuntoSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-suunto"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.suunto"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["suuntoConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-suunto-setup")
+        app.buttons["suuntoConnect"].tap()
+        XCTAssertTrue(app.buttons["suuntoDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-suunto-connected")
+        app.terminate()
+    }
+
     /// Garmin Connect export-ZIP sheet: setup and imported (connected) states.
     func testGarminSheet() {
         var app = launch(["-connections", "-claudeSetUp", "-garmin"])
