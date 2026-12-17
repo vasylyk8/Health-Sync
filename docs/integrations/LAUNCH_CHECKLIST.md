@@ -145,3 +145,14 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] **Verify on first live approved Suunto account (with your test account in `SUUNTO_TESTERS`):** inspect real `/v3/workouts/` (`energyConsumption` kcal vs joules and `activityId` values) and `/247samples/sleep`, `/247samples/recovery`, `/247/daily-activity-statistics` field names/units (`hrvRmssd`, sleep durations, daily energy joules) before enabling for all users.
 - [ ] **Review Privacy Policy, DPIA & brand guidelines:** approve draft wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, approve `SuuntoSheet` screenshots, and optionally add `Logo-suunto.imageset` (removing `"suunto"` from `logoAwaitingBrandCheck` in `ConnectionsTests.swift`).
 - [ ] **Switch `SUUNTO_ENABLED=true`** in `scripts/tasks/deploy.sh` once approved and verified live (send queue `suunto_out` stays a separate later PR).
+
+## Map My Tracks (PR #282, flag `MMT_ENABLED=false`)
+- [ ] Request API v3 OAuth 2.0 client credentials from Tinderhouse Ltd (`support@mapmytracks.com` or `mapmytracks.com/contact`, draft message in `docs/integrations/APPLICATIONS.md` §18.11) with redirect URI `https://krok-1d60a.web.app/connect/mapmytracks/callback`. Keep `MMT_ENABLED=false` until approved.
+- [ ] Confirm on Map My Tracks' live OAuth endpoint whether `/api3/oauth/authorize` expects `redirect_uri` or `redirect_url` once credentials arrive.
+- [ ] Verify KROK's Map My Tracks icon asset (`Logo-map_my_tracks.imageset`) and the `"Compatible with Map My Tracks."` wording against Map My Tracks' brand rules before enabling publicly.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `MMT_CLIENT_ID` and `MMT_CLIENT_SECRET`.
+- [ ] Re-run the **deploy** workflow once so the server provisions `mmt-token` KMS key, `krok-mmt-push` SA, and `mmt-client-secret`.
+- [ ] Review and approve the draft Map My Tracks wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish the policy.
+- [ ] Update `NSHealthShareUsageDescription` in `ios/project.yml` to name Map My Tracks (shared checklist §3) when preparing the release build before enabling `MMT_ENABLED=true`.
+- [ ] On a real iPhone (TestFlight, with your test account in `MMT_TESTERS`): open **Connections → Map My Tracks → Connect Map My Tracks**, sign in, complete a workout, confirm the private FIT workout appears on Map My Tracks without duplicates across token refresh, and confirm disconnect revokes access.
+- [ ] Switch `MMT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.

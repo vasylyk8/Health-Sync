@@ -55,6 +55,8 @@ jobs:
       NOLIO_CLIENT_SECRET: ${{ secrets.NOLIO_CLIENT_SECRET }}
       XHALE_CLIENT_ID: ${{ secrets.XHALE_CLIENT_ID }}
       XHALE_CLIENT_SECRET: ${{ secrets.XHALE_CLIENT_SECRET }}
+      MMT_CLIENT_ID: ${{ secrets.MMT_CLIENT_ID }}
+      MMT_CLIENT_SECRET: ${{ secrets.MMT_CLIENT_SECRET }}
       STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
       STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
     steps:

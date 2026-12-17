@@ -840,6 +840,54 @@ else
   echo "Train xHale client secret not set (repository secret XHALE_CLIENT_SECRET); Train xHale stays unavailable"
 fi
 
+step "Map My Tracks: token key, push identity and client secret (docs/integrations/plans/map-my-tracks.md)"
+MMT_KEY=mmt-token
+gcloud kms keys describe "$MMT_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$MMT_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $MMT_KEY"
+MMT_SA_NAME=krok-mmt-push
+MMT_SA="$MMT_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$MMT_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$MMT_SA_NAME" --display-name="KROK Map My Tracks push (only identity that can decrypt Map My Tracks tokens)" --quiet || \
+  echo "::warning::could not create $MMT_SA"
+mmt_key_grant() {
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$MMT_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $MMT_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $MMT_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $MMT_KEY to $1"; return 0
+}
+mmt_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+mmt_key_grant "serviceAccount:$MMT_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$MMT_SA" "$role"; done
+gcloud storage buckets add-iam-policy-binding "gs://$DATA" --member="serviceAccount:$MMT_SA" --role=roles/storage.objectViewer --quiet >/dev/null 2>&1 \
+  && echo "granted objectViewer on $DATA to $MMT_SA" || echo "::warning::could not let $MMT_SA read $DATA"
+for member in "serviceAccount:$MMT_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$MMT_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $MMT_SA to $member" || echo "::warning::could not let $member act as $MMT_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$MMT_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$MMT_SA" > /tmp/mmt-sa
+else
+  echo "::warning::Map My Tracks push identity is not ready; Map My Tracks uploads will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/mmt-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$MMT_KEY" > /tmp/mmt-key
+if [[ -n "${MMT_CLIENT_SECRET:-}" ]]; then
+  gcloud secrets describe mmt-client-secret >/dev/null 2>&1 || \
+    gcloud secrets create mmt-client-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create mmt-client-secret"
+  current=$(gcloud secrets versions access latest --secret=mmt-client-secret 2>/dev/null || true)
+  if [[ "$current" != "$MMT_CLIENT_SECRET" ]]; then
+    printf '%s' "$MMT_CLIENT_SECRET" | gcloud secrets versions add mmt-client-secret --data-file=- --quiet >/dev/null && echo "stored a new Map My Tracks client secret version" || echo "::warning::could not store the Map My Tracks client secret"
+  fi
+  unset current
+  for member in "serviceAccount:$RUNTIME" "serviceAccount:$MMT_SA"; do
+    gcloud secrets add-iam-policy-binding mmt-client-secret --member="$member" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 || echo "::warning::could not let $member read mmt-client-secret"
+  done
+else
+  echo "Map My Tracks client secret not set (repository secret MMT_CLIENT_SECRET); Map My Tracks stays unavailable"
+fi
+
 step "Anonymous sign-in"
 cfg=$(api PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=signIn.anonymous.enabled" '{"signIn":{"anonymous":{"enabled":true}}}')
 if ! echo "$cfg" | grep -q '"anonymous"'; then

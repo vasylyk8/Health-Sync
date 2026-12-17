@@ -76,6 +76,7 @@
     { "collectionGroup": "xertAttempts", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "rwgpsAttempts", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
     { "collectionGroup": "nolioAttempts", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "xhaleAttempts", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "xhaleAttempts", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "mmtAttempts", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
   ]
 }
