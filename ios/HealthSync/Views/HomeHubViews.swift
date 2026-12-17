@@ -199,8 +199,8 @@ struct AskHero: View {
 
     /// The order approved on the canvas ("Home C"): Claude, ChatGPT, Gemini.
     private var linkOrder: [AIProvider] {
-        let order = ["claude", "chatgpt", "gemini", "antigravity"]
-        return assistants.sorted { (order.firstIndex(of: $0.id) ?? 9) < (order.firstIndex(of: $1.id) ?? 9) }
+        let order = ["claude", "chatgpt", "gemini", "antigravity", "muse"]
+        return assistants.sorted { (order.firstIndex(of: $0.id) ?? 99) < (order.firstIndex(of: $1.id) ?? 99) }
     }
 
     /// "Open Claude ↗"; with two or three AIs "Open Claude ↗ ChatGPT ↗ Gemini ↗", all in the same bold text.

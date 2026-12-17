@@ -290,3 +290,76 @@ describe('Antigravity OAuth', () => {
   });
 });
 
+describe('Muse OAuth', () => {
+  const reviewCallback = 'https://platform.muse.ai/oauth/credential-test/callback';
+  const hatchCallback = 'https://muse.ai/api/hatch/oauth/callback';
+
+  it('accepts only verified Muse callbacks', () => {
+    expect(callbackProvider(reviewCallback)).toBe('muse');
+    expect(callbackProvider(hatchCallback)).toBe('muse');
+    for (const bad of [
+      'http://platform.muse.ai/oauth/credential-test/callback',
+      'https://platform.muse.ai/oauth/credential-test/callback?next=https://evil.test',
+      'https://platform.muse.ai/oauth/credential-test/callback#frag',
+      'https://platform.muse.ai/oauth/other/callback',
+      'https://muse.ai/connect/oauth-callback',
+      'https://muse.ai.evil.test/api/hatch/oauth/callback',
+    ]) {
+      expect(() => callbackProvider(bad)).toThrow();
+    }
+  });
+
+  it('gates Muse consent cleanly and allows reviewer accounts while revoking via oauthEpochs', async () => {
+    const store = new MemoryOAuthStore();
+    const now = 1_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now, (p, id) => p !== 'muse' || id === 'krok-reviewer-directory' || id === 'muse-tester');
+    const userSeed = { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} };
+    await store.set('users/ordinary-user', userSeed);
+    await store.set('users/muse-tester', userSeed);
+    await store.set('users/krok-reviewer-directory', userSeed);
+
+    const client = await provider.clientsStore.registerClient!({
+      redirect_uris: [reviewCallback, hatchCallback],
+      client_name: 'Muse',
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      scope: 'health:daily:read health:routes:read health:workouts:read offline_access',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+
+    const startAuth = async (redirectUri = reviewCallback) => {
+      const verifier = generateToken();
+      let csrf = '';
+      let location = '';
+      await provider.authorize(
+        client,
+        { state: 'muse-st', scopes: ['health:daily:read', 'health:routes:read', 'health:workouts:read', 'offline_access'], codeChallenge: pkceChallenge(verifier), redirectUri },
+        {
+          cookie(_key: string, value: string) { csrf = value; },
+          redirect(_status: number, url: string) { location = url; },
+        } as unknown as Response,
+      );
+      return { requestId: new URL(location).searchParams.get('request')!, csrf, verifier };
+    };
+
+    const blocked = await startAuth();
+    await expect(provider.finishConsent(blocked.requestId, blocked.csrf, 'ordinary-user', true)).rejects.toThrow(/Muse access is currently limited to test accounts/);
+    expect((await store.get<{ used?: boolean }>(`oauthRequests/${hashToken(blocked.requestId)}`))?.used).toBeFalsy();
+
+    const revReq = await startAuth(reviewCallback);
+    const revApproved = await provider.finishConsent(revReq.requestId, revReq.csrf, 'krok-reviewer-directory', true);
+    const revTokens = await provider.exchangeAuthorizationCode(client, new URL(revApproved).searchParams.get('code')!, undefined, reviewCallback);
+    expect((await provider.verifyAccessToken(revTokens.access_token)).extra?.provider).toBe('muse');
+
+    const hatchReq = await startAuth(hatchCallback);
+    const hatchApproved = await provider.finishConsent(hatchReq.requestId, hatchReq.csrf, 'muse-tester', true);
+    const hatchTokens = await provider.exchangeAuthorizationCode(client, new URL(hatchApproved).searchParams.get('code')!, undefined, hatchCallback);
+    expect((await provider.verifyAccessToken(hatchTokens.access_token)).extra?.provider).toBe('muse');
+    expect((await store.get<{ connections?: Record<string, unknown> }>('users/muse-tester'))?.connections?.muse).toBeDefined();
+
+    const tester = await store.get<Record<string, unknown>>('users/muse-tester');
+    await store.set('users/muse-tester', { ...tester, oauthEpochs: { ...((tester?.oauthEpochs as Record<string, number> | undefined) ?? {}), muse: 1 } });
+    await expect(provider.verifyAccessToken(hatchTokens.access_token)).rejects.toThrow();
+  });
+});
+

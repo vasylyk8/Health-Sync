@@ -16,7 +16,7 @@ import { buildInsightsProfileFor, buildInsightsProfiles as buildProfiles } from 
 import { consentThenQueue } from './insights/on-consent.js';
 import { fcmSender, sendSilentWake, setPushSettings as savePushSettings, syncStoppedAlerts as sendSyncAlerts } from './push/push.js';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
-import { REGION, LIMITS, RETIRED_TYPES, isReviewerUid } from './config.js';
+import { REGION, LIMITS, RETIRED_TYPES, isReviewerUid, type Provider } from './config.js';
 import { FirestoreMeta, GcsBlobs } from './store/firestore.js';
 import { FirestoreTokens } from './auth/tokens.js';
 import { ingestObject } from './ingest/ingest.js';
@@ -343,6 +343,18 @@ const ANTIGRAVITY_ENABLED = defineBoolean('ANTIGRAVITY_ENABLED', { default: fals
 const ANTIGRAVITY_TESTERS = defineString('ANTIGRAVITY_TESTERS', { default: '' });
 const antigravityAllowed = (uid: string) =>
   isReviewerUid(uid) || account.featureOfferedTo(uid, ANTIGRAVITY_ENABLED.value(), ANTIGRAVITY_TESTERS.value());
+/** Muse (Meta) OAuth sign-in (docs/integrations/plans/ai-muse.md). Off until legal text is approved and owner enables it; testers and reviewer accounts can test before. */
+const MUSE_ENABLED = defineBoolean('MUSE_ENABLED', { default: false });
+const MUSE_TESTERS = defineString('MUSE_TESTERS', { default: '' });
+const museAllowed = (uid: string) =>
+  isReviewerUid(uid) || account.featureOfferedTo(uid, MUSE_ENABLED.value(), MUSE_TESTERS.value());
+const isProviderAllowed = (provider: Provider, uid: string): boolean => {
+  switch (provider) {
+    case 'antigravity': return antigravityAllowed(uid);
+    case 'muse': return museAllowed(uid);
+    default: return true;
+  }
+};
 
 initializeApp();
 installReadCounter();
@@ -373,7 +385,7 @@ const oauth = () => (cachedOAuth ??= new KrokOAuth(
   new FirestoreOAuthStore(deps().db),
   OAUTH_BASE_URL.value(),
   Date.now,
-  (provider, uid) => provider !== 'antigravity' || antigravityAllowed(uid),
+  isProviderAllowed,
 ));
 let cachedRouter: ReturnType<typeof createOAuthRouter> | undefined;
 let cachedPlans: FirestorePlanStore | undefined;

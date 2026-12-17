@@ -131,6 +131,7 @@ struct HealthSyncApp: App {
             if uiTesting && args.contains("-geminiSetUp") { fake.presetSetUp("gemini") }
             if uiTesting && args.contains("-chatgptSetUp") { fake.presetSetUp("chatgpt") }
             if uiTesting && args.contains("-antigravitySetUp") { fake.presetSetUp("antigravity") }
+            if uiTesting && args.contains("-museSetUp") { fake.presetSetUp("muse") }
             if uiTesting && args.contains("-stravaFull") { fake.strava = .notConnected; fake.stravaFull = true }
             backend = fake
             source = FakeHealthSource()

@@ -175,3 +175,10 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Update `NSHealthShareUsageDescription` in `ios/project.yml` to name MapMyFitness (shared checklist §3) when preparing the release build before enabling `MMF_ENABLED=true`.
 - [ ] On a real iPhone (TestFlight, with your test account in `MMF_TESTERS`): open **Connections → MapMyFitness → Connect MapMyFitness**, sign in, complete a workout, confirm the private workout appears on MapMyFitness without duplicates across retries/token refresh, and confirm disconnect revokes access.
 - [ ] Switch `MMF_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
+
+## Muse (PR #287, flag `MUSE_ENABLED=false`)
+- [ ] **Re-run Muse credential test after deploy:** once the `deploy` workflow on `main` finishes, open **platform.muse.ai** → KROK submission / credential test and tap **Sign in again** using the reviewer test credentials (`krok-reviewer-directory` — never delete or reset this account).
+- [ ] **Review and approve the draft legal wording** for Meta / Muse (`https://muse.ai/privacy`, default-on AI training under `Settings → Data controls → Help improve our AI models`, and `MEMORY.md` / chat retention after disconnect) in `docs/legal/PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, and `DPIA.md`, then publish to `firebase/hosting/privacy.html` and `terms.html`.
+- [ ] **End-to-end check on your own Muse account** (`be6b008f` is already in `MUSE_TESTERS`): connect KROK in Muse, confirm `"Connect KROK to Muse"` / `"Allow Muse to read your data?"`, ask a training question, then open **Connections → Muse → Disconnect Muse** on your iPhone (TestFlight) and confirm access stops immediately.
+- [ ] **Optional brand asset check:** check Meta's Muse brand guidelines if you want to replace the `"M"` letter tile in iOS with a Muse logo asset (`Logo-muse.imageset`).
+- [ ] **Switch `MUSE_ENABLED=true`** in `scripts/tasks/deploy.sh` once legal wording is live and real-account verification passes.

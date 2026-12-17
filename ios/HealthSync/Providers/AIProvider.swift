@@ -39,11 +39,18 @@ struct AIProvider: Identifiable, Hashable {
         privacyURL: URL(string: "https://policies.google.com/privacy")!,
         pluginURL: URL(string: "https://antigravity.google/docs/marketplace/")!)
 
+    /// Meta Muse. Shown under AI assistants in Connections only once connected, so users can see and disconnect it
+    /// without cluttering Home or Connections setup.
+    static let muse = AIProvider(
+        id: "muse", name: "Muse", company: "Meta",
+        privacyURL: URL(string: "https://muse.ai/privacy")!,
+        pluginURL: URL(string: "https://muse.ai/")!)
+
     /// Shown in this order on Home (ChatGPT first: most people use it).
     static let all: [AIProvider] = [.chatgpt, .claude, .gemini]
 
     /// Assistants connected outside the iPhone app that appear in Connections only while connected.
-    static let connectedOnly: [AIProvider] = [.antigravity]
+    static let connectedOnly: [AIProvider] = [.antigravity, .muse]
 
     /// Every assistant the server can report in `setUp`.
     static let known: [AIProvider] = all + connectedOnly
