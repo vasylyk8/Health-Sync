@@ -8,7 +8,7 @@ _Last updated: 12 December 2026. Data controller: 2ndOp Inc, Toronto, Canada · 
 
 - **Stored in the EU.** Your health data is kept on Google Cloud servers in Belgium, encrypted in transit and at rest.
 
-- **You decide who sees it.** Nothing reaches Claude, ChatGPT, Gemini, or Google Antigravity (draft — awaiting owner approval before launch) until you tap **Allow**. Disconnect any time and access stops immediately.
+- **You decide who sees it.** Nothing reaches Claude, ChatGPT, Gemini, Google Antigravity, or Muse (draft — awaiting owner approval before launch) until you tap **Allow**. Disconnect any time and access stops immediately.
 
 - **Never sold, never used for ads.** No advertising, no tracking across apps or websites, and no analytics cookies on our website.
 
@@ -19,7 +19,7 @@ _Last updated: 12 December 2026. Data controller: 2ndOp Inc, Toronto, Canada · 
 - **Delete everything in one tap.** **••• menu → Delete All My Data** erases your data from our servers within 24 hours.
 
 ## What KROK does
-KROK copies your **workouts** from Apple Health, with their detailed measurements and GPS routes, plus **daily and hourly summaries** (sleep, heart rate, steps and similar), to our servers. That way the AI assistants **you** connect (Anthropic's Claude, OpenAI's ChatGPT, Google's Gemini, and/or Google Antigravity — draft awaiting owner approval before launch) can give you exact answers about your training and recovery. KROK only reads from Apple Health. It never writes to it or changes it.
+KROK copies your **workouts** from Apple Health, with their detailed measurements and GPS routes, plus **daily and hourly summaries** (sleep, heart rate, steps and similar), to our servers. That way the AI assistants **you** connect (Anthropic's Claude, OpenAI's ChatGPT, Google's Gemini, and/or Google Antigravity or Meta's Muse — draft awaiting owner approval before launch) can give you exact answers about your training and recovery. KROK only reads from Apple Health. It never writes to it or changes it.
 
 ## What we collect
 
