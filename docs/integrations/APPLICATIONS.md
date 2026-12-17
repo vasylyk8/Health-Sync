@@ -27,7 +27,7 @@ Routes were checked on each provider's own site on 14 Dec 2026. Where a route wa
 | 15 | ROUVY (sent 14 Dec 2026; support redirected to api@rouvy.com 16 Dec 2026: send the §15 proposal there) | [ROUVY help desk request](https://support.rouvy.com/hc/en-us/requests/new) | Send §15 through the form | None |
 | 16 | COROS (sent 14 Dec 2026) | [COROS API application form](https://coros-teams.feishu.cn/share/base/form/shrcnLqSduZsaNhbvDJTO2x0Vlf) and email api@coros.com | Fill the form and send §16 | None |
 | 17 | Komoot (sent 14 Dec 2026; declined 14 Dec 2026) | [Komoot business contact form](https://support.komoot.com/hc/en-us/requests/new?ticket_form_id=1260809929829) | Send §17 | None |
-| 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message. Replies: AI Endurance declined for now; Nolio wants the app partner program form, see §18.9; Train xHale issued OAuth credentials 16 Dec 2026, see §18.15; ROUVY asks for a proposal to api@rouvy.com, see §15) | see §18 | One message each | Some need a free account |
+| 18 | Workout destinations (sent 14 Dec 2026, except 18.11 Map My Tracks and 18.12 MapMyFitness; 18.4 Xert and 18.5 Ride with GPS need no message. Replies: AI Endurance declined for now; Nolio wants the app partner program form, see §18.9; Train xHale issued OAuth credentials 16 Dec 2026, see §18.15; ROUVY asks for a proposal to api@rouvy.com, see §15; TrainAsONE sent its API pack and wants a registration email, see §18.2) | see §18 | One message each | Some need a free account |
 
 ChatGPT and Claude directory submissions are not in this list: they go out only when the owner names them (AGENTS.md red line).
 
@@ -458,6 +458,25 @@ Step 4 ("later"): send these after rows 1–17, or wait for user demand. Each me
 >
 > Thanks,
 > KROK (2ndOp Inc) · support@2ndopinions.ai · https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+
+**Reply (17 Dec 2026):** TrainAsONE is interested and sent its partner API pack (kept privately, not in this repo). Apps are registered by email. Reply in the same thread and add **api@trainasone.com** in Cc:
+
+> Thank you, the API pack is exactly what we need. Here are our registration details:
+>
+> - client_id: (a short name of your choice: letters, digits and hyphens, up to 32 characters)
+> - client_name: KROK
+> - redirect_uri: https://krok-1d60a.web.app/connect/trainasone/callback
+> - Scopes: SYNCHRONIZE_ACTIVITIES METRICS
+> - info_url: https://krok-1d60a.web.app
+> - app_url: https://apps.apple.com/us/app/krok-fitness-mcp-for-ai/id6817135913
+> - description: KROK keeps your Apple Watch workouts in sync. Link TrainAsONE and every run you record on your Apple Watch, plus your daily resting heart rate, arrives in TrainAsONE automatically, so your plan always reflects your real training.
+>
+> Two quick questions: what is the production base URL (the pack lists only the beta environment), and how does an activity upload behave if the same workout is sent twice? We keep our own record so we never re-send, but we'd like to match your behaviour.
+>
+> Thanks,
+> KROK (2ndOp Inc) · support@2ndopinions.ai
+
+Keep the client secret they send in the password manager; never paste it into the repo or chat.
 
 ### 18.3 AI Endurance
 
