@@ -110,7 +110,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 16 | [2PEAK](2peak.md) | Out | Applied | Connections screen | send queue |  |
 | 17 | [Nolio](nolio.md) | Out | Built behind `NOLIO_ENABLED=false` (PR #275, 16 Dec 2026); [plan](plans/nolio.md) | Connections screen | — | Official API v2 OAuth+PKCE (`real:read real:write`), serialized refresh, overlap dedupe & JSON FIT import; awaiting Partner App keys, legal review & real-account check |
 | 18 | [Tredict](tredict.md) | Out | Applied | Connections screen | send queue |  |
-| 19 | [Map My Tracks](map-my-tracks.md) | Out | Not started | Connections screen | send queue |  |
+| 19 | [Map My Tracks](map-my-tracks.md) | Out | Built behind `MMT_ENABLED=false` (PR #282, 16 Dec 2026); [plan](plans/map-my-tracks.md) | Connections screen | — | Official API v3 OAuth 2.0 (single-use refresh lease) + `POST /api3/uploadActivity` (`status=private` FIT upload); waits for owner API keys (`§18.11`) + branding check |
 | 20 | [MapMyFitness](mapmyfitness.md) | Out | Not started | Connections screen | send queue |  |
 | 21 | [SportTracks](sporttracks.md) | Out | Applied | Connections screen | send queue |  |
 | 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Applied | Connections screen | send queue |  |

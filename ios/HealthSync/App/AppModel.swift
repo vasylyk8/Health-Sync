@@ -84,8 +84,11 @@ final class AppModel: ObservableObject {
     private let xhaleStore: StravaPushStore
     /// The same queue for Train xHale (docs/integrations/plans/xhale.md).
     private(set) var xhalePush: StravaPush?
+    private let mmtStore: StravaPushStore
+    /// The same queue for Map My Tracks (docs/integrations/plans/map-my-tracks.md).
+    private(set) var mmtPush: StravaPush?
     /// Every destination's queue, in the order they run (the server checks each one against KROK's synced copy).
-    private var pushes: [StravaPush] { [stravaPush, intervalsPush, xertPush, rwgpsPush, nolioPush, xhalePush].compactMap { $0 } }
+    private var pushes: [StravaPush] { [stravaPush, intervalsPush, xertPush, rwgpsPush, nolioPush, xhalePush, mmtPush].compactMap { $0 } }
     /// Data categories switched on (core is always on).
     @Published private(set) var enabledCategories: Set<String> = ["core"]
     private var started = false
@@ -164,7 +167,7 @@ final class AppModel: ObservableObject {
     private var goals: RaceGoalStore { RaceGoalStore(defaults: defaults) }
 
     init(backend: Backend, source: HealthSource, outbox: Outbox, scope: SyncScope, telemetry: Telemetry, defaults: UserDefaults = .standard,
-         stravaHealth: StravaHealth? = nil, stravaStore: StravaPushStore? = nil, intervalsStore: StravaPushStore? = nil, xertStore: StravaPushStore? = nil, rwgpsStore: StravaPushStore? = nil, nolioStore: StravaPushStore? = nil, xhaleStore: StravaPushStore? = nil) {
+         stravaHealth: StravaHealth? = nil, stravaStore: StravaPushStore? = nil, intervalsStore: StravaPushStore? = nil, xertStore: StravaPushStore? = nil, rwgpsStore: StravaPushStore? = nil, nolioStore: StravaPushStore? = nil, xhaleStore: StravaPushStore? = nil, mmtStore: StravaPushStore? = nil) {
         self.backend = backend
         self.stravaHealth = stravaHealth ?? NoStravaHealth()
         self.stravaStore = stravaStore ?? MemoryStravaPushStore()
@@ -173,6 +176,7 @@ final class AppModel: ObservableObject {
         self.rwgpsStore = rwgpsStore ?? MemoryStravaPushStore()
         self.nolioStore = nolioStore ?? MemoryStravaPushStore()
         self.xhaleStore = xhaleStore ?? MemoryStravaPushStore()
+        self.mmtStore = mmtStore ?? MemoryStravaPushStore()
         self.source = source
         self.outbox = outbox
         self.scope = scope
@@ -223,6 +227,7 @@ final class AppModel: ObservableObject {
         rwgpsPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.rwgpsStore, destination: .rideWithGPS(backend))
         nolioPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.nolioStore, destination: .nolio(backend))
         xhalePush = StravaPush(health: self.stravaHealth, backend: backend, store: self.xhaleStore, destination: .xhale(backend))
+        mmtPush = StravaPush(health: self.stravaHealth, backend: backend, store: self.mmtStore, destination: .mmt(backend))
     }
 
     /// The first sync only makes progress while the phone is unlocked (HealthKit data is unreadable
@@ -555,7 +560,7 @@ final class AppModel: ObservableObject {
             }
         }
         observeOtherData()
-        if stravaStore.load().config != nil || intervalsStore.load().config != nil || xhaleStore.load().config != nil { observeStravaRoutes() }
+        if stravaStore.load().config != nil || intervalsStore.load().config != nil || xhaleStore.load().config != nil || mmtStore.load().config != nil { observeStravaRoutes() }
         // Apple Health can be read again once the phone is unlocked: catch up on a workout that ended while it was locked.
         NotificationCenter.default.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main) { _ in
             Task {
@@ -784,6 +789,7 @@ final class AppModel: ObservableObject {
         await applyRwgpsStatus()
         await applyNolioStatus()
         await applyXhaleStatus()
+        await applyMmtStatus()
         noteConnections(seed: true)
         // The workout reminder runs in background wake-ups without the model: it reads which assistant to name from here.
         let names = AIProvider.known.filter { s.setUp[$0.id] == true }.map(\.name)
@@ -1008,6 +1014,8 @@ final class AppModel: ObservableObject {
             return nolio.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .trainXhale:
             return xhale.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .mapMyTracks:
+            return mmt.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         }
     }
 
@@ -1942,6 +1950,75 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Map My Tracks (docs/integrations/plans/map-my-tracks.md)
+
+    var mmt: MapMyTracksStatus? { status.mmt }
+    var mmtOffered: Bool { mmt?.offered == true || mmt?.connected == true }
+
+    private func applyMmtStatus() async {
+        guard let push = mmtPush else { return }
+        var config: StravaPushConfig?
+        if let s = status.mmt, s.connected, let at = s.connectedAt {
+            config = StravaPushConfig(connGen: s.connVersion, connectedAtMs: Int64(at), mode: s.send.mode, types: s.send.types,
+                                      insightsOn: false, needsReconnect: s.needsReconnect, recentDays: s.recentDays, recentMax: s.recentMax)
+        }
+        await push.update(config: config)
+        if config != nil { observeStravaRoutes() }
+    }
+
+    func connectMmt() async {
+        reportAction("map_my_tracks_connect")
+        reportStarted("map_my_tracks")
+        busy = true
+        defer { busy = false }
+        var outcome = "error"
+        do {
+            let start = try await backend.mmtConnectStart()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let res = try await backend.mmtConnectResult(attempt: start.attempt)
+            outcome = res.outcome
+        } catch is CancellationError {
+            outcome = "cancelled"
+        } catch {
+            telemetry.nonFatal("map_my_tracks_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if outcome == "ok" { telemetry.event("map_my_tracks_connected", [:]) }
+        await refreshStatus()
+        switch outcome {
+        case "ok": break
+        case "cancelled": errorMessage = Copy.MapMyTracks.denied
+        case "expired": errorMessage = Copy.MapMyTracks.expired
+        default: errorMessage = Copy.MapMyTracks.failed
+        }
+    }
+
+    func setMmtSettings(_ settings: IntervalsStatus.SendSettings) async {
+        do {
+            try await backend.setMmtSettings(settings)
+            status.mmt?.send = settings
+            await applyMmtStatus()
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    func disconnectMmt() async {
+        reportAction("map_my_tracks_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectMmt()
+            status.mmt = .notConnected
+            await applyMmtStatus()
+            telemetry.event("map_my_tracks_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
     /// The server's own words for "Too many attempts" and "not available yet" (nil for anything else).
     nonisolated static func serverMessage(for error: Error) -> String? {
         let ns = error as NSError
@@ -2014,6 +2091,7 @@ final class AppModel: ObservableObject {
         let rg = rwgpsPush
         let nl = nolioPush
         let xh = xhalePush
+        let mm = mmtPush
         Task {
             await push?.update(config: nil)
             await icu?.update(config: nil)
@@ -2021,6 +2099,7 @@ final class AppModel: ObservableObject {
             await rg?.update(config: nil)
             await nl?.update(config: nil)
             await xh?.update(config: nil)
+            await mm?.update(config: nil)
         }
     }
 

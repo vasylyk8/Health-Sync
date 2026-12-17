@@ -562,7 +562,7 @@ Step 4 ("later"): send these after rows 1–17, or wait for user demand. Each me
 
 ### 18.11 Map My Tracks
 
-**Where:** [mapmytracks.com/contact](https://www.mapmytracks.com/contact).
+**Where:** [mapmytracks.com/contact](https://www.mapmytracks.com/contact) or email `support@mapmytracks.com`. Redirect URI to register: `https://krok-1d60a.web.app/connect/mapmytracks/callback`.
 
 **Subject:** API access for KROK: send Apple Watch workouts to Map My Tracks
 

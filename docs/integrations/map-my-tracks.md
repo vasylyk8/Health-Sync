@@ -1,48 +1,17 @@
-<!-- Scope file. Keep the Status line and Log current; see docs/integrations/README.md. -->
+# Map My Tracks (data out)
 
-# Map My Tracks
+See [integrations](README.md) for the rules every integration follows.
 
-- **Direction:** Out
-- **Status:** Not started (14 Dec 2026)
-- **Build order (README §2):** Step 4 (later) #19
-- **Evidence:** the owner's private integrations research (ask the owner for access), §4.7
+## What the user gets
+- Turn **Map My Tracks** on once in **Connections** (behind `MMT_ENABLED=false` while partner credentials and branding review are finalized). Completed Apple Health workouts sync to their Map My Tracks feed automatically as private FIT files (`status=private`) so they show up alongside cycling, walking, running, and outdoor training.
+- KROK only sends workouts — it never reads Map My Tracks data or exposes it to AI assistants.
 
-## Goal
-Push completed Apple Watch workouts to Map My Tracks (GPS tracking).
-
-## What KROK reads
-None.
-
-## What KROK sends
-Completed workouts as FIT, through the same pipeline as Strava (delivery states, per-type choice, no automatic re-send of unknown results).
-
-## Sign-in and consent
-Observed sign-in host: `mapmytracks.com` (username/password). Prefer the provider's OAuth; never collect passwords in KROK.
-
-## Provider API (verify on the official developer docs before building)
-Check Map My Tracks's developer docs for an upload API and duplicate handling.
-
-## Access and owner tasks
-Unknown. Ask in step 1 (a build session drafts the email; the owner sends it).
-
-## Risks and terms
-Small audience. Non-EU services: the transfer must be covered in the privacy policy.
-
-## Duplicates and precedence
-Never send a workout the destination already has.
-
-## AI tools
-None.
-
-## iPhone screens (mockup first)
-Connect sheet and push section (shared design for all push destinations).
-
-## Definition of done
-Every item of the shared checklist (README §3), plus: Real-account upload verified.
-
-## Open decisions
-- None recorded yet. Add any product choice the owner must make before building.
+## Access and terms
+- **Where:** Email `support@mapmytracks.com` or [mapmytracks.com/contact](https://www.mapmytracks.com/contact) (the request letter is in [APPLICATIONS.md §18.11](APPLICATIONS.md#1811-map-my-tracks)).
+- **Legal entity & transfer:** **Tinderhouse Ltd** (Canterbury, England & Wales, United Kingdom) — UK GDPR adequacy decision under EU GDPR Art. 45.
+- **Auth & API:** Map My Tracks API v3 uses official OAuth 2.0 Authorization Code flow (superseding the older v1 username/password upload flow) with strict single-use refresh token rotation (`zero grace`).
+- **Pre-launch notes:** Owner requests API v3 OAuth client credentials with redirect URI `https://krok-1d60a.web.app/connect/mapmytracks/callback`, verifies live `redirect_uri` vs `redirect_url` query parameter spelling against Map My Tracks' OAuth endpoint, confirms brand logo/attribution rules, and approves draft Privacy Policy / DPIA wording before flipping `MMT_ENABLED=true`.
 
 ## Log
-- 14 Dec 2026: scope file created from the integrations research.
-- 14 Dec 2026 (later): corrected after two external audits (terms, sign-in endpoints, sensitive data, build order).
+- 14 Dec 2026: scope written. Auth & upload contract recorded from public API v3 docs (`github.com/MapMyTracks/api-v3`).
+- 16 Dec 2026: built behind `MMT_ENABLED=false` (`PR #282`, plan in `plans/map-my-tracks.md`). Verified API v3 OAuth 2.0 + `POST /api3/uploadActivity` (`41` distinct `activity_type` values; zero-grace single-use refresh serialization under KMS key `mmt-token` and isolated SA `krok-mmt-push`). Still waiting for owner API credential request and branding check (`LAUNCH_CHECKLIST.md`).

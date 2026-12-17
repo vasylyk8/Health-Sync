@@ -603,6 +603,27 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Map My Tracks push sheet: setup and connected states.
+    func testMapMyTracksSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-mmt"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.map_my_tracks"]
+        if !row.exists { app.swipeUp() }
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["mmtConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-mmt-setup")
+        app.buttons["mmtConnect"].tap()
+        XCTAssertTrue(app.buttons["mmtDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-mmt-connected")
+        app.terminate()
+    }
+
     /// Antigravity appears in Connections only when connected, with its disconnect sheet (unconnected accounts never see it).
     func testAntigravityConnected() {
         var app = launch(["-connections", "-antigravitySetUp"])
