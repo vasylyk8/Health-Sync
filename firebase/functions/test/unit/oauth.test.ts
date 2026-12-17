@@ -435,3 +435,85 @@ describe('Perplexity OAuth', () => {
   });
 });
 
+describe('Grok OAuth', () => {
+  const grokSlashCallback = 'https://grok.com/connectors-oauth-exchange-code/';
+  const grokNoSlashCallback = 'https://grok.com/connectors-oauth-exchange-code';
+  const grokBotCallback = 'https://www.cursor.com/bot/mcp/oauth/callback';
+
+  it('accepts only verified Grok and Grok Bot HTTPS callbacks and rejects cursor:// and spoofs', () => {
+    expect(callbackProvider(grokSlashCallback)).toBe('grok');
+    expect(callbackProvider(grokNoSlashCallback)).toBe('grok');
+    expect(callbackProvider(grokBotCallback)).toBe('grok');
+    for (const bad of [
+      'cursor://bot/mcp/oauth/callback',
+      'http://grok.com/connectors-oauth-exchange-code/',
+      'https://grok.com/connectors-oauth-exchange-code/?next=https://evil.test',
+      'https://grok.com/connectors-oauth-exchange-code/#frag',
+      'https://grok.com/other/callback',
+      'https://grok.com.evil.test/connectors-oauth-exchange-code/',
+      'https://cursor.com/bot/mcp/oauth/callback',
+      'https://www.cursor.com/agents/mcp/oauth/callback',
+    ]) {
+      expect(() => callbackProvider(bad)).toThrow();
+    }
+  });
+
+  it('rejects mixed assistant callbacks, gates consent, supports public and confidential PKCE, and revokes via oauthEpochs', async () => {
+    const store = new MemoryOAuthStore();
+    const now = 1_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now, (p, id) => p !== 'grok' || id === 'grok-tester');
+    const userSeed = { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} };
+    await store.set('users/ordinary-user', userSeed);
+    await store.set('users/grok-tester', userSeed);
+
+    await expect(provider.clientsStore.registerClient!({
+      redirect_uris: [grokSlashCallback, 'https://chatgpt.com/connector_platform_oauth_redirect'],
+      client_name: 'Mixed',
+      token_endpoint_auth_method: 'none',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>)).rejects.toThrow(/Do not mix/);
+
+    const pubClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [grokSlashCallback, grokNoSlashCallback],
+      client_name: 'Grok',
+      token_endpoint_auth_method: 'none',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(pubClient.client_secret).toBeUndefined();
+
+    const confClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [grokBotCallback],
+      client_name: 'Grok Bot',
+      token_endpoint_auth_method: 'client_secret_basic',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(confClient.client_secret).toBeTruthy();
+
+    const startAuth = async (client: OAuthClientInformationFull, redirectUri: string) => {
+      const verifier = generateToken();
+      let csrf = '';
+      let location = '';
+      await provider.authorize(
+        client,
+        { state: 'grok-st', scopes: [...DEFAULT_SCOPES], codeChallenge: pkceChallenge(verifier), redirectUri },
+        {
+          cookie(_key: string, value: string) { csrf = value; },
+          redirect(_status: number, url: string) { location = url; },
+        } as unknown as Response,
+      );
+      return { requestId: new URL(location).searchParams.get('request')!, csrf, verifier };
+    };
+
+    const blocked = await startAuth(pubClient, grokSlashCallback);
+    await expect(provider.finishConsent(blocked.requestId, blocked.csrf, 'ordinary-user', true)).rejects.toThrow(/Grok access is currently limited to test accounts/);
+    expect((await store.get<{ used?: boolean }>(`oauthRequests/${hashToken(blocked.requestId)}`))?.used).toBeFalsy();
+
+    const req = await startAuth(confClient, grokBotCallback);
+    const approved = await provider.finishConsent(req.requestId, req.csrf, 'grok-tester', true);
+    const tokens = await provider.exchangeAuthorizationCode(confClient, new URL(approved).searchParams.get('code')!, undefined, grokBotCallback);
+    expect((await provider.verifyAccessToken(tokens.access_token)).extra?.provider).toBe('grok');
+    expect((await store.get<{ connections?: Record<string, unknown> }>('users/grok-tester'))?.connections?.grok).toBeDefined();
+
+    const tester = await store.get<Record<string, unknown>>('users/grok-tester');
+    await store.set('users/grok-tester', { ...tester, oauthEpochs: { ...((tester?.oauthEpochs as Record<string, number> | undefined) ?? {}), grok: 1 } });
+    await expect(provider.verifyAccessToken(tokens.access_token)).rejects.toThrow();
+  });
+});
+

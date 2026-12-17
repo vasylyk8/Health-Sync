@@ -52,11 +52,17 @@ struct AIProvider: Identifiable, Hashable {
         privacyURL: URL(string: "https://www.perplexity.ai/hub/legal/privacy-notice")!,
         pluginURL: URL(string: "https://www.perplexity.ai/")!)
 
+    /// Grok custom connector (incl. Grok Bot). Shown in Connections only while connected so Home stays unchanged.
+    static let grok = AIProvider(
+        id: "grok", name: "Grok", company: "SpaceX Super Intelligence",
+        privacyURL: URL(string: "https://spacexsi.com/legal/privacy-policy")!,
+        pluginURL: URL(string: "https://grok.com/connectors")!)
+
     /// Shown in this order on Home (ChatGPT first: most people use it).
     static let all: [AIProvider] = [.chatgpt, .claude, .gemini]
 
     /// Assistants connected outside the iPhone app that appear in Connections only while connected.
-    static let connectedOnly: [AIProvider] = [.antigravity, .muse, .perplexity]
+    static let connectedOnly: [AIProvider] = [.antigravity, .muse, .perplexity, .grok]
 
     /// Every assistant the server can report in `setUp`.
     static let known: [AIProvider] = all + connectedOnly

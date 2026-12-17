@@ -47,8 +47,13 @@ const PERPLEXITY_CALLBACKS = new Set([
   'https://www.perplexity.ai/rest/connections/oauth_callback',
   'https://enterprise.perplexity.ai/rest/connections/oauth_callback',
 ]);
-const OPTIONAL_RESOURCE_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'antigravity', 'muse', 'perplexity']);
-const CONFIDENTIAL_ALLOWING_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'perplexity']);
+const GROK_CALLBACKS = new Set([
+  'https://grok.com/connectors-oauth-exchange-code/',
+  'https://grok.com/connectors-oauth-exchange-code',
+  'https://www.cursor.com/bot/mcp/oauth/callback',
+]);
+const OPTIONAL_RESOURCE_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'antigravity', 'muse', 'perplexity', 'grok']);
+const CONFIDENTIAL_ALLOWING_PROVIDERS: ReadonlySet<Provider> = new Set(['gemini', 'perplexity', 'grok']);
 const PROVIDER_DISPLAY_NAME: Record<Provider, string> = {
   claude: 'Claude',
   chatgpt: 'ChatGPT',
@@ -56,6 +61,7 @@ const PROVIDER_DISPLAY_NAME: Record<Provider, string> = {
   antigravity: 'Antigravity',
   muse: 'Muse',
   perplexity: 'Perplexity',
+  grok: 'Grok',
 };
 
 /** Only supported host callbacks and native loopback clients can register.
@@ -73,10 +79,11 @@ export function callbackProvider(uri: string, name = ''): Provider {
   if (!u.search && ANTIGRAVITY_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'antigravity';
   if (!u.search && MUSE_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'muse';
   if (!u.search && PERPLEXITY_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'perplexity';
+  if (!u.search && GROK_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'grok';
   if (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && !u.search && ['/callback', '/auth/callback'].includes(u.pathname)) {
     return /claude/i.test(name) ? 'claude' : 'chatgpt';
   }
-  throw new InvalidClientMetadataError('Use a supported ChatGPT, Claude, Gemini, Antigravity, Muse, Perplexity, or native loopback callback.');
+  throw new InvalidClientMetadataError('Use a supported ChatGPT, Claude, Gemini, Antigravity, Muse, Perplexity, Grok, or native loopback callback.');
 }
 
 export class KrokOAuth implements OAuthServerProvider {
@@ -112,7 +119,7 @@ export class KrokOAuth implements OAuthServerProvider {
       }
     },
   };
-  /** Gemini, Perplexity and Antigravity Remote Agents may register confidential clients; Claude, ChatGPT, Muse,
+  /** Gemini, Perplexity, Grok and Antigravity Remote Agents may register confidential clients; Claude, ChatGPT, Muse,
    * Antigravity local surfaces and loopback clients stay public PKCE clients. PKCE is required for every client.
    * Only a hash of a client secret is stored; the secret is returned once. */
   private async register(client: Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>): Promise<OAuthClientInformationFull> {
@@ -155,8 +162,8 @@ export class KrokOAuth implements OAuthServerProvider {
     if (scopes.includes('health:routes:full') && !scopes.includes('health:routes:read')) throw new InvalidScopeError('Full routes also require route-read permission.');
     return scopes;
   }
-  /** Gemini, Antigravity and Muse may omit the RFC 8707 resource parameter; KROK has one resource, so a missing value
-   * means this one. Any value sent must still match exactly, and other clients must send it. */
+  /** Providers in `OPTIONAL_RESOURCE_PROVIDERS` may omit the RFC 8707 resource parameter; KROK has one resource, so a
+   * missing value means this one. Any value sent must still match exactly, and other clients must send it. */
   private audience(resource: URL | undefined, client?: Pick<OAuthClientInformationFull, 'redirect_uris'>): void {
     if (!resource && client?.redirect_uris.length && client.redirect_uris.every((u) => {
       try { return OPTIONAL_RESOURCE_PROVIDERS.has(callbackProvider(u)); } catch { return false; }
