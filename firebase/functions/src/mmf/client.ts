@@ -176,6 +176,9 @@ export function createMmfClient(fetchImpl: typeof fetch = fetch, defaultNow: () 
     }
     const errStr = typeof json?.error === 'string' ? json.error : `http_${res.status}`;
     if (res.status === 400 || res.status === 401) {
+      if (isRefresh && (errStr === 'invalid_client' || errStr === 'unauthorized_client')) {
+        throw new MmfError('changed', errStr, res.status);
+      }
       throw new MmfError(isRefresh ? 'unauthorized' : 'bad_request', errStr, res.status);
     }
     if (res.status === 403) throw new MmfError('forbidden', errStr, res.status);
@@ -250,7 +253,7 @@ export function createMmfClient(fetchImpl: typeof fetch = fetch, defaultNow: () 
       const visited = new Set<string>();
       for (let page = 0; page < 5 && nextUrl; page++) {
         const resolved = resolveMmfApiUrl(nextUrl);
-        if (visited.has(resolved)) break;
+        if (visited.has(resolved)) throw new MmfError('changed', 'pagination_loop', 200);
         visited.add(resolved);
 
         let res: Response;
@@ -278,21 +281,24 @@ export function createMmfClient(fetchImpl: typeof fetch = fetch, defaultNow: () 
         const json = await readJsonSafe(res);
         if (!json) throw new MmfError('changed', 'non_json_list_response', res.status);
         const embedded = json._embedded as { workouts?: unknown } | undefined;
-        const rows = Array.isArray(embedded?.workouts) ? embedded.workouts : [];
-        for (const item of rows) {
+        if (!embedded || !Array.isArray(embedded.workouts)) {
+          throw new MmfError('changed', 'unexpected_list_shape', res.status);
+        }
+        for (const item of embedded.workouts) {
           if (!item || typeof item !== 'object') continue;
           const r = item as Record<string, unknown>;
           const startStr = typeof r.start_datetime === 'string' ? r.start_datetime : '';
-          const startMs = Date.parse(startStr);
-          if (!Number.isFinite(startMs)) continue;
+          const parsedStartMs = startStr ? Date.parse(startStr) : Number.NaN;
+          const referenceKey = typeof r.reference_key === 'string' && r.reference_key !== 'null' ? r.reference_key : null;
+          if (!Number.isFinite(parsedStartMs) && !referenceKey) continue;
           const aggs = r.aggregates as Record<string, unknown> | undefined;
           const rawElapsed = aggs && typeof aggs.elapsed_time_total === 'number' ? aggs.elapsed_time_total : undefined;
           const rawActive = aggs && typeof aggs.active_time_total === 'number' ? aggs.active_time_total : undefined;
           const durSec = Math.max(0, rawElapsed ?? rawActive ?? 0);
           out.push({
-            id: extractLinkId(r) ?? `${startMs}`,
-            referenceKey: typeof r.reference_key === 'string' && r.reference_key !== 'null' ? r.reference_key : null,
-            startMs,
+            id: extractLinkId(r) ?? `${Number.isFinite(parsedStartMs) ? parsedStartMs : out.length}`,
+            referenceKey,
+            startMs: parsedStartMs,
             durationSec: durSec,
           });
         }
@@ -300,6 +306,7 @@ export function createMmfClient(fetchImpl: typeof fetch = fetch, defaultNow: () 
         const nextHref = links?.next?.[0]?.href;
         nextUrl = typeof nextHref === 'string' && nextHref.trim() ? nextHref.trim() : null;
       }
+      if (nextUrl) throw new MmfError('changed', 'pagination_limit_exceeded', 200);
       return out;
     },
 

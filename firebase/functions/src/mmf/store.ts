@@ -75,9 +75,10 @@ export interface MmfStore {
   claimAttempt(id: string, checkState: (attempt: MmfAttempt) => boolean, now: number): Promise<ClaimAttemptResult | { state: 'bad_state' }>;
   finishAttempt(id: string, outcome: Exclude<MmfAttemptOutcome, 'pending' | 'processing'>): Promise<void>;
   getDelivery(uid: string, workoutId: string): Promise<MmfDelivery | null>;
-  claimDelivery(guard: MmfGuard, record: MmfDelivery, replace: ReadonlySet<DeliveryState>, staleMs: number): Promise<{ claimed: true } | { claimed: false; existing: MmfDelivery } | null>;
+  claimDelivery(guard: MmfGuard, record: MmfDelivery, replace: ReadonlySet<DeliveryState>, staleMs: number): Promise<{ claimed: true; replaced?: MmfDelivery } | { claimed: false; existing: MmfDelivery } | null>;
   updateDelivery(guard: MmfGuard, workoutId: string, patch: Partial<MmfDelivery>): Promise<boolean>;
   releaseDelivery(guard: MmfGuard, workoutId: string): Promise<boolean>;
+  restoreDelivery(guard: MmfGuard, expectedClaimedAt: number, prior: MmfDelivery): Promise<boolean>;
   recentDeliveries(uid: string, limit: number): Promise<MmfDelivery[]>;
   deleteDeliveries(uid: string): Promise<void>;
 }
@@ -243,15 +244,17 @@ export function createFirestoreMmfStore(db: Firestore): MmfStore {
 
         const ref = deliveries(guard.uid).doc(record.workoutId);
         const snap = await tx.get(ref);
+        let replaced: MmfDelivery | undefined;
         if (snap.exists) {
           const existing = snap.data() as MmfDelivery;
           const stale = existing.state === 'claimed' && record.claimedAt - existing.claimedAt > staleMs;
           if (!stale && !replace.has(existing.state)) {
             return { claimed: false as const, existing };
           }
+          replaced = existing;
         }
         tx.set(ref, record);
-        return { claimed: true as const };
+        return replaced ? { claimed: true as const, replaced } : { claimed: true as const };
       });
     },
 
@@ -275,6 +278,18 @@ export function createFirestoreMmfStore(db: Firestore): MmfStore {
         const cur = snap.data() as MmfDelivery;
         if (cur.connVersion !== guard.connVersion || cur.state !== 'claimed') return false;
         tx.delete(ref);
+        return true;
+      });
+    },
+
+    async restoreDelivery(guard, expectedClaimedAt, prior) {
+      return db.runTransaction(async (tx) => {
+        const ref = deliveries(guard.uid).doc(prior.workoutId);
+        const snap = await tx.get(ref);
+        if (!snap.exists) return false;
+        const cur = snap.data() as MmfDelivery;
+        if (cur.connVersion !== guard.connVersion || cur.state !== 'claimed' || cur.claimedAt !== expectedClaimedAt) return false;
+        tx.set(ref, prior);
         return true;
       });
     },

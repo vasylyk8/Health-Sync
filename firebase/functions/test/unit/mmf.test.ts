@@ -135,7 +135,7 @@ function makeMemoryMmfStore(initial?: { uid?: string; conn?: MmfConnection }): M
         if (!stale && !replace.has(existing.state)) return { claimed: false, existing };
       }
       map.set(record.workoutId, record);
-      return { claimed: true };
+      return existing ? { claimed: true, replaced: existing } : { claimed: true };
     },
     async updateDelivery(guard, workoutId, patch) {
       const map = deliveries.get(guard.uid);
@@ -149,6 +149,13 @@ function makeMemoryMmfStore(initial?: { uid?: string; conn?: MmfConnection }): M
       const cur = map?.get(workoutId);
       if (!cur || cur.connVersion !== guard.connVersion || cur.state !== 'claimed') return false;
       map!.delete(workoutId);
+      return true;
+    },
+    async restoreDelivery(guard, expectedClaimedAt, prior) {
+      const map = deliveries.get(guard.uid);
+      const cur = map?.get(prior.workoutId);
+      if (!cur || cur.connVersion !== guard.connVersion || cur.state !== 'claimed' || cur.claimedAt !== expectedClaimedAt) return false;
+      map!.set(prior.workoutId, prior);
       return true;
     },
     async recentDeliveries(uid, limit) {
@@ -502,5 +509,176 @@ describe('MapMyFitness upload relay and fail-closed dedupe', () => {
     const reconnectCtx = setupUpload({ conn: { tokens: expiredTokens } });
     vi.spyOn(reconnectCtx.store, 'claimRefresh').mockResolvedValueOnce({ state: 'reconnect' });
     expect(await relayMmfUpload(reconnectCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'reconnect' });
+  });
+
+  it('covers FIT pauses/fallbacks, fail-closed list shapes, widened dedupe window, delivery_unknown preservation, and lease contention', async () => {
+    // 1. Pauses -> timer_stop, elevation, empty recordMesgs fallback, indoor activity types, corrupt FIT
+    const pausedFit = Buffer.from(encodeFit({
+      sport: 2,
+      subSport: 6,
+      startMs: START_MS,
+      endMs: END_MS,
+      tzOffsetS: 0,
+      pauses: [{ startMs: START_MS + 300_000, endMs: START_MS + 360_000 }],
+      route: [{ t: START_MS + 10_000, lat: 43.65, lon: -79.38, alt: 120 }],
+      hr: [],
+      power: [],
+      cadence: [],
+      distance: [],
+      totals: { distanceM: null, kcal: null, ascentM: null, avgHr: null, maxHr: null },
+    }));
+    const indoorRide = convertFitToMapMyFitness(pausedFit, WORKOUT_ID, makeFacts({ actName: 'Cycling', distM: 12_345 }), true)!;
+    expect(indoorRide.activity_type).toBe('/v7.1/activity_type/36/');
+    expect(indoorRide.time_series?.timer_stop).toEqual([[300, 60]]);
+    expect(indoorRide.time_series?.position?.[0]?.[1].elevation).toBe(120);
+    expect(indoorRide.aggregates.distance_total).toBe(12_345);
+    expect(mapMmfActivityTypeHref('Running', true)).toBe('/v7.1/activity_type/25/');
+    expect(convertFitToMapMyFitness(Buffer.from('corrupt-fit'), WORKOUT_ID, makeFacts(), false)).toBeNull();
+
+    // 2. decideMmf edge cases & bundle-prefix safety
+    const conn = { connectedAt: START_MS - 60_000 };
+    expect(decideMmf(makeFacts({ metadata: { HKWasUserEntered: true } }), conn, DEFAULT_SEND, { manual: true, now: END_MS })).toEqual({ send: false, why: 'manual_entry' });
+    expect(decideMmf(makeFacts({ bid: 'com.strava.stravaride' }), conn, DEFAULT_SEND, { manual: true, now: END_MS })).toEqual({ send: false, why: 'strava_origin' });
+    expect(decideMmf(makeFacts({ bid: '' }), conn, DEFAULT_SEND, { manual: true, now: END_MS })).toEqual({ send: false, why: 'unknown_source' });
+    expect(decideMmf(makeFacts({ actName: 'Swimming' }), conn, { mode: 'types', types: ['Running'] }, { manual: false, now: END_MS })).toEqual({ send: false, why: 'type_not_selected' });
+    expect(decideMmf(makeFacts({ e: START_MS - 10_000 }), conn, DEFAULT_SEND, { manual: true, now: START_MS + 400 * 86_400_000 })).toEqual({ send: false, why: 'too_old' });
+    expect(decideMmf(makeFacts({ bid: 'com.mapmyhike.workout' }), conn, DEFAULT_SEND, { manual: true, now: END_MS })).toEqual({ send: false, why: 'mmf_origin' });
+    expect(decideMmf(makeFacts({ bid: 'com.outside.app' }), conn, DEFAULT_SEND, { manual: true, now: END_MS })).toEqual({ send: false, why: 'mmf_origin' });
+    expect(decideMmf(makeFacts({ bid: 'com.other.outsideclone', metadata: { HKIndoorWorkout: true } }), conn, DEFAULT_SEND, { manual: true, now: END_MS })).toEqual({ send: true, indoor: true });
+
+    // 3. Client fail-closed list shapes, >5 pagination cap, reference_key w/ bad start_datetime, invalid_client refresh
+    const edgeClient = createMmfClient(vi.fn(async (url) => {
+      const u = String(url);
+      if (u.startsWith(MMF_TOKEN_URL)) {
+        return new Response(JSON.stringify({ error: 'invalid_client' }), { status: 400 });
+      }
+      if (u.includes('user=badshape')) {
+        return new Response(JSON.stringify({ _embedded: {} }), { status: 200 });
+      }
+      if (u.includes('user=manypages')) {
+        return new Response(JSON.stringify({ _embedded: { workouts: [] }, _links: { next: [{ href: `${MMF_WORKOUT_URL}?user=manypages&page=${u.includes('page=') ? Number(u.split('page=')[1]) + 1 : 2}` }] } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({
+        _embedded: { workouts: [{ start_datetime: 'not-a-date', reference_key: `krok-${WORKOUT_ID}`, aggregates: {}, _links: { self: [{ id: 'w-ref' }] } }] },
+        _links: {},
+      }), { status: 200 });
+    }));
+    await expect(edgeClient.refreshToken({ clientId: 'cid', clientSecret: 'bad', refreshToken: 'r1', priorUserId: '77', now: START_MS })).rejects.toMatchObject({ code: 'changed', detail: 'invalid_client' });
+    await expect(edgeClient.listWorkouts('a', 'cid', { userId: 'badshape', startedAfterIso: 'x', startedBeforeIso: 'y' })).rejects.toMatchObject({ code: 'changed', detail: 'unexpected_list_shape' });
+    await expect(edgeClient.listWorkouts('a', 'cid', { userId: 'manypages', startedAfterIso: 'x', startedBeforeIso: 'y' })).rejects.toMatchObject({ code: 'changed', detail: 'pagination_limit_exceeded' });
+    const badDateRef = await edgeClient.listWorkouts('a', 'cid', { userId: 'refonly', startedAfterIso: 'x', startedBeforeIso: 'y' });
+    expect(badDateRef[0]).toMatchObject({ id: 'w-ref', referenceKey: `krok-${WORKOUT_ID}` });
+
+    // 4. Corrupt FIT skipped + widened overlap query (>=12h lookback & workout end) + delivery_unknown preserved across failed retry
+    const fitGzip = gzipSync(makeFitBuffer()).toString('base64');
+    const nonFitGzip = gzipSync(Buffer.from('not-a-fit-header')).toString('base64');
+    const badCrcFit = makeFitBuffer();
+    badCrcFit[badCrcFit.length - 1] ^= 0xff;
+    const corruptFitGzip = gzipSync(badCrcFit).toString('base64');
+    const corruptCtx = setupUpload();
+    await expect(relayMmfUpload(corruptCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip: nonFitGzip })).rejects.toThrow(/not a FIT file/);
+    expect(await relayMmfUpload(corruptCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip: corruptFitGzip })).toEqual({ result: 'skipped', why: 'file_rejected' });
+
+    const seenRanges: { startedAfterIso: string; startedBeforeIso: string }[] = [];
+    const overlapCtx = setupUpload({
+      client: {
+        listWorkouts: vi.fn(async (_tok, _cid, p) => {
+          seenRanges.push(p);
+          return [{ id: 'earlier', referenceKey: null, startMs: START_MS - 15 * 60_000, durationSec: 3600 }];
+        }),
+      },
+    });
+    expect(await relayMmfUpload(overlapCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'sent', state: 'already_there' });
+    expect(Date.parse(seenRanges[0]!.startedAfterIso)).toBeLessThanOrEqual(START_MS - 12 * 3_600_000);
+    expect(Date.parse(seenRanges[0]!.startedBeforeIso)).toBeGreaterThanOrEqual(END_MS);
+
+    // Retry of delivery_unknown failing during listWorkouts must preserve delivery_unknown!
+    let listShouldFail = false;
+    let createShouldFail = true;
+    const preserveCtx = setupUpload({
+      client: {
+        listWorkouts: vi.fn(async () => {
+          if (listShouldFail) throw new MmfError('unavailable', 'http_500', 500);
+          return [];
+        }),
+        createWorkout: vi.fn(async () => {
+          if (createShouldFail) throw new MmfError('unavailable', 'http_503', 503);
+          return { kind: 'processed' as const };
+        }),
+      },
+    });
+    expect(await relayMmfUpload(preserveCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'sent', state: 'delivery_unknown' });
+    listShouldFail = true;
+    expect(await relayMmfUpload(preserveCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip, again: true })).toMatchObject({ result: 'retry', why: 'mmf_unavailable' });
+    // Subsequent automatic pass (again: false) must see already: delivery_unknown and NEVER re-upload!
+    listShouldFail = false;
+    createShouldFail = false;
+    expect(await relayMmfUpload(preserveCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'already', state: 'delivery_unknown' });
+    expect(preserveCtx.client.createWorkout).toHaveBeenCalledTimes(1);
+
+    // 5. List 401 refreshes once; 429 retry-after; 403 reconnect; 422 rejected -> failed; concurrent disconnect returns disconnected; lease contention
+    let list401 = true;
+    const refreshListCtx = setupUpload({
+      client: {
+        listWorkouts: vi.fn(async () => {
+          if (list401) { list401 = false; throw new MmfError('unauthorized', 'http_401', 401); }
+          return [];
+        }),
+      },
+    });
+    expect(await relayMmfUpload(refreshListCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'sent', state: 'processed' });
+
+    const rlCtx = setupUpload({ client: { createWorkout: vi.fn(async () => { throw new MmfError('rate_limited', '429', 429, 120_000); }) } });
+    expect(await relayMmfUpload(rlCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'retry', why: 'rate_limited', afterMs: 120_000 });
+
+    const rejCtx = setupUpload({ client: { createWorkout: vi.fn(async () => { throw new MmfError('rejected', 'http_422', 422); }) } });
+    expect(await relayMmfUpload(rejCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'sent', state: 'failed' });
+
+    const disconnRaceCtx = setupUpload({
+      client: { listWorkouts: vi.fn(async () => { throw new MmfError('forbidden', 'http_403', 403); }) },
+    });
+    vi.spyOn(disconnRaceCtx.store, 'update').mockResolvedValueOnce(false);
+    vi.spyOn(disconnRaceCtx.store, 'current')
+      .mockResolvedValueOnce({ guard: { uid: 'u1', connVersion: 1 }, conn: (await disconnRaceCtx.store.get('u1'))! })
+      .mockResolvedValueOnce(null);
+    expect(await relayMmfUpload(disconnRaceCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'disconnected' });
+
+    // Lease busy retry until RefreshBusyError
+    const expiredTokens = `enc:u1:${JSON.stringify({ accessToken: 'acc-old', refreshToken: 'ref-old', expiresAtMs: START_MS, userId: '77' })}`;
+    const busyCtx = setupUpload({ conn: { tokens: expiredTokens } });
+    vi.spyOn(busyCtx.store, 'claimRefresh').mockResolvedValue({ state: 'busy' });
+    expect(await relayMmfUpload(busyCtx.deps, 'u1', { workoutId: WORKOUT_ID, connVersion: 1, startHint: START_MS, fitGzip })).toEqual({ result: 'retry', why: 'busy', afterMs: 60_000 });
+
+    // Connect callback access_denied, bad state, and runMmfRevoke 5xx throw
+    const connectStore = makeMemoryMmfStore();
+    const connectDeps: MmfConnectDeps = {
+      store: connectStore,
+      client: edgeClient,
+      crypter: fakeCrypter,
+      clientId: 'cid',
+      clientSecret: async () => 'csec',
+      redirectUri: 'https://krok-1d60a.web.app/connect/mapmyfitness/callback',
+      enqueueRevoke: async () => undefined,
+      now: () => START_MS,
+    };
+    const started = await startMmfConnect(connectDeps, 'u1', true);
+    const fullState = new URL(started.url).searchParams.get('state')!;
+    expect(await handleMmfCallback(connectDeps, { state: started.attempt, code: 'x' })).toEqual({ status: 400, outcome: 'error' });
+    expect(await handleMmfCallback(connectDeps, { state: fullState, error: 'access_denied' })).toEqual({ status: 200, outcome: 'cancelled' });
+    expect(await handleMmfCallback(connectDeps, { state: 'missing.nonce', code: 'x' })).toEqual({ status: 400, outcome: 'error' });
+
+    const failRevokeClient: MmfClient = {
+      ...busyCtx.client,
+      revokeConnection: vi.fn(async () => { throw new MmfError('unavailable', 'http_503', 503); }),
+    };
+    await expect(runMmfRevoke({
+      client: failRevokeClient,
+      crypter: fakeCrypter,
+      clientId: 'cid',
+      clientSecret: async () => 'csec',
+      now: () => START_MS,
+      sleep: async () => undefined,
+    }, 'u1', `enc:u1:${JSON.stringify({ accessToken: 'a', refreshToken: 'r', expiresAtMs: END_MS + 3_600_000, userId: '77' })}`))
+      .rejects.toMatchObject({ code: 'unavailable' });
   });
 });

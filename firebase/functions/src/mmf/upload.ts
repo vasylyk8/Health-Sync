@@ -18,7 +18,8 @@ import { DEFAULT_SEND, type DeliveryState, type MmfConnection, type MmfDelivery,
 const DAY = 86_400_000;
 const REFRESH_MARGIN_MS = 5 * 60_000;
 const REFRESH_LEASE_MS = 90_000;
-const DEDUPE_WINDOW_MS = 5 * 60_000;
+const DEDUPE_LOOKBACK_MS = 12 * 3_600_000;
+const DEDUPE_PAD_MS = 5 * 60_000;
 export const CLAIM_STALE_MS = 10 * 60_000;
 export const AGAIN_STATES: ReadonlySet<DeliveryState> = new Set(['processed', 'duplicate', 'already_there', 'failed', 'delivery_unknown']);
 const RETRY_STATES: ReadonlySet<DeliveryState> = new Set();
@@ -39,15 +40,13 @@ export type MmfDecision = { send: true; indoor: boolean } | { send: false; why: 
 
 const OVERLAP = 0.5;
 const isMmfOrigin = (bid: string | null | undefined) => {
-  const b = (bid ?? '').toLowerCase();
+  const b = (bid ?? '').trim().toLowerCase();
   return (
-    b.includes('mapmyfitness')
-    || b.includes('mapmyrun')
-    || b.includes('mapmyride')
-    || b.includes('mapmywalk')
+    b.startsWith('com.mapmy')
+    || b.startsWith('com.ua.')
+    || b.startsWith('com.outside')
+    || b.includes('mapmyfitness')
     || b.includes('underarmour')
-    || b.includes('ua.record')
-    || b.includes('outside')
   );
 };
 const overlaps = (a: WorkoutFacts, b: WorkoutFacts) => {
@@ -89,6 +88,7 @@ export function matchExistingMmfWorkout(
   if (remote.some((w) => w.referenceKey === ref)) return 'duplicate';
   const targetDurMs = Math.max(0, targetEndMs - targetStartMs);
   for (const w of remote) {
+    if (!Number.isFinite(w.startMs)) continue;
     if (Math.abs(w.startMs - targetStartMs) <= 2 * 60_000) return 'already_there';
     const wDurMs = w.durationSec > 0 ? w.durationSec * 1000 : targetDurMs;
     const shortest = Math.min(targetDurMs, wDurMs);
@@ -180,7 +180,11 @@ export async function relayMmfUpload(deps: MmfUploadDeps, uid: string, value: un
       : { result: 'already', state: claim.existing.state };
   }
 
+  const prior = claim.replaced && AGAIN_STATES.has(claim.replaced.state) ? claim.replaced : null;
   const settle = (patch: Partial<MmfDelivery>) => deps.store.updateDelivery(guard, req.workoutId, { ...patch, updatedAt: deps.now() });
+  const rollbackClaim = () => (prior
+    ? deps.store.restoreDelivery(guard, claimedAt, prior)
+    : deps.store.releaseDelivery(guard, req.workoutId)).catch(() => false);
 
   let encryptedTokens = initialTokens;
   let tokens: MmfTokenSet;
@@ -193,15 +197,20 @@ export async function relayMmfUpload(deps: MmfUploadDeps, uid: string, value: un
       tokens = refreshed.tokens;
     }
   } catch (err) {
-    await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
+    await rollbackClaim();
     return failedBeforeSending(deps, guard, uid, err, encryptedTokens);
   }
 
   // Fail-closed pre-upload dedupe query: never blindly POST if listing fails.
+  // Look back across overlapping workouts (at least 12h or workout duration + 5 min) through workout end.
+  const payloadStartMs = Date.parse(payload.start_datetime);
+  const effectiveStartMs = Number.isFinite(payloadStartMs) ? Math.min(target.s, payloadStartMs) : target.s;
+  const effectiveEndMs = Math.max(target.e, effectiveStartMs);
+  const targetDurMs = Math.max(0, effectiveEndMs - effectiveStartMs);
   const listParams = {
     userId: tokens.userId,
-    startedAfterIso: formatMmfIsoUtc(target.s - DEDUPE_WINDOW_MS),
-    startedBeforeIso: formatMmfIsoUtc(target.s + DEDUPE_WINDOW_MS),
+    startedAfterIso: formatMmfIsoUtc(effectiveStartMs - Math.max(DEDUPE_LOOKBACK_MS, targetDurMs + DEDUPE_PAD_MS)),
+    startedBeforeIso: formatMmfIsoUtc(Math.max(effectiveStartMs + DEDUPE_PAD_MS, effectiveEndMs)),
   };
   let remote: MmfRemoteWorkout[];
   try {
@@ -214,11 +223,11 @@ export async function relayMmfUpload(deps: MmfUploadDeps, uid: string, value: un
         tokens = refreshed.tokens;
         remote = await deps.client.listWorkouts(tokens.accessToken, deps.clientId, { ...listParams, userId: tokens.userId });
       } catch (retryErr) {
-        await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
+        await rollbackClaim();
         return failedBeforeSending(deps, guard, uid, retryErr, encryptedTokens);
       }
     } else {
-      await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
+      await rollbackClaim();
       return failedBeforeSending(deps, guard, uid, err, encryptedTokens);
     }
   }
@@ -241,16 +250,16 @@ export async function relayMmfUpload(deps: MmfUploadDeps, uid: string, value: un
         encryptedTokens = refreshed.encrypted;
         tokens = refreshed.tokens;
       } catch (refreshErr) {
-        await deps.store.releaseDelivery(guard, req.workoutId).catch(() => false);
+        await rollbackClaim();
         return failedBeforeSending(deps, guard, uid, refreshErr, encryptedTokens);
       }
       try {
         await deps.client.createWorkout(tokens.accessToken, deps.clientId, payload);
       } catch (retryErr) {
-        return handleUploadError(deps, guard, uid, req.workoutId, handedAt, settle, retryErr, encryptedTokens);
+        return handleUploadError(deps, guard, uid, rollbackClaim, handedAt, settle, retryErr, encryptedTokens);
       }
     } else {
-      return handleUploadError(deps, guard, uid, req.workoutId, handedAt, settle, err, encryptedTokens);
+      return handleUploadError(deps, guard, uid, rollbackClaim, handedAt, settle, err, encryptedTokens);
     }
   }
 
@@ -263,7 +272,7 @@ async function handleUploadError(
   deps: MmfUploadDeps,
   guard: MmfGuard,
   uid: string,
-  workoutId: string,
+  rollbackClaim: () => Promise<boolean>,
   handedAt: number,
   settle: (patch: Partial<MmfDelivery>) => Promise<boolean>,
   err: unknown,
@@ -271,7 +280,7 @@ async function handleUploadError(
 ): Promise<MmfAnswer> {
   const code = err instanceof MmfError ? err.code : 'internal';
   if (code === 'unauthorized' || code === 'forbidden' || code === 'rate_limited') {
-    await deps.store.releaseDelivery(guard, workoutId).catch(() => false);
+    await rollbackClaim();
     return failedBeforeSending(deps, guard, uid, err, expectedCiphertext);
   }
   if (code === 'rejected') {
@@ -373,7 +382,10 @@ async function failedBeforeSending(
     ).catch(() => false);
     if (!marked) {
       const latest = await deps.store.current(uid).catch(() => null);
-      if (latest && latest.guard.connVersion === guard.connVersion && latest.conn.status === 'ok' && latest.conn.tokens !== expectedCiphertext) {
+      if (!latest || latest.conn.status === 'disconnecting' || latest.guard.connVersion !== guard.connVersion) {
+        return { result: 'disconnected' };
+      }
+      if (latest.conn.status === 'ok' && latest.conn.tokens !== expectedCiphertext) {
         return { result: 'retry', why: 'busy', afterMs: 5_000 };
       }
     }

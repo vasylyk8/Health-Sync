@@ -2091,6 +2091,7 @@ final class AppModel: ObservableObject {
     func connectMmf() async {
         reportAction("mapmyfitness_connect")
         reportStarted("mapmyfitness")
+        errorMessage = nil
         busy = true
         defer { busy = false }
         var outcome = "error"
@@ -2118,6 +2119,7 @@ final class AppModel: ObservableObject {
     }
 
     func setMmfSettings(_ settings: IntervalsStatus.SendSettings) async {
+        errorMessage = nil
         do {
             try await backend.setMmfSettings(settings)
             status.mmf?.send = settings
@@ -2129,6 +2131,7 @@ final class AppModel: ObservableObject {
 
     func disconnectMmf() async {
         reportAction("mapmyfitness_disconnect")
+        errorMessage = nil
         busy = true
         defer { busy = false }
         do {

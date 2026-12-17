@@ -31,6 +31,7 @@ struct MapMyFitnessSheet: View {
                                 var next = mmf.send
                                 next.mode = mode
                                 if mode == "types" && next.types.isEmpty { next.types = ["Running"] }
+                                error = nil
                                 Task { await model.setMmfSettings(next) }
                             }
                         )) {
@@ -47,12 +48,16 @@ struct MapMyFitnessSheet: View {
                                         if on {
                                             if !next.types.contains(sport) { next.types.append(sport) }
                                         } else {
-                                            next.types.removeAll { $0 == sport }
+                                            let kept = next.types.filter { $0 != sport }
+                                            guard !kept.isEmpty else { return }
+                                            next.types = kept
                                         }
+                                        error = nil
                                         Task { await model.setMmfSettings(next) }
                                     }
                                 ))
                                 .tint(Self.ok)
+                                .disabled(mmf.send.mode == "types" && mmf.send.types.count <= 1 && mmf.send.types.contains(sport))
                             }
                         }
                     } footer: {
@@ -85,20 +90,26 @@ struct MapMyFitnessSheet: View {
                 }
             }
             .confirmationDialog(Copy.MapMyFitness.disconnect, isPresented: $confirmDisconnect, titleVisibility: .visible) {
-                Button(Copy.MapMyFitness.disconnectConfirm, role: .destructive) { Task { await model.disconnectMmf() } }
+                Button(Copy.MapMyFitness.disconnectConfirm, role: .destructive) {
+                    error = nil
+                    Task { await model.disconnectMmf() }
+                }
             } message: {
                 Text(Copy.MapMyFitness.disconnectMessage)
             }
         }
-        .onChange(of: model.errorMessage) { _, message in
-            guard let message else { return }
-            error = message
-            model.errorMessage = nil
-        }
+        .onChange(of: model.errorMessage) { _, _ in syncError() }
         .task {
+            syncError()
             model.reportScreen("mapmyfitness")
             await model.refreshStatus()
         }
+    }
+
+    private func syncError() {
+        guard let message = model.errorMessage else { return }
+        error = message
+        model.errorMessage = nil
     }
 
     private var statusRow: some View {

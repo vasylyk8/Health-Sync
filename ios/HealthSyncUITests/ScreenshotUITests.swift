@@ -663,4 +663,25 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-mmf-connected")
         app.terminate()
     }
+
+    /// MapMyFitness reconnect state & disconnect confirmation flow.
+    func testMapMyFitnessReconnect() {
+        let app = launch(["-connections", "-claudeSetUp", "-mmfReconnect"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.mapmyfitness"]
+        if !row.exists { app.swipeUp() }
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["mmfReconnect"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["mmfDisconnect"].exists)
+        app.buttons["mmfDisconnect"].tap()
+        let confirm = app.buttons["Disconnect"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.buttons["mmfConnect"].waitForExistence(timeout: 10))
+        app.terminate()
+    }
 }
