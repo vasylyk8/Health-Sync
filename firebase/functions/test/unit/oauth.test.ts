@@ -187,3 +187,106 @@ describe('KROK OAuth identity and credential lifecycle', () => {
     expect([...store.docs.keys()].some((p) => p.endsWith(hashToken(first.access_token)))).toBe(true);
   });
 });
+
+describe('Antigravity OAuth', () => {
+  const localUri = 'https://antigravity.google/oauth-callback';
+  const remoteUri = 'https://antigravity.google.com/oauth/callback';
+
+  it('accepts only Antigravity local and Remote Agents callbacks', () => {
+    expect(callbackProvider(localUri)).toBe('antigravity');
+    expect(callbackProvider(remoteUri)).toBe('antigravity');
+    for (const bad of [
+      'http://antigravity.google/oauth-callback',
+      'https://antigravity.google/oauth-callback?next=https://evil.test',
+      'https://antigravity.google/oauth-callback#frag',
+      'https://antigravity.google/other',
+      'https://antigravity.google.com/oauth-callback',
+      'https://antigravity.google.evil.test/oauth-callback',
+    ]) {
+      expect(() => callbackProvider(bad)).toThrow();
+    }
+  });
+
+  it('gates Antigravity consent with allowProvider without consuming the pending request and revokes via oauthEpochs', async () => {
+    const store = new MemoryOAuthStore();
+    const now = 1_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now, (p, uid) => p !== 'antigravity' || uid === 'tester');
+    const userSeed = { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} };
+    await store.set('users/ordinary-user', userSeed);
+    await store.set('users/tester', userSeed);
+    const client = await provider.clientsStore.registerClient!({
+      redirect_uris: [localUri],
+      client_name: 'Antigravity',
+      token_endpoint_auth_method: 'none',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+
+    const authorizeOne = async () => {
+      const verifier = generateToken();
+      let csrf = '';
+      let location = '';
+      await provider.authorize(
+        client,
+        { state: 'st', scopes: [...DEFAULT_SCOPES], codeChallenge: pkceChallenge(verifier), redirectUri: localUri },
+        {
+          cookie(_key: string, value: string) { csrf = value; },
+          redirect(statusOrUrl: number | string, maybeUrl?: string) {
+            location = typeof statusOrUrl === 'string' ? statusOrUrl : (maybeUrl ?? '');
+          },
+        } as unknown as Response,
+      );
+      return { requestId: new URL(location).searchParams.get('request')!, csrf, verifier };
+    };
+
+    const req1 = await authorizeOne();
+    await expect(provider.finishConsent(req1.requestId, req1.csrf, 'ordinary-user', true)).rejects.toThrow(/limited to test accounts/);
+    expect((await store.get<{ used?: boolean }>(`oauthRequests/${hashToken(req1.requestId)}`))?.used).toBeFalsy();
+
+    const denied = await provider.finishConsent(req1.requestId, req1.csrf, 'ordinary-user', false);
+    expect(new URL(denied).searchParams.get('error')).toBe('access_denied');
+
+    const req2 = await authorizeOne();
+    const approved = await provider.finishConsent(req2.requestId, req2.csrf, 'tester', true);
+    const code = new URL(approved).searchParams.get('code')!;
+    const userDoc = await store.get<{ connections?: Record<string, unknown> }>('users/tester');
+    expect(userDoc?.connections?.antigravity).toBeDefined();
+
+    const tokens = await provider.exchangeAuthorizationCode(client, code, undefined, localUri);
+    const verified = await provider.verifyAccessToken(tokens.access_token);
+    expect(verified.extra?.provider).toBe('antigravity');
+
+    const tester = await store.get<Record<string, unknown>>('users/tester');
+    await store.set('users/tester', { ...tester, oauthEpochs: { ...((tester?.oauthEpochs as Record<string, number> | undefined) ?? {}), antigravity: 1 } });
+    await expect(provider.verifyAccessToken(tokens.access_token)).rejects.toThrow();
+  });
+
+  it('completes Remote Agents confidential authorization and verifies Antigravity provider claim', async () => {
+    const store = new MemoryOAuthStore();
+    const now = 1_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now);
+    await store.set('users/tester', { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} });
+    const remoteClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [remoteUri],
+      client_name: 'Antigravity Remote',
+      token_endpoint_auth_method: 'client_secret_basic',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(remoteClient.client_secret).toBeTruthy();
+
+    let csrf = '';
+    let location = '';
+    await provider.authorize(
+      remoteClient,
+      { state: 'remote-st', scopes: [...DEFAULT_SCOPES], codeChallenge: pkceChallenge(generateToken()), redirectUri: remoteUri },
+      {
+        cookie(_key: string, value: string) { csrf = value; },
+        redirect(_status: number, url: string) { location = url; },
+      } as unknown as Response,
+    );
+    const requestId = new URL(location).searchParams.get('request')!;
+    const approved = await provider.finishConsent(requestId, csrf, 'tester', true);
+    const code = new URL(approved).searchParams.get('code')!;
+    const tokens = await provider.exchangeAuthorizationCode(remoteClient, code, undefined, remoteUri);
+    const verified = await provider.verifyAccessToken(tokens.access_token);
+    expect(verified.extra?.provider).toBe('antigravity');
+  });
+});
+

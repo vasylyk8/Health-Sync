@@ -338,6 +338,11 @@ const STRAVA_ATHLETE_CAP = defineString('STRAVA_ATHLETE_CAP', { default: '10' })
 /** webhookVerifyToken(client secret), worked out at deploy: Strava's subscription check must be answered within 2 seconds. */
 const STRAVA_WEBHOOK_TOKEN = defineString('STRAVA_WEBHOOK_TOKEN', { default: '' });
 const stravaOffered = (uid: string) => stravaOfferedTo(uid, STRAVA_ENABLED.value(), STRAVA_TESTERS.value());
+/** Google Antigravity OAuth sign-in (docs/integrations/plans/ai-antigravity.md). Off until legal text is approved and owner enables it; testers and reviewer accounts can test before. */
+const ANTIGRAVITY_ENABLED = defineBoolean('ANTIGRAVITY_ENABLED', { default: false });
+const ANTIGRAVITY_TESTERS = defineString('ANTIGRAVITY_TESTERS', { default: '' });
+const antigravityAllowed = (uid: string) =>
+  isReviewerUid(uid) || account.featureOfferedTo(uid, ANTIGRAVITY_ENABLED.value(), ANTIGRAVITY_TESTERS.value());
 
 initializeApp();
 installReadCounter();
@@ -364,7 +369,12 @@ function makeDeps() {
 }
 const deps = () => (cached ??= makeDeps());
 let cachedOAuth: KrokOAuth | undefined;
-const oauth = () => (cachedOAuth ??= new KrokOAuth(new FirestoreOAuthStore(deps().db), OAUTH_BASE_URL.value()));
+const oauth = () => (cachedOAuth ??= new KrokOAuth(
+  new FirestoreOAuthStore(deps().db),
+  OAUTH_BASE_URL.value(),
+  Date.now,
+  (provider, uid) => provider !== 'antigravity' || antigravityAllowed(uid),
+));
 let cachedRouter: ReturnType<typeof createOAuthRouter> | undefined;
 let cachedPlans: FirestorePlanStore | undefined;
 const plans = () => (cachedPlans ??= new FirestorePlanStore(deps().db));

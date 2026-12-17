@@ -313,4 +313,59 @@ describe('Public OAuth HTTP boundary', () => {
     expect(DEFAULT_SCOPES).not.toContain('health:events:read');
     expect(DEFAULT_SCOPES).not.toContain('health:profile:read');
   });
+  it('supports Antigravity local callback as public-only with optional resource', async () => {
+    const localUri = 'https://antigravity.google/oauth-callback';
+    for (const method of ['client_secret_post', 'client_secret_basic', undefined]) {
+      const rejected = await post('/register', { redirect_uris: [localUri], client_name: 'Antigravity', ...(method ? { token_endpoint_auth_method: method } : {}) });
+      expect(rejected.status).toBe(400);
+    }
+    const reg = await post('/register', { redirect_uris: [localUri], client_name: 'Google Antigravity', token_endpoint_auth_method: 'none' });
+    expect(reg.status).toBe(201);
+    const { client_id } = await reg.json() as { client_id: string };
+
+    const okParams = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: localUri, code_challenge: pkceChallenge(generateToken()), code_challenge_method: 'S256' });
+    const okRes = await fetch(`${base}/authorize?${okParams}`, { redirect: 'manual' });
+    expect(okRes.status).toBe(302);
+    expect(okRes.headers.get('location')).toContain('/connect?request=');
+
+    const badParams = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: localUri, resource: 'https://evil.example/mcp', code_challenge: pkceChallenge(generateToken()), code_challenge_method: 'S256' });
+    const badRes = await fetch(`${base}/authorize?${badParams}`, { redirect: 'manual' });
+    expect(badRes.status).toBe(302);
+    expect(new URL(badRes.headers.get('location')!).searchParams.get('error')).toBeTruthy();
+  });
+  it('allows public PKCE and confidential client auth for Antigravity Remote Agents callback', async () => {
+    const remoteUri = 'https://antigravity.google.com/oauth/callback';
+    const pub = await post('/register', { redirect_uris: [remoteUri], client_name: 'Antigravity Remote', token_endpoint_auth_method: 'none' });
+    expect(pub.status).toBe(201);
+    expect((await pub.json() as { client_secret?: string }).client_secret).toBeUndefined();
+
+    for (const method of ['client_secret_basic', 'client_secret_post', undefined] as const) {
+      const reg = await post('/register', { redirect_uris: [remoteUri], client_name: 'Antigravity Remote', ...(method ? { token_endpoint_auth_method: method } : {}) });
+      expect(reg.status).toBe(201);
+      const body = await reg.json() as { client_id: string; client_secret?: string; token_endpoint_auth_method: string };
+      expect(body.client_secret).toBeTruthy();
+      expect(body.token_endpoint_auth_method).toBe(method ?? 'client_secret_basic');
+
+      const wrong = await fetch(`${base}/token`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          ...(body.token_endpoint_auth_method === 'client_secret_basic'
+            ? { authorization: `Basic ${Buffer.from(`${body.client_id}:wrong-secret`).toString('base64')}` }
+            : {}),
+        },
+        body: new URLSearchParams({
+          grant_type: 'authorization_code',
+          code: 'not-a-real-code',
+          redirect_uri: remoteUri,
+          code_verifier: generateToken(),
+          ...(body.token_endpoint_auth_method === 'client_secret_post'
+            ? { client_id: body.client_id, client_secret: 'wrong-secret' }
+            : {}),
+        }),
+      });
+      expect(wrong.status).toBe(401);
+      expect((await wrong.json() as { error: string }).error).toBe('invalid_client');
+    }
+  });
 });

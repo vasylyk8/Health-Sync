@@ -299,3 +299,37 @@ test('the Android page signs people up without a connection attempt', async ({ p
   expect(demandCalls.find((c) => c.op === 'page')!.body).toEqual({ page: 'android' });
   await page.screenshot({ path: 'test-results/android-page.png', fullPage: true });
 });
+
+test('Google Antigravity shows Antigravity branding on consent and redirects with code and state', async ({ page }) => {
+  const antigravityUri = 'https://antigravity.google/oauth-callback';
+  const register = await page.request.post(`${base}/register`, {
+    data: { redirect_uris: [antigravityUri], token_endpoint_auth_method: 'none', client_name: 'Google Antigravity' },
+  });
+  expect(register.status()).toBe(201);
+  const { client_id } = await register.json() as { client_id: string };
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id,
+    redirect_uri: antigravityUri,
+    code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+    code_challenge_method: 'S256',
+    scope: DEFAULT_SCOPES.join(' '),
+    state: 'antigravity-browser-state',
+  });
+  let redirectedUrl = '';
+  await page.route('https://antigravity.google/**', async (route) => {
+    redirectedUrl = route.request().url();
+    await route.fulfill({ status: 200, contentType: 'text/plain', body: 'ok' });
+  });
+  await page.goto(`${base}/authorize?${params}`);
+  await expect(page.locator('#consent')).toBeVisible();
+  await expect(page.locator('body')).toContainText('Connect KROK to Antigravity');
+  await expect(page.locator('body')).toContainText('Allow Antigravity to read your data?');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Allow access' }).click();
+  await expect.poll(() => redirectedUrl).toContain(`${antigravityUri}?`);
+  const returned = new URL(redirectedUrl).searchParams;
+  expect(returned.get('code')).toBeTruthy();
+  expect(returned.get('state')).toBe('antigravity-browser-state');
+});
+

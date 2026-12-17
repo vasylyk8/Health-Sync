@@ -36,6 +36,9 @@ interface Credential {
 
 const GEMINI_CALLBACK_ORIGINS = new Set(['https://oauth-redirect.googleusercontent.com',
   'https://oauth-redirect-sandbox.googleusercontent.com', 'https://oauth-redirect-test.googleusercontent.com']);
+const ANTIGRAVITY_LOCAL_CALLBACK = 'https://antigravity.google/oauth-callback';
+const ANTIGRAVITY_REMOTE_CALLBACK = 'https://antigravity.google.com/oauth/callback';
+const ANTIGRAVITY_CALLBACKS = new Set([ANTIGRAVITY_LOCAL_CALLBACK, ANTIGRAVITY_REMOTE_CALLBACK]);
 
 /** Only supported host callbacks and native loopback clients can register.
  * Never fetch client URLs: DCR avoids a client-metadata SSRF surface. */
@@ -49,16 +52,22 @@ export function callbackProvider(uri: string, name = ''): Provider {
   // Google's Connected Apps callbacks (developers.google.com/connected-apps/mcp/oauth): oauth-redirect[-sandbox|-test]
   // .googleusercontent.com, path /r/<project> or /a/<project>.
   if (GEMINI_CALLBACK_ORIGINS.has(u.origin) && !u.search && /^\/[ra]\/[A-Za-z0-9._-]+$/.test(u.pathname)) return 'gemini';
+  if (!u.search && ANTIGRAVITY_CALLBACKS.has(`${u.origin}${u.pathname}`)) return 'antigravity';
   if (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) && !u.search && ['/callback', '/auth/callback'].includes(u.pathname)) {
     return /claude/i.test(name) ? 'claude' : 'chatgpt';
   }
-  throw new InvalidClientMetadataError('Use a supported ChatGPT, Claude, Gemini, or native loopback callback.');
+  throw new InvalidClientMetadataError('Use a supported ChatGPT, Claude, Gemini, Antigravity, or native loopback callback.');
 }
 
 export class KrokOAuth implements OAuthServerProvider {
   readonly resource: string;
   readonly issuer: string;
-  constructor(readonly store: OAuthStore, baseUrl: string, private readonly now = Date.now) {
+  constructor(
+    readonly store: OAuthStore,
+    baseUrl: string,
+    private readonly now = Date.now,
+    private readonly allowProvider: (provider: Provider, uid: string) => boolean = () => true,
+  ) {
     const base = new URL(baseUrl);
     if (base.protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(base.hostname)) throw new Error('OAuth requires HTTPS.');
     this.issuer = `${base.origin}/`;
@@ -83,8 +92,9 @@ export class KrokOAuth implements OAuthServerProvider {
       }
     },
   };
-  /** Gemini (Google Connected Apps) registers confidential clients; Claude, ChatGPT and loopback clients stay public PKCE clients.
-   * PKCE is required for every client. Only a hash of a client secret is stored; the secret is returned once. */
+  /** Gemini (Google Connected Apps) and Antigravity Remote Agents may register confidential clients; Claude, ChatGPT,
+   * Antigravity local surfaces and loopback clients stay public PKCE clients. PKCE is required for every client.
+   * Only a hash of a client secret is stored; the secret is returned once. */
   private async register(client: Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>): Promise<OAuthClientInformationFull> {
       // Gemini registers six callbacks (3 hosts x /r and /a); each must still pass the allowlist.
       if (client.redirect_uris.length < 1 || client.redirect_uris.length > 10) throw new InvalidClientMetadataError('Provide 1–10 callback URLs.');
@@ -92,7 +102,8 @@ export class KrokOAuth implements OAuthServerProvider {
       if (new Set(providers).size !== 1) throw new InvalidClientMetadataError('Do not mix assistant callbacks.');
       // RFC 7591: an omitted method means client_secret_basic.
       const method = client.token_endpoint_auth_method ?? 'client_secret_basic';
-      const confidential = providers[0] === 'gemini' && (method === 'client_secret_basic' || method === 'client_secret_post');
+      const antigravityRemote = providers[0] === 'antigravity' && client.redirect_uris.every((u) => u === ANTIGRAVITY_REMOTE_CALLBACK);
+      const confidential = (providers[0] === 'gemini' || antigravityRemote) && (method === 'client_secret_basic' || method === 'client_secret_post');
       if (method !== 'none' && !confidential) throw new InvalidClientMetadataError('Use a public PKCE client (token_endpoint_auth_method=none).');
       if (client.client_name && client.client_name.length > 100) throw new InvalidClientMetadataError('Client name is too long.');
       if (client.grant_types?.some((g) => !['authorization_code', 'refresh_token'].includes(g)) || client.response_types?.some((r) => r !== 'code')) throw new InvalidClientMetadataError('Only authorization code and refresh grants are supported.');
@@ -123,10 +134,12 @@ export class KrokOAuth implements OAuthServerProvider {
     if (scopes.includes('health:routes:full') && !scopes.includes('health:routes:read')) throw new InvalidScopeError('Full routes also require route-read permission.');
     return scopes;
   }
-  /** Gemini may omit the RFC 8707 resource parameter; KROK has one resource, so a missing value means this one.
+  /** Gemini and Antigravity may omit the RFC 8707 resource parameter; KROK has one resource, so a missing value means this one.
    * Any value sent must still match exactly, and other clients must send it. */
   private audience(resource: URL | undefined, client?: Pick<OAuthClientInformationFull, 'redirect_uris'>): void {
-    if (!resource && client?.redirect_uris.length && client.redirect_uris.every((u) => { try { return callbackProvider(u) === 'gemini'; } catch { return false; } })) return;
+    if (!resource && client?.redirect_uris.length && client.redirect_uris.every((u) => {
+      try { const p = callbackProvider(u); return p === 'gemini' || p === 'antigravity'; } catch { return false; }
+    })) return;
     if (resource?.href !== this.resource) throw new InvalidRequestError('resource must match the canonical KROK MCP endpoint.');
   }
   async authorize(client: OAuthClientInformationFull, params: AuthorizationParams, res: Response): Promise<void> {
@@ -171,6 +184,9 @@ export class KrokOAuth implements OAuthServerProvider {
       if (!uid) throw new InvalidGrantError('Sign in first.');
       const user = await tx.get<UserDoc>(`users/${uid}`);
       if (!user || user.deleting) throw new InvalidGrantError('Open KROK on your iPhone and connect Apple Health before authorizing an assistant.');
+      if (!this.allowProvider(p.provider, uid)) {
+        throw new InvalidGrantError('Antigravity access is currently limited to test accounts.');
+      }
       // Access tokens last 15 minutes, so every grant must be refreshable. ChatGPT requests only the per-tool
       // health scopes and never offline_access; without a refresh token it showed "Reconnect" after 15 minutes.
       // health:routes:full is still accepted from older clients but grants nothing extra: exact routes need only route read access.

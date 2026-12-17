@@ -122,6 +122,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 28 | [Instinct and Hark](ai-instinct-hark.md) | AI/MCP | Blocked: no way to add a custom MCP server yet | — | AI sign-in |  |
 | 29 | [Gemini](ai-gemini.md) | AI/MCP | Works via link; owner on Google's Connected Apps waitlist | — | AI sign-in | nothing to build; wait for Google's listing |
 | 30 | [Komoot](komoot.md) | Out | Declined by Komoot | Connections screen | send queue | dropped (owner, 14 Dec 2026); revisit only if Komoot opens access |
+| 31 | [Google Antigravity](ai-antigravity.md) | AI/MCP | Built behind `ANTIGRAVITY_ENABLED=false` (PR #284, 16 Dec 2026); [plan](plans/ai-antigravity.md) | — | AI sign-in | OAuth callbacks + plugin bundle (`plugins/antigravity/krok/`) + connected-only iOS disconnect; awaiting legal approval, `agy plugin validate --strict`, real-account check & owner Marketplace submission |
 
 ## 2a. Foundation before any data-in integration (step 2, item 0)
 **Done** (PR #239, 15 Dec 2026): storage area and duplicate rule in `docs/DATA_CONTRACT.md` ("Other services read directly", "One workout recorded by several sources"); every data-in build writes through `firebase/functions/src/sources/store.ts`. The original brief:

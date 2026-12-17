@@ -32,6 +32,19 @@ struct AIProvider: Identifiable, Hashable {
         pluginURL: URL(string: "https://gemini.google.com/customize/connectors")!,
         computerLink: Theme.privacyURL.deletingLastPathComponent().appendingPathComponent("gemini"))
 
+    /// Desktop/web AI agent (Google Antigravity). Shown under AI assistants in Connections only once connected, so the
+    /// person can see it and disconnect it without cluttering setup for everyday iPhone users.
+    static let antigravity = AIProvider(
+        id: "antigravity", name: "Antigravity", company: "Google",
+        privacyURL: URL(string: "https://policies.google.com/privacy")!,
+        pluginURL: URL(string: "https://antigravity.google/docs/marketplace/")!)
+
     /// Shown in this order on Home (ChatGPT first: most people use it).
     static let all: [AIProvider] = [.chatgpt, .claude, .gemini]
+
+    /// Assistants connected outside the iPhone app that appear in Connections only while connected.
+    static let connectedOnly: [AIProvider] = [.antigravity]
+
+    /// Every assistant the server can report in `setUp`.
+    static let known: [AIProvider] = all + connectedOnly
 }
