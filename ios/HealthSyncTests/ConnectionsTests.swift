@@ -58,6 +58,8 @@ final class ConnectionsTests: XCTestCase {
         XCTAssertTrue(AIProvider.known.map(\.id).contains("antigravity"))
         XCTAssertFalse(AIProvider.all.map(\.id).contains("muse"))
         XCTAssertTrue(AIProvider.known.map(\.id).contains("muse"))
+        XCTAssertFalse(AIProvider.all.map(\.id).contains("perplexity"))
+        XCTAssertTrue(AIProvider.known.map(\.id).contains("perplexity"))
         for p in AIProvider.all {
             guard case .logo(let asset) = p.tile else { return XCTFail("\(p.id) has no logo tile") }
             XCTAssertNotNil(UIImage(named: asset), asset)

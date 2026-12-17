@@ -367,6 +367,7 @@ extension AIProvider {
         case "chatgpt": return URL(string: "https://chatgpt.com/")!
         case "antigravity": return URL(string: "https://antigravity.google/")!
         case "muse": return URL(string: "https://muse.ai/")!
+        case "perplexity": return URL(string: "https://www.perplexity.ai/")!
         default: return URL(string: "https://gemini.google.com/app")!
         }
     }

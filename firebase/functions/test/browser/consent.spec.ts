@@ -373,3 +373,36 @@ test('Muse shows Muse branding on consent and redirects with code and state', as
   expect(returned.get('state')).toBe('muse-browser-state');
 });
 
+test('Perplexity shows Perplexity branding on consent and redirects with code and state', async ({ page }) => {
+  const pplxUri = 'https://www.perplexity.ai/rest/connections/oauth_callback';
+  const register = await page.request.post(`${base}/register`, {
+    data: { redirect_uris: [pplxUri], token_endpoint_auth_method: 'none', client_name: 'Perplexity' },
+  });
+  expect(register.status()).toBe(201);
+  const { client_id } = await register.json() as { client_id: string };
+  const params = new URLSearchParams({
+    response_type: 'code',
+    client_id,
+    redirect_uri: pplxUri,
+    code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+    code_challenge_method: 'S256',
+    scope: DEFAULT_SCOPES.join(' '),
+    state: 'perplexity-browser-state',
+  });
+  let redirectedUrl = '';
+  await page.route('https://www.perplexity.ai/**', async (route) => {
+    redirectedUrl = route.request().url();
+    await route.fulfill({ status: 200, contentType: 'text/plain', body: 'ok' });
+  });
+  await page.goto(`${base}/authorize?${params}`);
+  await expect(page.locator('#consent')).toBeVisible();
+  await expect(page.locator('body')).toContainText('Connect KROK to Perplexity');
+  await expect(page.locator('body')).toContainText('Allow Perplexity to read your data?');
+  await signIn(page);
+  await page.getByRole('button', { name: 'Allow access' }).click();
+  await expect.poll(() => redirectedUrl).toContain(`${pplxUri}?`);
+  const returned = new URL(redirectedUrl).searchParams;
+  expect(returned.get('code')).toBeTruthy();
+  expect(returned.get('state')).toBe('perplexity-browser-state');
+});
+

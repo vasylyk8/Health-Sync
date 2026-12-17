@@ -46,11 +46,17 @@ struct AIProvider: Identifiable, Hashable {
         privacyURL: URL(string: "https://muse.ai/privacy")!,
         pluginURL: URL(string: "https://muse.ai/")!)
 
+    /// Perplexity custom remote connector. Shown in Connections only while connected so Home stays unchanged.
+    static let perplexity = AIProvider(
+        id: "perplexity", name: "Perplexity", company: "Perplexity AI",
+        privacyURL: URL(string: "https://www.perplexity.ai/hub/legal/privacy-notice")!,
+        pluginURL: URL(string: "https://www.perplexity.ai/")!)
+
     /// Shown in this order on Home (ChatGPT first: most people use it).
     static let all: [AIProvider] = [.chatgpt, .claude, .gemini]
 
     /// Assistants connected outside the iPhone app that appear in Connections only while connected.
-    static let connectedOnly: [AIProvider] = [.antigravity, .muse]
+    static let connectedOnly: [AIProvider] = [.antigravity, .muse, .perplexity]
 
     /// Every assistant the server can report in `setUp`.
     static let known: [AIProvider] = all + connectedOnly
