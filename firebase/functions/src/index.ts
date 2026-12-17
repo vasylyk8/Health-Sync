@@ -105,6 +105,10 @@ import { createMmtClient } from './mmt/client.js';
 import { createFirestoreMmtStore } from './mmt/store.js';
 import { disconnectMmt as disconnectMMT, getMmtConnectResult, handleMmtCallback, mmtOfferedTo, mmtStatus, runMmtRevoke, setMmtSendSettings, startMmtConnect, type MmtConnectDeps } from './mmt/connect.js';
 import { relayMmtUpload } from './mmt/upload.js';
+import { createMmfClient } from './mmf/client.js';
+import { createFirestoreMmfStore } from './mmf/store.js';
+import { disconnectMmf as disconnectMMF, getMmfConnectResult, handleMmfCallback, mmfOfferedTo, mmfStatus, runMmfRevoke, setMmfSendSettings, startMmfConnect, type MmfConnectDeps } from './mmf/connect.js';
+import { relayMmfUpload } from './mmf/upload.js';
 import { StravaClient } from './strava/client.js';
 import { disconnectStrava as disconnectSV, handleStravaCallback, revokeStrava, setStravaSettings as setSVSettings, startStravaConnect, stravaOfferedTo, stravaStatus } from './strava/connect.js';
 import { answerValidation, handleDeauth, readDeauthEvent } from './strava/deauth.js';
@@ -311,6 +315,14 @@ const MMT_SA = defineString('MMT_SA');
 const MMT_CLIENT_ID = defineString('MMT_CLIENT_ID', { default: '' });
 const MMT_REDIRECT_URI = defineString('MMT_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/mapmytracks/callback' });
 const mmtOffered = (uid: string) => mmtOfferedTo(uid, MMT_ENABLED.value(), MMT_TESTERS.value());
+/** MapMyFitness push destination (docs/integrations/plans/mapmyfitness.md), official OAuth 2.0 (API v7.1). */
+const MMF_ENABLED = defineBoolean('MMF_ENABLED', { default: false });
+const MMF_TESTERS = defineString('MMF_TESTERS', { default: '' });
+const MMF_KMS_KEY = defineString('MMF_KMS_KEY', { default: '' });
+const MMF_SA = defineString('MMF_SA');
+const MMF_CLIENT_ID = defineString('MMF_CLIENT_ID', { default: '' });
+const MMF_REDIRECT_URI = defineString('MMF_REDIRECT_URI', { default: 'https://krok-1d60a.web.app/connect/mapmyfitness/callback' });
+const mmfOffered = (uid: string) => mmfOfferedTo(uid, MMF_ENABLED.value(), MMF_TESTERS.value());
 /**
  * Strava push (docs/STRAVA.md). Off for everyone until STRAVA_ENABLED; the listed test accounts (labels) see it before.
  * STRAVA_KMS_KEY encrypts the tokens; STRAVA_SA is the only identity that can decrypt them (upload, checks, revoke).
@@ -652,6 +664,7 @@ async function beforeDelete(uid: string): Promise<void> {
   await disconnectNL({ store: nolioStore(), enqueueRevoke: enqueueNolioRevoke, now: Date.now }, uid);
   await disconnectXH({ store: xhaleStore(), enqueueRevoke: enqueueXhaleRevoke, now: Date.now }, uid);
   await disconnectMMT({ store: mmtStore(), enqueueRevoke: enqueueMmtRevoke, now: Date.now }, uid);
+  await disconnectMMF({ store: mmfStore(), enqueueRevoke: enqueueMmfRevoke, now: Date.now }, uid);
 }
 const purgeDeps = () => { const d = deps(); return { db: d.db, incoming: d.incoming, data: d.data, deleteAuthUser: (u: string) => getAuth().deleteUser(u), beforeDelete }; };
 
@@ -832,6 +845,44 @@ const enqueueMmtRevoke = async (uid: string, encryptedTokens: string) => {
   await getFunctions().taskQueue(MMT_REVOKE_QUEUE).enqueue({ uid, encryptedTokens });
 };
 
+let cachedMmf: ReturnType<typeof createFirestoreMmfStore> | undefined;
+const mmfStore = () => (cachedMmf ??= createFirestoreMmfStore(deps().db));
+const mmfUnavailable = () => new AccountError('unavailable', 'MapMyFitness is not available right now.');
+const mmfCrypter = () => {
+  try { return new KmsCrypter(MMF_KMS_KEY.value(), kmsToken, fetch, 'krok-mmf'); }
+  catch { throw mmfUnavailable(); }
+};
+let cachedMmfSecret: { value: string; at: number } | undefined;
+async function mmfClientSecret(job: string): Promise<string> {
+  if (cachedMmfSecret && Date.now() - cachedMmfSecret.at < 5 * 60_000) return cachedMmfSecret.value;
+  const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || '';
+  let res: Response;
+  try {
+    res = await fetch(`https://secretmanager.googleapis.com/v1/projects/${project}/secrets/mmf-client-secret/versions/latest:access`, {
+      headers: { Authorization: `Bearer ${await kmsToken()}` },
+    });
+  } catch {
+    log.warn('mmf problem', { job, check: 'missing_secret', code: 'network' });
+    throw mmfUnavailable();
+  }
+  if (!res.ok) {
+    log.warn('mmf problem', { job, check: 'missing_secret', code: `http_${res.status}` });
+    throw mmfUnavailable();
+  }
+  const j = await res.json() as { payload?: { data?: string } };
+  const value = Buffer.from(j.payload?.data ?? '', 'base64').toString('utf8').trim();
+  if (!value) {
+    log.warn('mmf problem', { job, check: 'missing_secret', code: 'empty' });
+    throw mmfUnavailable();
+  }
+  cachedMmfSecret = { value, at: Date.now() };
+  return value;
+}
+const MMF_REVOKE_QUEUE = `locations/${REGION}/functions/mmfRevokeTask`;
+const enqueueMmfRevoke = async (uid: string, encryptedTokens: string) => {
+  await getFunctions().taskQueue(MMF_REVOKE_QUEUE).enqueue({ uid, encryptedTokens });
+};
+
 const FINAL_SURGE_QUEUE = `locations/${REGION}/functions/finalSurgeSyncTask`;
 const enqueueFinalSurge = (uid: string, delaySeconds = 0, id?: string) =>
   getFunctions().taskQueue(FINAL_SURGE_QUEUE).enqueue({ uid }, { scheduleDelaySeconds: delaySeconds, ...(id ? { id } : {}) });
@@ -961,7 +1012,7 @@ export const reportWatchQueue = onCall(callableOpts, wrap((req) => phoneReport(w
 
 export const getStatus = onCall(callableOpts, wrap(async (req) => {
   const uid = uidOf(req);
-  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, suunto, garmin, xert, rwgps, nolio, xhale, mmt, topUser, watch] = await Promise.all([
+  const [status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, suunto, garmin, xert, rwgps, nolio, xhale, mmt, mmf, topUser, watch] = await Promise.all([
     account.getStatus(deps().db, uid, { insightsOffered: insightsOffered(uid) }),
     finalSurgeStatus(plans(), uid, finalSurgeOffered(uid)),
     stravaStatus(stravaStore(), uid, stravaOffered(uid)),
@@ -980,10 +1031,11 @@ export const getStatus = onCall(callableOpts, wrap(async (req) => {
     nolioStatus(nolioStore(), uid, nolioOffered(uid)),
     xhaleStatus(xhaleStore(), uid, xhaleOffered(uid)),
     mmtStatus(mmtStore(), uid, mmtOffered(uid)),
+    mmfStatus(mmfStore(), uid, mmfOffered(uid)),
     topUserAsk(deps().db, uid),
     watchStatus(watchDeps(), uid, watchOffered(uid)),
   ]);
-  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, suunto, garmin, xert, rwgps, nolio, xhale, mmt, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
+  return { ...status, finalSurge, strava, intervals, polar, concept2, lyfta, withings, googleHealth, airthings, wahoo, suunto, garmin, xert, rwgps, nolio, xhale, mmt, mmf, topUserAsk: topUser, connections: { offered: connectionsOffered(uid) }, export: { offered: exportOffered(uid) }, watch };
 }));
 
 /** Records the answer; after a yes, queues that person's profile build (see insights/on-consent.ts). Queueing never fails the answer. */
@@ -2573,6 +2625,78 @@ export const mmtRevokeTask = onTaskDispatched(
       crypter: mmtCrypter(),
       clientId: MMT_CLIENT_ID.value(),
       clientSecret: () => mmtClientSecret('mmtRevokeTask'),
+    }, data.uid, data.encryptedTokens);
+  },
+);
+
+// ---- MapMyFitness push destination (docs/integrations/plans/mapmyfitness.md) ---------------------------------
+
+const mmfConnectDeps = (): MmfConnectDeps => ({
+  store: mmfStore(),
+  client: createMmfClient(),
+  crypter: mmfCrypter(),
+  clientId: MMF_CLIENT_ID.value(),
+  clientSecret: () => mmfClientSecret('mmfConnect'),
+  redirectUri: MMF_REDIRECT_URI.value(),
+  enqueueRevoke: enqueueMmfRevoke,
+  now: Date.now,
+});
+
+export const mmfConnectStart = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return startMmfConnect(mmfConnectDeps(), uid, mmfOffered(uid));
+}));
+
+export const mmfConnectResult = onCall(callableOpts, wrap((req) => {
+  const uid = uidOf(req);
+  return getMmfConnectResult(mmfStore(), uid, (req.data as { attempt?: unknown })?.attempt);
+}));
+
+export const setMmfSettings = onCall(callableOpts, wrap((req) => setMmfSendSettings(mmfStore(), uidOf(req), req.data, Date.now())));
+
+export const disconnectMmf = onCall(callableOpts, wrap((req) => disconnectMMF({ store: mmfStore(), enqueueRevoke: enqueueMmfRevoke, now: Date.now }, uidOf(req))));
+
+/** MapMyFitness sends the browser here after the user approves or declines (hosting: /connect/mapmyfitness/callback). */
+export const mmfCallback = onRequest({ memory: '256MiB', invoker: 'public', timeoutSeconds: 30 }, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('Referrer-Policy', 'no-referrer');
+  if (req.method !== 'GET') { res.status(405).end(); return; }
+  let outcome = 'error';
+  try {
+    const r = await handleMmfCallback(mmfConnectDeps(), req.query as { state?: string; code?: string; error?: string });
+    outcome = r.outcome;
+  } catch (err) {
+    log.warn('mmf problem', { job: 'mmfCallback', check: 'internal', code: (err as { code?: string }).code ?? 'internal' });
+  }
+  res.redirect(302, `krok-connect://mapmyfitness?status=${encodeURIComponent(outcome)}`);
+});
+
+/** Sends one workout (FIT file converted to MapMyFitness v7.1 JSON on the server) to MapMyFitness. Runs as MMF_SA, the only identity that can decrypt tokens. */
+export const mmfUpload = onCall({ ...callableOpts, serviceAccount: MMF_SA, memory: '1GiB', timeoutSeconds: 60, maxInstances: 10 }, wrap(async (req) => {
+  const d = deps();
+  return relayMmfUpload({
+    store: mmfStore(),
+    crypter: mmfCrypter(),
+    client: createMmfClient(),
+    clientId: MMF_CLIENT_ID.value(),
+    clientSecret: () => mmfClientSecret('mmfUpload'),
+    lookup: new SyncedWorkoutLookup((u) => ({ uid: u, meta: d.meta, data: d.data, now: Date.now, tz: 'UTC' })),
+    now: Date.now,
+  }, uidOf(req), req.data);
+}));
+
+/** Revokes a disconnected user's MapMyFitness connection. Runs as MMF_SA. */
+export const mmfRevokeTask = onTaskDispatched(
+  { serviceAccount: MMF_SA, retryConfig: { maxAttempts: 5, minBackoffSeconds: 60 }, rateLimits: { maxConcurrentDispatches: 4 }, memory: '256MiB', timeoutSeconds: 30 },
+  async (req) => {
+    const data = (req.data ?? {}) as { uid?: unknown; encryptedTokens?: unknown };
+    if (typeof data.uid !== 'string' || !data.uid || typeof data.encryptedTokens !== 'string') return;
+    await runMmfRevoke({
+      client: createMmfClient(),
+      crypter: mmfCrypter(),
+      clientId: MMF_CLIENT_ID.value(),
+      clientSecret: () => mmfClientSecret('mmfRevokeTask'),
+      now: Date.now,
     }, data.uid, data.encryptedTokens);
   },
 );

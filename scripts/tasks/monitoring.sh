@@ -150,6 +150,10 @@ log_policy "Train xHale push needs attention" hs_xhale_problem 2
 gcloud logging metrics describe hs_mmt_problem >/dev/null 2>&1 || gcloud logging metrics create hs_mmt_problem \
   --description="Map My Tracks push: API changed, key or identity broken, delivery unknown, or revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="mmt problem"'
 log_policy "Map My Tracks push needs attention" hs_mmt_problem 2
+# MapMyFitness push (official API v7.1, docs/integrations/plans/mapmyfitness.md): delivery unknown, crypto/changed, or revoke enqueue failed.
+gcloud logging metrics describe hs_mmf_problem >/dev/null 2>&1 || gcloud logging metrics create hs_mmf_problem \
+  --description="MapMyFitness push: API changed, key or identity broken, delivery unknown, or revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="mmf problem"'
+log_policy "MapMyFitness push needs attention" hs_mmf_problem 2
 # Strava push: tokens unreadable, revokes not queued, lost upload answers, rate limits near the cap (docs/STRAVA.md).
 gcloud logging metrics describe hs_strava_problem >/dev/null 2>&1 || gcloud logging metrics create hs_strava_problem \
   --description="Strava push: delivery unknown, revoke or queueing failed, rate limit above 70%" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="strava problem"'

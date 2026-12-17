@@ -57,6 +57,8 @@ jobs:
       XHALE_CLIENT_SECRET: ${{ secrets.XHALE_CLIENT_SECRET }}
       MMT_CLIENT_ID: ${{ secrets.MMT_CLIENT_ID }}
       MMT_CLIENT_SECRET: ${{ secrets.MMT_CLIENT_SECRET }}
+      MMF_CLIENT_ID: ${{ secrets.MMF_CLIENT_ID }}
+      MMF_CLIENT_SECRET: ${{ secrets.MMF_CLIENT_SECRET }}
       STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
       STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
     steps:

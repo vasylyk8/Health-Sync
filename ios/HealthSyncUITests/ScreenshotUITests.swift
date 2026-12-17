@@ -642,4 +642,25 @@ final class ScreenshotUITests: XCTestCase {
         shot("review-mmt-connected")
         app.terminate()
     }
+
+    /// MapMyFitness push sheet: setup and connected states.
+    func testMapMyFitnessSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-mmf"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.mapmyfitness"]
+        if !row.exists { app.swipeUp() }
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["mmfConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-mmf-setup")
+        app.buttons["mmfConnect"].tap()
+        XCTAssertTrue(app.buttons["mmfDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-mmf-connected")
+        app.terminate()
+    }
 }

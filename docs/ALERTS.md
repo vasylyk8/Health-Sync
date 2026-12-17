@@ -30,6 +30,7 @@ the owner through "A KROK check failed" instead (`.github/workflows/check-alerts
 | Nolio push needs attention | More than 2 Nolio problems in 10 minutes (API changed, token key/identity broken, secret missing, or repeated delivery_unknown) | `docs/integrations/plans/nolio.md` |
 | Train xHale push needs attention | More than 2 Train xHale problems in 10 minutes (API changed, token key/identity broken, secret missing, or repeated delivery_unknown) | `docs/integrations/plans/xhale.md` |
 | Map My Tracks push needs attention | More than 2 Map My Tracks problems in 10 minutes (API changed, token key/identity broken, secret missing, or repeated delivery_unknown) | `docs/integrations/plans/map-my-tracks.md` |
+| MapMyFitness push needs attention | More than 2 MapMyFitness problems in 10 minutes (API changed, token key/identity broken, secret missing, or repeated delivery_unknown) | `docs/integrations/plans/mapmyfitness.md` |
 | A KROK check failed | A server deploy from `main` failed (a failed iPhone check, `ios-ci`, is not emailed: the agent that merged re-runs or fixes it); the post-deploy sign-in check (`reviewer-provision`) failed; or a scheduled check failed: hourly connector check, nightly daily-metrics check, weekly AI-answer evals, weekly usage cross-check. The email names the check and links the run. | Open the run, fix or re-run |
 
 `alert-diag` (via `bootstrap`) prints how often each alert would have fired over the last 7 days. `check-alert-test` sends one test "A KROK check failed" email.
