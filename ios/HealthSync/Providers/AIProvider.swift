@@ -64,11 +64,17 @@ struct AIProvider: Identifiable, Hashable {
         privacyURL: URL(string: "https://manus.im/privacy")!,
         pluginURL: URL(string: "https://manus.im/")!)
 
+    /// Notion Custom Agents MCP connector. Shown in Connections only while connected so Home stays unchanged.
+    static let notion = AIProvider(
+        id: "notion", name: "Notion", company: "Notion Labs",
+        privacyURL: URL(string: "https://www.notion.com/trust/privacy-policy")!,
+        pluginURL: URL(string: "https://www.notion.so/")!)
+
     /// Shown in this order on Home (ChatGPT first: most people use it).
     static let all: [AIProvider] = [.chatgpt, .claude, .gemini]
 
     /// Assistants connected outside the iPhone app that appear in Connections only while connected.
-    static let connectedOnly: [AIProvider] = [.antigravity, .muse, .perplexity, .grok, .manus]
+    static let connectedOnly: [AIProvider] = [.antigravity, .muse, .perplexity, .grok, .manus, .notion]
 
     /// Every assistant the server can report in `setUp`.
     static let known: [AIProvider] = all + connectedOnly

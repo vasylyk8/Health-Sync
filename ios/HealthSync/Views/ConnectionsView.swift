@@ -370,6 +370,7 @@ extension AIProvider {
         case "perplexity": return URL(string: "https://www.perplexity.ai/")!
         case "grok": return URL(string: "https://grok.com/")!
         case "manus": return URL(string: "https://manus.im/")!
+        case "notion": return URL(string: "https://www.notion.so/")!
         default: return URL(string: "https://gemini.google.com/app")!
         }
     }

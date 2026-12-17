@@ -593,3 +593,79 @@ describe('Manus OAuth', () => {
   });
 });
 
+describe('Notion Custom Agents OAuth', () => {
+  const notionCallback = 'https://app.notion.com/workflows/mcp/oauth/callback';
+
+  it('accepts only verified Notion Custom Agents HTTPS callback and rejects spoofs', () => {
+    expect(callbackProvider(notionCallback)).toBe('notion');
+    for (const bad of [
+      'http://app.notion.com/workflows/mcp/oauth/callback',
+      'https://notion.so/workflows/mcp/oauth/callback',
+      'https://app.notion.com/workflows/mcp/oauth/callback?next=https://evil.test',
+      'https://app.notion.com/workflows/mcp/oauth/callback#frag',
+      'https://app.notion.com/other/callback',
+      'https://app.notion.com.evil.test/workflows/mcp/oauth/callback',
+    ]) {
+      expect(() => callbackProvider(bad)).toThrow();
+    }
+  });
+
+  it('allows public PKCE only, rejects confidential registration and mixed callbacks, gates consent, and revokes via oauthEpochs', async () => {
+    const store = new MemoryOAuthStore();
+    const now = 1_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now, (p, id) => p !== 'notion' || id === 'notion-tester');
+    const userSeed = { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} };
+    await store.set('users/ordinary-user', userSeed);
+    await store.set('users/notion-tester', userSeed);
+
+    await expect(provider.clientsStore.registerClient!({
+      redirect_uris: [notionCallback],
+      client_name: 'Notion',
+      token_endpoint_auth_method: 'client_secret_basic',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>)).rejects.toThrow(/public PKCE client/);
+
+    await expect(provider.clientsStore.registerClient!({
+      redirect_uris: [notionCallback, 'https://claude.ai/api/mcp/auth_callback'],
+      client_name: 'Mixed',
+      token_endpoint_auth_method: 'none',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>)).rejects.toThrow(/Do not mix/);
+
+    const pubClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [notionCallback],
+      client_name: 'Notion',
+      token_endpoint_auth_method: 'none',
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    expect(pubClient.client_secret).toBeUndefined();
+    expect(pubClient.token_endpoint_auth_method).toBe('none');
+
+    const startAuth = async (redirectUri: string) => {
+      const verifier = generateToken();
+      let csrf = '';
+      let location = '';
+      await provider.authorize(
+        pubClient,
+        { state: 'notion-st', scopes: [...DEFAULT_SCOPES], codeChallenge: pkceChallenge(verifier), redirectUri },
+        {
+          cookie(_key: string, value: string) { csrf = value; },
+          redirect(_status: number, url: string) { location = url; },
+        } as unknown as Response,
+      );
+      return { requestId: new URL(location).searchParams.get('request')!, csrf, verifier };
+    };
+
+    const blocked = await startAuth(notionCallback);
+    await expect(provider.finishConsent(blocked.requestId, blocked.csrf, 'ordinary-user', true)).rejects.toThrow(/Notion access is currently limited to test accounts/);
+    expect((await store.get<{ used?: boolean }>(`oauthRequests/${hashToken(blocked.requestId)}`))?.used).toBeFalsy();
+
+    const req = await startAuth(notionCallback);
+    const approved = await provider.finishConsent(req.requestId, req.csrf, 'notion-tester', true);
+    const tokens = await provider.exchangeAuthorizationCode(pubClient, new URL(approved).searchParams.get('code')!, undefined, notionCallback);
+    expect((await provider.verifyAccessToken(tokens.access_token)).extra?.provider).toBe('notion');
+    expect((await store.get<{ connections?: Record<string, unknown> }>('users/notion-tester'))?.connections?.notion).toBeDefined();
+
+    const tester = await store.get<Record<string, unknown>>('users/notion-tester');
+    await store.set('users/notion-tester', { ...tester, oauthEpochs: { ...((tester?.oauthEpochs as Record<string, number> | undefined) ?? {}), notion: 1 } });
+    await expect(provider.verifyAccessToken(tokens.access_token)).rejects.toThrow();
+  });
+});
+

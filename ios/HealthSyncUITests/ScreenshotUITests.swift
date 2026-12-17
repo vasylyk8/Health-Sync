@@ -804,4 +804,28 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["connection.manus"].exists, "Manus stays hidden until connected")
         app.terminate()
     }
+
+    /// Notion Custom Agents appears in Connections only when connected, with its disconnect sheet.
+    func testNotionConnected() {
+        var app = launch(["-connections", "-notionSetUp"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.notion"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-notion-connections")
+        row.tap()
+        XCTAssertTrue(app.buttons["disconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-notion-connected")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["connection.notion"].exists, "Notion stays hidden until connected")
+        app.terminate()
+    }
 }
