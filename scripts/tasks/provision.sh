@@ -888,6 +888,54 @@ else
   echo "Map My Tracks client secret not set (repository secret MMT_CLIENT_SECRET); Map My Tracks stays unavailable"
 fi
 
+step "MapMyFitness: token key, push identity and client secret (docs/integrations/plans/mapmyfitness.md)"
+MMF_KEY=mmf-token
+gcloud kms keys describe "$MMF_KEY" --keyring="$FS_RING" --location="$REGION" >/dev/null 2>&1 || \
+  gcloud kms keys create "$MMF_KEY" --keyring="$FS_RING" --location="$REGION" --purpose=encryption \
+    --rotation-period=90d --next-rotation-time="$(date -u -d '+90 days' +%Y-%m-%dT%H:%M:%SZ)" --quiet || echo "::warning::could not create key $MMF_KEY"
+MMF_SA_NAME=krok-mmf-push
+MMF_SA="$MMF_SA_NAME@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$MMF_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$MMF_SA_NAME" --display-name="KROK MapMyFitness push (only identity that can decrypt MapMyFitness tokens)" --quiet || \
+  echo "::warning::could not create $MMF_SA"
+mmf_key_grant() {
+  for attempt in 1 2 3 4; do
+    if gcloud kms keys add-iam-policy-binding "$MMF_KEY" --keyring="$FS_RING" --location="$REGION" --member="$1" --role="$2" --quiet >/dev/null 2>/tmp/iam.err; then echo "granted $2 on $MMF_KEY to $1"; return 0; fi
+    echo "  waiting to grant $2 on $MMF_KEY to $1 (attempt $attempt): $(tail -1 /tmp/iam.err)"; sleep 15
+  done
+  echo "::warning::could not grant $2 on $MMF_KEY to $1"; return 0
+}
+mmf_key_grant "serviceAccount:$RUNTIME" roles/cloudkms.cryptoKeyEncrypter
+mmf_key_grant "serviceAccount:$MMF_SA" roles/cloudkms.cryptoKeyEncrypterDecrypter
+for role in roles/datastore.user roles/cloudtasks.enqueuer roles/run.invoker roles/logging.logWriter; do grant "serviceAccount:$MMF_SA" "$role"; done
+gcloud storage buckets add-iam-policy-binding "gs://$DATA" --member="serviceAccount:$MMF_SA" --role=roles/storage.objectViewer --quiet >/dev/null 2>&1 \
+  && echo "granted objectViewer on $DATA to $MMF_SA" || echo "::warning::could not let $MMF_SA read $DATA"
+for member in "serviceAccount:$MMF_SA" "serviceAccount:$DEPLOYER"; do
+  gcloud iam service-accounts add-iam-policy-binding "$MMF_SA" --member="$member" --role=roles/iam.serviceAccountUser --quiet >/dev/null 2>/tmp/iam.err \
+    && echo "granted roles/iam.serviceAccountUser on $MMF_SA to $member" || echo "::warning::could not let $member act as $MMF_SA: $(tail -1 /tmp/iam.err)"
+done
+if gcloud iam service-accounts get-iam-policy "$MMF_SA" --format=json 2>/dev/null | grep -q "serviceAccount:$DEPLOYER"; then
+  echo "$MMF_SA" > /tmp/mmf-sa
+else
+  echo "::warning::MapMyFitness push identity is not ready; MapMyFitness uploads will fail until provisioning succeeds"
+  echo "$RUNTIME" > /tmp/mmf-sa
+fi
+echo "projects/$P/locations/$REGION/keyRings/$FS_RING/cryptoKeys/$MMF_KEY" > /tmp/mmf-key
+if [[ -n "${MMF_CLIENT_SECRET:-}" ]]; then
+  gcloud secrets describe mmf-client-secret >/dev/null 2>&1 || \
+    gcloud secrets create mmf-client-secret --replication-policy=user-managed --locations="$REGION" --quiet >/dev/null || echo "::warning::could not create mmf-client-secret"
+  current=$(gcloud secrets versions access latest --secret=mmf-client-secret 2>/dev/null || true)
+  if [[ "$current" != "$MMF_CLIENT_SECRET" ]]; then
+    printf '%s' "$MMF_CLIENT_SECRET" | gcloud secrets versions add mmf-client-secret --data-file=- --quiet >/dev/null && echo "stored a new MapMyFitness client secret version" || echo "::warning::could not store the MapMyFitness client secret"
+  fi
+  unset current
+  for member in "serviceAccount:$RUNTIME" "serviceAccount:$MMF_SA"; do
+    gcloud secrets add-iam-policy-binding mmf-client-secret --member="$member" --role=roles/secretmanager.secretAccessor --quiet >/dev/null 2>&1 || echo "::warning::could not let $member read mmf-client-secret"
+  done
+else
+  echo "MapMyFitness client secret not set (repository secret MMF_CLIENT_SECRET); MapMyFitness stays unavailable"
+fi
+
 step "Anonymous sign-in"
 cfg=$(api PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$P/config?updateMask=signIn.anonymous.enabled" '{"signIn":{"anonymous":{"enabled":true}}}')
 if ! echo "$cfg" | grep -q '"anonymous"'; then

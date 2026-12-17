@@ -643,6 +643,48 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// MapMyFitness push sheet: setup and connected states.
+    func testMapMyFitnessSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-mmf"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.mapmyfitness"]
+        if !row.exists { app.swipeUp() }
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["mmfConnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-mmf-setup")
+        app.buttons["mmfConnect"].tap()
+        XCTAssertTrue(app.buttons["mmfDisconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-mmf-connected")
+        app.terminate()
+    }
+
+    /// MapMyFitness reconnect state & disconnect confirmation flow.
+    func testMapMyFitnessReconnect() {
+        let app = launch(["-connections", "-claudeSetUp", "-mmfReconnect"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.mapmyfitness"]
+        if !row.exists { app.swipeUp() }
+        if !row.exists { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["mmfReconnect"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["mmfDisconnect"].exists)
+        app.buttons["mmfDisconnect"].tap()
+        let confirm = app.buttons["Disconnect"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.buttons["mmfConnect"].waitForExistence(timeout: 10))
+        app.terminate()
+    }
+
     /// Antigravity appears in Connections only when connected, with its disconnect sheet (unconnected accounts never see it).
     func testAntigravityConnected() {
         var app = launch(["-connections", "-antigravitySetUp"])

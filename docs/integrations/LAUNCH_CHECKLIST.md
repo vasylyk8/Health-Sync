@@ -164,3 +164,14 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] **Optional brand asset check:** check Google Antigravity brand guidelines if you want to replace the `"A"` letter tile in iOS with an Antigravity logo asset (`Logo-antigravity.imageset`).
 - [ ] **Switch `ANTIGRAVITY_ENABLED=true`** in `scripts/tasks/deploy.sh` once legal wording is live and you are ready to open Antigravity sign-in to all users.
 - [ ] **Submit to the Antigravity Marketplace** (only when you decide to submit): fill out the official partner interest form linked from `https://antigravity.google/docs/marketplace/` using [`docs/submission/ANTIGRAVITY_MARKETPLACE_DRAFT.md`](../submission/ANTIGRAVITY_MARKETPLACE_DRAFT.md) (share `krok-reviewer-directory` test credentials privately only if Google's reviewers ask).
+
+## MapMyFitness (PR #286, flag `MMF_ENABLED=false`)
+- [ ] Submit partner API access request (`docs/integrations/APPLICATIONS.md` §18.12) with OAuth redirect URI `https://krok-1d60a.web.app/connect/mapmyfitness/callback` (note MapMyFitness's public portal states partner review is required for new upload partners). Keep `MMF_ENABLED=false` until approved.
+- [ ] Once credentials arrive, verify against live v7.1 responses that `/v7.1/privacy_option/0/` resolves to Private and verify all mapped `/v7.1/activity_type/<id>/` IDs.
+- [ ] Review MapMyFitness Brand Guidelines (Figma brand kit & official Connect button assets) and confirm `Logo-mapmyfitness.imageset` and `"Compatible with MapMyFitness."` attribution match brand rules before public launch.
+- [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `MMF_CLIENT_ID` and `MMF_CLIENT_SECRET`.
+- [ ] Re-run the **deploy** workflow once so the server provisions `mmf-token` KMS key, `krok-mmf-push` SA, and `mmf-client-secret`.
+- [ ] Review and approve the draft MapMyFitness US transfer wording (**Outside Interactive, Inc.**) in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish the policy.
+- [ ] Update `NSHealthShareUsageDescription` in `ios/project.yml` to name MapMyFitness (shared checklist §3) when preparing the release build before enabling `MMF_ENABLED=true`.
+- [ ] On a real iPhone (TestFlight, with your test account in `MMF_TESTERS`): open **Connections → MapMyFitness → Connect MapMyFitness**, sign in, complete a workout, confirm the private workout appears on MapMyFitness without duplicates across retries/token refresh, and confirm disconnect revokes access.
+- [ ] Switch `MMF_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.

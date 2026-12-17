@@ -39,6 +39,7 @@ struct ServerStatus: Decodable, Equatable, Sendable {
     var nolio: NolioStatus? = nil
     var xhale: TrainXhaleStatus? = nil
     var mmt: MapMyTracksStatus? = nil
+    var mmf: MapMyFitnessStatus? = nil
     /// Show the one-question card for top users (older servers do not report this).
     var topUserAsk: Bool? = nil
     /// The Connections screen and new home (older servers do not report this; then Home stays as before).
@@ -546,6 +547,35 @@ struct MapMyTracksConnectResult: Equatable, Sendable {
     var outcome: String
 }
 
+/// The MapMyFitness push connection as the server sees it (docs/integrations/plans/mapmyfitness.md).
+struct MapMyFitnessStatus: Decodable, Equatable, Sendable {
+    var offered: Bool
+    var connected: Bool
+    var status: String?
+    var errorCode: String?
+    var connectedAt: Double?
+    var connVersion: Int
+    var send: IntervalsStatus.SendSettings
+    var recent: [StravaStatus.Delivery]
+    var recentDays: Int?
+    var recentMax: Int?
+
+    static let notConnected = MapMyFitnessStatus(offered: true, connected: false, status: nil, errorCode: nil,
+                                                   connectedAt: nil, connVersion: 0, send: .defaults, recent: [],
+                                                   recentDays: 365, recentMax: 200)
+
+    var needsReconnect: Bool { connected && status == "reconnect" }
+}
+
+struct MapMyFitnessConnectStart: Equatable, Sendable {
+    var url: URL
+    var attempt: String
+}
+
+struct MapMyFitnessConnectResult: Equatable, Sendable {
+    var outcome: String
+}
+
 /// The Strava connection as the server sees it (docs/STRAVA.md). `status`: "ok" or "reconnect".
 struct StravaStatus: Decodable, Equatable, Sendable {
     struct Settings: Codable, Equatable, Sendable {
@@ -755,6 +785,11 @@ protocol Backend: Uploader {
     func disconnectMmt() async throws
     func setMmtSettings(_ settings: IntervalsStatus.SendSettings) async throws
     func mmtUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
+    func mmfConnectStart() async throws -> MapMyFitnessConnectStart
+    func mmfConnectResult(attempt: String) async throws -> MapMyFitnessConnectResult
+    func disconnectMmf() async throws
+    func setMmfSettings(_ settings: IntervalsStatus.SendSettings) async throws
+    func mmfUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer
     /// Strava's authorize page for this account (or that the pilot is full).
     func stravaConnectStart() async throws -> StravaConnectStart
     /// What is pushed: all workouts or chosen types, and whether Apple's own workouts are skipped.
@@ -837,6 +872,11 @@ extension Backend {
     func disconnectMmt() async throws { throw BackendError.notConfigured }
     func setMmtSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
     func mmtUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
+    func mmfConnectStart() async throws -> MapMyFitnessConnectStart { throw BackendError.notConfigured }
+    func mmfConnectResult(attempt: String) async throws -> MapMyFitnessConnectResult { throw BackendError.notConfigured }
+    func disconnectMmf() async throws { throw BackendError.notConfigured }
+    func setMmfSettings(_ settings: IntervalsStatus.SendSettings) async throws { throw BackendError.notConfigured }
+    func mmfUpload(workoutId: String, connVersion: Int, startHint: Int64, fitGzip: String, manual: Bool, again: Bool) async throws -> StravaUploadAnswer { throw BackendError.notConfigured }
     func stravaConnectStart() async throws -> StravaConnectStart { throw BackendError.notConfigured }
     func setStravaSettings(_ settings: StravaStatus.Settings) async throws -> StravaStatus { throw BackendError.notConfigured }
     func disconnectStrava() async throws { throw BackendError.notConfigured }

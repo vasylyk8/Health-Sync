@@ -80,6 +80,7 @@ struct ConnectionsView: View {
             case .service(.nolio): NolioSheet().environmentObject(model)
             case .service(.trainXhale): XhaleSheet().environmentObject(model)
             case .service(.mapMyTracks): MapMyTracksSheet().environmentObject(model)
+            case .service(.mapMyFitness): MapMyFitnessSheet().environmentObject(model)
             }
         }
         .task {
