@@ -30,7 +30,7 @@ KROK is not a medical device and does not diagnose, treat or give medical advice
 
 ## AI assistants
 
-Claude, ChatGPT and Gemini (and, draft — awaiting owner approval before launch, Google Antigravity, Meta's Muse, and Perplexity) are run by Anthropic, OpenAI, Google, Meta and Perplexity AI under their own terms. AI assistants can make mistakes, so double-check anything important. An assistant may keep information it has already received, even after you disconnect it from KROK; you can delete it with that company.
+Claude, ChatGPT and Gemini (and, draft — awaiting owner approval before launch, Google Antigravity, Meta's Muse, Perplexity, and Grok) are run by Anthropic, OpenAI, Google, Meta, Perplexity AI and SpaceX Super Intelligence under their own terms. AI assistants can make mistakes, so double-check anything important. An assistant may keep information it has already received, even after you disconnect it from KROK; you can delete it with that company.
 
 ## Price
 

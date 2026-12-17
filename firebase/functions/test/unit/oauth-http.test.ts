@@ -473,4 +473,52 @@ describe('Public OAuth HTTP boundary', () => {
     expect(wrongSecret.status).toBe(401);
     expect((await wrongSecret.json() as { error: string }).error).toBe('invalid_client');
   });
+
+  it('allows public and confidential PKCE with optional resource for Grok and Grok Bot callbacks', async () => {
+    const callbacks = [
+      'https://grok.com/connectors-oauth-exchange-code/',
+      'https://grok.com/connectors-oauth-exchange-code',
+      'https://www.cursor.com/bot/mcp/oauth/callback',
+    ];
+    const rejectedScheme = await post('/register', { redirect_uris: ['cursor://bot/mcp/oauth/callback'], client_name: 'Bad Grok', token_endpoint_auth_method: 'none' });
+    expect(rejectedScheme.status).toBe(400);
+
+    const pub = await post('/register', { redirect_uris: [callbacks[0]!, callbacks[1]!], client_name: 'Grok', token_endpoint_auth_method: 'none' });
+    expect(pub.status).toBe(201);
+    const { client_id: pubId } = await pub.json() as { client_id: string };
+    const verifier = generateToken();
+    const okParams = new URLSearchParams({
+      response_type: 'code',
+      client_id: pubId,
+      redirect_uri: callbacks[1]!,
+      code_challenge: pkceChallenge(verifier),
+      code_challenge_method: 'S256',
+      state: 'grok-http',
+    });
+    const wrong = await fetch(`${base}/authorize?${okParams}&resource=${encodeURIComponent('https://evil.example/mcp')}`, { redirect: 'manual' });
+    expect(new URL(wrong.headers.get('location')!).searchParams.get('error')).toBe('invalid_request');
+    const started = await fetch(`${base}/authorize?${okParams}`, { redirect: 'manual' });
+    expect(started.status).toBe(302);
+
+    const conf = await post('/register', { redirect_uris: [callbacks[2]!], client_name: 'Grok Bot', token_endpoint_auth_method: 'client_secret_post' });
+    expect(conf.status).toBe(201);
+    const confClient = await conf.json() as { client_id: string; client_secret: string; token_endpoint_auth_method: string };
+    expect(confClient.token_endpoint_auth_method).toBe('client_secret_post');
+    expect(confClient.client_secret).toBeTruthy();
+
+    const wrongSecret = await fetch(`${base}/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: confClient.client_id,
+        client_secret: 'wrong-secret',
+        code: 'bad',
+        redirect_uri: callbacks[2]!,
+        code_verifier: generateToken(),
+      }),
+    });
+    expect(wrongSecret.status).toBe(401);
+    expect((await wrongSecret.json() as { error: string }).error).toBe('invalid_client');
+  });
 });
