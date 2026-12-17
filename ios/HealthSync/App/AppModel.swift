@@ -1004,6 +1004,8 @@ final class AppModel: ObservableObject {
             return airthings.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .wahoo:
             return wahoo.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
+        case .suunto:
+            return suunto.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .garmin:
             return garmin.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect) }
         case .xert:
@@ -1627,6 +1629,49 @@ final class AppModel: ObservableObject {
             try await backend.disconnectWahoo()
             status.wahoo = .notConnected
             telemetry.event("wahoo_disconnected", [:])
+        } catch {
+            errorMessage = friendly(error)
+        }
+    }
+
+    // MARK: Suunto (docs/integrations/plans/suunto.md)
+
+    var suunto: SuuntoStatus? { status.suunto }
+    var suuntoOffered: Bool { suunto?.offered == true || suunto?.connected == true }
+
+    func connectSuunto() async {
+        reportAction("suunto_connect")
+        reportStarted("suunto")
+        busy = true
+        defer { busy = false }
+        var result = "error"
+        do {
+            let start = try await backend.startSuuntoConnect()
+            if start.url.scheme != Self.intervalsScheme {
+                _ = try await StravaAuth.start(url: start.url, callbackScheme: Self.intervalsScheme)
+            }
+            let answer = try await backend.suuntoConnectResult(attempt: start.attempt)
+            if let view = answer.suunto { status.suunto = view }
+            result = answer.status
+        } catch is CancellationError {
+            result = "cancelled"
+        } catch {
+            telemetry.nonFatal("suunto_connect", code: (error as NSError).code)
+            if let message = Self.serverMessage(for: error) { errorMessage = message; return }
+        }
+        if result == "ok" { telemetry.event("suunto_connected", [:]) }
+        await refreshStatus()
+        if let message = Copy.Suunto.connectMessage(result) { errorMessage = message }
+    }
+
+    func disconnectSuunto() async {
+        reportAction("suunto_disconnect")
+        busy = true
+        defer { busy = false }
+        do {
+            try await backend.disconnectSuunto()
+            status.suunto = .notConnected
+            telemetry.event("suunto_disconnected", [:])
         } catch {
             errorMessage = friendly(error)
         }

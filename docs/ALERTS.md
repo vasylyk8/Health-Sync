@@ -23,6 +23,7 @@ the owner through "A KROK check failed" instead (`.github/workflows/check-alerts
 | Lyfta sync needs attention | More than 2 Lyfta problems in 10 minutes (API changed, token key broke, or repeated sync failure) | `docs/integrations/plans/lyfta.md` |
 | Withings sync needs attention | More than 2 Withings problems in 10 minutes (API changed, token key or sync identity broke, or queueing/revoke failed) | `docs/integrations/plans/withings.md` |
 | Wahoo sync needs attention | More than 2 Wahoo problems in 10 minutes (API changed, token key or sync identity broke, or queueing/revoke failed) | `docs/integrations/plans/wahoo.md` |
+| Suunto sync needs attention | More than 2 Suunto problems in 10 minutes (API changed, token/APIM key or sync identity broke, missing secret, or queueing/revoke failed) | `docs/integrations/plans/suunto.md` |
 | Garmin export import needs attention | More than 2 Garmin problems in 10 minutes (unexpected server ingest or purge failure) | `docs/integrations/plans/garmin-export-zip.md` |
 | Strava push needs attention | More than 2 Strava problems in 10 minutes (only while people use the Strava pilot) | `docs/STRAVA.md` |
 | Polar sync needs attention | More than 2 Polar problems in 10 minutes (API changed, token key/identity broken, secret missing, or queueing failed) | `docs/integrations/plans/polar.md` |

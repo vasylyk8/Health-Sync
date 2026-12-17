@@ -114,6 +114,16 @@ try {
     outcomes.push({ check: 'garmin_sample', status: 'passed' });
     console.log('PASS: synthetic production dataset query garmin_sample');
   }
+  const suuntoDoc = await db.doc(`users/${uid}/integrations/suunto`).get();
+  if (suuntoDoc.exists && suuntoDoc.get('sample') === true) {
+    current = 'suunto_sample';
+    const suDaily = await health.getDailyContext(q, { start_date: '2024-03-10', end_date: '2024-03-12' });
+    assert(suDaily.other_sources?.some((s) => s.source === 'Suunto' && s.days?.some((d) => d.date === '2024-03-11' && d.hrvRmssd === 62)));
+    const suList = await workouts.getWorkouts(q, { start_date: '2024-03-10', end_date: '2024-03-12', activity: 'running' });
+    assert(suList.workouts.some((w) => w.id === 'suunto:sample-trail-1' && w.source === 'Suunto'));
+    outcomes.push({ check: 'suunto_sample', status: 'passed' });
+    console.log('PASS: synthetic production dataset query suunto_sample');
+  }
 } catch {
   outcomes.push({ check: current, status: 'failed' });
   console.error('FAIL: synthetic dataset ' + current + ' (values withheld)');

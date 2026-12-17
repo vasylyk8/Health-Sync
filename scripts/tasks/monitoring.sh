@@ -122,6 +122,10 @@ log_policy "Withings sync needs attention" hs_withings_problem 2
 gcloud logging metrics describe hs_wahoo_problem >/dev/null 2>&1 || gcloud logging metrics create hs_wahoo_problem \
   --description="Wahoo sync: API changed, key or identity broken, or queueing/revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="wahoo problem"'
 log_policy "Wahoo sync needs attention" hs_wahoo_problem 2
+# Suunto (official Cloud API, docs/integrations/plans/suunto.md): "changed", "unavailable", missing secret, crypto, enqueue or revoke failed.
+gcloud logging metrics describe hs_suunto_problem >/dev/null 2>&1 || gcloud logging metrics create hs_suunto_problem \
+  --description="Suunto sync: API changed, APIM/KMS key or identity broken, secret missing, or queueing/revoke failed" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="suunto problem"'
+log_policy "Suunto sync needs attention" hs_suunto_problem 2
 # Garmin export-ZIP importer (docs/integrations/plans/garmin-export-zip.md): unexpected server ingest failure.
 gcloud logging metrics describe hs_garmin_problem >/dev/null 2>&1 || gcloud logging metrics create hs_garmin_problem \
   --description="Garmin export import: unexpected server failure or storage purge error" --log-filter='resource.type="cloud_run_revision" AND jsonPayload.message="garmin problem"'

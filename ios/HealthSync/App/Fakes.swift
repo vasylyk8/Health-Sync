@@ -60,7 +60,7 @@ final class FakeBackend: Backend, @unchecked Sendable {
     func status() async throws -> ServerStatus {
         lock.withLock {
             ServerStatus(registered: true, deleting: false, setUp: setUp, lastVisibleAt: lastVisibleAt ?? Date().timeIntervalSince1970 * 1000 - 120_000,
-                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, garmin: garmin, xert: xert, rwgps: rwgps, nolio: nolio, xhale: xhale, mmt: mmt, topUserAsk: topUserAsk, connections: connections, export: export)
+                         historySyncedBackTo: Date(timeIntervalSince1970: 1_552_000_000).timeIntervalSince1970 * 1000, typesWithData: 42, categories: categories, insights: insights, finalSurge: finalSurge, strava: strava, intervals: intervals, polar: polar, concept2: concept2, lyfta: lyfta, withings: withings, googleHealth: googleHealth, airthings: airthings, wahoo: wahoo, suunto: suunto, garmin: garmin, xert: xert, rwgps: rwgps, nolio: nolio, xhale: xhale, mmt: mmt, topUserAsk: topUserAsk, connections: connections, export: export)
         }
     }
 
@@ -248,6 +248,19 @@ final class FakeBackend: Backend, @unchecked Sendable {
         lock.withLock { WahooConnectResult(status: "ok", error: nil, wahoo: wahoo) }
     }
     func disconnectWahoo() async throws { lock.withLock { wahoo = .notConnected } }
+
+    /// Suunto Cloud (UI tests: `-suunto` offers it, `-suuntoConnected` starts connected). Signing in succeeds at once.
+    var suunto: SuuntoStatus?
+    static let suuntoConnected = SuuntoStatus(offered: true, connected: true, status: "ok", errorCode: nil,
+                                              lastSyncAt: Date().timeIntervalSince1970 * 1000, workouts: 19, days: 30)
+    func startSuuntoConnect() async throws -> SuuntoConnectStart {
+        lock.withLock { suunto = Self.suuntoConnected }
+        return SuuntoConnectStart(url: URL(string: "krok-connect://suunto?status=ok")!, attempt: String(repeating: "f", count: 64))
+    }
+    func suuntoConnectResult(attempt: String) async throws -> SuuntoConnectResult {
+        lock.withLock { SuuntoConnectResult(status: "ok", error: nil, suunto: suunto) }
+    }
+    func disconnectSuunto() async throws { lock.withLock { suunto = .notConnected } }
 
     /// Garmin Connect export-ZIP importer (UI tests: `-garmin` offers it, `-garminConnected` starts connected).
     var garmin: GarminStatus?
