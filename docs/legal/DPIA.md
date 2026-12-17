@@ -144,6 +144,11 @@
 - **Roles and callbacks:** Google LLC runs Google Antigravity under the user's own Google agreement (separate from Google Cloud's processor agreement for KROK's EU storage). Redirect URIs are strictly allowlisted to Google's two official Antigravity callbacks: `https://antigravity.google/oauth-callback` (local surfaces, public PKCE only) and `https://antigravity.google.com/oauth/callback` (Remote Agents, public or confidential PKCE).
 - **Mitigations & control:** Consent is gated behind `ANTIGRAVITY_ENABLED=false` (open only to listed testers and reviewer accounts until legal text is approved and the owner switches it on). Connected Antigravity sessions appear in the iPhone app's **Connections → AI assistants** list so users can inspect and tap **Disconnect Antigravity** (revoking all grants immediately via `oauthEpochs.antigravity`) or delete all KROK data.
 
+### Muse connection (draft — awaiting owner approval before launch)
+- **What:** Read-only MCP access over OAuth 2.0 + public PKCE (S256) and Dynamic Client Registration for Meta's Muse (`muse.ai`), approved on KROK's consent page (`https://krok-1d60a.firebaseapp.com/connect`).
+- **Roles, callbacks & transfer risk:** Meta runs Muse under its own terms (`https://muse.ai/privacy`, EU `https://muse.ai/privacy-eu`) and may process data in the United States. Muse's AI model training (`Help improve our AI models`) is on by default until turned off in Muse settings, and retrieved data can stay in Muse memories (`MEMORY.md`) or chats after disconnecting KROK. Redirect URIs are strictly allowlisted to `https://platform.muse.ai/oauth/credential-test/callback` and `https://muse.ai/api/hatch/oauth/callback`.
+- **Mitigations & control:** Consent stays gated behind `MUSE_ENABLED=false` (open only to `MUSE_TESTERS` and directory reviewer accounts for verification until legal wording is approved). Connected Muse sessions show under **Connections → AI assistants** so users can tap **Disconnect Muse** (`oauthEpochs.muse` immediate revocation) or delete all KROK data.
+
 ## Transfers
 Health and location data is stored in the EU. The anonymous ID is processed by Firebase Auth (US, SCCs). AI providers process data per their terms, at the user's direction.
 

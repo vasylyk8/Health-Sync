@@ -116,7 +116,7 @@ Order approved by the owner on 14 Dec 2026. If several approvals arrive together
 | 22 | [DC Rainmaker Analyzer](dcr-analyzer.md) | Out | Applied | Connections screen | send queue |  |
 | 23 | [Train xHale](xhale.md) | Out | Built behind `XHALE_ENABLED=false` (PR #276, 16 Dec 2026); [plan](plans/xhale.md) | Connections screen | — | Official OAuth 2.0 (`write upload`) + `POST /api/uploads/` FIT upload (server-side 200 duplicate detection); OAuth keys issued 16 Dec (owner adds GitHub secrets); real-account check next |
 | 24 | [Manus](ai-manus.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
-| 25 | [Muse](ai-muse.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
+| 25 | [Muse](ai-muse.md) | AI/MCP | Built behind `MUSE_ENABLED=false` (PR #287, 17 Dec 2026); [plan](plans/ai-muse.md) | — | AI sign-in | Verified callbacks + omitted `resource` + connected-only iOS disconnect; tap "Sign in again" on `platform.muse.ai` + legal review next |
 | 26 | [Notion Custom Agents](ai-notion-agents.md) | AI/MCP | Blocked: same as Perplexity (redirect not allowed) | — | AI sign-in |  |
 | 27 | [Developer agents (Codex, Claude Code, Cursor, Gemini CLI, OpenClaw, Hermes Agent)](ai-developer-agents.md) | AI/MCP | Blocked: needs an owner decision after a security review | — | AI sign-in |  |
 | 28 | [Instinct and Hark](ai-instinct-hark.md) | AI/MCP | Blocked: no way to add a custom MCP server yet | — | AI sign-in |  |

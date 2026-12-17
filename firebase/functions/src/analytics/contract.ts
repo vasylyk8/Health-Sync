@@ -84,7 +84,7 @@ export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
 export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
 export const NOTIFICATION_TYPES = ['sync', 'workout', 'news', 'strava'] as const;
 export const EXIT_REASONS = ['not_useful', 'privacy', 'too_hard', 'sync_problems', 'switching_app', 'other', 'skipped'] as const;
-const ASSISTANTS = ['claude', 'chatgpt', 'gemini', 'antigravity'] as const;
+const ASSISTANTS = ['claude', 'chatgpt', 'gemini', 'antigravity', 'muse'] as const;
 const perAssistant = (prefix: string) => ASSISTANTS.map((a) => `${prefix}_${a}`);
 /**
  * Buttons and switches the app reports with action_tapped. Fixed names only (which control), so nothing typed and no
@@ -236,7 +236,7 @@ export const METRIC_DEFINITIONS = {
   apple_linked: 'Installs (by first-open day) whose account is linked to Sign in with Apple (recorded by the server whenever the app calls it signed in with Apple).',
   apple_page_passed: 'Installs (by first-open day) that got past the Sign in with Apple page: apple_linked plus restored_existing_account (an install whose Apple ID already owned a KROK account signs in and switches to it, so its own account is never linked). The right numerator for the Apple-page drop-off. Not available per app version.',
   first_sync_ready: 'Installs (by first-open day) whose first Health data became queryable by an assistant.',
-  assistant_connected: 'Installs (by first-open day) whose Claude, ChatGPT, Gemini or Antigravity connection was first authorized or used.',
+  assistant_connected: 'Installs (by first-open day) whose Claude, ChatGPT, Gemini or other supported assistant connection was first authorized or used.',
   activated: 'Installs (by first-open day) with a successful KROK data tool call: the observable proxy for a first AI question answered.',
   people: 'A person is an account linked to Sign in with Apple or that has used an AI assistant. Reinstalls and new phones that restore the same Apple ID stay one person. Internal accounts (the operator, App Review, directory reviewers, the synthetic monitor, development builds) are never counted.',
   new_people: 'People whose account first became a person (Apple link or first assistant use) in the period.',

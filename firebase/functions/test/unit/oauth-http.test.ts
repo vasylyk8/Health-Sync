@@ -368,4 +368,70 @@ describe('Public OAuth HTTP boundary', () => {
       expect((await wrong.json() as { error: string }).error).toBe('invalid_client');
     }
   });
+  it('supports Muse public PKCE registration, optional resource, and reviewer callback exchange', async () => {
+    const callbacks = [
+      'https://platform.muse.ai/oauth/credential-test/callback',
+      'https://muse.ai/api/hatch/oauth/callback',
+    ];
+    for (const method of ['client_secret_post', 'client_secret_basic', undefined]) {
+      const rejected = await post('/register', { redirect_uris: [callbacks[0]!], client_name: 'Muse', ...(method ? { token_endpoint_auth_method: method } : {}) });
+      expect(rejected.status).toBe(400);
+    }
+
+    const reg = await post('/register', {
+      redirect_uris: callbacks,
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      scope: 'health:daily:read health:routes:read health:workouts:read offline_access',
+      client_name: 'Muse',
+    });
+    expect(reg.status).toBe(201);
+    const { client_id } = await reg.json() as { client_id: string };
+
+    const verifier = generateToken();
+    const okParams = new URLSearchParams({
+      response_type: 'code',
+      client_id,
+      redirect_uri: callbacks[0]!,
+      code_challenge: pkceChallenge(verifier),
+      code_challenge_method: 'S256',
+      scope: 'health:daily:read health:routes:read health:workouts:read offline_access',
+      state: 'muse-state',
+    });
+    const started = await fetch(`${base}/authorize?${okParams}`, { redirect: 'manual' });
+    expect(started.status).toBe(302);
+    const cookie = started.headers.get('set-cookie')!.split(';')[0]!;
+    const request = new URL(started.headers.get('location')!).searchParams.get('request')!;
+
+    const wrong = await fetch(`${base}/authorize?${okParams}&resource=${encodeURIComponent('https://evil.example/mcp')}`, { redirect: 'manual' });
+    expect(new URL(wrong.headers.get('location')!).searchParams.get('error')).toBe('invalid_request');
+
+    const consent = await post('/oauth/consent', { request, approve: true }, { origin: 'https://krok.test', cookie, authorization: 'Bearer reviewer' });
+    expect(consent.status).toBe(200);
+    const back = new URL((await consent.json() as { redirect: string }).redirect);
+    expect(back.origin + back.pathname).toBe(callbacks[0]);
+
+    const issued = await fetch(`${base}/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id,
+        code: back.searchParams.get('code')!,
+        redirect_uri: callbacks[0]!,
+        code_verifier: verifier,
+      }),
+    });
+    expect(issued.status).toBe(200);
+    const { refresh_token } = await issued.json() as { refresh_token: string };
+    expect(refresh_token).toBeTruthy();
+
+    const refreshed = await fetch(`${base}/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', client_id, refresh_token }),
+    });
+    expect(refreshed.status).toBe(200);
+  });
 });

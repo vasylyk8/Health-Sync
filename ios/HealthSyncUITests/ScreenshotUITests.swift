@@ -666,4 +666,28 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["connection.antigravity"].exists, "Antigravity stays hidden until connected")
         app.terminate()
     }
+
+    /// Muse appears in Connections only when connected, with its disconnect sheet (unconnected accounts never see it).
+    func testMuseConnected() {
+        var app = launch(["-connections", "-museSetUp"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.muse"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-muse-connections")
+        row.tap()
+        XCTAssertTrue(app.buttons["disconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-muse-connected")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["connection.muse"].exists, "Muse stays hidden until connected")
+        app.terminate()
+    }
 }
