@@ -780,4 +780,28 @@ final class ScreenshotUITests: XCTestCase {
         XCTAssertFalse(app.buttons["connection.grok"].exists, "Grok stays hidden until connected")
         app.terminate()
     }
+
+    /// Manus appears in Connections only when connected, with its disconnect sheet (unconnected accounts never see it).
+    func testManusConnected() {
+        var app = launch(["-connections", "-manusSetUp"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.manus"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-manus-connections")
+        row.tap()
+        XCTAssertTrue(app.buttons["disconnect"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-manus-connected")
+        app.terminate()
+
+        app = launch(["-connections", "-claudeSetUp"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["connection.manus"].exists, "Manus stays hidden until connected")
+        app.terminate()
+    }
 }

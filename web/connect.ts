@@ -62,7 +62,7 @@ async function start() {
   const infoResponse = await fetch(`/oauth/request/${encodeURIComponent(request)}`);
   const info = await infoResponse.json();
   if (!infoResponse.ok) throw new Error(info.message ?? 'This request expired. Start again in your assistant.');
-  const assistantName = ({ claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', antigravity: 'Antigravity', muse: 'Muse', perplexity: 'Perplexity', grok: 'Grok' } as Record<string, string>)[info.provider] ?? 'your assistant';
+  const assistantName = ({ claude: 'Claude', chatgpt: 'ChatGPT', gemini: 'Gemini', antigravity: 'Antigravity', muse: 'Muse', perplexity: 'Perplexity', grok: 'Grok', manus: 'Manus' } as Record<string, string>)[info.provider] ?? 'your assistant';
   document.querySelector<HTMLElement>('#assistant')!.textContent = assistantName;
   document.querySelector<HTMLElement>('#title')!.textContent = `Connect KROK to ${assistantName}`;
   for (const el of document.querySelectorAll<HTMLElement>('.assistant-name')) el.textContent = assistantName;

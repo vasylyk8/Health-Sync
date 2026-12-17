@@ -58,11 +58,17 @@ struct AIProvider: Identifiable, Hashable {
         privacyURL: URL(string: "https://spacexsi.com/legal/privacy-policy")!,
         pluginURL: URL(string: "https://grok.com/connectors")!)
 
+    /// Manus custom connector. Shown in Connections only while connected so Home stays unchanged.
+    static let manus = AIProvider(
+        id: "manus", name: "Manus", company: "Manus AI",
+        privacyURL: URL(string: "https://manus.im/privacy")!,
+        pluginURL: URL(string: "https://manus.im/")!)
+
     /// Shown in this order on Home (ChatGPT first: most people use it).
     static let all: [AIProvider] = [.chatgpt, .claude, .gemini]
 
     /// Assistants connected outside the iPhone app that appear in Connections only while connected.
-    static let connectedOnly: [AIProvider] = [.antigravity, .muse, .perplexity, .grok]
+    static let connectedOnly: [AIProvider] = [.antigravity, .muse, .perplexity, .grok, .manus]
 
     /// Every assistant the server can report in `setUp`.
     static let known: [AIProvider] = all + connectedOnly

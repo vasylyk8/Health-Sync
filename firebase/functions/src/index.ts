@@ -358,12 +358,18 @@ const GROK_ENABLED = defineBoolean('GROK_ENABLED', { default: false });
 const GROK_TESTERS = defineString('GROK_TESTERS', { default: '' });
 const grokAllowed = (uid: string) =>
   isReviewerUid(uid) || account.featureOfferedTo(uid, GROK_ENABLED.value(), GROK_TESTERS.value());
+/** Manus OAuth sign-in (docs/integrations/plans/ai-manus.md). Off until legal text is approved and owner enables it; testers and reviewer accounts can test before. */
+const MANUS_ENABLED = defineBoolean('MANUS_ENABLED', { default: false });
+const MANUS_TESTERS = defineString('MANUS_TESTERS', { default: '' });
+const manusAllowed = (uid: string) =>
+  isReviewerUid(uid) || account.featureOfferedTo(uid, MANUS_ENABLED.value(), MANUS_TESTERS.value());
 const isProviderAllowed = (provider: Provider, uid: string): boolean => {
   switch (provider) {
     case 'antigravity': return antigravityAllowed(uid);
     case 'muse': return museAllowed(uid);
     case 'perplexity': return perplexityAllowed(uid);
     case 'grok': return grokAllowed(uid);
+    case 'manus': return manusAllowed(uid);
     default: return true;
   }
 };

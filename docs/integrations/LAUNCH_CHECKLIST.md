@@ -194,3 +194,9 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] **End-to-end check on a real Grok account** (`be6b008f` is already in `GROK_TESTERS`): add KROK (`https://krok-1d60a.firebaseapp.com/mcp`) under `https://grok.com/connectors` (custom), verify consent shows `"Connect KROK to Grok"`, ask a workout question, then open **Connections → Grok → Disconnect Grok** on your iPhone (TestFlight) and confirm access stops immediately.
 - [ ] **Optional brand asset check:** check Grok / SpaceXSI brand guidelines if replacing the `"G"` letter tile with `Logo-grok.imageset`.
 - [ ] **Switch `GROK_ENABLED=true`** in `scripts/tasks/deploy.sh` once legal wording is approved/live and real-account verification passes.
+
+## Manus (flag `MANUS_ENABLED=false`)
+- [ ] **Review and approve the draft legal wording** for Manus AI (`https://manus.im/privacy`, `https://manus.im/terms`, connector data persistence in conversations/task files/object storage/memory, and international transfer) in `docs/legal/PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, and `DPIA.md`, then publish to `firebase/hosting/privacy.html` and `terms.html`.
+- [ ] **End-to-end check on a real Manus account** (`be6b008f` is already in `MANUS_TESTERS`): add KROK (`https://krok-1d60a.firebaseapp.com/mcp`) as a custom MCP connector in Manus, verify consent shows `"Connect KROK to Manus"`, ask a training question, then open **Connections → Manus → Disconnect Manus** on your iPhone (TestFlight) and confirm access stops immediately.
+- [ ] **Optional brand asset check:** check Manus brand rules if replacing the `"M"` letter tile with `Logo-manus.imageset`.
+- [ ] **Switch `MANUS_ENABLED=true`** in `scripts/tasks/deploy.sh` once legal wording is live and real-account verification passes.
