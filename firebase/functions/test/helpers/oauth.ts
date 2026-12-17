@@ -8,7 +8,13 @@ export class MemoryOAuthStore implements OAuthStore {
   transaction<T>(run: (tx: OAuthTransaction) => Promise<T>): Promise<T> {
     const task = this.tail.then(async () => {
       const writes = new Map<string, object>();
-      const result = await run({ get: <V>(path: string) => this.get<V>(path), set: (path, value) => writes.set(path, structuredClone(value)) });
+      const deletes = new Set<string>();
+      const result = await run({
+        get: <V>(path: string) => (deletes.has(path) ? Promise.resolve(undefined) : writes.has(path) ? Promise.resolve(structuredClone(writes.get(path)) as V) : this.get<V>(path)),
+        set: (path, value) => { deletes.delete(path); writes.set(path, structuredClone(value)); },
+        delete: (path) => { writes.delete(path); deletes.add(path); },
+      });
+      for (const path of deletes) this.docs.delete(path);
       for (const [path, value] of writes) this.docs.set(path, value);
       return result;
     });

@@ -128,13 +128,15 @@ export async function purgeUserData(deps: PurgeDeps, uid: string): Promise<void>
   // Tokens pointing at this user, in case any were created concurrently.
   const tokens = await db.collection('tokens').where('uid', '==', uid).get();
   await Promise.all(tokens.docs.map((d) => d.ref.delete()));
-  // OAuth credentials live outside the user's subtree and must not survive deletion.
-  for (;;) {
-    const credentials = await db.collection('oauthCredentials').where('uid', '==', uid).limit(400).get();
-    if (credentials.empty) break;
-    const batch = db.batch();
-    credentials.docs.forEach((d) => batch.delete(d.ref));
-    await batch.commit();
+  // OAuth credentials and device authorizations live outside the user's subtree and must not survive deletion.
+  for (const collection of ['oauthCredentials', 'oauthDeviceCodes'] as const) {
+    for (;;) {
+      const docs = await db.collection(collection).where('uid', '==', uid).limit(400).get();
+      if (docs.empty) break;
+      const batch = db.batch();
+      docs.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
   }
   await deleteProductEvents(db, uid);
   // The private day sets (who was active on which day, for 7- and 28-day counts) must not keep the id.

@@ -8,6 +8,10 @@
 <main><h1 id="title">Connect KROK to your assistant</h1><ol id="progress" class="progress" aria-label="Progress" hidden><li id="step-signin" class="current"><span>1</span>Sign in with Apple</li><li id="step-allow"><span>2</span>Allow access</li></ol>
 <p id="status" role="status" aria-live="polite">Loading sign-in…</p>
 <button id="sign-in" type="button" hidden>Sign in with Apple</button>
+<section id="device-entry" class="card" aria-labelledby="device-entry-title" hidden><h2 id="device-entry-title">Connect a terminal or local agent</h2>
+<p class="small">Enter the 8-character code shown by your developer agent.</p>
+<form id="device-form" novalidate><p><label for="device-code">Device code</label><input id="device-code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="XXXX-XXXX" required></p>
+<button id="device-continue" type="submit" class="action">Continue</button></form></section>
 <section id="new-user" class="card" aria-labelledby="new-user-title" hidden><h2 id="new-user-title">New to KROK?</h2>
 <div id="phone-question"><p>Which phone will you use with KROK?</p>
 <div class="choices"><button type="button" data-choice="iphone">iPhone</button><button type="button" data-choice="android">Android</button></div></div>
@@ -34,7 +38,7 @@
 <p class="center"><button class="link" type="button" data-show="iphone">Using an iPhone?</button></p></div>
 </section>
 <section id="consent" class="card" hidden><h2>Allow <span id="assistant">your assistant</span> to read your data?</h2>
-<p id="client"></p><p id="permissions"></p>
+<p id="client"></p><div id="local-warning" class="tip" role="note" hidden></div><p id="permissions"></p>
 <p class="small">Read-only. Your assistant uses what it reads under its own terms. Disconnect or delete your data in KROK anytime.</p>
 <div class="actions"><button id="approve" type="button" disabled>Allow access</button><button id="deny" type="button">Cancel</button></div>
 <p class="center"><button id="switch-account" class="link" type="button" hidden>Use a different account</button></p>

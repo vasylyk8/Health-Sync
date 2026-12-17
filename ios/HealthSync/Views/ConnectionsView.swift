@@ -371,6 +371,13 @@ extension AIProvider {
         case "grok": return URL(string: "https://grok.com/")!
         case "manus": return URL(string: "https://manus.im/")!
         case "notion": return URL(string: "https://www.notion.so/")!
+        case "codex": return URL(string: "https://developers.openai.com/codex/mcp")!
+        case "claudecode": return URL(string: "https://code.claude.com/docs/en/mcp")!
+        case "cursor": return URL(string: "https://cursor.com/")!
+        case "geminicli": return URL(string: "https://geminicli.com/")!
+        case "openclaw": return URL(string: "https://docs.openclaw.ai/tools/mcp")!
+        case "hermes": return URL(string: "https://hermes-agent.nousresearch.com/")!
+        case "devagent": return URL(string: "https://krok-1d60a.firebaseapp.com/setup")!
         default: return URL(string: "https://gemini.google.com/app")!
         }
     }
