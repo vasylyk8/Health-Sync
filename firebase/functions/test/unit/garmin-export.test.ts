@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { AccountError } from '../../src/account.js';
 import {
@@ -169,9 +170,10 @@ function makeDeps(nowMs = Date.UTC(2026, 11, 16, 12, 0, 0)): { deps: GarminConne
 }
 
 describe('Garmin export-ZIP server importer', () => {
-  it('offers import only when GARMIN_EXPORT_ENABLED or tester prefix matches', () => {
+  it('offers import only when GARMIN_EXPORT_ENABLED or the hashed account label is listed', () => {
+    const label = createHash('sha256').update('abc123').digest('hex').slice(0, 8);
     expect(garminExportOfferedTo('abc123', false, 'be6b008f')).toBe(false);
-    expect(garminExportOfferedTo('be6b008f-user', false, 'be6b008f')).toBe(true);
+    expect(garminExportOfferedTo('abc123', false, label)).toBe(true);
     expect(garminExportOfferedTo('abc123', true, '')).toBe(true);
   });
 
@@ -421,5 +423,20 @@ describe('Garmin export-ZIP server importer', () => {
         true,
       ),
     ).resolves.toEqual({ writtenWorkouts: 0, writtenDays: 1 });
+  });
+});
+
+describe('garminExportOfferedTo', () => {
+  const uid = 'some-real-uid';
+  const label = createHash('sha256').update(uid).digest('hex').slice(0, 8);
+  it('offers it to everyone when enabled', () => {
+    expect(garminExportOfferedTo(uid, true, '')).toBe(true);
+  });
+  it('matches the hashed account label, like every other switched feature', () => {
+    expect(garminExportOfferedTo(uid, false, `deadbeef,${label}`)).toBe(true);
+    expect(garminExportOfferedTo(uid, false, 'deadbeef')).toBe(false);
+  });
+  it('does not match a raw uid prefix', () => {
+    expect(garminExportOfferedTo(uid, false, uid.slice(0, 8))).toBe(false);
   });
 });
