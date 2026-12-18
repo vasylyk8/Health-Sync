@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Read-only: shows the tester-list settings the deployed getStatus function is running with (non-secret config).
+# Read-only: which accounts match the tester prefixes, and what Garmin state each holds (ids only, no health data).
 source "$(dirname "$0")/lib.sh"
-step "getStatus tester settings"
-gcloud run services describe getstatus --region="$REGION" --format=json 2>/dev/null |
-  python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-env = d["spec"]["template"]["spec"]["containers"][0].get("env", [])
-for e in env:
-    if e["name"].startswith(("GARMIN_EXPORT", "WATCH_WORKOUTS", "EXPORT_", "WELLNESS_EXPORT", "CONCEPT2_")) and "SECRET" not in e["name"]:
-        print(e["name"], "=", e.get("value", "<not plain>"))
-print("revision:", d["status"].get("latestReadyRevisionName"))
-' || echo "could not read service (name or permission)"
+step "accounts matching tester prefixes"
+BASE="https://firestore.googleapis.com/v1/projects/$P/databases/(default)/documents"
+tok=""; : > /tmp/ids.txt
+for i in 1 2 3 4 5 6; do
+  r=$(api GET "$BASE/users?pageSize=300&showMissing=true&mask.fieldPaths=__none__${tok:+&pageToken=$tok}")
+  echo "$r" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(x["name"].rsplit("/",1)[1]) for x in d.get("documents",[])]' >> /tmp/ids.txt
+  tok=$(echo "$r" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("nextPageToken",""))')
+  [[ -z "$tok" ]] && break
+done
+echo "total accounts listed: $(wc -l < /tmp/ids.txt)"
+for id in $(grep -E '^(be6b008f|46d8a7c9)' /tmp/ids.txt); do
+  g=$(api GET "$BASE/users/$id/integrations/garmin" | python3 -c 'import json,sys; d=json.load(sys.stdin); f=d.get("fields",{}); print("garmin doc:", {k:list(v.values())[0] for k,v in f.items() if k in ("status","workouts","days")} if f else "none")')
+  echo "$id -> $g"
+done
