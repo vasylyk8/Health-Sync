@@ -39,8 +39,8 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Switch `WITHINGS_ENABLED=true` in `scripts/tasks/deploy.sh` only after Withings' written AI-use agreement is in hand.
 
 ## Planned workouts to the Apple Watch (PR #264, flag `WATCH_WORKOUTS_ENABLED=false`)
-- [ ] **Required before enabling:** approve (or change) the draft terms, privacy-policy, consent-page and listing wording in [`plans/apple-watch-workouts.md`](plans/apple-watch-workouts.md); a session then puts it live. Decide whether assistants need a separate "write" permission for these tools: today they need only the plan-reading permission, so the assistant's consent page still reads as read-only (recommended: add the consent line; no separate permission, since the user asks for each send).
-- [ ] Test on your own account first: set `WATCH_WORKOUTS_TESTERS` to your account label in `scripts/tasks/deploy.sh` and re-run the **deploy** workflow.
+- [x] (18 Dec 2026: owner approved; terms and privacy text published; the assistant consent-page line is still to be added in code) **Required before enabling:** approve (or change) the draft terms, privacy-policy, consent-page and listing wording in [`plans/apple-watch-workouts.md`](plans/apple-watch-workouts.md); a session then puts it live. Decide whether assistants need a separate "write" permission for these tools: today they need only the plan-reading permission, so the assistant's consent page still reads as read-only (recommended: add the consent line; no separate permission, since the user asks for each send).
+- [x] (18 Dec 2026: tester label set in deploy.sh) Test on your own account first: set `WATCH_WORKOUTS_TESTERS` to your account label in `scripts/tasks/deploy.sh` and re-run the **deploy** workflow.
 - [ ] On your iPhone (TestFlight) with your Apple Watch: ask your AI "Put tomorrow's workout on my Apple Watch". Open KROK, tap **Allow** on Apple's prompt, then check the Watch's **Workout** app shows it under scheduled workouts with the right steps and targets.
 - [ ] Also send one for later today after its planned time (and one plan without a time): check it still shows on the Watch.
 - [ ] Run it, then ask "did I hit my intervals?" and check the comparison lines up step by step.
@@ -70,13 +70,13 @@ Built integrations stay behind their feature flags (off by default) until the ow
 - [ ] Switch `WAHOO_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone. (Optional later: email `partnerships@wahoofitness.com` for the Wahoo Plans entitlement if training plans are wanted.)
 
 ## Daily wellness to coach platforms — Intervals.icu (PR #266, flag `WELLNESS_EXPORT_ENABLED=false`)
-- [ ] Review and approve the draft Daily wellness wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md` (and confirm `NSHealthShareUsageDescription` in `ios/project.yml` covers sending daily wellness when enabled).
+- [x] (18 Dec 2026: owner approved, published) Review and approve the draft Daily wellness wording in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md` (and confirm `NSHealthShareUsageDescription` in `ios/project.yml` covers sending daily wellness when enabled).
 - [ ] On a real iPhone (TestFlight, with your test account in `WELLNESS_EXPORT_TESTERS`): open **Connections → Intervals.icu**, reconnect so `WELLNESS:WRITE` is granted, confirm **Resting heart rate**, **HRV (SDNN)**, and **Blood oxygen (SpO2)** all start **off**.
 - [ ] Turn on one or more metrics, tap **Save**, and confirm the values appear on your Intervals.icu calendar under the matching date (`restingHR`, `hrvSDNN`, `spO2`) without overwriting other fields.
 - [ ] Switch `WELLNESS_EXPORT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
 
 ## File export and iOS Calendar (PR #267, flag `EXPORT_ENABLED=false`)
-- [ ] Review and approve the draft Privacy Policy (`docs/legal/PRIVACY_POLICY.md`) and DPIA (`docs/legal/DPIA.md`) wording for on-device file export and write-only iOS Calendar.
+- [x] (18 Dec 2026: owner approved, published) Review and approve the draft Privacy Policy (`docs/legal/PRIVACY_POLICY.md`) and DPIA (`docs/legal/DPIA.md`) wording for on-device file export and write-only iOS Calendar.
 - [ ] On a real iPhone (TestFlight, with your test account in `EXPORT_TESTERS`): open **Settings → Export workouts**, pick a recent outdoor workout, export as FIT, GPX, and CSV with 500 m trimming via the iOS share sheet, and confirm the trimmed route hides the start/end area and nothing is written to iCloud Drive.
 - [ ] Tap **Add to Calendar**, confirm iOS asks for **Add Events Only** (write-only), and confirm the workout event appears in Apple Calendar with duration/distance and no GPS coordinates.
 - [ ] Switch `EXPORT_ENABLED=true` in `scripts/tasks/deploy.sh` when ready to launch to everyone.
@@ -133,7 +133,7 @@ Built integrations stay behind their feature flags (off by default) until the ow
 
 ## Garmin Connect export-ZIP importer (PR #279, flag `GARMIN_EXPORT_ENABLED=false`)
 - [ ] **Verify on a real Garmin Connect GDPR export ZIP:** confirm `summarizedActivities.json` `calories` unit (kcal vs kJ) before deciding whether to keep `en` FIT-only or fall back to JSON; confirm `healthStatusData.json` `SKIN_TEMP_C` meaning (absolute °C vs baseline delta), `bmrKilocalories`, and `hrTimeInZone_1..5` units/1-based indexing.
-- [ ] **Review and approve the draft Privacy Policy & DPIA wording** in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish.
+- [x] (18 Dec 2026: owner approved, published) **Review and approve the draft Privacy Policy & DPIA wording** in `docs/legal/PRIVACY_POLICY.md` and `docs/legal/DPIA.md`, then publish.
 - [ ] **Optional brand asset check:** add `Logo-garmin.imageset` after checking Garmin's trademark guidelines and remove `"garmin"` from `logoAwaitingBrandCheck` in `ios/HealthSyncTests/ConnectionsTests.swift`.
 - [ ] **On a real iPhone (TestFlight, with your test account in `GARMIN_EXPORT_TESTERS`):** request/download an export from `garmin.com/account/datamanagement`, open **Connections → Garmin Connect → Import Garmin export ZIP**, verify workout/day counts + excluded-file skipping + re-import replacement + **Remove Garmin data** immediate purge.
 - [ ] **Switch `GARMIN_EXPORT_ENABLED=true`** in `scripts/tasks/deploy.sh` when ready to offer export-ZIP import to all users (live Garmin Health/Activity API still waits on partner approval in `docs/integrations/garmin.md`).
