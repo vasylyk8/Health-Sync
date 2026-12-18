@@ -344,10 +344,32 @@ describe('create_watch_workout (a workout the AI designed)', () => {
     await createWatchWorkout(q, w, good());
     expect(await store.list()).toHaveLength(1);
     expect(woken).toHaveLength(1);
-    // A changed workout is a new one; the first can be taken off by its workout_id.
-    await createWatchWorkout(q, w, { ...good(), name: 'Threshold 5x6' });
-    expect(await store.list()).toHaveLength(2);
-    expect(await removeFromWatch(q, w, { plan_id: (r as { workout_id: string }).workout_id })).toMatchObject({ status: 'waiting_for_phone' });
+    // A changed workout is a new one; `replaces` takes the old one off in the same call.
+    const first = (r as { workout_id: string }).workout_id;
+    const second = await createWatchWorkout(q, w, { ...good(), name: 'Threshold 5x6', replaces: first }) as unknown as { workout_id: string; notes: string[] };
+    const all = await store.list();
+    expect(all).toHaveLength(2);
+    expect(all.find((i) => i.planId === first)?.status).toBe('remove_requested');
+    expect(all.find((i) => i.planId === second.workout_id)?.status).toBe('queued');
+    expect(second.notes.join(' ')).toContain('replaces');
+    expect(await removeFromWatch(q, w, { plan_id: second.workout_id })).toMatchObject({ status: 'waiting_for_phone' });
+  });
+
+  it('caps how many workouts can wait at once', async () => {
+    const { q, w, store } = setup();
+    for (let i = 0; i < 30; i++) await createWatchWorkout(q, w, { ...good(), name: `W${i}` });
+    expect(await store.list()).toHaveLength(30);
+    await expect(createWatchWorkout(q, w, { ...good(), name: 'one too many' })).rejects.toMatchObject({ code: 'bad_request' });
+    // Taking one off frees a place.
+    const [any] = await store.list();
+    await removeFromWatch(q, w, { plan_id: any!.planId });
+    await expect(createWatchWorkout(q, w, { ...good(), name: 'one too many' })).resolves.toMatchObject({ status: 'waiting_for_phone' });
+  });
+
+  it('says so when its time today has already passed', async () => {
+    const { q, w } = setup();
+    const r = await createWatchWorkout(q, w, { ...good(), date: '2026-12-16', time: '08:00' }) as unknown as { notes: string[] };
+    expect(r.notes.join(' ')).toContain('already passed');
   });
 
   it('defaults to 06:00 and outdoor, and mentions it', async () => {
@@ -381,7 +403,7 @@ describe('create_watch_workout (a workout the AI designed)', () => {
 
   it('keeps only plain text in the name', async () => {
     const { q, w, store } = setup();
-    await createWatchWorkout(q, w, { ...good(), name: 'Easy\n\u0007  run\u2028today' });
-    expect(JSON.parse((await store.list())[0]!.specJson).displayName).toBe('Easy run today');
+    await createWatchWorkout(q, w, { ...good(), name: 'Easy\n\u0007  run\u2028to\u202eday\u200b' });
+    expect(JSON.parse((await store.list())[0]!.specJson).displayName).toBe('Easy run to day');
   });
 });

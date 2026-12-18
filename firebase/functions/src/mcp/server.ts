@@ -289,14 +289,14 @@ function watchTools(w: WatchDeps): typeof TOOLS {
     {
       name: 'create_watch_workout',
       title: 'Create a workout and put it on the Apple Watch',
-      description: 'Builds a structured workout the user asked you to design (running, cycling, walking or hiking: warm-up, repeat blocks, cool-down; each step has a time, distance or open goal and an optional heart-rate, pace, power or cadence range that becomes an alert) and puts it on their Apple Watch in the Workout app. FIRST show the user the full workout (every step, repeats and targets) and wait for them to say yes; only then call this with confirmed true. Only when the user asks for it. Use real numbers from the user\'s own data when you can (for example their heart-rate zones or recent paces); never invent targets they did not ask for. The user\'s iPhone schedules it, so status may be waiting_for_phone until KROK runs on the phone. It returns a workout_id: use it with remove_workout_from_watch to take it off or before sending a changed version. The name is the only free text; the Watch shows it as typed.',
+      description: 'Builds a structured workout the user asked you to design (running, cycling, walking or hiking: warm-up, repeat blocks, cool-down; each step has a time, distance or open goal and an optional heart-rate, pace, power or cadence range that becomes an alert) and puts it on their Apple Watch in the Workout app. FIRST show the user the full workout (every step, repeats and targets) and wait for them to say yes; only then call this with confirmed true. Only when the user asks for it. Use real numbers from the user\'s own data when you can (for example their heart-rate zones or recent paces); never invent targets they did not ask for. The user\'s iPhone schedules it, so status may be waiting_for_phone until KROK runs on the phone. It returns a workout_id: use it with remove_workout_from_watch to take it off, or pass it as replaces when you send a changed version so the old one does not stay on the Watch. The name is the only free text; the Watch shows it as typed.',
       input: createInputShape,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       run: (q: QueryDeps, a: unknown) => createWatchWorkout(q, w, a),
     },
     {
       name: 'remove_workout_from_watch',
-      title: 'Take a planned workout off the Apple Watch',
+      title: 'Take a workout off the Apple Watch',
       description: 'Takes a workout that KROK put on the user\'s Apple Watch off the Watch again (plan_id as used with send_workout_to_watch, or the workout_id returned by create_watch_workout). Only when the user asks for it. The user\'s iPhone does it, so status may be waiting_for_phone until KROK runs on the phone.',
       input: { plan_id: z.string().max(80).describe('Planned workout id, or the workout_id from create_watch_workout') },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

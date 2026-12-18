@@ -40,6 +40,7 @@ export const createInputShape = {
   warmup: edge.optional(),
   blocks: z.array(z.object({ iterations: z.number().int().min(1).max(99), steps: z.array(step).min(1).max(20) })).min(1).max(20),
   cooldown: edge.optional(),
+  replaces: z.string().max(80).optional().describe('workout_id of an earlier create_watch_workout to take off the Watch as this one goes on (use it to change a workout)'),
   timezone: z.string().optional().describe('IANA timezone (default: the user\'s phone timezone)'),
 };
 export const createInput = z.object(createInputShape).strict();
@@ -76,7 +77,7 @@ const toEdge = (e: z.infer<typeof edge> | undefined) => {
 
 /** Strips control characters and collapses spaces: the name is shown on the Watch and read back by assistants as data. */
 export function cleanName(s: string): string {
-  const noControls = [...s].map((c) => { const n = c.codePointAt(0)!; return n < 32 || (n >= 127 && n <= 159) || n === 0x2028 || n === 0x2029 ? ' ' : c; }).join('');
+  const noControls = [...s].map((c) => { const n = c.codePointAt(0)!; return n < 32 || (n >= 127 && n <= 159) || n === 0x2028 || n === 0x2029 || (n >= 0x200b && n <= 0x200f) || (n >= 0x202a && n <= 0x202e) || (n >= 0x2066 && n <= 0x2069) || n === 0xfeff ? ' ' : c; }).join('');
   return noControls.replace(/\s+/g, ' ').trim().slice(0, 60);
 }
 
