@@ -426,8 +426,9 @@ describe('Public OAuth HTTP boundary', () => {
       }),
     });
     expect(issued.status).toBe(200);
-    const { refresh_token } = await issued.json() as { refresh_token: string };
+    const { refresh_token, expires_in } = await issued.json() as { refresh_token: string; expires_in: number };
     expect(refresh_token).toBeTruthy();
+    expect(expires_in).toBe(7200);
 
     const refreshed = await fetch(`${base}/token`, {
       method: 'POST',
@@ -435,6 +436,7 @@ describe('Public OAuth HTTP boundary', () => {
       body: new URLSearchParams({ grant_type: 'refresh_token', client_id, refresh_token }),
     });
     expect(refreshed.status).toBe(200);
+    expect((await refreshed.json() as { expires_in: number }).expires_in).toBe(7200);
   });
   it('allows public and confidential PKCE with optional resource for Perplexity callbacks', async () => {
     const callbacks = [
