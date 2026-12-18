@@ -5,9 +5,9 @@ step "accounts matching tester prefixes"
 BASE="https://firestore.googleapis.com/v1/projects/$P/databases/(default)/documents"
 tok=""; : > /tmp/ids.txt
 for i in 1 2 3 4 5 6; do
-  r=$(api GET "$BASE/users?pageSize=300&showMissing=true&mask.fieldPaths=__none__${tok:+&pageToken=$tok}")
-  echo "$r" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(x["name"].rsplit("/",1)[1]) for x in d.get("documents",[])]' >> /tmp/ids.txt
-  tok=$(echo "$r" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("nextPageToken",""))')
+  r=$(api GET "$BASE/users?pageSize=300&showMissing=true${tok:+&pageToken=$tok}")
+  echo "${r:0:300}" | grep -i -E "error|message" | head -2 >&2 || true; echo "$r" | python3 -c 'import json,sys; d=json.load(sys.stdin); [print(x["name"].rsplit("/",1)[1]) for x in d.get("documents",[])]' >> /tmp/ids.txt
+  tok=$(echo "${r:0:300}" | grep -i -E "error|message" | head -2 >&2 || true; echo "$r" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("nextPageToken",""))')
   [[ -z "$tok" ]] && break
 done
 echo "total accounts listed: $(wc -l < /tmp/ids.txt)"
