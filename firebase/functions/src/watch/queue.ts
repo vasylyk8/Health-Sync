@@ -16,6 +16,7 @@ import type { ToolResult } from '../query/common.js';
 import { ToolError, validTz, type QueryDeps } from '../query/context.js';
 import { connection, toPlans } from '../query/plans.js';
 import { SOURCE_LABEL } from '../plans/source.js';
+import { CreateError, toCreatedSpec } from './create.js';
 import { specHash, toWatchSpec, watchUuid, WatchMapError, type WatchSpec } from './map.js';
 
 const DAY_MS = 86_400_000;
@@ -32,7 +33,7 @@ export type PhoneCode = typeof PHONE_CODES[number];
 export interface WatchItem {
   id: string;
   planId: string;
-  source: 'final_surge' | 'intervals_icu';
+  source: 'final_surge' | 'intervals_icu' | 'assistant';
   date: string;
   uuid: string;
   specJson: string;
@@ -171,6 +172,42 @@ export async function sendToWatch(q: QueryDeps, w: WatchDeps, args: { plan_id: s
     plan: { id: plan.id, source: label, date: plan.date, title: mapped.spec.displayName, sport: plan.sport },
     on_watch: { activity: mapped.spec.activity, location: mapped.spec.location, scheduled_for: `${mapped.spec.date} ${String(mapped.spec.hour).padStart(2, '0')}:${String(mapped.spec.minute).padStart(2, '0')}`, steps: mapped.stepCount },
     left_out: mapped.leftOut,
+  };
+}
+
+/** create_watch_workout: a workout the user's AI designed, validated here and queued like any other. */
+export async function createWatchWorkout(q: QueryDeps, w: WatchDeps, args: unknown): Promise<ToolResult> {
+  const tz = validTz((args as { timezone?: string } | null)?.timezone ?? q.tz);
+  const today = localDay(q.now(), tz);
+  let made;
+  try { made = toCreatedSpec(args, today, MAX_DAYS_AHEAD); }
+  catch (err) { if (err instanceof CreateError) throw new ToolError('bad_request', err.message); throw err; }
+  const { spec, stepCount, workoutId } = made;
+  const specJson = JSON.stringify(spec satisfies WatchSpec);
+  const hash = specHash(specJson);
+  const id = itemId(workoutId);
+  const prev = await w.store.get(q.uid, id);
+  const now = q.now();
+  let item: WatchItem;
+  if (prev && prev.specHash === hash && prev.status !== 'remove_requested' && (prev.status !== 'failed' || prev.code === 'needs_permission')) item = prev;
+  else {
+    item = { id, planId: workoutId, source: 'assistant', date: spec.date, uuid: watchUuid(q.uid, workoutId), specJson, specHash: hash, status: 'queued', code: null, requestedAt: now, updatedAt: now };
+    await w.store.put(q.uid, item);
+    log.info('watch queued', { uid: q.uid, op: prev ? 'replace' : 'new', kind: 'assistant' });
+    if (w.wake) await w.wake(q.uid).catch(() => undefined);
+  }
+  const d = describe(item);
+  return {
+    dataAsOf: new Date(item.updatedAt).toISOString(), complete: true, coverage: [],
+    notes: [
+      ...BASE_NOTES.slice(0, 1),
+      'The workout was built from what you sent: it is only on the Watch if the user\'s iPhone accepts every step. If the status is failed, say so; do not claim it is on the Watch.',
+      'To change it, call remove_workout_from_watch with this workout_id and create a new one.',
+      ...(!args || !(args as { time?: string }).time ? ['No time of day was given: it is scheduled for 06:00 on its day.'] : []),
+    ],
+    status: d.status, message: d.message,
+    workout_id: workoutId,
+    on_watch: { name: spec.displayName, activity: spec.activity, location: spec.location, scheduled_for: `${spec.date} ${String(spec.hour).padStart(2, '0')}:${String(spec.minute).padStart(2, '0')}`, steps: stepCount },
   };
 }
 

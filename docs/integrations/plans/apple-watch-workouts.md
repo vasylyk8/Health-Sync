@@ -24,6 +24,8 @@ The user asks their AI "Put tomorrow's workout on my Apple Watch". KROK puts the
 - The phone checks every goal and alert with WorkoutKit's own support checks for the sport and indoor/outdoor before replacing anything; an earlier version on the Watch is only removed once the new one is ready.
 
 ## AI tools
+**Added 18 Dec 2026 (owner): `create_watch_workout`** lets the user's AI design a workout (running, cycling, walking, hiking: warm-up, repeat blocks, cool-down, goal per step, optional heart-rate, pace, power or cadence range) and put it on the Watch. Requires `confirmed: true` after the AI has shown the user the workout; every field is bounded in `watch/create.ts`; same queue, same phone scheduler, no new storage; `remove_workout_from_watch` takes the returned `workout_id`. Only the owner's account sees it while `WATCH_WORKOUTS_ENABLED` is off. ChatGPT's directory listing needs a resubmission to show it (owner names it).
+
 `send_workout_to_watch` (not read-only, idempotent) and `remove_workout_from_watch` (not read-only, destructive, idempotent), plus a 12th paragraph in the server instructions. **Listed only for accounts where the flag is on**, so the tool list every other account sees (and ChatGPT's frozen list) is unchanged. They need the same OAuth permission as reading the plan (`health:workouts:read`); whether a separate write permission is wanted is a launch decision for the owner (below).
 
 ## Ship readiness

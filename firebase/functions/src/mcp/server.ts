@@ -17,7 +17,8 @@ import { comparePlanToActual, getPlannedWorkouts, type IntervalsReader, type Pla
 import { assessRaceReadiness } from '../readiness/assess.js';
 import { compareWorkoutIntervals } from '../query/intervals.js';
 import { readinessShape } from '../readiness/schema.js';
-import { removeFromWatch, sendToWatch, MAX_DAYS_AHEAD, type WatchDeps } from '../watch/queue.js';
+import { createInputShape } from '../watch/create.js';
+import { createWatchWorkout, removeFromWatch, sendToWatch, MAX_DAYS_AHEAD, type WatchDeps } from '../watch/queue.js';
 import { log } from '../log.js';
 import type { KrokOAuth } from '../auth/oauth.js';
 import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
@@ -77,7 +78,7 @@ export const PLAN_INSTRUCTIONS = `
 
 /** Only for accounts with the Watch tools (see McpDeps.watchFor). */
 export const WATCH_INSTRUCTIONS = `
-12. Apple Watch: send_workout_to_watch puts one of the user's planned workouts (a plan_id from get_planned_workouts, today up to ${MAX_DAYS_AHEAD} days ahead) on their Apple Watch as a structured workout in the Workout app; remove_workout_from_watch takes it off. Use them only when the user asks for it (for example "put tomorrow's workout on my Watch"). The user's iPhone does the scheduling, so the answer may be "waiting_for_phone": tell the user it appears once KROK runs on their iPhone (opening KROK does it at once). Calling send_workout_to_watch again for the same plan reports whether it is on the Watch yet. Always tell the user which plan targets are listed in left_out (not on the Watch).`;
+12. Apple Watch: create_watch_workout builds a workout you designed with the user (show it and get their yes first) and puts it on the Watch; send_workout_to_watch puts one of the user's planned workouts (a plan_id from get_planned_workouts, today up to ${MAX_DAYS_AHEAD} days ahead) on their Apple Watch as a structured workout in the Workout app; remove_workout_from_watch takes it off. Use them only when the user asks for it (for example "put tomorrow's workout on my Watch"). The user's iPhone does the scheduling, so the answer may be "waiting_for_phone": tell the user it appears once KROK runs on their iPhone (opening KROK does it at once). Calling send_workout_to_watch again for the same plan reports whether it is on the Watch yet. Always tell the user which plan targets are listed in left_out (not on the Watch).`;
 
 const dateField = z.string().describe('Local calendar date, YYYY-MM-DD');
 const tzField = z.string().optional().describe('IANA timezone (default: the user\'s phone timezone)');
@@ -286,17 +287,25 @@ function watchTools(w: WatchDeps): typeof TOOLS {
       run: (q, a) => sendToWatch(q, w, a as never),
     },
     {
+      name: 'create_watch_workout',
+      title: 'Create a workout and put it on the Apple Watch',
+      description: 'Builds a structured workout the user asked you to design (running, cycling, walking or hiking: warm-up, repeat blocks, cool-down; each step has a time, distance or open goal and an optional heart-rate, pace, power or cadence range that becomes an alert) and puts it on their Apple Watch in the Workout app. FIRST show the user the full workout (every step, repeats and targets) and wait for them to say yes; only then call this with confirmed true. Only when the user asks for it. Use real numbers from the user\'s own data when you can (for example their heart-rate zones or recent paces); never invent targets they did not ask for. The user\'s iPhone schedules it, so status may be waiting_for_phone until KROK runs on the phone. It returns a workout_id: use it with remove_workout_from_watch to take it off or before sending a changed version. The name is the only free text; the Watch shows it as typed.',
+      input: createInputShape,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      run: (q: QueryDeps, a: unknown) => createWatchWorkout(q, w, a),
+    },
+    {
       name: 'remove_workout_from_watch',
       title: 'Take a planned workout off the Apple Watch',
-      description: 'Takes a planned workout that KROK put on the user\'s Apple Watch off the Watch again (plan_id as used with send_workout_to_watch). Only when the user asks for it. The user\'s iPhone does it, so status may be waiting_for_phone until KROK runs on the phone.',
-      input: { plan_id: z.string().max(80).describe('Planned workout id') },
+      description: 'Takes a workout that KROK put on the user\'s Apple Watch off the Watch again (plan_id as used with send_workout_to_watch, or the workout_id returned by create_watch_workout). Only when the user asks for it. The user\'s iPhone does it, so status may be waiting_for_phone until KROK runs on the phone.',
+      input: { plan_id: z.string().max(80).describe('Planned workout id, or the workout_id from create_watch_workout') },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
       run: (q, a) => removeFromWatch(q, w, a as never),
     },
   ];
 }
 
-export const WATCH_TOOL_NAMES = ['send_workout_to_watch', 'remove_workout_from_watch'];
+export const WATCH_TOOL_NAMES = ['send_workout_to_watch', 'create_watch_workout', 'remove_workout_from_watch'];
 
 export function toolScopes(name: string): string[] {
   if (WATCH_TOOL_NAMES.includes(name)) return ['health:workouts:read'];
