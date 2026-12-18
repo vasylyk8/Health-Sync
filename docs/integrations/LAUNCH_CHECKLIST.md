@@ -2,6 +2,12 @@
 
 Built integrations stay behind their feature flags (off by default) until the owner tests them all together once the builds are done. Each integration records its exact pre-launch taps here so nothing is forgotten.
 
+## Owner's pre-launch tasks for the build session (added 18 Dec 2026)
+Both change an iPhone screen, so each needs a mockup or screenshots the owner OKs before merge (AGENTS.md "Screen changes"), one batched iPhone push, a quick build, and a bump of nothing in the sync engine (copy and placement only).
+- [ ] **Garmin Connect: say on the first card that this is temporary.** The intro on the Garmin sheet (`Copy.Garmin.intro`, `GarminSheet.swift`) should explain that KROK is working on automatic syncing and waiting for Garmin's approval, and that importing an export ZIP is a temporary stop-gap until then. Keep the existing on-device and excluded-data points. Update the screenshot in `ScreenshotUITests.swift` and the Connections row line if it implies the import is the final feature.
+- [ ] **Move "Export workouts" and Add to Calendar under Connections → Data out.** Today it is a button in Settings (`Copy.Settings.exportButton`, `ExportSheet.swift`). Make it a Data out row (`ServiceCatalog`, section `.dataOut`) that opens the same sheet. Keep the `EXPORT_ENABLED` / `EXPORT_TESTERS` gating, keep or remove the Settings entry (propose one, recommend removing it so there is one place), and update `ConnectionsTests`, the screenshot tests and the checklist taps below ("Settings → Export workouts" becomes "Connections → Data out → Export workouts").
+- [ ] **Launch gate, not a build task:** Garmin export-ZIP import stays off for everyone until one real Garmin export has confirmed the calorie, skin-temperature and heart-rate-zone units. (18 Dec 2026: synthetic-ZIP flow check passed on the owner's iPhone: import counts, assistant labels it Garmin Connect, Remove Garmin data purges it.)
+
 ## Concept2 Logbook (PR #243, flag `CONCEPT2_ENABLED=false`)
 - [ ] Sign in to Concept2's API Key portal at https://log.concept2.com/developers/keys and register a read-only OAuth app with redirect URL `https://krok-1d60a.web.app/connect/concept2/callback`.
 - [ ] In GitHub → **Settings → Secrets and variables → Actions**, add `CONCEPT2_CLIENT_ID` and `CONCEPT2_CLIENT_SECRET`.
