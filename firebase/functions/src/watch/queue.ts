@@ -16,11 +16,14 @@ import type { ToolResult } from '../query/common.js';
 import { ToolError, validTz, type QueryDeps } from '../query/context.js';
 import { connection, toPlans } from '../query/plans.js';
 import { SOURCE_LABEL } from '../plans/source.js';
+import { CreateError, toCreatedSpec } from './create.js';
 import { specHash, toWatchSpec, watchUuid, WatchMapError, type WatchSpec } from './map.js';
 
 const DAY_MS = 86_400_000;
 /** How far ahead a workout may go on the Watch: WorkoutKit caps how many can be scheduled at once. */
 export const MAX_DAYS_AHEAD = 14;
+/** Most workouts waiting or on the Watch at once (WorkoutKit allows fewer; the phone reports watch_full). */
+const MAX_ASSISTANT_QUEUE = 30;
 /** Past days' entries are dropped after this (the phone removes them from the Watch when it next runs). */
 const KEEP_PAST_DAYS = 7;
 
@@ -32,7 +35,7 @@ export type PhoneCode = typeof PHONE_CODES[number];
 export interface WatchItem {
   id: string;
   planId: string;
-  source: 'final_surge' | 'intervals_icu';
+  source: 'final_surge' | 'intervals_icu' | 'assistant';
   date: string;
   uuid: string;
   specJson: string;
@@ -109,7 +112,7 @@ const CODE_TEXT: Record<PhoneCode, string> = {
   needs_permission: 'KROK needs the user\'s permission to schedule workouts on the Watch: ask them to open KROK and tap Allow.',
   unsupported_sport: 'The Watch does not take structured workouts for this sport.',
   watch_full: 'The Watch already has the most scheduled workouts it allows; remove one first.',
-  invalid: 'The Watch did not accept this workout as built from the plan.',
+  invalid: 'The Watch did not accept this workout as built.',
   past: 'The workout\'s day has passed.',
   error: 'Something went wrong on the iPhone; sending it again may work.',
 };
@@ -174,12 +177,61 @@ export async function sendToWatch(q: QueryDeps, w: WatchDeps, args: { plan_id: s
   };
 }
 
+/** create_watch_workout: a workout the user's AI designed, validated here and queued like any other. */
+export async function createWatchWorkout(q: QueryDeps, w: WatchDeps, args: unknown): Promise<ToolResult> {
+  const rawTz = (args as { timezone?: unknown } | null)?.timezone;
+  const tz = validTz(typeof rawTz === 'string' ? rawTz : q.tz);
+  const today = localDay(q.now(), tz);
+  let made;
+  try { made = toCreatedSpec(args, today, MAX_DAYS_AHEAD); }
+  catch (err) { if (err instanceof CreateError) throw new ToolError('bad_request', err.message); throw err; }
+  const { spec, stepCount, workoutId } = made;
+  const specJson = JSON.stringify(spec satisfies WatchSpec);
+  const hash = specHash(specJson);
+  const id = itemId(workoutId);
+  const prev = await w.store.get(q.uid, id);
+  const now = q.now();
+  let item: WatchItem;
+  if (prev && prev.specHash === hash && prev.status !== 'remove_requested' && (prev.status !== 'failed' || prev.code === 'needs_permission')) item = prev;
+  else {
+    // A looping assistant cannot fill the queue: entries still waiting or on the Watch are capped.
+    const live = (await w.store.list(q.uid)).filter((i) => i.status !== 'remove_requested').length;
+    if (live >= MAX_ASSISTANT_QUEUE) throw new ToolError('bad_request', `The Watch queue is full (${MAX_ASSISTANT_QUEUE} workouts). Take some off with remove_workout_from_watch first.`);
+    item = { id, planId: workoutId, source: 'assistant', date: spec.date, uuid: watchUuid(q.uid, workoutId), specJson, specHash: hash, status: 'queued', code: null, requestedAt: now, updatedAt: now };
+    await w.store.put(q.uid, item);
+    log.info('watch queued', { uid: q.uid, op: prev ? 'replace' : 'new', kind: 'assistant' });
+    if (w.wake) await w.wake(q.uid).catch(() => undefined);
+  }
+  const replaces = (args as { replaces?: unknown } | null)?.replaces;
+  let replaced = false;
+  if (typeof replaces === 'string' && replaces && replaces !== workoutId) {
+    try { await removeFromWatch(q, w, { plan_id: replaces }); replaced = true; } catch (err) { if (!(err instanceof ToolError)) throw err; }
+  }
+  const localNow = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(q.now());
+  const passed = spec.date === today && `${String(spec.hour).padStart(2, '0')}:${String(spec.minute).padStart(2, '0')}` <= localNow;
+  const d = describe(item);
+  return {
+    dataAsOf: new Date(item.updatedAt).toISOString(), complete: true, coverage: [],
+    notes: [
+      ...BASE_NOTES.slice(0, 1),
+      ...(replaced ? ['The workout named in replaces is being taken off the Watch.'] : []),
+      ...(passed ? ['Its time today has already passed: the iPhone schedules it a few minutes from now.'] : []),
+      'The workout was built from what you sent: it is only on the Watch if the user\'s iPhone accepts every step. If the status is failed, say so; do not claim it is on the Watch.',
+      'To change it, call remove_workout_from_watch with this workout_id and create a new one.',
+      ...(!args || !(args as { time?: string }).time ? ['No time of day was given: it is scheduled for 06:00 on its day.'] : []),
+    ],
+    status: d.status, message: d.message,
+    workout_id: workoutId,
+    on_watch: { name: spec.displayName, activity: spec.activity, location: spec.location, scheduled_for: `${spec.date} ${String(spec.hour).padStart(2, '0')}:${String(spec.minute).padStart(2, '0')}`, steps: stepCount },
+  };
+}
+
 /** remove_workout_from_watch */
 export async function removeFromWatch(q: QueryDeps, w: WatchDeps, args: { plan_id: string }): Promise<ToolResult> {
   if (typeof args.plan_id !== 'string' || !args.plan_id || args.plan_id.length > 80) throw new ToolError('bad_request', 'plan_id is required.');
   const id = itemId(args.plan_id);
   const prev = await w.store.get(q.uid, id);
-  if (!prev) throw new ToolError('not_found', 'KROK has not put that planned workout on the Watch.');
+  if (!prev) throw new ToolError('not_found', 'KROK has not put that workout on the Watch.');
   const now = q.now();
   if (prev.status === 'failed' && prev.code !== 'needs_permission') {
     // Never reached the Watch: nothing to take off.

@@ -10,7 +10,7 @@ import { generateToken, hashToken, type TokenRecord } from '../../src/auth/token
 import { handleMcp, TOOL_NAMES, WATCH_TOOL_NAMES, toolScopes, type McpDeps } from '../../src/mcp/server.js';
 import type { QueryDeps } from '../../src/query/context.js';
 import { paceToSpeed, toWatchSpec, watchUuid, WatchMapError } from '../../src/watch/map.js';
-import { itemId, phoneQueue, phoneReport, removeFromWatch, sendToWatch, watchStatus, type WatchDeps, type WatchItem, type WatchStore } from '../../src/watch/queue.js';
+import { createWatchWorkout, itemId, phoneQueue, phoneReport, removeFromWatch, sendToWatch, watchStatus, type WatchDeps, type WatchItem, type WatchStore } from '../../src/watch/queue.js';
 import { MemoryPlanStore } from '../helpers/finalsurge.js';
 import { makeEnv } from '../helpers/memory.js';
 
@@ -312,5 +312,98 @@ describe('Watch workout contract with the iPhone', () => {
   it('matches the shared fixtures the iPhone tests read', () => {
     if (process.env.UPDATE_FIXTURES) writeFileSync(FIXTURES, JSON.stringify(cases(), null, 2) + '\n');
     expect(JSON.parse(readFileSync(FIXTURES, 'utf8'))).toEqual(cases());
+  });
+});
+
+
+describe('create_watch_workout (a workout the AI designed)', () => {
+  const good = () => ({
+    confirmed: true, name: 'Threshold 4x6', sport: 'running', date: '2026-12-17', time: '07:30',
+    warmup: { goal: { type: 'time', seconds: 600 } },
+    blocks: [{ iterations: 4, steps: [
+      { purpose: 'work', goal: { type: 'time', seconds: 360 }, alert: { type: 'pace', fast_sec_per_km: 270, slow_sec_per_km: 285 } },
+      { purpose: 'recovery', goal: { type: 'time', seconds: 120 } },
+    ] }],
+    cooldown: { goal: { type: 'open' } },
+  });
+
+  it('queues the workout with the pace turned into a speed range, then reports honestly and is idempotent', async () => {
+    const { q, w, store, woken } = setup();
+    const r = await createWatchWorkout(q, w, good());
+    expect(r).toMatchObject({ status: 'waiting_for_phone', on_watch: { name: 'Threshold 4x6', activity: 'running', scheduled_for: '2026-12-17 07:30', steps: 4 } });
+    const items = await store.list();
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ source: 'assistant', status: 'queued', date: '2026-12-17' });
+    const spec = JSON.parse(items[0]!.specJson);
+    const alert = spec.blocks[0].steps[0].alert;
+    expect(alert.type).toBe('speed');
+    expect(alert.low).toBeCloseTo(1000 / 285, 6);
+    expect(alert.high).toBeCloseTo(1000 / 270, 6);
+    expect(woken).toHaveLength(1);
+    // The same workout again is the same entry.
+    await createWatchWorkout(q, w, good());
+    expect(await store.list()).toHaveLength(1);
+    expect(woken).toHaveLength(1);
+    // A changed workout is a new one; `replaces` takes the old one off in the same call.
+    const first = (r as { workout_id: string }).workout_id;
+    const second = await createWatchWorkout(q, w, { ...good(), name: 'Threshold 5x6', replaces: first }) as unknown as { workout_id: string; notes: string[] };
+    const all = await store.list();
+    expect(all).toHaveLength(2);
+    expect(all.find((i) => i.planId === first)?.status).toBe('remove_requested');
+    expect(all.find((i) => i.planId === second.workout_id)?.status).toBe('queued');
+    expect(second.notes.join(' ')).toContain('replaces');
+    expect(await removeFromWatch(q, w, { plan_id: second.workout_id })).toMatchObject({ status: 'waiting_for_phone' });
+  });
+
+  it('caps how many workouts can wait at once', async () => {
+    const { q, w, store } = setup();
+    for (let i = 0; i < 30; i++) await createWatchWorkout(q, w, { ...good(), name: `W${i}` });
+    expect(await store.list()).toHaveLength(30);
+    await expect(createWatchWorkout(q, w, { ...good(), name: 'one too many' })).rejects.toMatchObject({ code: 'bad_request' });
+    // Taking one off frees a place.
+    const [any] = await store.list();
+    await removeFromWatch(q, w, { plan_id: any!.planId });
+    await expect(createWatchWorkout(q, w, { ...good(), name: 'one too many' })).resolves.toMatchObject({ status: 'waiting_for_phone' });
+  });
+
+  it('says so when its time today has already passed', async () => {
+    const { q, w } = setup();
+    const r = await createWatchWorkout(q, w, { ...good(), date: '2026-12-16', time: '08:00' }) as unknown as { notes: string[] };
+    expect(r.notes.join(' ')).toContain('already passed');
+  });
+
+  it('defaults to 06:00 and outdoor, and mentions it', async () => {
+    const { q, w } = setup();
+    const noTime: Record<string, unknown> = good();
+    delete noTime.time;
+    const r = await createWatchWorkout(q, w, noTime) as unknown as { on_watch: { scheduled_for: string; location: string }; notes: string[] };
+    expect(r.on_watch).toMatchObject({ scheduled_for: '2026-12-17 06:00', location: 'outdoor' });
+    expect(r.notes.join(' ')).toContain('06:00');
+  });
+
+  it('refuses anything unconfirmed, malformed, out of range or past', async () => {
+    const { q, w, store } = setup();
+    const bad = async (patch: Record<string, unknown>) => expect(createWatchWorkout(q, w, { ...good(), ...patch })).rejects.toMatchObject({ code: 'bad_request' });
+    await bad({ confirmed: false });
+    await bad({ sport: 'swimming' });
+    await bad({ date: '2026-12-10' });
+    await bad({ date: '2027-01-20' });
+    await bad({ date: '2026-02-30' });
+    await bad({ time: '25:00' });
+    await bad({ name: '   ' });
+    await bad({ extra: 'field' });
+    await bad({ blocks: [{ iterations: 100, steps: [{ purpose: 'work', goal: { type: 'open' } }] }] });
+    await bad({ blocks: [{ iterations: 1, steps: [{ purpose: 'work', goal: { type: 'time', seconds: 60 }, alert: { type: 'heart_rate', low: 170, high: 150 } }] }] });
+    await bad({ blocks: [{ iterations: 1, steps: [{ purpose: 'work', goal: { type: 'time', seconds: 60 }, alert: { type: 'pace', fast_sec_per_km: 300, slow_sec_per_km: 280 } }] }] });
+    await bad({ blocks: [{ iterations: 1, steps: [{ purpose: 'work', goal: { type: 'time', seconds: 1 } }] }] });
+    const many = Array.from({ length: 4 }, () => ({ iterations: 1, steps: Array.from({ length: 20 }, () => ({ purpose: 'work', goal: { type: 'open' } })) }));
+    await bad({ blocks: many });
+    expect(await store.list()).toHaveLength(0);
+  });
+
+  it('keeps only plain text in the name', async () => {
+    const { q, w, store } = setup();
+    await createWatchWorkout(q, w, { ...good(), name: 'Easy\n\u0007  run\u2028to\u202eday\u200b' });
+    expect(JSON.parse((await store.list())[0]!.specJson).displayName).toBe('Easy run to day');
   });
 });
