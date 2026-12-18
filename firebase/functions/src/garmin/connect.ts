@@ -1,4 +1,4 @@
-import { AccountError } from '../account.js';
+import { AccountError, featureOfferedTo } from '../account.js';
 import { log } from '../log.js';
 import { connPrefix, extType, putRecords, purgeProvider, type SourceStoreDeps } from '../sources/store.js';
 import type { GarminStore } from './store.js';
@@ -11,14 +11,12 @@ export interface GarminConnectDeps {
   userGeneration: (uid: string) => Promise<number | null>;
 }
 
-/** Whether the Garmin export-ZIP importer is shown to this user (GARMIN_EXPORT_ENABLED or GARMIN_EXPORT_TESTERS). */
+/**
+ * Whether the Garmin export-ZIP importer is shown to this user (GARMIN_EXPORT_ENABLED, or the hashed account label in
+ * GARMIN_EXPORT_TESTERS, as for every other switched feature; review and monitor accounts never count as testers).
+ */
 export function garminExportOfferedTo(uid: string, enabled: boolean, testers: string): boolean {
-  if (enabled) return true;
-  return testers
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .some((prefix) => uid.startsWith(prefix));
+  return featureOfferedTo(uid, enabled, testers);
 }
 
 const STALE_IMPORT_MS = 10 * 60_000;
