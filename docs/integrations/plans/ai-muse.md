@@ -10,9 +10,10 @@
     - `https://platform.muse.ai/oauth/credential-test/callback` (Muse directory credential test)
     - `https://muse.ai/api/hatch/oauth/callback` (Muse production runtime callback)
   - Note: community references sometimes mention legacy routes (`muse.ai/connect/oauth-callback`, `agent.meta.ai/api/hatch/oauth/callback`); KROK strictly allowlists only the two verified callbacks above unless another official callback is observed in logs or documentation.
-- **Public PKCE & omitted `resource`:**
+- **Public PKCE, omitted `resource`, and 2-hour access tokens:**
   - `register()` keeps `'muse'` strictly public PKCE (`token_endpoint_auth_method: 'none'`), matching Muse's DCR metadata (`authorization_code` + `refresh_token`, `response_type: 'code'`, scopes `health:daily:read health:routes:read health:workouts:read offline_access`).
   - Muse omits the RFC 8707 `resource` parameter, so `audience()` allows omitted `resource` for `'muse'` via a shared `OPTIONAL_RESOURCE_PROVIDERS` set (matching `'gemini'` and `'antigravity'`), while rejecting any mismatched `resource` value and binding issued tokens to `https://krok-1d60a.firebaseapp.com/mcp`.
+  - Muse requires access tokens lasting at least 1 hour even with refresh tokens (`platform.muse.ai` credential test failure, 17 Dec 2026); `mintTokenPair()` uses `MUSE_ACCESS_MS = 2 * 60 * 60_000` (`expires_in: 7200`, clamped to `grant.expires`) when `grant.provider === 'muse'`, leaving all other providers at 15 minutes (`ACCESS_MS`) while keeping immediate revocation via `oauthEpochs.muse` / `activeGrant`.
 - **Feature flag, testers, and directory reviewer continuity (`MUSE_ENABLED`, `MUSE_TESTERS`):**
   - `MUSE_ENABLED` defaults to `false` in `firebase/functions/src/index.ts` and `scripts/tasks/deploy.sh`.
   - While `false`, `finishConsent()` allows only `MUSE_TESTERS` (`be6b008f`) and directory reviewer accounts (`isReviewerUid(uid)`, covering `krok-reviewer-directory` / `directory-reviewer@krok.invalid`) so Meta's reviewer test on `platform.muse.ai` can succeed immediately after server deploy without opening Muse to general users before legal approval.
@@ -32,10 +33,10 @@
 ## Legal, provider terms & Meta connector rules
 - **Privacy & AI training:** Meta's Muse Privacy Policy (`https://muse.ai/privacy`; EU: `https://muse.ai/privacy-eu`) states that AI model training is **on by default** and can be turned off in Muse `Settings → Data controls → Help improve our AI models`, and data retrieved from connectors can persist in Muse conversation history or memories (`MEMORY.md`) after disconnecting KROK. Data may be processed in the United States.
 - **Muse Connector Guidelines (`https://platform.muse.ai/docs`):** Require read-only access (met — KROK's Muse connection is read-only), honest tool descriptions, zero secrets/health data in logs or URLs, and retaining the active directory reviewer test account (`krok-reviewer-directory`, never delete/modify).
-- Draft wording added to `docs/legal/PRIVACY_POLICY.md`, `TERMS_OF_SERVICE.md`, and `DPIA.md` awaiting owner approval before flipping `MUSE_ENABLED=true`.
+- Draft wording added to `docs/legal/PRIVACY_POLICY.md` (including the 2-hour Muse access token exception), `TERMS_OF_SERVICE.md`, and `DPIA.md` awaiting owner approval before flipping `MUSE_ENABLED=true`.
 
 ## Ship readiness & verification
-- **Unit & HTTP tests:** `oauth.test.ts` and `oauth-http.test.ts` verify exact Muse callbacks, public-only PKCE enforcement, optional `resource` + mismatched `resource` rejection, Muse reviewer-test DCR payload (`health:daily:read health:routes:read health:workouts:read offline_access`), `MUSE_ENABLED` gating, and `oauthEpochs.muse` disconnect revocation.
+- **Unit & HTTP tests:** `oauth.test.ts` and `oauth-http.test.ts` verify exact Muse callbacks, public-only PKCE enforcement, optional `resource` + mismatched `resource` rejection, Muse reviewer-test DCR payload (`health:daily:read health:routes:read health:workouts:read offline_access`), `MUSE_ENABLED` gating, 2-hour access token TTL / refresh / clamping / non-Muse 15-minute parity, and `oauthEpochs.muse` disconnect revocation.
 - **Contract & integration tests:** `app-actions.test.ts`, `deploy-params.test.ts`, and `firestore.test.ts` cover `'muse'` across iOS/server analytics contracts, deploy params, and `getStatus`.
 - **Browser test (`consent.spec.ts`):** Verifies Muse consent branding (`Connect KROK to Muse`, `Allow Muse to read your data?`) and redirect with `code` + `state`.
 - **iOS tests (`ConnectionsTests`, `ScreenshotUITests.testMuseConnected`):** Verifies Muse is excluded from Home (`AIProvider.all`), included in `AIProvider.known`, visible in Connections with disconnect sheet when connected, and hidden when unconnected.

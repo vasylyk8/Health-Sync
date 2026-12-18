@@ -351,17 +351,86 @@ describe('Muse OAuth', () => {
     const revReq = await startAuth(reviewCallback);
     const revApproved = await provider.finishConsent(revReq.requestId, revReq.csrf, 'krok-reviewer-directory', true);
     const revTokens = await provider.exchangeAuthorizationCode(client, new URL(revApproved).searchParams.get('code')!, undefined, reviewCallback);
+    expect(revTokens.expires_in).toBe(7200);
     expect((await provider.verifyAccessToken(revTokens.access_token)).extra?.provider).toBe('muse');
 
     const hatchReq = await startAuth(hatchCallback);
     const hatchApproved = await provider.finishConsent(hatchReq.requestId, hatchReq.csrf, 'muse-tester', true);
     const hatchTokens = await provider.exchangeAuthorizationCode(client, new URL(hatchApproved).searchParams.get('code')!, undefined, hatchCallback);
+    expect(hatchTokens.expires_in).toBe(7200);
     expect((await provider.verifyAccessToken(hatchTokens.access_token)).extra?.provider).toBe('muse');
     expect((await store.get<{ connections?: Record<string, unknown> }>('users/muse-tester'))?.connections?.muse).toBeDefined();
 
     const tester = await store.get<Record<string, unknown>>('users/muse-tester');
     await store.set('users/muse-tester', { ...tester, oauthEpochs: { ...((tester?.oauthEpochs as Record<string, number> | undefined) ?? {}), muse: 1 } });
     await expect(provider.verifyAccessToken(hatchTokens.access_token)).rejects.toThrow();
+  });
+
+  it('issues 2-hour access tokens for Muse (clamped at grant end and immediately revocable) while keeping non-Muse at 15 minutes', async () => {
+    const store = new MemoryOAuthStore();
+    let now = 1_000_000;
+    const provider = new KrokOAuth(store, 'https://krok.test', () => now, () => true);
+    const userSeed = { generation: 1, deleting: false, createdAt: 1, lastVisibleAt: 10, tz: 'UTC', connections: {}, links: {} };
+    await store.set('users/u1', userSeed);
+
+    const museClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [reviewCallback, hatchCallback],
+      client_name: 'Muse',
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+    const claudeCallback = 'https://claude.ai/api/mcp/auth_callback';
+    const claudeClient = await provider.clientsStore.registerClient!({
+      redirect_uris: [claudeCallback],
+      client_name: 'Claude',
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+    } as Omit<OAuthClientInformationFull, 'client_id' | 'client_id_issued_at'>);
+
+    const authorizeAndExchange = async (client: OAuthClientInformationFull, redirectUri: string, resource?: URL) => {
+      const verifier = generateToken();
+      let csrf = '';
+      let location = '';
+      await provider.authorize(
+        client,
+        { scopes: DEFAULT_SCOPES, codeChallenge: pkceChallenge(verifier), redirectUri, ...(resource ? { resource } : {}) },
+        {
+          cookie(_key: string, value: string) { csrf = value; },
+          redirect(_status: number, url: string) { location = url; },
+        } as unknown as Response,
+      );
+      const requestId = new URL(location).searchParams.get('request')!;
+      const approved = await provider.finishConsent(requestId, csrf, 'u1', true);
+      return provider.exchangeAuthorizationCode(client, new URL(approved).searchParams.get('code')!, undefined, redirectUri, resource);
+    };
+
+    const claudeTokens = await authorizeAndExchange(claudeClient, claudeCallback, new URL(provider.resource));
+    expect(claudeTokens.expires_in).toBe(900);
+
+    const museTokens = await authorizeAndExchange(museClient, reviewCallback);
+    expect(museTokens.expires_in).toBe(7200);
+    now += 61 * 60_000;
+    await expect(provider.verifyAccessToken(claudeTokens.access_token)).rejects.toThrow(/expired/);
+    expect((await provider.verifyAccessToken(museTokens.access_token)).extra?.provider).toBe('muse');
+
+    now += 60 * 60_000; // 121 min total -> Muse access token expired
+    await expect(provider.verifyAccessToken(museTokens.access_token)).rejects.toThrow(/expired/);
+
+    const refreshed = await provider.exchangeRefreshToken(museClient, museTokens.refresh_token!);
+    expect(refreshed.expires_in).toBe(7200);
+    expect((await provider.verifyAccessToken(refreshed.access_token)).extra?.provider).toBe('muse');
+
+    // Clamp to grant.expires when fewer than 2 hours remain in the 30-day grant lifetime.
+    now = 1_000_000 + 30 * 86_400_000 - 30 * 60_000;
+    const clamped = await provider.exchangeRefreshToken(museClient, refreshed.refresh_token!);
+    expect(clamped.expires_in).toBe(1800);
+
+    // Disconnecting Muse via oauthEpochs immediately invalidates even a fresh 2-hour token.
+    const user = await store.get<Record<string, unknown>>('users/u1');
+    await store.set('users/u1', { ...user, oauthEpochs: { muse: 1 } });
+    await expect(provider.verifyAccessToken(clamped.access_token)).rejects.toThrow(/disconnected/);
   });
 });
 

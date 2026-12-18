@@ -14,6 +14,9 @@ export const OAUTH_SCOPES = ['health:workouts:read', 'health:daily:read', 'healt
 export const DEFAULT_SCOPES = ['health:workouts:read', 'health:daily:read', 'health:routes:read', 'offline_access'];
 export const DEVICE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:device_code';
 const ACCESS_MS = 15 * 60_000;
+// Muse requires access tokens lasting at least 1 hour even with refresh tokens; 2 hours leaves
+// margin for clock/storage skew while remaining immediately revocable via activeGrant.
+const MUSE_ACCESS_MS = 2 * 60 * 60_000;
 const GRANT_MS = 30 * 86_400_000;
 // Long enough for a new user to install the app, connect Apple Health and come back to this page (was 10 minutes).
 const REQUEST_MS = 30 * 60_000;
@@ -348,7 +351,7 @@ export class KrokOAuth implements OAuthServerProvider {
     if (!this.allowProvider(provider, uid)) {
       throw new InvalidGrantError(`${PROVIDER_DISPLAY_NAME[provider]} access is currently limited to test accounts.`);
     }
-    // Access tokens last 15 minutes, so every grant must be refreshable. ChatGPT requests only the per-tool
+    // Access tokens last 15 minutes (or 2 hours for Muse), so every grant must be refreshable. ChatGPT requests only the per-tool
     // health scopes and never offline_access; without a refresh token it showed "Reconnect" after 15 minutes.
     // health:routes:full is still accepted from older clients but grants nothing extra: exact routes need only route read access.
     const scopes = [...new Set([...requestedScopes, 'offline_access'])];
@@ -373,10 +376,12 @@ export class KrokOAuth implements OAuthServerProvider {
     grant: Grant,
     scopes: string[],
   ): OAuthTokens {
+    const now = this.now();
+    const accessMs = grant.provider === 'muse' ? MUSE_ACCESS_MS : ACCESS_MS;
+    const expires = Math.min(now + accessMs, grant.expires);
     const access = generateToken(), refresh = generateToken();
     tx.set(`oauthCredentials/${hashToken(access)}`, {
-      kind: 'access', uid, clientId, grantId, resource: this.resource, scopes,
-      expires: Math.min(this.now() + ACCESS_MS, grant.expires),
+      kind: 'access', uid, clientId, grantId, resource: this.resource, scopes, expires,
     } satisfies Credential);
     if (scopes.includes('offline_access')) {
       tx.set(`oauthCredentials/${hashToken(refresh)}`, {
@@ -385,7 +390,7 @@ export class KrokOAuth implements OAuthServerProvider {
     }
     return {
       access_token: access, token_type: 'Bearer',
-      expires_in: Math.floor(Math.min(ACCESS_MS, grant.expires - this.now()) / 1000),
+      expires_in: Math.max(0, Math.floor((expires - now) / 1000)),
       scope: scopes.join(' '), ...(scopes.includes('offline_access') ? { refresh_token: refresh } : {}),
     };
   }
