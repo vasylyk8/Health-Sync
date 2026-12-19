@@ -123,6 +123,7 @@ struct HealthSyncApp: App {
             }
             if uiTesting && args.contains("-connections") { fake.connections = ConnectionsStatus(offered: true) }
             if uiTesting && args.contains("-exportOffered") { fake.export = ExportStatus(offered: true) }
+            if uiTesting && args.contains("-watchOffered") { fake.watch = WatchQueueStatus(offered: true, pending: args.contains("-watchWaiting") ? 1 : 0) }
             if uiTesting && args.contains("-stravaConnected") {
                 fake.strava = StravaStatus(offered: true, connected: true, status: "ok", connectedAt: Date().timeIntervalSince1970 * 1000, connGen: 1,
                                            settings: .defaults, recent: [])
@@ -189,6 +190,8 @@ struct HealthSyncApp: App {
             let recentRun = args.contains("-recentRun") ? TryAskingSignals.LastWorkout(kind: .run, end: Date().addingTimeInterval(-7200)) : nil
             model.askWorkoutsReader = { ([.run], recentRun) }
             if args.contains("-slowPull") { model.pullMinWait = 5 }
+            if args.contains("-watchNotAsked") { model.watchPermissionForTesting = .notAsked }
+            if args.contains("-watchAllowed") { model.watchPermissionForTesting = .allowed }
         }
         AppDelegate.onPushToken = { [weak model] token in model?.pushTokenReceived(token) }
         AppDelegate.onNotificationOpened = { [weak model] type in model?.notificationOpened(type) }

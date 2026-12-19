@@ -756,6 +756,26 @@ final class AppModel: ObservableObject {
         await watchScheduling.run(interactive: UIApplication.shared.applicationState == .active)
     }
 
+    /// Whether iOS lets KROK put workouts on the Watch (Connections row and the Apple Watch screen).
+    @Published private(set) var watchPermission: WatchPermission = .unknown
+    /// UI tests only: a simulator can't give the permission, so a test sets the answer it wants.
+    var watchPermissionForTesting: WatchPermission?
+    /// Workouts the assistant queued that the phone hasn't put on the Watch yet (0 while the feature is off for this account).
+    var watchWaiting: Int { status.watch?.offered == true ? (status.watch?.pending ?? 0) : 0 }
+
+    func refreshWatchPermission() async {
+        if let forced = watchPermissionForTesting { watchPermission = forced; return }
+        watchPermission = await WatchScheduling.permission()
+    }
+
+    /// The Allow button on the Apple Watch screen: Apple's one-time prompt, shown now so the first workout doesn't wait for it.
+    func allowWatch() async {
+        reportStarted("apple_watch")
+        if watchPermissionForTesting != nil { watchPermission = .allowed; return }
+        watchPermission = await WatchScheduling.requestPermission()
+        if watchPermission == .allowed { await runWatchQueue() }
+    }
+
     /// A silent push from the server: something is waiting for the Watch.
     func watchWake() async {
         await runWatchQueue()
@@ -783,6 +803,8 @@ final class AppModel: ObservableObject {
 
     func refreshStatus() async {
         guard let s = try? await backend.status() else { return }
+        // The permission first, so the Watch row never looks off for a moment (that would count as a new connection).
+        if s.watch?.offered == true { await refreshWatchPermission() }
         status = s
         // Planned workouts the assistant asked to put on the Apple Watch (only while the feature is on for this account).
         if let watch = s.watch, watch.offered, watch.pending > 0 {
@@ -988,6 +1010,9 @@ final class AppModel: ObservableObject {
     /// What the server last said about a built service, in the shape all services share.
     func snapshot(_ sheet: Service.Sheet) -> ServiceSnapshot? {
         switch sheet {
+        case .appleWatch:
+            return status.watch.map { ServiceSnapshot(offered: $0.offered, connected: $0.offered && watchPermission == .allowed, status: nil, needsReconnect: false,
+                                                      sending: $0.offered && watchPermission == .allowed && $0.pending > 0) }
         case .strava:
             return strava.map { ServiceSnapshot(offered: $0.offered, connected: $0.connected, status: $0.status, needsReconnect: $0.needsReconnect,
                                                 waiting: !stravaPendingTypes.isEmpty,

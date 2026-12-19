@@ -415,6 +415,32 @@ enum Copy {
             }
         }
     }
+    /// The Apple Watch screen (Connections, Data out): how to ask an AI for a workout and the one-time Apple permission.
+    enum Watch {
+        static let title = "Apple Watch"
+        static let done = "Done"
+        static let intro = "Ask your AI to design a workout and it shows up in the Workout app on your Apple Watch, with every step and target ready."
+        static let tryAsking = "Try asking your AI"
+        static let copy = "Copy"
+        static let copied = "Copied"
+        static let promptRun = "Design me a 45-minute run: 10 minutes easy, 5 × 4 minutes at threshold with 2 minutes jogging, then a cool-down. Put it on my Watch for tomorrow at 7."
+        static let promptRunNote = "Your AI shows it first, then sends"
+        static let promptBike = "Make a 60-minute bike workout with three 10-minute efforts at 250 watts and put it on my Watch."
+        static let promptSwap = "Swap tomorrow’s Watch workout for an easier version."
+        static let oneTime = "One-time step"
+        static let oneTimeBody = "Apple asks you once to let KROK add workouts to your Watch. Allow it now so the first workout doesn’t have to wait."
+        static let allow = "Allow on this iPhone"
+        static let allowed = "Allowed"
+        static let denied = "Workouts for your Watch are switched off for KROK. Turn them on in iOS Settings, under KROK."
+        static let openSettings = "Open iOS Settings"
+        static let unsupported = "This iPhone can’t put workouts on an Apple Watch."
+        static let notice = "Your AI always shows you the workout and asks before sending. Runs, rides, walks and hikes at first. Workouts arrive when you open KROK."
+        static func waiting(_ n: Int) -> String {
+            n == 1 ? "1 workout waiting for your iPhone. It lands on your Watch while KROK is open."
+                   : "\(n) workouts waiting for your iPhone. They land on your Watch while KROK is open."
+        }
+    }
+
     enum Airthings {
         static let name = "Airthings"
         static let title = "Airthings"
@@ -893,6 +919,8 @@ enum Copy {
         static let bringsGarmin = "Brings in your Garmin history via export ZIP"
         static let garminLimitation = "Requires downloading your ZIP export from garmin.com"
         static let sendsWorkouts = "Sends your finished workouts"
+        static let watchRole = "Your AI builds workouts for it"
+        static let setUp = "Set up"
         /// Intervals.icu (data out): Apple Health has no sets or reps, so a strength workout goes as time and heart rate only.
         static let noStrengthSets = "Strength sets aren’t sent"
         static let signInAgain = "Sign in again"

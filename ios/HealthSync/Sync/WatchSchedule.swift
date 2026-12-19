@@ -158,6 +158,11 @@ enum WatchWorkoutBuilder {
     }
 }
 
+/// Whether iOS lets KROK put workouts on the Watch (the Apple Watch screen shows it; the one-time prompt is Apple's).
+enum WatchPermission: Equatable, Sendable {
+    case unknown, allowed, notAsked, denied, unsupported
+}
+
 /// Runs the queue: schedules, replaces and removes KROK's workouts on the Watch. Only the workouts this app scheduled are
 /// visible to it (WorkoutKit keeps each app's own), so clearing past ones never touches another app's.
 @MainActor
@@ -166,6 +171,23 @@ final class WatchScheduling {
     private var running = false
 
     init(backend: Backend) { self.backend = backend }
+
+    /// What iOS says now, without asking.
+    static func permission() async -> WatchPermission {
+        guard WorkoutScheduler.isSupported else { return .unsupported }
+        switch await WorkoutScheduler.shared.authorizationState {
+        case .authorized: return .allowed
+        case .denied, .restricted: return .denied
+        default: return .notAsked
+        }
+    }
+
+    /// Shows Apple's one-time prompt (only works while KROK is on screen) and returns the answer.
+    static func requestPermission() async -> WatchPermission {
+        guard WorkoutScheduler.isSupported else { return .unsupported }
+        _ = await WorkoutScheduler.shared.requestAuthorization()
+        return await permission()
+    }
 
     /// `interactive`: KROK is on screen, so iOS may show the one-time "Allow KROK to schedule workouts" prompt.
     func run(interactive: Bool) async {

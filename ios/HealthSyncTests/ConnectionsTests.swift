@@ -78,7 +78,7 @@ final class ConnectionsTests: XCTestCase {
             switch p.tile {
             case .letter: break
             case .logo(let asset): XCTAssertNotNil(UIImage(named: asset), asset)
-            case .health: XCTFail("\(p.id)")
+            case .health, .symbol: XCTFail("\(p.id)")
             }
         }
         for s in ServiceCatalog.all {
@@ -92,6 +92,8 @@ final class ConnectionsTests: XCTestCase {
                 } else {
                     XCTAssertNil(s.sheet, "\(s.id) is built and needs a logo")
                 }
+            case .symbol:
+                XCTAssertEqual(s.id, "apple_watch", "\(s.id): only the Apple Watch uses a symbol tile")
             case .health:
                 XCTFail("\(s.id)")
             }
@@ -112,7 +114,7 @@ final class ConnectionsTests: XCTestCase {
         let ids = ServiceCatalog.all.map(\.id)
         XCTAssertEqual(Set(ids).count, ids.count, "ids are unique")
         XCTAssertTrue(ids.allSatisfy { $0.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil })
-        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["strava", "garmin", "final_surge", "intervals", "intervals_out", "polar", "suunto", "concept2", "lyfta", "withings", "google_health", "airthings", "wahoo", "xert", "ride_with_gps", "nolio", "train_xhale", "map_my_tracks", "mapmyfitness"])
+        XCTAssertEqual(Set(ServiceCatalog.all.filter { $0.sheet != nil }.map(\.id)), ["apple_watch", "strava", "garmin", "final_surge", "intervals", "intervals_out", "polar", "suunto", "concept2", "lyfta", "withings", "google_health", "airthings", "wahoo", "xert", "ride_with_gps", "nolio", "train_xhale", "map_my_tracks", "mapmyfitness"])
         // Only built services carry a line under their name (it must be true for KROK).
         XCTAssertTrue(ServiceCatalog.all.filter { $0.sheet == nil }.allSatisfy { $0.role == nil && $0.limitation == nil })
         XCTAssertEqual(ServiceCatalog.service("oura")!.requestAction, "request_oura")
