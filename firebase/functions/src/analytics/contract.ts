@@ -98,10 +98,10 @@ const perAssistant = (prefix: string) => ASSISTANTS.map((a) => `${prefix}_${a}`)
  */
 export const SERVICES = [
   // Data in
-  'garmin', 'oura', 'whoop', 'polar', 'suunto', 'hevy', 'ultrahuman', 'concept2', 'final_surge', 'intervals', 'trainingpeaks',
+  'apple_watch', 'garmin', 'oura', 'whoop', 'polar', 'suunto', 'hevy', 'ultrahuman', 'concept2', 'final_surge', 'intervals', 'trainingpeaks',
   'wahoo', 'amazfit', 'runalyze', 'rouvy', 'lyfta', 'withings', 'google_health', 'airthings',
   // Data out
-  'apple_watch', 'strava', 'final_surge_out', 'trainingpeaks_out', 'intervals_out', 'suunto_out', 'coros', 'runalyze_out', 'smashrun', 'trainasone',
+  'strava', 'final_surge_out', 'trainingpeaks_out', 'intervals_out', 'suunto_out', 'coros', 'runalyze_out', 'smashrun', 'trainasone',
   'ai_endurance', 'xert', 'ride_with_gps', 'cycling_analytics', 'selfloops', 'two_peak', 'nolio', 'tredict', 'map_my_tracks',
   'mapmyfitness', 'sporttracks', 'dcr_analyzer', 'train_xhale',
 ] as const;

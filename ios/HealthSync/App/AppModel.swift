@@ -806,6 +806,7 @@ final class AppModel: ObservableObject {
         // The permission first, so the Watch row never looks off for a moment (that would count as a new connection).
         if s.watch?.offered == true { await refreshWatchPermission() }
         status = s
+        statusLoaded = true
         // Planned workouts the assistant asked to put on the Apple Watch (only while the feature is on for this account).
         if let watch = s.watch, watch.offered, watch.pending > 0 {
             Task { await self.runWatchQueue() }
@@ -982,7 +983,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var requestedServices: Set<String> = []
 
     /// The server's switch for the new Home and the Connections screen; off (or an older server): Home stays as before.
-    var connectionsOffered: Bool { status.connections?.offered == true }
+    /// The server's first answer has arrived. Until then Home shows the new layout (never the old one for a second first,
+    /// owner, 19 Dec 2026): the server has had Connections on for everyone since 15 Dec.
+    @Published private(set) var statusLoaded = false
+    var connectionsOffered: Bool { status.connections?.offered == true || !statusLoaded }
     /// On-device workout file export (FIT/GPX/CSV) and write-only iOS Calendar.
     var exportOffered: Bool { status.export?.offered == true }
 

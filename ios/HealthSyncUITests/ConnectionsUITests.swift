@@ -48,7 +48,7 @@ final class ConnectionsUITests: XCTestCase {
         app.buttons["intervalsDone"].tap()
         // Back on Connections, Intervals.icu is on (it moves to the top of Data in).
         XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["connection.intervals"].firstMatch.label.contains("Brings in your planned workouts"))
+        XCTAssertTrue(app.descendants(matching: .any)["connection.intervals"].firstMatch.label.contains("Plan in · workouts out"))
     }
 
     func testStravaAndFinalSurgeOpenTheirSheets() {

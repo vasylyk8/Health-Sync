@@ -554,18 +554,26 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
-    /// On-device workout export sheet (FIT/GPX/CSV + write-only iOS Calendar), behind `-exportOffered`.
+    /// Export workouts and Add to Calendar: two rows on Connections, one screen each, behind `-exportOffered`.
     func testExportSheet() {
-        let app = launch(["-exportOffered"])
-        XCTAssertTrue(app.buttons["moreMenu"].waitForExistence(timeout: 10))
-        app.buttons["moreMenu"].tap()
-        XCTAssertTrue(app.buttons["settingsMenu"].waitForExistence(timeout: 5))
-        app.buttons["settingsMenu"].tap()
-        XCTAssertTrue(app.buttons["settingsExport"].waitForExistence(timeout: 10))
-        app.buttons["settingsExport"].tap()
+        let app = launch(["-connections", "-claudeSetUp", "-exportOffered"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let export = app.descendants(matching: .any)["connection.export"].firstMatch
+        for _ in 0..<6 where !(export.exists && export.isHittable) { app.swipeUp() }
+        shot("review-hub-connections-tools")
+        export.tap()
         XCTAssertTrue(app.buttons["exportShareButton"].waitForExistence(timeout: 10))
         sleep(1)
         shot("review-export-sheet")
+        app.buttons["exportDone"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let calendar = app.descendants(matching: .any)["connection.calendar"].firstMatch
+        XCTAssertTrue(calendar.waitForExistence(timeout: 5))
+        calendar.tap()
+        XCTAssertTrue(app.buttons["exportCalendarButton"].waitForExistence(timeout: 10))
+        shot("review-calendar-sheet")
         app.terminate()
     }
 
