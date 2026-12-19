@@ -992,6 +992,11 @@ final class AppModel: ObservableObject {
         return list.sorted { $0.startMs > $1.startMs }
     }
 
+    /// Whether the workout has a GPS route in Apple Health. nil: couldn't tell (the format stays open).
+    func workoutHasRoute(_ workout: StravaWorkout) async -> Bool? {
+        try? await stravaHealth.hasRoute(workout.id)
+    }
+
     func exportWorkoutFile(_ workout: StravaWorkout, format: ExportFormat, trimRadius: RouteTrimRadius) async throws -> ExportedFile {
         try await WorkoutExporter.export(workout: workout, format: format, trimRadius: trimRadius, health: stravaHealth)
     }
@@ -1002,9 +1007,25 @@ final class AppModel: ObservableObject {
 
     func requestService(_ service: Service) {
         guard !requestedServices.contains(service.id) else { return }
-        requestedServices.insert(service.id)
+        // One row for an app that goes both ways: the tap counts for both ways (the server counts each).
+        for s in [service, ServiceCatalog.twin(of: service)].compactMap({ $0 }) where !requestedServices.contains(s.id) {
+            requestedServices.insert(s.id)
+            reportAction(s.requestAction)
+        }
         defaults.set(requestedServices.sorted(), forKey: Self.requestedServicesKey)
-        reportAction(service.requestAction)
+    }
+
+    /// What a row shows. An app that goes both ways is one row: it needs you if either way does, and it is on if either is.
+    func displayState(_ service: Service) -> ConnectionState {
+        let own = connectionState(service)
+        guard let twin = ServiceCatalog.twin(of: service) else { return own }
+        let other = connectionState(twin)
+        if own.needsYou { return own }
+        if other.needsYou { return other }
+        if own.isOn { return own }
+        if other.isOn { return other }
+        if own == .notYet && other == .requested { return .requested }
+        return own
     }
 
     /// What the server last said about a built service, in the shape all services share.

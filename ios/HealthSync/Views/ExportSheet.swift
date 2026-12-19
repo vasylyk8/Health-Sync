@@ -2,8 +2,11 @@ import SwiftUI
 import UIKit
 
 /// On-device workout file export (FIT / GPX / CSV with home-location trimming) and write-only iOS Calendar export.
-/// Opened from Settings when `EXPORT_ENABLED` is on for this account.
+/// Two rows on the Connections screen, one sheet each (owner, 19 Dec 2026), when `EXPORT_ENABLED` is on for this account.
 struct ExportSheet: View {
+    enum Mode { case files, calendar }
+    let mode: Mode
+
     @EnvironmentObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
@@ -16,6 +19,8 @@ struct ExportSheet: View {
     @State private var shareFile: SharePayload?
     @State private var feedback: String?
     @State private var errorMessage: String?
+    /// Whether the selected workout has a GPS route (nil: still checking). A workout without one can't be a GPX file.
+    @State private var hasRoute: Bool?
 
     private struct SharePayload: Identifiable {
         let id = UUID()
@@ -36,7 +41,7 @@ struct ExportSheet: View {
                         Text(Copy.Export.emptyWorkouts)
                             .foregroundStyle(Theme.muted)
                     } else {
-                        ForEach(workouts.prefix(15), id: \.id) { workout in
+                        ForEach(workouts, id: \.id) { workout in
                             Button {
                                 selectedId = workout.id
                                 feedback = nil
@@ -62,54 +67,39 @@ struct ExportSheet: View {
                     }
                 }
 
-                Section {
-                    Picker(Copy.Export.formatLabel, selection: $format) {
-                        ForEach(ExportFormat.allCases) { f in
-                            Text(f.label).tag(f)
+                if mode == .files {
+                    Section {
+                        formatPicker
+                        if hasRoute != false {
+                            Picker(Copy.Export.trimLabel, selection: $trimRadius) {
+                                ForEach(RouteTrimRadius.allCases) { r in
+                                    Text(r.label).tag(r)
+                                }
+                            }
+                            .accessibilityIdentifier("exportTrimPicker")
                         }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("exportFormatPicker")
-
-                    Picker(Copy.Export.trimLabel, selection: $trimRadius) {
-                        ForEach(RouteTrimRadius.allCases) { r in
-                            Text(r.label).tag(r)
+                        Button {
+                            Task { await shareSelected() }
+                        } label: {
+                            HStack {
+                                Text(Copy.Export.shareButton)
+                                Spacer()
+                                if busy { ProgressView() }
+                            }
                         }
+                        .disabled(selectedWorkout == nil || busy)
+                        .accessibilityIdentifier("exportShareButton")
                     }
-                    .accessibilityIdentifier("exportTrimPicker")
-
-                    Button {
-                        Task { await shareSelected() }
-                    } label: {
-                        HStack {
-                            Text(Copy.Export.shareButton)
-                            Spacer()
-                            if busy { ProgressView() }
+                } else {
+                    Section {
+                        Button {
+                            Task { await addToCalendar() }
+                        } label: {
+                            Text(Copy.Export.calendarButton)
                         }
+                        .disabled(selectedWorkout == nil || busy)
+                        .accessibilityIdentifier("exportCalendarButton")
                     }
-                    .disabled(selectedWorkout == nil || busy)
-                    .accessibilityIdentifier("exportShareButton")
-                } header: {
-                    Text(Copy.Export.optionsSection)
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(Copy.Export.trimFooter)
-                        Text(Copy.Export.shareFooter)
-                    }
-                }
-
-                Section {
-                    Button {
-                        Task { await addToCalendar() }
-                    } label: {
-                        Text(Copy.Export.calendarButton)
-                    }
-                    .disabled(selectedWorkout == nil || busy)
-                    .accessibilityIdentifier("exportCalendarButton")
-                } header: {
-                    Text(Copy.Export.calendarSection)
-                } footer: {
-                    Text(Copy.Export.calendarFooter)
                 }
 
                 if let feedback {
@@ -128,7 +118,7 @@ struct ExportSheet: View {
                     }
                 }
             }
-            .navigationTitle(Copy.Export.title)
+            .navigationTitle(mode == .files ? Copy.Export.title : Copy.Export.calendarTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -141,12 +131,48 @@ struct ExportSheet: View {
             }
         }
         .task {
-            model.reportScreen("export")
-            let loaded = await model.recentWorkoutsForExport()
+            model.reportScreen(mode == .files ? "export" : "calendar")
+            let loaded = Array(await model.recentWorkoutsForExport(days: 365).prefix(Self.listed))
             workouts = loaded
             selectedId = loaded.first?.id
             loading = false
         }
+        .task(id: selectedId) { await checkRoute() }
+    }
+
+    /// "Last 50 workouts", like Strava's list.
+    private static let listed = 50
+
+    /// FIT / GPX / CSV as three buttons. Where the workout has no route, GPX is greyed out (an empty GPX is no use).
+    private var formatPicker: some View {
+        HStack(spacing: 8) {
+            ForEach(ExportFormat.allCases) { f in
+                let off = f == .gpx && hasRoute == false
+                Button { format = f } label: {
+                    Text(f.label)
+                        .smallText(.semibold)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .foregroundStyle(format == f ? Theme.buttonText : Theme.ink)
+                        .background(format == f ? Theme.buttonFill : Theme.surface, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(off)
+                .opacity(off ? 0.35 : 1)
+                .accessibilityAddTraits(format == f ? .isSelected : [])
+                .accessibilityIdentifier("exportFormat.\(f.rawValue)")
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityIdentifier("exportFormatPicker")
+    }
+
+    private func checkRoute() async {
+        hasRoute = nil
+        guard let workout = selectedWorkout else { return }
+        let route = await model.workoutHasRoute(workout)
+        guard workout.id == selectedId else { return }
+        hasRoute = route
+        if route == false && format == .gpx { format = .fit }
     }
 
     private func summaryLine(_ workout: StravaWorkout) -> String {

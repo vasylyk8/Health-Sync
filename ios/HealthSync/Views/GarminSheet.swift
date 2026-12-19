@@ -21,7 +21,7 @@ struct GarminSheet: View {
                     if gm.connected {
                         statusRow
                     } else {
-                        Text(Copy.Garmin.intro).smallText().foregroundStyle(Theme.muted).plainFormRow()
+                        notice
                     }
                 }
                 importSection
@@ -90,13 +90,23 @@ struct GarminSheet: View {
         return Copy.Garmin.summary(workouts: gm.workouts, days: gm.days, skippedFiles: gm.skippedFiles) + " · " + Copy.Garmin.updated(ago)
     }
 
+    /// The one thing worth a card: automatic syncing is on its way, and the ZIP is the temporary route (owner, 19 Dec 2026).
+    private var notice: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(Copy.Garmin.noticeTitle).bodyText(.semibold)
+            Text(Copy.Garmin.noticeBody).smallText().foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("garminNotice")
+        .plainFormRow()
+    }
+
     @ViewBuilder private var importSection: some View {
         if !gm.connected {
             Section {
-                VStack(alignment: .leading, spacing: 12) {
-                    point(Copy.Garmin.pointOnDevice)
-                    point(Copy.Garmin.pointExcluded)
-                    point(Copy.Garmin.pointHow)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(Copy.Garmin.intro).bodyText().fixedSize(horizontal: false, vertical: true)
+                    Text(Copy.Garmin.pointHow).smallText().foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 .plainFormRow()
             }
@@ -128,14 +138,6 @@ struct GarminSheet: View {
                     .accessibilityIdentifier("garminError")
             }
         }
-    }
-
-    private func point(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text("•").accessibilityHidden(true)
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }
-        .smallText()
     }
 
     private func pickFile() {
