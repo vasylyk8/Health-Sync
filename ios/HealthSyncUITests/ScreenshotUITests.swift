@@ -433,10 +433,13 @@ final class ScreenshotUITests: XCTestCase {
         let row = app.buttons["connection.apple_watch"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
+        // The permission button sits below the prompts; the list only builds what is on screen.
+        for _ in 0..<4 where !app.buttons["watchAllow"].exists { app.swipeUp() }
         XCTAssertTrue(app.buttons["watchAllow"].waitForExistence(timeout: 10))
         sleep(1)
         shot("review-watch-setup")
         app.buttons["watchAllow"].tap()
+        for _ in 0..<4 where !app.otherElements["watchStatus"].exists { app.swipeDown() }
         XCTAssertTrue(app.otherElements["watchStatus"].waitForExistence(timeout: 10))
         sleep(1)
         shot("review-watch-allowed")
