@@ -10,7 +10,7 @@ npm ci --no-audit --no-fund
 # FINAL_SURGE_ENABLED: Final Surge is offered to everyone (owner, 9 Dec 2026). Set false to hide it again (connections keep
 # syncing until users disconnect). FINAL_SURGE_TESTERS: accounts that see it while it is switched off. The review account always
 # sees it (sample plan); the synthetic monitor never does (finalSurgeOfferedTo).
-# INTERVALS_ENABLED: Intervals.icu (docs/INTERVALS.md) stays off for everyone until Intervals.icu approves KROK's app and the
+# INTERVALS_ENABLED: on for everyone (owner, 19 Dec 2026; Intervals.icu made the KROK app public on 13 Dec). Was off until Intervals.icu approved KROK's app and the
 # owner says so; INTERVALS_TESTERS see it before. INTERVALS_CLIENT_ID is public; the client secret lives in Secret Manager.
 # STRAVA_ENABLED: the Strava push (docs/STRAVA.md) is offered to everyone (owner decision, Dec 2026; Strava's athlete cap
 # still limits connections); set false to hide it again. STRAVA_TESTERS see it while it is off.
@@ -18,7 +18,7 @@ npm ci --no-audit --no-fund
 # CONNECTIONS_ENABLED: the Connections screen and new home (docs/integrations/connections-hub.md) are on for everyone (owner,
 # 15 Dec 2026); set false to show the classic home again. CONNECTIONS_TESTERS see them while it is off. Screens only: no
 # connection or sync depends on it.
-# WATCH_WORKOUTS_ENABLED, EXPORT_ENABLED, WELLNESS_EXPORT_ENABLED: on for everyone (owner, 19 Dec 2026, Wave 1). GARMIN_EXPORT_ENABLED stays off until a real Garmin export confirms the units.
+# WATCH_WORKOUTS_ENABLED, EXPORT_ENABLED, WELLNESS_EXPORT_ENABLED: on for everyone (owner, 19 Dec 2026, Wave 1). GARMIN_EXPORT_ENABLED: on for everyone too (owner, 19 Dec 2026), although the units (calories kcal vs kJ, skin temperature, time in zone) are still unconfirmed against a real Garmin export.
 # WATCH_WORKOUTS_ENABLED: the assistant's tools that put a planned workout on the Apple Watch
 # (docs/integrations/plans/apple-watch-workouts.md) stay off for everyone until the owner turns them on together with the
 # consent, terms and listing changes (LAUNCH_CHECKLIST.md). WATCH_WORKOUTS_TESTERS get the tools before (none by default).
@@ -38,7 +38,7 @@ FINAL_SURGE_ENABLED=${FINAL_SURGE_ENABLED:-true}
 FINAL_SURGE_TESTERS=${FINAL_SURGE_TESTERS:-be6b008f}
 FINAL_SURGE_KMS_KEY=$(cat /tmp/finalsurge-key 2>/dev/null || true)
 FINAL_SURGE_SA=$(cat /tmp/finalsurge-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
-INTERVALS_ENABLED=${INTERVALS_ENABLED:-false}
+INTERVALS_ENABLED=${INTERVALS_ENABLED:-true}
 INTERVALS_TESTERS=${INTERVALS_TESTERS:-be6b008f}
 INTERVALS_KMS_KEY=$(cat /tmp/intervals-key 2>/dev/null || true)
 INTERVALS_SA=$(cat /tmp/intervals-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
@@ -135,7 +135,7 @@ WATCH_WORKOUTS_TESTERS=${WATCH_WORKOUTS_TESTERS:-be6b008f}
 CONNECTIONS_TESTERS=${CONNECTIONS_TESTERS:-be6b008f}
 EXPORT_ENABLED=${EXPORT_ENABLED:-true}
 EXPORT_TESTERS=${EXPORT_TESTERS:-be6b008f}
-GARMIN_EXPORT_ENABLED=${GARMIN_EXPORT_ENABLED:-false}
+GARMIN_EXPORT_ENABLED=${GARMIN_EXPORT_ENABLED:-true}
 GARMIN_EXPORT_TESTERS=${GARMIN_EXPORT_TESTERS:-be6b008f}
 ANTIGRAVITY_ENABLED=${ANTIGRAVITY_ENABLED:-false}
 ANTIGRAVITY_TESTERS=${ANTIGRAVITY_TESTERS:-be6b008f}
