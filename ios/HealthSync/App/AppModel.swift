@@ -802,8 +802,9 @@ final class AppModel: ObservableObject {
 
     func refreshStatus() async {
         guard let s = try? await backend.status() else { return }
-        status = s
+        // The permission first, so the Watch row never looks off for a moment (that would count as a new connection).
         if s.watch?.offered == true { await refreshWatchPermission() }
+        status = s
         // Planned workouts the assistant asked to put on the Apple Watch (only while the feature is on for this account).
         if let watch = s.watch, watch.offered, watch.pending > 0 {
             Task { await self.runWatchQueue() }

@@ -53,6 +53,7 @@ struct WatchSheet: View {
                 }
                 Text(Copy.Watch.intro).smallText().foregroundStyle(Theme.muted)
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("watchStatus")
         } else {
             Text(Copy.Watch.intro).bodyText().foregroundStyle(Theme.ink)
