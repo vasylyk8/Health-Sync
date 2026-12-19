@@ -764,7 +764,8 @@ final class AppModel: ObservableObject {
     var watchWaiting: Int { status.watch?.offered == true ? (status.watch?.pending ?? 0) : 0 }
 
     func refreshWatchPermission() async {
-        watchPermission = watchPermissionForTesting ?? (await WatchScheduling.permission())
+        if let forced = watchPermissionForTesting { watchPermission = forced; return }
+        watchPermission = await WatchScheduling.permission()
     }
 
     /// The Allow button on the Apple Watch screen: Apple's one-time prompt, shown now so the first workout doesn't wait for it.
