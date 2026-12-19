@@ -16,7 +16,8 @@ import { FirestorePlanStore } from '../lib/finalsurge/store.js';
 const project = process.env.GCP_PROJECT_ID, uid = process.env.KROK_REVIEWER_UID;
 assert.equal(project, 'krok-1d60a'); assert.equal(uid, 'krok-reviewer-directory');
 initializeApp({ projectId: project });
-const meta = new FirestoreMeta(getFirestore());
+const db = getFirestore();
+const meta = new FirestoreMeta(db);
 const storage = getStorage();
 const q = { uid, meta, data: new GcsBlobs(storage.bucket(project + '-data')),
   incoming: new GcsBlobs(storage.bucket(project + '-incoming')), now: Date.now, tz: 'Europe/Berlin',
@@ -69,7 +70,7 @@ try {
     if (name === 'get_profile') assert.equal(data.profile.dob, '1990-05-01');
     if (name === 'get_planned_workouts') { assert.equal(data.count, 5); assert(data.planned_workouts.some((p) => p.steps?.length === 3)); }
     if (name === 'compare_plan_to_actual') { assert.equal(data.days.find((d) => d.date === '2024-01-01')?.match, 'matched'); assert.equal(data.days.find((d) => d.date === '2024-01-03')?.match, 'no_recorded_workout'); }
-    if (name === 'compare_workout_intervals') { console.log('DIAG intervals (synthetic): status=' + data.status + ' count=' + data.intervals?.length + ' within_target=' + data.summary?.avg_hr_within_target + ' keys=' + Object.keys(data).join(',')); assert.equal(data.status, 'aligned'); assert.equal(data.intervals.length, 3); assert.equal(data.summary.avg_hr_within_target, 2); }
+    if (name === 'compare_workout_intervals') { assert.equal(data.status, 'aligned'); assert.equal(data.intervals.length, 3); assert.equal(data.summary.avg_hr_within_target, 2); }
     outcomes.push({ check: name, status: 'passed' });
     console.log('PASS: synthetic production dataset query ' + name);
   }
