@@ -18,6 +18,7 @@ npm ci --no-audit --no-fund
 # CONNECTIONS_ENABLED: the Connections screen and new home (docs/integrations/connections-hub.md) are on for everyone (owner,
 # 15 Dec 2026); set false to show the classic home again. CONNECTIONS_TESTERS see them while it is off. Screens only: no
 # connection or sync depends on it.
+# WATCH_WORKOUTS_ENABLED, EXPORT_ENABLED, WELLNESS_EXPORT_ENABLED: on for everyone (owner, 19 Dec 2026, Wave 1). GARMIN_EXPORT_ENABLED stays off until a real Garmin export confirms the units.
 # WATCH_WORKOUTS_ENABLED: the assistant's tools that put a planned workout on the Apple Watch
 # (docs/integrations/plans/apple-watch-workouts.md) stay off for everyone until the owner turns them on together with the
 # consent, terms and listing changes (LAUNCH_CHECKLIST.md). WATCH_WORKOUTS_TESTERS get the tools before (none by default).
@@ -43,7 +44,7 @@ INTERVALS_KMS_KEY=$(cat /tmp/intervals-key 2>/dev/null || true)
 INTERVALS_SA=$(cat /tmp/intervals-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
 INTERVALS_CLIENT_ID=${INTERVALS_CLIENT_ID:-}
 INTERVALS_REDIRECT_URI=https://$P.web.app/connect/intervals/callback
-WELLNESS_EXPORT_ENABLED=${WELLNESS_EXPORT_ENABLED:-false}
+WELLNESS_EXPORT_ENABLED=${WELLNESS_EXPORT_ENABLED:-true}
 WELLNESS_EXPORT_TESTERS=${WELLNESS_EXPORT_TESTERS:-be6b008f}
 POLAR_ENABLED=${POLAR_ENABLED:-false}
 POLAR_TESTERS=${POLAR_TESTERS:-be6b008f}
@@ -129,10 +130,10 @@ MMF_SA=$(cat /tmp/mmf-sa 2>/dev/null || echo "$GCP_RUNTIME_SA")
 MMF_CLIENT_ID=${MMF_CLIENT_ID:-}
 MMF_REDIRECT_URI=https://$P.web.app/connect/mapmyfitness/callback
 CONNECTIONS_ENABLED=${CONNECTIONS_ENABLED:-true}
-WATCH_WORKOUTS_ENABLED=${WATCH_WORKOUTS_ENABLED:-false}
+WATCH_WORKOUTS_ENABLED=${WATCH_WORKOUTS_ENABLED:-true}
 WATCH_WORKOUTS_TESTERS=${WATCH_WORKOUTS_TESTERS:-be6b008f}
 CONNECTIONS_TESTERS=${CONNECTIONS_TESTERS:-be6b008f}
-EXPORT_ENABLED=${EXPORT_ENABLED:-false}
+EXPORT_ENABLED=${EXPORT_ENABLED:-true}
 EXPORT_TESTERS=${EXPORT_TESTERS:-be6b008f}
 GARMIN_EXPORT_ENABLED=${GARMIN_EXPORT_ENABLED:-false}
 GARMIN_EXPORT_TESTERS=${GARMIN_EXPORT_TESTERS:-be6b008f}
