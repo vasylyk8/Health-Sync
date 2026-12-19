@@ -79,7 +79,7 @@ export function stravaCategory(actName: string): (typeof STRAVA_CATEGORIES)[numb
 }
 
 /** The single enum property each of these events carries, and its allowed values. */
-export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'export', 'training_plan', 'apple_watch', 'strava', 'garmin', 'polar', 'suunto', 'concept2', 'lyfta', 'withings', 'google_health', 'airthings', 'wahoo', 'xert', 'ride_with_gps', 'nolio', 'train_xhale', 'map_my_tracks', 'mapmyfitness', 'message_us', 'top_user', 'history_limited', 'connections', 'your_ai'] as const;
+export const SCREENS = ['welcome', 'health_permission', 'insights', 'sign_in', 'home', 'setup_consent', 'setup_steps', 'setup_connected', 'notifications', 'settings', 'export', 'calendar', 'training_plan', 'apple_watch', 'strava', 'garmin', 'polar', 'suunto', 'concept2', 'lyfta', 'withings', 'google_health', 'airthings', 'wahoo', 'xert', 'ride_with_gps', 'nolio', 'train_xhale', 'map_my_tracks', 'mapmyfitness', 'message_us', 'top_user', 'history_limited', 'connections', 'your_ai'] as const;
 export const INSIGHTS_ANSWERS = ['yes', 'not_now', 'what_included'] as const;
 export const NOTIFICATION_ANSWERS = ['allowed', 'allowed_with_news', 'denied', 'skipped'] as const;
 export const NOTIFICATION_TYPES = ['sync', 'workout', 'news', 'strava'] as const;
@@ -98,10 +98,10 @@ const perAssistant = (prefix: string) => ASSISTANTS.map((a) => `${prefix}_${a}`)
  */
 export const SERVICES = [
   // Data in
-  'garmin', 'oura', 'whoop', 'polar', 'suunto', 'hevy', 'ultrahuman', 'concept2', 'final_surge', 'intervals', 'trainingpeaks',
+  'apple_watch', 'garmin', 'oura', 'whoop', 'polar', 'suunto', 'hevy', 'ultrahuman', 'concept2', 'final_surge', 'intervals', 'trainingpeaks',
   'wahoo', 'amazfit', 'runalyze', 'rouvy', 'lyfta', 'withings', 'google_health', 'airthings',
   // Data out
-  'apple_watch', 'strava', 'final_surge_out', 'trainingpeaks_out', 'intervals_out', 'suunto_out', 'coros', 'runalyze_out', 'smashrun', 'trainasone',
+  'strava', 'final_surge_out', 'trainingpeaks_out', 'intervals_out', 'suunto_out', 'coros', 'runalyze_out', 'smashrun', 'trainasone',
   'ai_endurance', 'xert', 'ride_with_gps', 'cycling_analytics', 'selfloops', 'two_peak', 'nolio', 'tredict', 'map_my_tracks',
   'mapmyfitness', 'sporttracks', 'dcr_analyzer', 'train_xhale',
 ] as const;
@@ -121,7 +121,7 @@ export const ACTIONS = [
   ...perAssistant('setup_copy_link'), ...perAssistant('setup_share_link'), ...perAssistant('setup_disconnect'),
   // Settings
   'insights_on', 'insights_off', 'notifications_on', 'notifications_off', 'crash_reports_on', 'crash_reports_off', 'open_ios_settings',
-  'open_export', 'watch_copy', 'export_fit', 'export_gpx', 'export_csv', 'export_calendar',
+  'open_export', 'open_calendar', 'watch_copy', 'export_fit', 'export_gpx', 'export_csv', 'export_calendar',
   // Training-plan and data-in apps
   'garmin_connect', 'garmin_disconnect', 'final_surge_connect', 'final_surge_disconnect', 'intervals_connect', 'intervals_disconnect', 'polar_connect', 'polar_disconnect', 'suunto_connect', 'suunto_disconnect', 'concept2_connect', 'concept2_disconnect', 'lyfta_connect', 'lyfta_disconnect', 'withings_connect', 'withings_disconnect', 'google_health_connect', 'google_health_disconnect', 'airthings_connect', 'airthings_disconnect', 'wahoo_connect', 'wahoo_disconnect', 'xert_connect', 'xert_disconnect', 'ride_with_gps_connect', 'ride_with_gps_disconnect', 'nolio_connect', 'nolio_disconnect', 'train_xhale_connect', 'train_xhale_disconnect', 'map_my_tracks_connect', 'map_my_tracks_disconnect', 'mapmyfitness_connect', 'mapmyfitness_disconnect',
   // Home and the Connections screen (docs/integrations/connections-hub.md). your_ai_open: app versions before 14 Dec 2026.

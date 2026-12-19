@@ -110,6 +110,16 @@ final class ConnectionsTests: XCTestCase {
         XCTAssertEqual(needs.first?.id, "intervals", "something that needs the person is on, so it leads")
     }
 
+    /// An app that goes both ways is one row (owner, 19 Dec 2026): the "_out" entry stays in the catalog for the server's counts.
+    func testTwoWayAppsAreOneRow() {
+        let folded = ServiceCatalog.all.filter(ServiceCatalog.isFolded).map(\.id)
+        XCTAssertEqual(Set(folded), ["final_surge_out", "trainingpeaks_out", "intervals_out", "suunto_out", "runalyze_out"])
+        XCTAssertEqual(ServiceCatalog.twin(of: ServiceCatalog.service("intervals")!)?.id, "intervals_out")
+        XCTAssertNil(ServiceCatalog.twin(of: ServiceCatalog.service("strava")!), "Strava only goes one way")
+        XCTAssertFalse(ServiceCatalog.isFolded(ServiceCatalog.service("coros")!), "an out-only app keeps its own row")
+        XCTAssertEqual(ServiceCatalog.all.first?.id, "apple_watch")
+    }
+
     func testCatalog() {
         let ids = ServiceCatalog.all.map(\.id)
         XCTAssertEqual(Set(ids).count, ids.count, "ids are unique")

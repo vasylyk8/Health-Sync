@@ -62,6 +62,7 @@ struct ServiceSnapshot: Equatable, Sendable {
 enum ServiceCatalog {
     static let all: [Service] = [
         // Data in
+        Service(id: "apple_watch", name: "Apple Watch", section: .dataOut, sheet: .appleWatch, role: Copy.Connections.watchRole, limitation: Copy.Connections.watchRole),
         Service(id: "garmin", name: "Garmin Connect", section: .dataIn, sheet: .garmin, role: Copy.Connections.bringsGarmin, limitation: Copy.Connections.garminLimitation),
         Service(id: "oura", name: "Oura", section: .dataIn),
         Service(id: "whoop", name: "WHOOP", section: .dataIn),
@@ -71,7 +72,7 @@ enum ServiceCatalog {
         Service(id: "ultrahuman", name: "Ultrahuman", section: .dataIn),
         Service(id: "concept2", name: "Concept2", section: .dataIn, sheet: .concept2, role: Copy.Connections.bringsErgs, limitation: Copy.Connections.concept2Limit),
         Service(id: "final_surge", name: "Final Surge", section: .dataIn, sheet: .finalSurge, role: Copy.Connections.bringsPlan, limitation: Copy.Connections.bringsPlan),
-        Service(id: "intervals", name: "Intervals.icu", section: .dataIn, sheet: .intervals, role: Copy.Connections.bringsPlan, limitation: Copy.Connections.bringsPlan),
+        Service(id: "intervals", name: "Intervals.icu", section: .dataIn, sheet: .intervals, role: Copy.Connections.bothWays, limitation: Copy.Connections.bothWays),
         Service(id: "trainingpeaks", name: "TrainingPeaks", section: .dataIn),
         Service(id: "wahoo", name: "Wahoo", section: .dataIn, sheet: .wahoo, role: Copy.Connections.bringsWahoo, limitation: Copy.Connections.wahooLimit),
         Service(id: "amazfit", name: "Amazfit", section: .dataIn),
@@ -82,7 +83,6 @@ enum ServiceCatalog {
         Service(id: "google_health", name: "Google Health", section: .dataIn, sheet: .googleHealth, role: Copy.Connections.bringsGoogleHealth, limitation: Copy.Connections.googleHealthLimit),
         Service(id: "airthings", name: "Airthings", section: .dataIn, sheet: .airthings, role: Copy.Connections.bringsAirthings, limitation: Copy.Connections.airthingsLimit),
         // Data out
-        Service(id: "apple_watch", name: "Apple Watch", section: .dataOut, sheet: .appleWatch, role: Copy.Connections.watchRole, limitation: Copy.Connections.watchRole),
         Service(id: "strava", name: "Strava", section: .dataOut, sheet: .strava, role: Copy.Connections.sendsWorkouts, limitation: Copy.Connections.sendsWorkouts),
         Service(id: "final_surge_out", name: "Final Surge", section: .dataOut),
         Service(id: "trainingpeaks_out", name: "TrainingPeaks", section: .dataOut),
@@ -108,6 +108,15 @@ enum ServiceCatalog {
     ]
 
     static func service(_ id: String) -> Service? { all.first { $0.id == id } }
+
+    /// An app that goes both ways has two catalog entries (the server counts each way); the screen shows one row.
+    /// The "_out" entry is that app's other way.
+    static func twin(of service: Service) -> Service? {
+        service.id.hasSuffix("_out") ? self.service(String(service.id.dropLast(4))) : self.service("\(service.id)_out")
+    }
+
+    /// The "_out" half of a two-way app: not a row of its own.
+    static func isFolded(_ service: Service) -> Bool { service.id.hasSuffix("_out") && twin(of: service) != nil }
 
     /// A Connections group's order (owner, 14 Dec 2026): on first (green dot), then connectable now, then not in KROK yet;
     /// catalog order within each.

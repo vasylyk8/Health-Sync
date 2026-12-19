@@ -9,8 +9,8 @@ struct WatchSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var copied: String?
 
-    private var prompts: [(id: String, text: String, note: String?)] {
-        [("run", Copy.Watch.promptRun, Copy.Watch.promptRunNote), ("bike", Copy.Watch.promptBike, nil), ("swap", Copy.Watch.promptSwap, nil)]
+    private var prompts: [(id: String, text: String)] {
+        [("analyze", Copy.Watch.promptAnalyze), ("run", Copy.Watch.promptRun), ("bike", Copy.Watch.promptBike)]
     }
 
     var body: some View {
@@ -23,9 +23,6 @@ struct WatchSheet: View {
                     Text(Copy.Watch.tryAsking)
                 }
                 permissionSection
-                Section {
-                    Text(Copy.Watch.notice).captionText().foregroundStyle(Theme.muted).plainFormRow()
-                }
             }
             .navigationTitle(Copy.Watch.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -60,11 +57,10 @@ struct WatchSheet: View {
         }
     }
 
-    private func promptCard(_ prompt: (id: String, text: String, note: String?)) -> some View {
+    private func promptCard(_ prompt: (id: String, text: String)) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("“\(prompt.text)”").bodyText()
             HStack {
-                if let note = prompt.note { Text(note).captionText().foregroundStyle(Theme.muted) }
                 Spacer()
                 Button(copied == prompt.id ? Copy.Watch.copied : Copy.Watch.copy) {
                     UIPasteboard.general.string = prompt.text

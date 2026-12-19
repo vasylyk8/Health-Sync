@@ -12,17 +12,23 @@ struct ConnectionsView: View {
     enum Destination: Identifiable {
         case assistant(AIProvider)
         case service(Service.Sheet)
+        /// On-device tools (not services): Export workouts and Add to Calendar.
+        case export(ExportSheet.Mode)
         var id: String {
             switch self {
             case .assistant(let p): return "ai.\(p.id)"
             case .service(let s): return "service.\(s)"
+            case .export(let m): return "export.\(m)"
             }
         }
     }
 
-    /// One group's services: on first, then connectable now, then the rest; catalog order within each.
-    private func rows(_ section: Service.Section) -> [Service] {
-        ServiceCatalog.ordered(ServiceCatalog.all.filter { $0.section == section }, state: model.connectionState)
+    /// "Data in & out" (owner, 19 Dec 2026): one row per app, however many ways it goes. On first (green dot), then connectable
+    /// now, then the on-device tools, then "Request"; catalog order within each.
+    private var dataRows: (top: [Service], rest: [Service]) {
+        let all = ServiceCatalog.ordered(ServiceCatalog.all.filter { !ServiceCatalog.isFolded($0) }, state: model.displayState)
+        func notBuilt(_ s: Service) -> Bool { model.displayState(s) == .notYet || model.displayState(s) == .requested }
+        return (all.filter { !notBuilt($0) }, all.filter(notBuilt))
     }
 
     /// Assistants set up first (including connected-only ones), then the rest, in the app's usual order.
@@ -34,13 +40,16 @@ struct ConnectionsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     header(Copy.Connections.assistants, first: true)
                     assistantRows
-                    header(Copy.Connections.dataIn)
+                    header(Copy.Connections.dataInOut)
                     ConnectionRow(tile: .health, name: Copy.Connections.appleHealth, line: nil,
                                   control: .text(Copy.Connections.on, dot: true), spoken: Copy.Connections.on)
                         .accessibilityIdentifier("connection.apple_health")
-                    ForEach(rows(.dataIn)) { serviceRow($0) }
-                    header(Copy.Connections.dataOut)
-                    ForEach(rows(.dataOut)) { serviceRow($0) }
+                    ForEach(dataRows.top) { serviceRow($0) }
+                    if model.exportOffered {
+                        toolRow(.files)
+                        toolRow(.calendar)
+                    }
+                    ForEach(dataRows.rest) { serviceRow($0) }
                     Text(Copy.Connections.requestFoot)
                         .captionText()
                         .foregroundStyle(Theme.muted)
@@ -63,6 +72,7 @@ struct ConnectionsView: View {
         .sheet(item: $open, onDismiss: { Task { await model.refreshStatus() } }) { destination in
             switch destination {
             case .assistant(let provider): SetupSheet(provider: provider).environmentObject(model)
+            case .export(let mode): ExportSheet(mode: mode).environmentObject(model)
             case .service(.appleWatch): WatchSheet().environmentObject(model)
             case .service(.strava): StravaSheet().environmentObject(model)
             case .service(.finalSurge): FinalSurgeSheet().environmentObject(model)
@@ -113,8 +123,23 @@ struct ConnectionsView: View {
         }
     }
 
+    private func toolRow(_ mode: ExportSheet.Mode) -> some View {
+        Button {
+            model.reportAction(mode == .files ? "open_export" : "open_calendar")
+            open = .export(mode)
+        } label: {
+            ConnectionRow(tile: .symbol(mode == .files ? "square.and.arrow.up" : "calendar"),
+                          name: mode == .files ? Copy.Connections.exportName : Copy.Connections.calendarName,
+                          line: mode == .files ? Copy.Connections.exportRole : Copy.Connections.calendarRole,
+                          control: .open(Copy.Connections.open),
+                          spoken: mode == .files ? Copy.Connections.exportRole : Copy.Connections.calendarRole)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(mode == .files ? "connection.export" : "connection.calendar")
+    }
+
     @ViewBuilder private func serviceRow(_ service: Service) -> some View {
-        let state = model.connectionState(service)
+        let state = model.displayState(service)
         switch state {
         case .notYet, .requested:
             let requested = state == .requested
@@ -181,8 +206,10 @@ struct ConnectionRow: View {
     /// Apple Health's heart; a company's logo (AIs and services KROK connects to today); the first letter (not yet built).
     enum Tile { case health, logo(String), letter(String), symbol(String) }
     enum Control {
-        /// A glass "Connect" capsule (the whole row is the button).
+        /// The dark "Connect" capsule: the main action (the whole row is the button).
         case button(String)
+        /// A glass capsule for a lesser action ("Open"); the whole row is the button.
+        case open(String)
         /// A capsule with its own action ("Request").
         case action(String, () -> Void)
         /// "Requested ✓".
@@ -260,6 +287,8 @@ struct ConnectionRow: View {
     @ViewBuilder private var controlView: some View {
         switch control {
         case .button(let title):
+            Text(title).darkCapsule()
+        case .open(let title):
             Text(title).glassCapsule()
         case .action(let title, let action):
             Button(title, action: action).buttonStyle(.plain).glassCapsule()
@@ -352,7 +381,13 @@ extension View {
         }
     }
 
-    /// A small glass capsule button label ("Connect", "Request", "Open Claude").
+    /// The small dark capsule for the main action on a row ("Connect", "Set up").
+    func darkCapsule() -> some View {
+        smallText(.semibold).foregroundStyle(Theme.buttonText).padding(.horizontal, 14).frame(minHeight: 34)
+            .background(Theme.buttonFill, in: Capsule())
+    }
+
+    /// A small glass capsule button label ("Request", "Open", "Open Claude").
     @ViewBuilder func glassCapsule() -> some View {
         let styled = smallText(.semibold).foregroundStyle(Theme.ink).padding(.horizontal, 14).frame(minHeight: 34)
         if #available(iOS 26, *) {

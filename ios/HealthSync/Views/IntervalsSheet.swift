@@ -62,7 +62,10 @@ struct IntervalsSheet: View {
             Form {
                 if showConnect {
                     Section {
-                        Text(Copy.Intervals.intro).smallText().foregroundStyle(Theme.muted).plainFormRow()
+                        // Signed out by Intervals.icu: only the warning and one "Connect again" button (owner, 19 Dec 2026).
+                        if !icu.needsReconnect {
+                            Text(Copy.Intervals.intro).smallText().foregroundStyle(Theme.muted).plainFormRow()
+                        }
                         if icu.needsReconnect {
                             Label(Copy.Intervals.reconnectNeeded, systemImage: "exclamationmark.triangle.fill")
                                 .smallText()

@@ -806,6 +806,7 @@ final class AppModel: ObservableObject {
         // The permission first, so the Watch row never looks off for a moment (that would count as a new connection).
         if s.watch?.offered == true { await refreshWatchPermission() }
         status = s
+        statusLoaded = true
         // Planned workouts the assistant asked to put on the Apple Watch (only while the feature is on for this account).
         if let watch = s.watch, watch.offered, watch.pending > 0 {
             Task { await self.runWatchQueue() }
@@ -982,7 +983,10 @@ final class AppModel: ObservableObject {
     @Published private(set) var requestedServices: Set<String> = []
 
     /// The server's switch for the new Home and the Connections screen; off (or an older server): Home stays as before.
-    var connectionsOffered: Bool { status.connections?.offered == true }
+    /// The server's first answer has arrived. Until then Home shows the new layout (never the old one for a second first,
+    /// owner, 19 Dec 2026): the server has had Connections on for everyone since 15 Dec.
+    @Published private(set) var statusLoaded = false
+    var connectionsOffered: Bool { status.connections?.offered == true || !statusLoaded }
     /// On-device workout file export (FIT/GPX/CSV) and write-only iOS Calendar.
     var exportOffered: Bool { status.export?.offered == true }
 
@@ -990,6 +994,11 @@ final class AppModel: ObservableObject {
         let cutoff = Date().addingTimeInterval(-Double(days) * 86_400)
         let list = (try? await stravaHealth.workouts(endedAfter: cutoff)) ?? []
         return list.sorted { $0.startMs > $1.startMs }
+    }
+
+    /// Whether the workout has a GPS route in Apple Health. nil: couldn't tell (the format stays open).
+    func workoutHasRoute(_ workout: StravaWorkout) async -> Bool? {
+        try? await stravaHealth.hasRoute(workout.id)
     }
 
     func exportWorkoutFile(_ workout: StravaWorkout, format: ExportFormat, trimRadius: RouteTrimRadius) async throws -> ExportedFile {
@@ -1002,9 +1011,25 @@ final class AppModel: ObservableObject {
 
     func requestService(_ service: Service) {
         guard !requestedServices.contains(service.id) else { return }
-        requestedServices.insert(service.id)
+        // One row for an app that goes both ways: the tap counts for both ways (the server counts each).
+        for s in [service, ServiceCatalog.twin(of: service)].compactMap({ $0 }) where !requestedServices.contains(s.id) {
+            requestedServices.insert(s.id)
+            reportAction(s.requestAction)
+        }
         defaults.set(requestedServices.sorted(), forKey: Self.requestedServicesKey)
-        reportAction(service.requestAction)
+    }
+
+    /// What a row shows. An app that goes both ways is one row: it needs you if either way does, and it is on if either is.
+    func displayState(_ service: Service) -> ConnectionState {
+        let own = connectionState(service)
+        guard let twin = ServiceCatalog.twin(of: service) else { return own }
+        let other = connectionState(twin)
+        if own.needsYou { return own }
+        if other.needsYou { return other }
+        if own.isOn { return own }
+        if other.isOn { return other }
+        if own == .notYet && other == .requested { return .requested }
+        return own
     }
 
     /// What the server last said about a built service, in the shape all services share.
