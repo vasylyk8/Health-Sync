@@ -424,6 +424,34 @@ final class ScreenshotUITests: XCTestCase {
         app.terminate()
     }
 
+    /// Apple Watch screen (Connections, Data out): first visit with the one-time permission, then allowed with one workout waiting.
+    func testWatchSheet() {
+        let app = launch(["-connections", "-claudeSetUp", "-watchOffered", "-watchNotAsked"])
+        XCTAssertTrue(app.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        app.buttons["connectionsButton"].tap()
+        XCTAssertTrue(app.buttons["connectionsDone"].waitForExistence(timeout: 10))
+        let row = app.buttons["connection.apple_watch"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.buttons["watchAllow"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-watch-setup")
+        app.buttons["watchAllow"].tap()
+        XCTAssertTrue(app.otherElements["watchStatus"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-watch-allowed")
+        app.terminate()
+        let waiting = launch(["-connections", "-claudeSetUp", "-watchOffered", "-watchAllowed", "-watchWaiting"])
+        XCTAssertTrue(waiting.buttons["connectionsButton"].waitForExistence(timeout: 10))
+        waiting.buttons["connectionsButton"].tap()
+        XCTAssertTrue(waiting.buttons["connection.apple_watch"].waitForExistence(timeout: 10))
+        waiting.buttons["connection.apple_watch"].tap()
+        XCTAssertTrue(waiting.staticTexts["watchWaiting"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("review-watch-waiting")
+        waiting.terminate()
+    }
+
     /// Google Health connect sheet: not connected (setup) and connected states.
     func testGoogleHealthSheet() {
         let app = launch(["-connections", "-claudeSetUp", "-googleHealth"])

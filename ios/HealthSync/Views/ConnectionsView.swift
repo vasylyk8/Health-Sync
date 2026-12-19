@@ -63,6 +63,7 @@ struct ConnectionsView: View {
         .sheet(item: $open, onDismiss: { Task { await model.refreshStatus() } }) { destination in
             switch destination {
             case .assistant(let provider): SetupSheet(provider: provider).environmentObject(model)
+            case .service(.appleWatch): WatchSheet().environmentObject(model)
             case .service(.strava): StravaSheet().environmentObject(model)
             case .service(.finalSurge): FinalSurgeSheet().environmentObject(model)
             case .service(.intervals): IntervalsSheet().environmentObject(model)
@@ -132,7 +133,7 @@ struct ConnectionsView: View {
                 if service.sheet == .intervals { model.intervalsOpenedFrom = service.id }
                 if let sheet = service.sheet { open = .service(sheet) }
             } label: {
-                ConnectionRow(tile: service.tile, name: service.name, line: line(service, state), control: control(state),
+                ConnectionRow(tile: service.tile, name: service.name, line: line(service, state), control: control(service, state),
                               spoken: spoken(service, state))
             }
             .buttonStyle(.plain)
@@ -165,12 +166,12 @@ struct ConnectionsView: View {
         return [head, line(service, state) ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    private func control(_ state: ConnectionState) -> ConnectionRow.Control {
+    private func control(_ service: Service, _ state: ConnectionState) -> ConnectionRow.Control {
         switch state {
         case .connected: return .text(Copy.Connections.on, dot: true)
         case .syncing: return .spinner
         case .needsYou: return .attention
-        default: return .button(Copy.Connections.connect)
+        default: return .button(service.sheet == .appleWatch ? Copy.Connections.setUp : Copy.Connections.connect)
         }
     }
 }
@@ -178,7 +179,7 @@ struct ConnectionsView: View {
 /// One row: tile, name, an optional one-line grey note, and one control on the right (under the name with the largest text).
 struct ConnectionRow: View {
     /// Apple Health's heart; a company's logo (AIs and services KROK connects to today); the first letter (not yet built).
-    enum Tile { case health, logo(String), letter(String) }
+    enum Tile { case health, logo(String), letter(String), symbol(String) }
     enum Control {
         /// A glass "Connect" capsule (the whole row is the button).
         case button(String)
@@ -294,6 +295,8 @@ struct ServiceTile: View {
                 Image(systemName: "heart.fill").font(.system(size: size * 0.5)).foregroundStyle(Color(red: 1, green: 0.22, blue: 0.37))
             case .logo(let asset):
                 Image(asset).resizable().scaledToFit().frame(width: size * 0.62, height: size * 0.62)
+            case .symbol(let name):
+                Image(systemName: name).font(.system(size: size * 0.46)).foregroundStyle(Theme.ink)
             case .letter(let name):
                 Text(String(name.prefix(1)).uppercased())
                     .font(.system(size: size * 0.42, weight: .semibold))
@@ -318,6 +321,8 @@ extension Service {
     /// A service's two rows (data in and out) share its logo.
     /// A built service without a logo in the app yet (Google Health) keeps its letter.
     var tile: ConnectionRow.Tile {
+        // Apple's logo is not ours to use; the Watch gets Apple's own symbol.
+        if sheet == .appleWatch { return .symbol("applewatch") }
         let logo = "Logo-\(id.hasSuffix("_out") ? String(id.dropLast(4)) : id)"
         return sheet == nil || UIImage(named: logo) == nil ? .letter(name) : .logo(logo)
     }
